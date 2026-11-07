@@ -928,6 +928,26 @@ RODADAS["20261107_r3"] = dict(RODADAS["20261029_r5"], **{
         u"O admin comecou na senha escolhida da rodada anterior (SSS_ADMIN_START=new).",
     ],
 })
+
+RODADAS["20261107_r4"] = dict(RODADAS["20261029_r6"], **{
+    "commit": u"a9ecb89 empacotado pelo make package-local (BUILD 2611071331) e instalado em "
+              u"/portaloptrib/TESHUVA/SSS/PROD/script_scheduling_service pelo roteiro do DEPLOYMENT (paragrafos 3 e "
+              u"4.0); esquema tbsprd_ novo, criado pelo 01_deploy e conferido pelo 99_validate",
+    "massa_propria": True,
+    "defeitos": [],
+    "observacoes": [
+        u"Ensaio de PROD com o prefixo fixo tbsprd_ (a75e3c1) e o seed novo, com o DEV desta maquina parado (CR-033, "
+        u"D1) e web na porta 18100. Marca %s." % STAMP,
+        u"Falha de ambiente na primeira passada: o pacote leva so scripts_ambiente/utilitarios/, e a pasta "
+        u"diagnostico/ dos CT-28 a CT-33 nao existia na raiz. Corrigido o ambiente (copia da diagnostico/ com os "
+        u"modos de so leitura, passo novo no runbook 3.2) e repetidos os CT-28 a CT-33; o CT-29 repetido junto, "
+        u"sem necessidade, recusou o arquivo ja entregue e foi repetido de novo depois de tirar o arquivo da pasta.",
+        u"Resultado consolidado: 365/365 (o CT-24 passa no esquema novo; no tbsdev_ ele aponta o perfil do seed "
+        u"alterado por SQL direto em 06/11).",
+        u"O admin comecou na senha inicial do seed (esquema novo). Ao final, o tbsprd_ e recriado vazio "
+        u"(02, 01 e 99) para o PROD do 3067 nascer limpo (decisao do responsavel).",
+    ],
+})
 # Massa propria do roteiro (decisao 3.a, depois do 11966d7): o seed so tem ADMINISTRADOR, OPERADOR e CONSULTA
 # (admin, op.prod e consulta); o caso PREPARO do capture_evidence.js cria ou reaproveita, pela tela, o perfil
 # HOMOLOG_RESTRITO e o usuario homolog.restrito. As rodadas com "massa_propria": True recebem estes textos por

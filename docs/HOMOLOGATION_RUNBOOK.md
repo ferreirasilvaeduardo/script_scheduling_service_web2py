@@ -87,6 +87,17 @@ O seed não tem mais perfil nem usuário de escopo restrito (o `11966d7` retirou
 3. **Scripts na pasta base** (`[agent] script_base_dir`; sem a chave, `scripts_ambiente/` da raiz), com `utilitarios/` e `diagnostico/`.
    - O seed cadastra **só** os 14 utilitários, com caminho relativo (`utilitarios/zipar_arquivos.py` etc.).
    - Os diagnósticos (`diagnostico/gerar_saida.sh`, `pasta_trabalho.sh`, `nao_existe.sh`, `interp_*.*`, `pasta_arquivos.sh`) **não** são do seed: o roteiro os cadastra pela tela nos CT-28 a CT-33 (`diag_*`, só GFPREPROD), roda e desativa no próprio caso. Os arquivos precisam estar em `scripts_ambiente/diagnostico/` (no DEV local e no servidor).
+   - **Instalação feita pelo pacote (PROD local, servidor):** o `utilitarios.tar.gz` só leva `utilitarios/` (`docs/DEPLOYMENT.md` §3), então a `diagnostico/` não existe na raiz. Antes da rodada, copie-a do repositório e aplique os modos de só leitura (sem ela, os CT-28 a CT-33 falham com o ticket `Deu erro`; achado no ensaio de PROD de 07/11/2026):
+
+     ```bash
+     cp -r <repositório>/scripts_ambiente/diagnostico <RAIZ>/scripts_ambiente/
+     cd <RAIZ> && find scripts_ambiente/diagnostico -name __pycache__ -prune -exec rm -rf {} +
+     find scripts_ambiente/diagnostico -type d -exec chmod 0555 {} +
+     find scripts_ambiente/diagnostico -type f -exec chmod 0444 {} +
+     find scripts_ambiente/diagnostico -type f \( -name '*.py' -o -name '*.sh' \) -exec chmod 0555 {} +
+     ```
+
+     No servidor remoto, leve a pasta junto com o pacote (ex.: `tar -czf diagnostico.tar.gz scripts_ambiente/diagnostico` no repositório e `tar -xzf diagnostico.tar.gz -C <RAIZ>` lá). Os diagnósticos são só da homologação: não fazem parte da instalação de produção.
 4. **Massa de teste** na pasta `inputs` do `agente0001` (GFPREPROD): textos para o `contar_linhas_arquivo` e o `gerar_hash_arquivo` e um lote grande para o ticket longo do `zipar_arquivos` (as telas de "Rodando" e o cancelamento em execução precisam dele).
    - Gere com `make homolog-massa` (DEV local; `LOTE_MB=` troca o tamanho do lote, padrão 4.608 MB).
    - No servidor, rode o `gerar_massa.py` lá, na raiz: `python3 gerar_massa.py --config instance/agente0001/config.ini --lote-mb 2048`.
