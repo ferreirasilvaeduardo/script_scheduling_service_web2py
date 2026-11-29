@@ -1200,6 +1200,29 @@ class TestLogicalConstraintName(unittest.TestCase):
         self.assertEqual(repo.constraint_name("uk", "environments", "name"), "uk_tbsss_env_name")
         self.assertEqual(repo.trigger_name("users", "bu"), "tr_tbsss_usr_bu")
 
+    def test_ora_01438_usa_nome_logico_ck_tbsss_usr_att(self):
+        from sss.persistence.oracle import base
+        exc = Exception("ORA-01438: value larger than specified precision allowed for this column")
+        violation = base.translate_oracle_error(exc, prefix="tbsdev_")
+        self.assertIsInstance(violation, RepoViolation)
+        self.assertEqual(violation.constraint, "ck_tbsss_usr_att")
+
+    def test_base_repo_obter_conexao_repassa_erro_de_segredos(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from sss.persistence.oracle import base
+        cfg = SimpleNamespace(
+            oracle=SimpleNamespace(owner="openrisow", table_prefix="tbsdev_"),
+            secrets=SimpleNamespace(secrets_file="/inexistente/secrets.cfg"),
+        )
+        repo = base.BaseRepoOracle(cfg=cfg)
+        with mock.patch("sss.config.sss_config.load_secrets",
+                        side_effect=RuntimeError("secrets ausente")):
+            with self.assertLogs("sss_repo_oracle", level="ERROR") as cm:
+                with self.assertRaises(RuntimeError):
+                    repo._obter_conexao()
+        self.assertTrue(any("segredos" in m for m in cm.output))
+
 
 if __name__ == "__main__":
     unittest.main()

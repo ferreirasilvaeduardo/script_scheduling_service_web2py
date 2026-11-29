@@ -172,8 +172,14 @@ def _run_probe_subprocess(candidate, cfg, password_value, user=None):
         try:
             proc.kill()
             proc.communicate()
-        except Exception:
-            pass
+        except Exception as kill_exc:
+            logger.warning(
+                "Falha ao encerrar subprocesso de sondagem (%s): %s",
+                candidate,
+                kill_exc,
+                exc_info=True,
+                extra={"agent": "-", "ticket": "-", "action": "SONDA"},
+            )
         return {
             "candidate": candidate,
             "ok": False,
@@ -673,8 +679,13 @@ def transaction(conn):
     except Exception as exc:
         try:
             conn.rollback()
-        except Exception:
-            pass
+        except Exception as rb_exc:
+            logger.warning(
+                "Falha ao executar rollback da transacao Oracle: %s",
+                rb_exc,
+                exc_info=True,
+                extra={"agent": "-", "ticket": "-", "action": "TRANSACAO"},
+            )
 
         if is_lock(exc) or is_timeout(exc):
             pfx, num = classify_error(exc)
@@ -786,8 +797,13 @@ class ResilientConnection(object):
         if self.conn is not None:
             try:
                 self.conn.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning(
+                    "Falha ao fechar conexao Oracle descartada: %s",
+                    exc,
+                    exc_info=True,
+                    extra={"agent": "-", "ticket": "-", "action": "CONEXAO"},
+                )
             self.conn = None
         self.failing = True
 

@@ -962,8 +962,13 @@ def main(argv=None):
     finally:
         try:
             conn.close()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "Falha ao fechar conexao Oracle ao finalizar init_db: %s",
+                exc,
+                exc_info=True,
+                extra={"agent": "-", "ticket": "-", "action": "INIT_DB"},
+            )
 
 
 if __name__ == "__main__":

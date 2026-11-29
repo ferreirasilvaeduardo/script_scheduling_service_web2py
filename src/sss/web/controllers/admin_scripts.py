@@ -158,8 +158,13 @@ def save():
                     p_info["has_override"] = bool(p_info["default_value_override"])
                     new_links.append(p_info)
             data["parameters_links"] = new_links
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning(
+                "Falha ao reidratar links_json no formulario de script (id=%s): %s",
+                data.get("id"),
+                exc,
+                exc_info=True,
+            )
     if parameters_version:
         data["parameters_version"] = parameters_version
     # Status 200: um 4xx seria substituido pela pagina de erro do routes_onerror.

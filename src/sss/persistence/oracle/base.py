@@ -8,6 +8,7 @@ import atexit
 import collections
 import contextlib
 import datetime
+import logging
 import re
 import threading
 
@@ -16,6 +17,8 @@ from sss.persistence import db_conn
 from sss.persistence import repo_errors
 from sss.core import sql_ident
 from sss.config import sss_config
+
+_log = logging.getLogger("sss_repo_oracle")
 
 _RE_CONSTRAINT = re.compile(r"\((?:[A-Za-z0-9_]+\.)?([A-Za-z0-9_]+)\)")
 
@@ -43,8 +46,12 @@ def discard_pools():
     for pool in pools:
         try:
             pool.close(force=True)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning(
+                "Falha ao fechar pool Oracle no encerramento: %s",
+                exc,
+                exc_info=True,
+            )
 
 
 # O pool do python-oracledb (Thin) espera a propria thread no __del__ durante a finalizacao do
@@ -94,7 +101,7 @@ def translate_oracle_error(exc, constraint_padrao=None, prefix=None):
     if pfx == "ORA":
         if num in (1, 2290, 2291, 2292, 1400, 12899, 1438, 20001):
             if num == 1438 and not constraint:
-                constraint = "ck_{}usr_tent".format(sql_ident.LOGICAL_PREFIX)
+                constraint = "ck_{}usr_att".format(sql_ident.LOGICAL_PREFIX)
             elif num == 20001 and not constraint:
                 constraint = "tr_{}usr_bu".format(sql_ident.LOGICAL_PREFIX)
             # O ORA- traz o nome fisico (uk_<prefixo>...); o servico traduz pelo nome logico.
@@ -165,8 +172,12 @@ class BaseRepoOracle(object):
         if self._cfg is None:
             try:
                 self._cfg = sss_config.get_config()
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning(
+                    "Configuracao ausente ao resolver BaseRepoOracle; usando padroes: %s",
+                    exc,
+                    exc_info=True,
+                )
 
         if self._cfg is not None:
             self._owner = getattr(getattr(self._cfg, "oracle", None), "owner", "openrisow").strip()
@@ -183,8 +194,13 @@ class BaseRepoOracle(object):
                 self._secrets = sss_config.load_secrets(
                     self._cfg.secrets.secrets_file, cfg=self._cfg, role="web"
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.error(
+                    "Falha ao carregar segredos para conexao Oracle (papel web): %s",
+                    exc,
+                    exc_info=True,
+                )
+                raise
         # Conexao do pool do processo; conn.close() a devolve ao pool.
         conn = _pool_web(self._cfg, self._secrets).acquire()
         return db_conn.configure_session(conn, self._cfg, "web")
@@ -205,8 +221,12 @@ class BaseRepoOracle(object):
             if close:
                 try:
                     conn.close()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _log.warning(
+                        "Falha ao fechar conexao Oracle apos transacao: %s",
+                        exc,
+                        exc_info=True,
+                    )
 
     @contextlib.contextmanager
     def read_context(self, conn=None):
@@ -223,8 +243,12 @@ class BaseRepoOracle(object):
             if close:
                 try:
                     conn.close()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _log.warning(
+                        "Falha ao fechar conexao Oracle apos leitura: %s",
+                        exc,
+                        exc_info=True,
+                    )
 
     def qualify_table(self, entity):
         return sql_ident.table(self._owner, self._prefixo, entity)

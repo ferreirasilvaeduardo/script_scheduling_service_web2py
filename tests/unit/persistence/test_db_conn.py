@@ -899,6 +899,28 @@ class TestProbeWithRoleAccount(unittest.TestCase):
             sondar_driver.probe("thin", cfg, "s", user="sss_monitor")
         self.assertEqual(fake.connect.call_args[1]["user"], "sss_monitor")
 
+    def test_transaction_registra_aviso_se_rollback_falhar(self):
+        """Falha no rollback e registrada em WARNING sem ocultar a excecao original."""
+        mock_conn = mock.MagicMock()
+        mock_conn.rollback.side_effect = RuntimeError("conexao perdida no rollback")
+        with self.assertLogs("sss_db_conn", level="WARNING") as cm:
+            with self.assertRaises(ValueError):
+                with db_conn.transaction(mock_conn):
+                    raise ValueError("erro original")
+        self.assertTrue(any("rollback" in m for m in cm.output))
+
+    def test_resilient_close_registra_aviso_se_close_falhar(self):
+        """Falha no close() de ResilientConnection registra WARNING e descarta a conexao."""
+        resilient = db_conn.ResilientConnection(_FakeConfig(), _FakeSecrets())
+        mock_conn = mock.MagicMock()
+        mock_conn.close.side_effect = RuntimeError("socket ja fechado")
+        resilient.conn = mock_conn
+        with self.assertLogs("sss_db_conn", level="WARNING") as cm:
+            resilient.close()
+        self.assertIsNone(resilient.conn)
+        self.assertTrue(resilient.failing)
+        self.assertTrue(any("descartada" in m for m in cm.output))
+
 
 class TestProbeDriverScript(unittest.TestCase):
     """Testes unitarios do scripts/probe_driver.py."""
