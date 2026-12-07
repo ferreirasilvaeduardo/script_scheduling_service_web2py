@@ -948,6 +948,40 @@ RODADAS["20261107_r4"] = dict(RODADAS["20261029_r6"], **{
         u"(02, 01 e 99) para o PROD do 3067 nascer limpo (decisao do responsavel).",
     ],
 })
+
+RODADAS["20261207"] = dict(RODADAS["20261030_r4"], **{
+    "commit": u"b240a66 (implantacao manual DEV/PROD no 3067 com prefixo fixo tbsdev_/tbsprd_, perfis "
+              u"ADMINISTRADOR/OPERADOR/CONSULTA, driver_mode=cx_oracle e isolamento em instance/env.sh; "
+              u"pacote 2612071022)",
+    "instalacao": u"DEV do servidor brtlvlty3067sl (CentOS 6), prefixo fixo tbsdev_",
+    "endereco": u"127.0.0.1:18000 no 3067, via tunel SSH em duas pernas pelo bastion Clone 7 (10.238.10.109 -> 10.129.164.55)",
+    "web": u"Servidor web do DEV do 3067 subido pelo bin/sss-ctl.sh / bin/sss-keepalive.sh web0001:18000 "
+           u"(Python 3.8.5 do Sparta, driver_mode=cx_oracle fixado em instance/common.ini com cliente 12.2, "
+           u"variaveis de runtime em instance/env.sh com locale en_US.utf8), acessado desta maquina via "
+           u"tunel SSH em duas pernas pelo bastion Clone 7 (10.238.10.109).",
+    "agente": u"Agentes agente0001 a agente0005 do 3067 (um por ambiente: GFPREPROD, CLONE2, CLONE1, CLONE6, "
+              u"CLONE7), subidos pelo bin/sss-ctl.sh / bin/sss-keepalive.sh, com driver_mode=cx_oracle, "
+              u"instance/env.sh (en_US.utf8) e os avisos esperados de cliente 12.2 e ausencia de call_timeout.",
+    "massa_propria": True,
+    "defeitos": [],
+    "observacoes": [
+        u"Homologacao completa do DEV no servidor brtlvlty3067sl (10.129.164.55) apos a implantacao do pacote "
+        u"2612071022 com prefixo fixo tbsdev_, seed em portugues (ADMINISTRADOR, OPERADOR, CONSULTA) e massa "
+        u"propria do roteiro (PREPARO: perfil HOMOLOG_RESTRITO e usuario homolog.restrito). Marca %s." % STAMP,
+        u"Especificidades de runtime validadas no 3067 (CentOS 6 / glibc 2.12 / Python 3.8.5 Sparta / Oracle "
+        u"Client 12.2): driver_mode=cx_oracle fixado em instance/common.ini, variaveis isoladas em "
+        u"instance/env.sh (chmod 600) com locale explicito en_US.utf8 e acesso web por tunel SSH em duas pernas "
+        u"via bastion Clone 7 (10.238.10.109).",
+        u"Massa de teste de 2 GB gerada em DEV/var/agente0001/inputs/ (mantendo 2,9 GB livres em /portaloptrib).",
+        u"Ajuste de ambiente na primeira passada: 364/368 OK; as 4 falhas ocorreram apenas no CT-32 porque o "
+        u"#! de scripts_ambiente/diagnostico/interp_py36.py no 3067 ainda apontava para o pyenv local "
+        u"(/home/eduardof/.pyenv/versions/3.6.0/bin/python3.6). Corrigido o #! para "
+        u"/portaloptrib/TESHUVA/sparta/python3.8/bin/python3.8 (modo 0555) e repetido o CT-32 "
+        u"(repeticao_ct32.log: 41/41 OK). Consolidado final: 368/368 em 36 casos.",
+        u"O admin comecou na senha inicial do seed, trocou no CT-01 e voltou a ela no encerramento "
+        u"(SSS_ADMIN_RESET=seed, decisao 15).",
+    ],
+})
 # Massa propria do roteiro (decisao 3.a, depois do 11966d7): o seed so tem ADMINISTRADOR, OPERADOR e CONSULTA
 # (admin, op.prod e consulta); o caso PREPARO do capture_evidence.js cria ou reaproveita, pela tela, o perfil
 # HOMOLOG_RESTRITO e o usuario homolog.restrito. As rodadas com "massa_propria": True recebem estes textos por
