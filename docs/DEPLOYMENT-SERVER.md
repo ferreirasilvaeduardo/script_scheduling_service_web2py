@@ -110,7 +110,7 @@ ls /proc/self/cwd >/dev/null && echo "proc OK" # o keepalive usa /proc
 locale -a 2>/dev/null | grep -i -E '^(c|en_US|pt_BR)\.utf-?8$'
 ```
 
-* `SSS_LOCALE`: vazio se aparecer `C.utf8` (o padrão dos launchers é `C.UTF-8`); senão, `en_US.utf8` ou `pt_BR.utf8`. O SSS exige codificação UTF-8.
+* `SSS_LOCALE`: vazio se aparecer `C.utf8` (o padrão dos launchers é `C.UTF-8`); senão, `en_US.utf8` ou `pt_BR.utf8`. O SSS exige codificação UTF-8. **Nota técnica (CentOS 6):** sistemas legados (CentOS 6) não possuem `C.UTF-8` no `locale -a`, sendo obrigatório o uso explícito de `en_US.utf8` (`SSS_LOCALE="en_US.utf8"`, `LC_ALL="en_US.utf8"` e `LANG="en_US.utf8"`).
 
 ### 3.2 Python
 
@@ -157,7 +157,7 @@ command -v sqlplus && sqlplus -V
 ```
 
 * Precisa de um driver que carregue o cliente (ou do `oracledb` com `ssl`, no modo Thin). Sem nenhum, **pare**: o driver é instalado pela infraestrutura (DEPLOYMENT §2, sem `pip install` no servidor).
-* `SSS_IC_DIR` = a pasta do `libclntsh` quando ele não está no `ldconfig` (a contagem acima deu 0); `ORACLE_HOME` = o do cliente completo, se for o caso. O `SSS_DRIVER_MODE = auto` (padrão) acha sozinho o driver que funciona.
+* `SSS_IC_DIR` = a pasta do `libclntsh` quando ele não está no `ldconfig` (a contagem acima deu 0); `ORACLE_HOME` = o do cliente completo, se for o caso. Em servidores corporativos onde `python-oracledb` ou `cryptography` não estão instalados no Python 3.8 do servidor, fixe `SSS_DRIVER_MODE=cx_oracle` (em vez de `auto` ou `thick`) para evitar o erro fatal de sondagem `LIBRARY: IMPORT_ERROR` (`thick (LIBRARY: IMPORT_ERROR)`) e avisos repetidos de `thin`/`thick`.
 * Sem `sqlplus`, o banco é criado pelo `init_db.py` (passo 9, alternativa).
 
 ### 3.4 Banco, portas e instalação anterior
@@ -297,7 +297,7 @@ Esperado em cada tipo: `conteudo confere` e `AGENTS.md README.md SHA256SUMS bin 
 
 ## 8. Configuração (em cada raiz)
 
-Rode os blocos 8.1 a 8.4 uma vez para cada tipo, na mesma sessão, começando por:
+Rode os blocos 8.1 a 8.5 uma vez para cada tipo, na mesma sessão, começando por:
 
 ```bash
 . ~/sss_pacote/sss_vars.sh; sss_tipo DEV && cd "$R"            # depois, sss_tipo PROD
@@ -329,7 +329,7 @@ cat instance/common.ini
 
 Sem `table_prefix`: o prefixo sai do tipo (`tbsdev_` ou `tbsprd_`, passo 0); a chave, se aparecer, é ignorada com aviso.
 
-Com `auto`, cada processo testa Thin → Thick → cx_Oracle na subida e fica com o primeiro que conectar (DEPLOYMENT §6). Um driver não instalado falha na hora e deixa no log uma linha `WARNING ... Sondagem do candidato Oracle '<candidato>' falhou: codigo=IMPORT_ERROR categoria=LIBRARY`, esperada. Só um erro de senha interrompe a cadeia.
+Com `auto`, cada processo testa Thin → Thick → cx_Oracle na subida e fica com o primeiro que conectar (DEPLOYMENT §6). Um driver não instalado falha na hora e deixa no log uma linha `WARNING ... Sondagem do candidato Oracle '<candidato>' falhou: codigo=IMPORT_ERROR categoria=LIBRARY`. Em servidores corporativos sem `python-oracledb` ou `cryptography` no Python 3.8, **fixe `driver_mode = cx_oracle`** em `instance/common.ini` (em vez de `auto` ou `thick`): com `thick` a ausência do `python-oracledb` causa erro fatal `LIBRARY: IMPORT_ERROR`, e com `auto` a sondagem falha em `thin` e `thick` a cada subida. Só um erro de senha interrompe a cadeia no modo `auto`.
 
 ### 8.2 `instance/secrets.cfg` (senhas e chave da sessão)
 
@@ -387,6 +387,27 @@ grep -H "environments" instance/*/config.ini
 ```
 
 Esperado: cada agente com o seu ambiente, como em `SSS_AGENTES`. Não escreva `agent_id`, `script_base_dir` nem pastas: tudo sai do nome (DEPLOYMENT §7.1).
+
+### 8.5 `instance/env.sh` (isolamento de variáveis de runtime)
+
+Crie `instance/env.sh` com permissão `chmod 600` (modelo em `instance/exemplos/env.sh.example`) para abrigar as variáveis de ambiente específicas do Oracle 12c, do Python 3.8 e do locale (`en_US.utf8` obrigatório no CentOS 6, que não possui `C.UTF-8` no `locale -a`). Como `bin/sss-update.sh` substitui toda a pasta `bin/` e preserva `instance/`, manter essas variáveis em `instance/env.sh` garante que elas não sejam sobrescritas nas atualizações:
+
+```bash
+sss_grava instance/env.sh 0600 <<'EOF'
+export PYTHON="/portaloptrib/TESHUVA/sparta/python3.8/bin/python3"
+export ORACLE_HOME="/opt/oracle/product/12c/client"
+export SSS_IC_DIR="/opt/oracle/product/12c/client/lib"
+export LD_LIBRARY_PATH="/opt/oracle/product/12c/client/lib:$LD_LIBRARY_PATH"
+export SSS_LOCALE="en_US.utf8"
+export LC_ALL="en_US.utf8"
+export LANG="en_US.utf8"
+EOF
+chmod 600 instance/env.sh
+stat -c '%a %U %n' instance/env.sh            # esperado: 600 <SSS_CONTA> instance/env.sh
+. instance/env.sh
+```
+
+* Carregue `. instance/env.sh` antes de rodar comandos manuais na raiz (`check_env.py`, `health.py`, `bin/sss-ctl.sh`). O `SSS_LOCALE="en_US.utf8"` garante que `bin/sss-web.sh`, `bin/sss-scheduler.sh` e `bin/sss-ctl.sh cron` também propaguem `en_US.utf8` em vez de `C.UTF-8`.
 
 ---
 
@@ -539,7 +560,20 @@ curl -s -D - -o /dev/null $U/script_scheduling_service/default/login | grep -icE
 curl -s -o /dev/null -w "origem estranha: HTTP %{http_code}\n" -X POST -H "Origin: http://evil.example" -d "x=1" $U/script_scheduling_service/default/login   # 403
 ```
 
-Na estação do usuário: o web atende só em `127.0.0.1` do servidor. O navegador chega a ele por um túnel SSH que encaminhe a porta local `<PORT>` para `127.0.0.1:<PORT>` do servidor, ou por um proxy da empresa (DEPLOYMENT §10.4). Com o túnel nas mesmas portas, a URL é `http://127.0.0.1:<PORT>/`: o DEV mostra a faixa amarela "AMBIENTE DEV"; o PROD, sem faixa.
+Na estação do usuário: o web atende só em `127.0.0.1` do servidor. O navegador chega a ele por túnel SSH ou por um proxy da empresa (DEPLOYMENT §10.4). Quando o servidor destino (`10.129.164.55`) só é acessível pelo bastion Clone 7 (`10.238.10.109`), o acesso web pelo navegador local usa uma **arquitetura de túneis SSH em duas pernas**:
+
+* **Perna 1 (fixo no bastion — Clone 7, `10.238.10.109`):** loop em `nohup` redirecionando as portas locais `18000` (DEV) e `18001` (PROD) para `127.0.0.1:18000` e `127.0.0.1:18001` do servidor destino (`10.129.164.55`):
+  ```bash
+  # executado na Clone 7 (10.238.10.109)
+  nohup bash -c 'while true; do ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L 127.0.0.1:18000:127.0.0.1:18000 -L 127.0.0.1:18001:127.0.0.1:18001 mastersafgf@10.129.164.55; sleep 5; done' >/tmp/sss_tunnel.log 2>&1 < /dev/null &
+  ```
+* **Perna 2 (estação local do desenvolvedor):** túnel SSH da estação apontando para a Clone 7 (`10.238.10.109`) nas portas `18000` (DEV) e `18001` (PROD):
+  ```bash
+  # executado na estação local do desenvolvedor
+  ssh -N -L 18000:127.0.0.1:18000 -L 18001:127.0.0.1:18001 mastersafgf@10.238.10.109
+  ```
+
+Com as duas pernas ativas, abra no navegador local `http://127.0.0.1:18000/` (DEV, com faixa amarela "AMBIENTE DEV") e `http://127.0.0.1:18001/` (PROD, sem faixa).
 
 Em cada tipo:
 1. Entre com `admin` e troque a senha inicial. Troque também as de `op.prod` e `consulta`, ou inative os que não forem usados.
@@ -793,7 +827,7 @@ SSS_TZ=America/Sao_Paulo
 PYTHON=/portaloptrib/TESHUVA/sparta/python3.8/bin/python3
 ORACLE_HOME=/opt/oracle/product/12c/client
 SSS_IC_DIR=/opt/oracle/product/12c/client/lib
-SSS_DRIVER_MODE=auto
+SSS_DRIVER_MODE=cx_oracle
 SSS_LOCALE=en_US.utf8
 ```
 
@@ -805,12 +839,12 @@ O resto do arquivo (a parte "derivados" e a função `sss_tipo`) é o do passo 0
 
 | Item | Encontrado |
 |---|---|
-| Acesso | Só pelo bastion `mastersafgf@brtlvlts1216pl` (10.238.10.109); o 3067 é `10.129.164.55` |
+| Acesso | Só pelo bastion Clone 7 `mastersafgf@brtlvlts1216pl` (`10.238.10.109`); o 3067 destino é `10.129.164.55`. Acesso web no navegador local via túnel SSH em duas pernas (Perna 1: loop `nohup` na Clone 7 redirecionando `18000`/`18001` para `10.129.164.55`; Perna 2: estação local apontando para `10.238.10.109` nas portas `18000` DEV e `18001` PROD; passo 13) |
 | Sistema | CentOS/RHEL 6, kernel 2.6.32, glibc 2.12 (o `python-oracledb` precisa de 2.17 e não serve) |
 | Disco | `/portaloptrib` com 15 GB, 7,5 GB livres |
 | Pasta base | `/portaloptrib/TESHUVA/SSS` não existia; `/portaloptrib/TESHUVA` é da conta (`755`) |
-| Python | Só o 3.8.5 do Sparta: `stdlib OK`, sem `ssl` e sem `_hashlib` (PBKDF2 em 0,3 s) |
-| Driver | `cx_Oracle` 8.3.0 com o cliente completo 12.2 (fora do `ldconfig`); sem `oracledb`. Com `auto`, Thin e Thick falham na hora (`IMPORT_ERROR`) e o cx_Oracle conecta |
+| Python | Só o 3.8.5 do Sparta: `stdlib OK`, sem `ssl` e sem `_hashlib` (PBKDF2 em 0,3 s). Variáveis de runtime (Python 3.8, Oracle 12c e `en_US.utf8`) isoladas em `instance/env.sh` (`chmod 600`, passo 8.5) para não serem sobrescritas em atualizações de `bin/` |
+| Driver | `cx_Oracle` 8.3.0 com o cliente completo 12.2 (fora do `ldconfig`); sem `python-oracledb` nem `cryptography` no Python 3.8. Fixado `driver_mode = cx_oracle` em `instance/common.ini` (em vez de `auto` ou `thick`), evitando o erro fatal `LIBRARY: IMPORT_ERROR` |
 | `sqlplus` | 12.2, em `/opt/oracle/product/12c/client/bin` |
 | Banco | `10.129.177.188:1521` (GFPR) alcançável. No mesmo owner `openrisow` já existiam `tbsss_` e `ssdev_` (21 tabelas cada, instalações da máquina de desenvolvimento); `s3dev_` e `s3prd_` vazios (29/10; situação antes do prefixo fixo, decisão 18) |
 | Portas | 18000 e 18001 livres |
@@ -824,7 +858,7 @@ O resto do arquivo (a parte "derivados" e a função `sss_tipo`) é o do passo 0
 | Acentos do seed | Os textos do seed apareciam como `GestÃ£o` na tela e no banco: o `01` era UTF-8 e o `sqlplus` da conta lê com `NLS_LANG=AMERICAN_AMERICA.WE8MSWIN1252`, gravando cada byte do UTF-8 como um caractere no banco `WE8ISO8859P15`. O que é digitado na tela fica certo. Decisão 16 A: o SQL gerado é só ASCII (`UNISTR`); ensaiado com o mesmo `NLS_LANG` num prefixo temporário (12 textos com acento certos) |
 | `health.txt` | Com `2>&1` no cron, os avisos da sondagem do driver e do cliente 12.2 viravam a primeira linha do `health.txt`, no lugar do `SSS OK`. O passo 14 grava os avisos em `health.err` |
 | Umask da conta | `002` (os arquivos transferidos chegaram `664`): o passo 7 usa `umask 027` |
-| Locale | Sem `C.UTF-8`; existem `en_US.utf8` e `pt_BR.utf8` (escolhido `en_US.utf8`, que mantém ponto decimal e mensagens do sistema em inglês nos scripts). A sessão SSH mostra `Cannot set LC_CTYPE to default locale`: o locale da estação não existe no servidor, sem efeito no SSS, que exporta o seu |
+| Locale | Sem `C.UTF-8` no `locale -a` (padrão do CentOS 6); obrigatório o uso explícito de `en_US.utf8` (`LC_ALL="en_US.utf8"`, `LANG="en_US.utf8"`, `SSS_LOCALE="en_US.utf8"` em `instance/env.sh`), mantendo ponto decimal e mensagens do sistema em inglês nos scripts. A sessão SSH mostra `Cannot set LC_CTYPE to default locale`: o locale da estação não existe no servidor, sem efeito no SSS, que exporta o seu |
 | SSS antigo | `web2py.py` na porta 8000 desde 17/10, pasta `/home/mastersafgf/sss/web2py` (anterior ao CR-021); `crontab` sem SSS |
 
 ### A.3 Decisões desta implantação
@@ -835,7 +869,7 @@ O resto do arquivo (a parte "derivados" e a função `sss_tipo`) é o do passo 0
 | 2 B | Hosts reais no documento, sem senha |
 | 3 A | O DEV usa o DSN direto do GFPR (o `localhost:2424` do pedido é um túnel da máquina de desenvolvimento) |
 | 4 B, 5 A | Prefixos novos, `s3dev_` e `s3prd_`, independentes do `tbsss_` e do `ssdev_` (histórico: substituída pela decisão 18) |
-| — | Transferência manual pela equipe; pacote dos arquivos locais (sem git); acesso pelo meio habitual; `driver_mode = auto` |
+| — | Transferência manual pela equipe; pacote dos arquivos locais (sem git); acesso web por túnel SSH em duas pernas via bastion Clone 7 (`10.238.10.109` → `10.129.164.55`); `driver_mode = cx_oracle` fixado em `instance/common.ini`; variáveis de runtime isoladas em `instance/env.sh` (`chmod 600`) |
 | 15 (risco aceito) | Os três usuários do seed (`admin`, `op.prod`, `consulta`) ficam na senha inicial do DEPLOYMENT §5.3 no DEV e no PROD, por decisão do responsável (30/10). A senha está num documento público; o que reduz o risco é o web atender só em `127.0.0.1` do servidor (acesso só pela conta do servidor ou por túnel pelo bastion). Uma homologação no DEV troca a senha do `admin` no CT-01 (passo 13); depois dela, o `admin` volta à senha inicial pela tela |
 | 16 A | SQL gerado só em ASCII, com os literais acentuados em `UNISTR` (30/10), para valer com qualquer `NLS_LANG` e conjunto de caracteres, em qualquer servidor |
 | 17 B | Os textos com mojibake do seed (6 linhas de `features` em cada esquema) saem refazendo os esquemas `s3dev_` e `s3prd_` com o SSS parado (passo 15.2), não por `MERGE` no lugar. Os dados de homologação e de teste se perdem, e os usuários do seed voltam à senha inicial (decisão 15). Executada em 30/10 com o pacote `2610301342` (base `c0c2bfd`): DEV às 13:56 e PROD às 13:59, `02`/`01`/`99` sem erro, os dois no ar com `SSS OK` e `healthy_agents=5`, `features` sem mojibake |

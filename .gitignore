@@ -17,6 +17,7 @@ __pycache__/
 /instance/*/
 !/instance/exemplos/
 /instance/common.ini
+/instance/env.sh
 secrets.cfg
 .env
 *.env

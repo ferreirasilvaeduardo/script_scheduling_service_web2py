@@ -67,6 +67,7 @@ O `health.py` usa a conta do processo do `--name` (CR-032, D8: não há papel mo
 ├── instance/                           # PRESERVADO na atualização
 │   ├── exemplos/                       # modelos (vêm no pacote)
 │   ├── common.ini  secrets.cfg         # do servidor: [oracle] comum (D18) e segredos (D14)
+│   ├── env.sh                          # opcional (0600): variáveis de runtime (Oracle 12c, Python 3.8, locale; §10.5)
 │   ├── web0001/      config.ini        # do nó web
 │   ├── agente0001/   config.ini        # de cada agente
 │   └── agente0002/   config.ini
@@ -83,6 +84,7 @@ O `health.py` usa a conta do processo do `--name` (CR-032, D8: não há papel mo
 | `<RAIZ>` | Pacote extraído (código) | `0750` | — |
 | `<RAIZ>/instance/common.ini` | O `[oracle]` comum a todos os processos do servidor (CR-032, D18) | `0640` | — |
 | `<RAIZ>/instance/secrets.cfg` | Segredos do servidor, um arquivo só (CR-032, D14) | `0600` | — |
+| `<RAIZ>/instance/env.sh` | Variáveis de runtime do servidor (Oracle 12c, Python 3.8 e locale; opcional, preservado na atualização, §10.5) | `0600` | — |
 | `<RAIZ>/instance/<nome>/config.ini` | Configuração do processo (sem segredos) | `0640` | — |
 | `<RAIZ>/var/<nome>/logs` | Logs da aplicação e dos scripts | `0750` | do nome |
 | `<RAIZ>/var/<agente>/works` | Trabalho do agente (trava, `.stop`, pastas dos tickets) | `0700` | do nome |
@@ -328,7 +330,7 @@ O seed cria os usuários de homologação `admin`, `op.prod` e `consulta` com a 
 * **Conferência antes de subir:** `python3 scripts/check_env.py --name <nome>`, a partir da `<RAIZ>`. Ela confere os arquivos e **conecta ao banco** com a conta e os segredos do processo, mostrando o driver, o modo e as versões (CR-033, D6), e o orçamento da abertura da conexão (`AVISO` com `CONEXAO_ACIMA_DO_PRAZO` quando passa do `call_timeout_s`, §5.4). Código 0 = tudo OK (avisos não reprovam), 1 = falta arquivo ou o banco não conectou (linha `FALHA`, com o motivo), 2 = sem processo (`--name` nem `--config`) ou Python menor que 3.6.0.
 * **Quando forçar:**
   * `driver_mode = thick` quando o banco é 11g. O Thin recusa com `DPY-3010` e a cadeia já pula para o Thick, mas forçar evita a sondagem a cada subida.
-  * `driver_mode = cx_oracle` quando o `python-oracledb` não estiver disponível ou falhar nesse servidor.
+  * `driver_mode = cx_oracle` em servidores corporativos onde o pacote `python-oracledb` ou a biblioteca `cryptography` não estão instalados no Python 3.8 do servidor (em vez de `auto` ou `thick`), evitando o erro fatal de sondagem `LIBRARY: IMPORT_ERROR` (§15.2) e sondagens falhas a cada subida. Fixe o valor em `instance/common.ini`.
 * **Instant Client:** no Linux/Unix, ele precisa estar no `ldconfig` **antes** de o processo subir. Sem ele no `ldconfig`, defina `SSS_IC_DIR`: o launcher exporta `LD_LIBRARY_PATH` só nesse caso (README §12.2).
 
 ---
@@ -459,6 +461,9 @@ bin/sss-scheduler.sh agente0001            # instance/agente0001/config.ini (CR-
 
 * **Direto por HTTP (CR-032, D19):** na linha do keepalive, `web0001:0.0.0.0:18000` sobe o web em todas as interfaces (ou `web0001:<IP do servidor>:18000`, só nesse endereço). Com o `sss-ctl.sh`, defina `SSS_WEB_HOST=0.0.0.0` (ou o IP) no `sss_vars.sh`: o `start` e o `cron install` montam essa linha (§4.0). Os usuários abrem `http://<servidor>:18000/`. Ponha essa URL exata em `[web] allowed_origins`. Sem HTTPS, o cookie de sessão vai sem `Secure` (CR-032, D11) e a senha trafega sem criptografia na rede interna: risco aceito (README §14). Confira com a equipe de rede que a porta só é alcançável pela rede interna.
 * **Só local (padrão):** `web0001:18000` atende só em `127.0.0.1`. Os usuários chegam por um proxy ou balanceador da empresa que repasse para `http://127.0.0.1:<porta>`, ou por túnel SSH: `ssh -N -L 18000:127.0.0.1:18000 <usuário>@<servidor>` e, no navegador, `http://localhost:18000/` (o próprio `Host` da requisição já vale como origem, CR-032 D11).
+* **Túnel SSH em duas pernas (via bastion):** quando o servidor de aplicação (`10.129.164.55`) só é alcançável a partir do bastion Clone 7 (`10.238.10.109`), o acesso web pelo navegador local usa duas pernas encadeadas:
+  * **Perna 1 (fixo no bastion — Clone 7, `10.238.10.109`):** loop em `nohup` mantendo o redirecionamento das portas locais `18000` (DEV) e `18001` (PROD) da Clone 7 para `127.0.0.1:18000` e `127.0.0.1:18001` no servidor destino (`10.129.164.55`).
+  * **Perna 2 (estação local do desenvolvedor):** túnel SSH da estação apontando para a Clone 7 (`10.238.10.109`) nas portas `18000` (DEV) e `18001` (PROD), liberando `http://127.0.0.1:18000/` (DEV) e `http://127.0.0.1:18001/` (PROD) no navegador local (comandos detalhados em `docs/DEPLOYMENT-SERVER.md`, passo 13).
 * **Proxy** [não ensaiado]: o limite de corpo dele precisa ser pelo menos o maior entre `[web] input_upload_max_bytes` (tela de Entrada, CR-020d) e `[web] files_upload_max_bytes` (Pasta de Arquivos, CR-037; 1 GiB por padrão), mais 64 KiB (`security.max_body_bytes`); o endereço dele vai em `[web] trusted_proxies`. Um proxy HTTPS precisa mandar `X-Forwarded-Proto: https`: sem isso, o web acha que a requisição chegou por HTTP e o cookie de sessão sai sem `Secure` (CR-032, D11).
 * **Trocar o endereço de um web que já está no ar:** o keepalive confere só o nome, não o endereço. Depois de mudar a linha do cron (ex.: de `web0001:18000` para `web0001:0.0.0.0:18000`), pare o web (`--pause`, `SIGTERM` e `--resume`, §10.6) para ele subir de novo no endereço novo.
 
@@ -468,11 +473,25 @@ bin/sss-scheduler.sh agente0001            # instance/agente0001/config.ini (CR-
 |---|---|---|
 | `PYTHON` | Interpretador dos processos (3.6.0 ou superior, com o driver Oracle) | `python3` |
 | `SSS_TZ` | Fuso exportado como `TZ` | o do sistema |
-| `SSS_LOCALE` | `LANG` e `LC_ALL` (precisa ser UTF-8) | `C.UTF-8` |
+| `SSS_LOCALE` | `LANG` e `LC_ALL` (precisa ser UTF-8; no **CentOS 6**, `C.UTF-8` não existe no `locale -a`, sendo obrigatório `en_US.utf8`) | `C.UTF-8` |
 | `SSS_IC_DIR` | Pasta do Instant Client, exportada em `LD_LIBRARY_PATH` só se ele não estiver no `ldconfig` (§6) | — |
 | `SSS_ENV`, `SSS_INSTALL_TYPE` | **Não use nas instalações:** existem só para os testes. Nas instalações, o ambiente (e o prefixo das tabelas: `tbsprd_` só em `PROD`, `tbsdev_` em qualquer outro) vem só da pasta `<TIPO>` acima da `<RAIZ>` (`sss_config.install_env()`, README §9.1). Não as defina no `crontab` nem nos launchers (o `sss-ctl.sh` não as propaga) | a pasta `<TIPO>` |
 
 No cron, defina as outras no topo do `crontab` (§4.0). O agente procura os interpretadores dos scripts no `PATH` herdado (§9): o do cron é curto (`/usr/bin:/bin`), então acrescente `PATH=...` no `crontab` se os interpretadores estiverem em outra pasta.
+
+**Isolamento em `instance/env.sh` (`chmod 600`):** em servidores corporativos com cliente Oracle 12c e Python 3.8 dedicados, guarde os `export` em `<RAIZ>/instance/env.sh` (com permissão `0600`; modelo em `instance/exemplos/env.sh.example`) em vez de alterar scripts em `bin/`, pois o `bin/sss-update.sh` substitui `bin/` inteiro e preserva `instance/` (§18.1). Carregue-o antes de operar a raiz (`. instance/env.sh`):
+
+```bash
+export PYTHON="/portaloptrib/TESHUVA/sparta/python3.8/bin/python3"
+export ORACLE_HOME="/opt/oracle/product/12c/client"
+export SSS_IC_DIR="/opt/oracle/product/12c/client/lib"
+export LD_LIBRARY_PATH="/opt/oracle/product/12c/client/lib:$LD_LIBRARY_PATH"
+export SSS_LOCALE="en_US.utf8"
+export LC_ALL="en_US.utf8"
+export LANG="en_US.utf8"
+```
+
+* **Nota técnica de locale (CentOS 6):** sistemas legados (CentOS 6) não possuem `C.UTF-8` no `locale -a`, sendo obrigatório o uso explícito de `en_US.utf8` (`LC_ALL="en_US.utf8"`, `LANG="en_US.utf8"` e `SSS_LOCALE="en_US.utf8"`, para que `bin/sss-web.sh` e `bin/sss-scheduler.sh` não sobrescrevam `LANG`/`LC_ALL` com `C.UTF-8`).
 
 ### 10.6 `sss-keepalive.sh` no cron da conta (CR-030) [ensaiado]
 
@@ -643,6 +662,7 @@ Procure a linha indicada no log da aplicação do processo (§14.2). As mensagen
 |---|---|---|
 | `Sondagem do candidato Oracle 'thin' falhou: codigo=DPY-3010 categoria=INCOMPATIBLE` | Banco 11g (o Thin não conecta) | Normal se o Thick conectar em seguida; para evitar a tentativa, `driver_mode = thick` |
 | `Sondagem do candidato Oracle 'thick' falhou: codigo=DPI-1047 categoria=LIBRARY` | Instant Client ausente ou fora do `ldconfig` | Instale o IC 19 e registre no `ldconfig`, ou defina `SSS_IC_DIR` (§6) |
+| `Falha fatal: candidato forçado 'thick' falhou (thick (LIBRARY: IMPORT_ERROR))` (ou sondagem `codigo=IMPORT_ERROR categoria=LIBRARY`) | `python-oracledb` ou `cryptography` não instalados no Python 3.8 do servidor | Fixe `driver_mode = cx_oracle` em `instance/common.ini` (§6) |
 | `Falha fatal de autenticacao Oracle com candidato 'thin' (codigo=ORA-01017). Cadeia interrompida para proteger a conta.` | Usuário ou senha errados, conta bloqueada ou senha expirada: o código trata como autenticação `ORA-01017`, `ORA-28000`, `ORA-28001`, `ORA-28002`, `ORA-28003`, `ORA-28007` e `ORA-28014`, e as mensagens `logon denied` e `account is locked` (`probe_driver._AUTH_ERRORS`) | Corrija a senha do papel no `secrets.cfg`. A cadeia para de propósito, para não bloquear a conta |
 | `Falha fatal: todos os candidatos de driver Oracle falharam (thin (NETWORK: DPY-6005); thick (NETWORK: ORA-12541); cx_oracle (NETWORK: ORA-12541))` (capturada no ensaio, com o túnel do banco fora) | Listener inacessível: rede, firewall, DSN ou banco parado | `tnsping`/`nc -z <host> 1521` a partir do servidor; confira o `dsn` |
 | `Falha de configuracao: python-oracledb 2.x nao e compativel com Python 3.6 ...` | Driver errado para o Python | Instale `python-oracledb < 2.0` ou use `driver_mode = cx_oracle` |
@@ -760,7 +780,7 @@ O código é trocado **no lugar** pelo `bin/sss-update.sh`. `instance/`, `var/` 
    # a última linha mostra o comando de retorno: <RAIZ>/bin/sss-update.sh <RAIZ>/var/update/<data>/sss-retorno-<data>.tar.gz
    ```
    O comando confere o pacote (`SHA256SUMS` externo e interno) e recusa root (código 1), pacote inválido ou sem permissão para criar `var/update/` (código 2, nada muda) e um Python (`python*` ou o executável do `PYTHON`) rodando um comando do SSS a partir da `<RAIZ>` neste servidor (código 3, nada muda). Ele guarda o código atual num pacote de retorno, no mesmo formato, em `var/update/<data>/`, e troca só `bin/`, `docs/`, `scripts/`, `src/`, `AGENTS.md`, `README.md`, `SHA256SUMS` e `instance/exemplos/`. A extração e o código anterior ficam em `<RAIZ>/.update-<data>/` (mesma partição da raiz: a troca é por renomeação), apagada no sucesso. Código 4: falha no meio da troca; o código anterior fica em `.update-<data>/anterior/` e o retorno é o pacote impresso.
-   * **`bin/` é trocado inteiro:** um arquivo local que você tenha posto em `bin/` some (fica só no pacote de retorno). Guarde scripts próprios fora do código, por exemplo em `scripts_ambiente/`.
+   * **`bin/` é trocado inteiro:** um arquivo local que você tenha posto em `bin/` some (fica só no pacote de retorno). Guarde scripts próprios fora do código (por exemplo em `scripts_ambiente/`) e as variáveis de runtime do servidor (Oracle 12c, Python 3.8, locale) em `instance/env.sh` (`chmod 600`, §10.5), que é preservado junto com `instance/`.
    * **Pacotes de retorno:** `var/update/<data>/` não é apagado sozinho. Depois de validar a versão nova, apague à mão os que não quiser guardar.
 4. Compare o `instance/common.ini` e cada `instance/<nome>/config.ini` com os modelos novos (`diff instance/exemplos/agente0001/config.ini.example instance/agente0001/config.ini`). Chave obrigatória nova ou removida aparece na subida como `configuracao invalida` (§15.1); chave retirada só gera aviso.
 5. Suba e valide (§11): `bin/sss-keepalive.sh --resume` de cada nome e uma passada do `sss-keepalive.sh` (ou espere a do cron).

@@ -61,6 +61,7 @@ Os scripts do catálogo não pertencem a um único ambiente. Cada script declara
   * A senha chega ao subprocesso pela entrada padrão, nunca por argumento ou variável de ambiente.
   * A combinação escolhida é registrada em INFO, exibida pelo `check_env.py` e mantida pelo processo; reconexões a reutilizam e só um reinício refaz a sondagem.
 * `thin`, `thick` ou `cx_oracle`: força um único candidato, sem sondagem; falha é fatal.
+  * **Servidores corporativos sem `python-oracledb` ou `cryptography` (Python 3.8):** fixe `[oracle] driver_mode = cx_oracle` em `instance/common.ini` (em vez de `auto` ou `thick`), evitando o erro fatal de sondagem `LIBRARY: IMPORT_ERROR` (`thick (LIBRARY: IMPORT_ERROR)`) e os avisos repetidos de `thin`/`thick` a cada subida.
 * **Carregamento do Instant Client no Linux/Unix** (Thick e cx_Oracle): o IC deve estar no caminho de bibliotecas **antes** de o processo Python iniciar, via `ldconfig` (preferencial) ou `LD_LIBRARY_PATH` exportado pelos launchers `bin/sss-web.sh` e `bin/sss-scheduler.sh`. Nessas plataformas, `init_oracle_client(lib_dir=...)` não tem efeito e deve ser chamado sem `lib_dir`.
 * **Desenvolvimento em macOS:** não suportado (o `oracle_client_lib_dir` saiu no CR-032). Use um container ou uma VM Linux x86_64.
 * `src/sss/persistence/db_conn.py` é a **única** porta de acesso ao banco. Ele contém a seleção do driver, o adaptador das diferenças de API entre `oracledb` (Thin/Thick) e `cx_Oracle` (exceções mapeadas por driver e modo para os erros do contrato, tipos de bind, conversão do estilo `:name` para o `paramstyle` do driver, pool e `init_oracle_client`).
@@ -3051,7 +3052,8 @@ Toda chave é validada por tipo e faixa na inicialização (`sss_config.py`). Ch
 `bin/sss-web.sh` e `bin/sss-scheduler.sh` (Linux/Unix) devem:
 
 * exportar `LD_LIBRARY_PATH` do Instant Client 19 (quando não houver `ldconfig`) e `TZ`. Os valores vêm das variáveis `SSS_IC_DIR` (diretório do Instant Client) e `SSS_TZ` (fuso), definidas pela operação. O `LD_LIBRARY_PATH` só é exportado com `SSS_IC_DIR` definido **e** sem `libclntsh` no `ldconfig -p` (o launcher procura o `ldconfig` no `PATH`, em `/sbin` e em `/usr/sbin`);
-* exportar `LANG` e `LC_ALL` com `SSS_LOCALE` (padrão `C.UTF-8`), porque o processo precisa de codificação UTF-8 no sistema de arquivos e no spawn (CR-007, R-17); o processo aborta se ela não for UTF-8 (§8.12);
+* exportar `LANG` e `LC_ALL` com `SSS_LOCALE` (padrão `C.UTF-8`), porque o processo precisa de codificação UTF-8 no sistema de arquivos e no spawn (CR-007, R-17); o processo aborta se ela não for UTF-8 (§8.12). **Nota técnica (CentOS 6):** sistemas legados não possuem `C.UTF-8` no `locale -a`, sendo obrigatório o uso explícito de `en_US.utf8` (`SSS_LOCALE="en_US.utf8"`, `LC_ALL="en_US.utf8"` e `LANG="en_US.utf8"`);
+* **isolamento de variáveis de runtime (`instance/env.sh`):** em servidores corporativos com cliente Oracle 12c e Python 3.8 próprios, concentre os exports em `instance/env.sh` (permissão `chmod 600`; modelo em `instance/exemplos/env.sh.example`) em vez de editar scripts em `bin/`, pois `bin/sss-update.sh` substitui `bin/` inteiro e preserva `instance/` (DEPLOYMENT §10.5 e §18.1);
 * aplicar `umask 077`;
 * recusar a execução como root;
 * fazer `exec` do processo Python, para que os sinais cheguem diretamente a ele;
