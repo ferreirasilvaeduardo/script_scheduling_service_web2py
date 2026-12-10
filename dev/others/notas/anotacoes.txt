@@ -1,0 +1,5 @@
+$ find /portaloptrib/TESHUVA/SSS/DEV -type d -name ".mypy_cache" -e
+xec rm -rf {} +
+
+$ find /portaloptrib/TESHUVA/SSS/DEV -type d -name "__pycache__" -e
+xec rm -rf {} +

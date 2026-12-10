@@ -1,0 +1,1621 @@
+# Manual de Casos de Teste Manuais — Roteiro Passo a Passo de Homologação em DEV
+
+**Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev+2612071022` (UI Freeze 2.5+)
+**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*`
+**URL Base no Navegador (Google Chrome via túnel):** `http://127.0.0.1:18000/script_scheduling_service/`
+**Referência Oficial de Evidências:** `docs/homologation/SSS_Homologation_Evidence_2026-12-07.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-07.md` (**36 casos · 368/368 verificações OK · 112 figuras**)
+
+---
+
+## Orientações Gerais antes de Iniciar a Homologação Manual
+
+### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
+1. Confirme com a equipe que a **Perna 1** está ativa no bastion **Clone 7 (`10.238.10.109`)**, encaminhando a porta `18000` para `127.0.0.1:18000` no servidor destino `10.129.164.55`.
+2. Na sua estação de trabalho, abra um terminal e inicie a **Perna 2**:
+   ```bash
+   ssh -N -L 18000:127.0.0.1:18000 <seu_usuario>@10.238.10.109
+   ```
+3. Abra o **Google Chrome** em `http://127.0.0.1:18000/` e confirme que o topo exibe a **faixa amarela** `AMBIENTE DEV — DADOS E EXECUÇÕES NÃO PRODUTIVOS` e o rodapé mostra `Ambiente DEV`.
+
+### 2. Pré-condições do Ambiente DEV (3067)
+* **Processos no ar:** `web0001` e os 5 agentes (`agente0001` = `GFPREPROD`, `agente0002` = `CLONE2`, `agente0003` = `CLONE1`, `agente0004` = `CLONE6`, `agente0005` = `CLONE7`) todos com status `OK` no painel **Agentes** e em `scripts/health.py --name agente0001` (`SSS OK - 0 problemas | healthy_agents=5`).
+* **Scripts em disco (`<RAIZ>/scripts_ambiente/`):** pasta `utilitarios/` (14 utilitários do seed, permissões `0444`/`0555`) e pasta `diagnostico/` (`gerar_saida.sh`, `pasta_trabalho.sh`, `nao_existe.sh`, `interp_py36.py`, `interp_info.py`, `interp_sem_shebang.sh`, `interp_env.py`, `interp_shebang_ausente.py`, `pasta_arquivos.sh`).
+* **Massa de arquivos no agente (`var/agente0001/inputs/`):**
+  * `gfpreprod/contar_linhas_arquivo/clientes_20261022.txt` (5.000 linhas)
+  * `clone6/contar_linhas_arquivo/notas_20261022.txt` (3.000 linhas)
+  * `clone2/gerar_hash_arquivo/extrato_20261022.csv` (2.000 linhas)
+  * `gfpreprod/zipar_arquivos/lote_20261022/` (lote de 2 GB para tickets longos dos CT-06 a CT-08)
+* **Convenção de senhas neste roteiro:**
+  * `<SENHA_INICIAL>`: senha inicial dos usuários do seed (`admin`, `op.prod`, `consulta`), documentada em `docs/DEPLOYMENT.md` §5.3.
+  * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
+* **Convenção de carimbo:** substitua `<AAAAMMDD>` pela data da execução (ex.: `20261207`) e `<HHMM>` pela hora de início (ex.: `1436`).
+
+> **ATENÇÃO — Ordem de Execução:** Execute os **36 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-33` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
+
+---
+
+## Caso 01 — `PREPARO` — Preparação: Perfil Restrito e Usuário de Teste (Massa Própria pela Tela)
+
+### 1. Identificador e Título
+`PREPARO — Preparação: perfil restrito e usuário de teste da homologação (massa própria, pela tela)`
+
+### 2. Objetivo
+Criar (ou reaproveitar e normalizar) exclusivamente pela interface web o perfil restrito `HOMOLOG_RESTRITO` e o usuário `homolog.restrito`, garantindo a massa controlada necessária para testar isolamento de escopo por ambiente, script e funcionalidade nos casos seguintes, sem alterar os 3 perfis oficiais do seed (`ADMINISTRADOR`, `OPERADOR`, `CONSULTA`).
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
+* **Usuário logado:** `admin` (perfil `ADMINISTRADOR`, com `<SENHA_INICIAL>`).
+* **Massa prévia:** Banco DEV com os 5 ambientes ativos (`CLONE1`, `CLONE2`, `CLONE6`, `CLONE7`, `GFPREPROD`), os 14 utilitários do seed liberados na matriz do perfil `OPERADOR` e os 3 usuários do seed (`admin`, `op.prod`, `consulta`).
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Faça login como `admin`.
+2. **Consultar os 14 scripts liberados ao `OPERADOR`:**
+   * No menu superior, clique em **ADMINISTRAÇÃO** → **Gestão de Perfis**.
+   * Na linha do perfil `OPERADOR`, clique em **Permissões** → abra a aba **Scripts** e confirme que os 14 utilitários do seed estão marcados (`compactar_targz`, `contar_linhas_arquivo`, `converter_encoding`, `descompactar_targz`, `descompactar_zip`, `filtrar_linhas`, `gerar_hash_arquivo`, `juntar_arquivos`, `limpar_linhas_vazias`, `ordenar_arquivo`, `quebrar_arquivo`, `remover_duplicadas`, `substituir_texto`, `zipar_arquivos`).
+3. **Criar (ou reativar) o perfil `HOMOLOG_RESTRITO`:**
+   * Volte em **ADMINISTRAÇÃO** → **Gestão de Perfis**.
+   * Se `HOMOLOG_RESTRITO` ainda não existir, clique em **Novo perfil**:
+     * **Nome:** `HOMOLOG_RESTRITO`
+     * **Descrição:** `Perfil operacional restrito para homologação`
+     * **Perfil de administrador:** deixe **desmarcado** (`Operacional`).
+     * Clique em **Salvar** (o sistema abre automaticamente a matriz de permissões do perfil recém-criado).
+   * Se já existir de rodada anterior, clique em **Editar** (garanta que esteja **Ativo** e não administrativo) e depois em **Permissões**.
+4. **Configurar a matriz de permissões de `HOMOLOG_RESTRITO`:**
+   * **Aba Funcionalidades:** marque **exatamente as 7 funcionalidades de operação** (`EXEC_SCRIPT` / Rodar Scripts, `VIEW_LOGS` / Consultar Tickets, `CANCEL_TICKET` / Cancelar Tickets, `DOWNLOAD_OUTPUT` / Baixar Saídas, `UPLOAD_INPUT` / Enviar Arquivos, `FILES_UPLOAD` / Enviar na Pasta de Arquivos, `FILES_DOWNLOAD` / Baixar da Pasta de Arquivos). Deixe **todas as funcionalidades de administração desmarcadas**.
+   * **Aba Ambientes:** marque **apenas** `CLONE6`, `CLONE7` e `GFPREPROD`. Deixe **`CLONE1` e `CLONE2` desmarcados**.
+   * **Aba Scripts:** marque exatamente os **14 utilitários do seed**.
+   * Clique em **Revisar e salvar** → confira o resumo na modal de revisão → clique em **Confirmar e salvar**.
+5. **Criar (ou reativar) o usuário `homolog.restrito`:**
+   * No menu superior, clique em **ADMINISTRAÇÃO** → **Gestão de Usuários**.
+   * Clique em **Novo usuário** (ou **Editar**, se já existir):
+     * **Login:** `homolog.restrito`
+     * **Nome:** `Operador Restrito Homologacao`
+     * **Perfil:** selecione `HOMOLOG_RESTRITO`
+     * **Senha** e **Confirmação:** preencha com `<SENHA_INICIAL>` (se estiver reativando, use a seção de redefinição de senha para garantir `<SENHA_INICIAL>` e zerar tentativas).
+   * Clique em **Salvar**.
+6. **Validar o acesso de `homolog.restrito`:**
+   * Clique em **Sair** no topo direito.
+   * Faça login com `homolog.restrito` e `<SENHA_INICIAL>`.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Perfil `HOMOLOG_RESTRITO` salvo, listado como `Operacional` e `Ativo`, contendo exatamente as 7 funcionalidades operacionais, os 3 ambientes (`CLONE6`, `CLONE7`, `GFPREPROD`) e os 14 utilitários.
+* Usuário `homolog.restrito` salvo e vinculado ao perfil `HOMOLOG_RESTRITO`.
+* Login de `homolog.restrito` bem-sucedido, redirecionando para o Painel Inicial (`/default/index`), **sem** o menu **ADMINISTRAÇÃO**.
+
+### 6. Ações de Limpeza / Rollback
+* **Não desfazer agora:** o perfil e o usuário permanecem ativos durante toda a rodada e serão finalizados no caso `ENCERRAMENTO` (o usuário `homolog.restrito` será desativado e o perfil `HOMOLOG_RESTRITO` permanecerá cadastrado para reaproveitamento em futuras rodadas).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 1** (`PREPARO_1.png`) — Matriz do perfil restrito `HOMOLOG_RESTRITO` (aba Ambientes).
+* **Figura 2** (`PREPARO_2.png`) — Usuário de teste `homolog.restrito` cadastrado no perfil restrito.
+
+---
+
+## Caso 02 — `CT-01` — Login, Sessão e Troca de Senha
+
+### 1. Identificador e Título
+`CT-01 — Login, sessão e troca de senha`
+
+### 2. Objetivo
+Validar redirecionamento inicial para login, faixa de identificação do ambiente DEV, proteção contra enumeração de usuários em falhas de login, limpeza de espaços no login, troca de senha pessoal (`Minha senha`), proteção contra logout via HTTP `GET` e encerramento seguro via `POST`.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/`
+* **Usuário logado:** Nenhum (inicie deslogado ou em aba anônima).
+* **Massa prévia:** `homolog.restrito` (ativo, `<SENHA_INICIAL>`) e `admin` (`<SENHA_INICIAL>`).
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Redirecionamento da raiz:** acesse `http://127.0.0.1:18000/` na barra de endereços do Chrome.
+2. **Tentativa com senha incorreta:**
+   * Preencha **Usuário:** `homolog.restrito` e **Senha:** `SenhaErrada123!`.
+   * Clique em **Entrar**.
+   > **ATENÇÃO:** Execute apenas **1 tentativa incorreta** com `homolog.restrito` (5 falhas seguidas bloqueiam a conta por 15 minutos).
+3. **Login com espaços em volta:**
+   * Preencha **Usuário:** `  homolog.restrito  ` (dois espaços antes e dois depois) e **Senha:** `<SENHA_INICIAL>`.
+   * Clique em **Entrar**.
+   * Ao entrar, clique em **Sair** no topo direito.
+4. **Login como `admin` e teste de confirmação divergente:**
+   * Faça login com `admin` e `<SENHA_INICIAL>`.
+   * No topo direito, clique em **Minha senha**.
+   * Preencha **Senha atual:** `<SENHA_INICIAL>`, **Nova senha:** `<SENHA_NOVA_ADMIN>`, **Confirmação da nova senha:** `OutraSenhaDiferente99!`.
+   * Clique em **Trocar senha**.
+5. **Troca válida de senha do `admin`:**
+   * Preencha **Senha atual:** `<SENHA_INICIAL>`, **Nova senha:** `<SENHA_NOVA_ADMIN>`, **Confirmação da nova senha:** `<SENHA_NOVA_ADMIN>`.
+   * Clique em **Trocar senha**.
+6. **Bloqueio de logout via `GET`:**
+   * Com o `admin` ainda logado, digite diretamente na barra de endereços `http://127.0.0.1:18000/script_scheduling_service/default/logout` e pressione Enter.
+7. **Logout normal (`POST`) e novo login:**
+   * Volte para `http://127.0.0.1:18000/script_scheduling_service/default/index` e clique no botão **Sair** no topo direito.
+   * Faça login novamente com `admin` e `<SENHA_NOVA_ADMIN>`.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Passo 1: redireciona para `/script_scheduling_service/default/login?next=%2Fscript_scheduling_service%2F` exibindo a faixa amarela `AMBIENTE DEV — DADOS E EXECUÇÕES NÃO PRODUTIVOS`.
+* Passo 2: permanece na tela de login exibindo a mensagem genérica literal **`Usuário ou senha incorretos. Confira o que digitou e tente de novo.`** (sem indicar se o erro foi no login ou na senha).
+* Passo 3: os espaços são removidos automaticamente e o acesso é concedido, abrindo `/default/index`.
+* Passo 4: permanece em **Minha senha** com o campo **Confirmação da nova senha** marcado em vermelho (`is-invalid`) e mensagem em português explicando a divergência.
+* Passo 5: exibe mensagem de sucesso, redireciona para `/default/index` e mantém a sessão ativa.
+* Passo 6: retorna **HTTP 405 (Method Not Allowed)** sem encerrar a sessão.
+* Passo 7: clicar em **Sair** volta à tela de login com a mensagem literal **`Você saiu do sistema.`**; o login seguinte com `<SENHA_NOVA_ADMIN>` entra normalmente.
+
+### 6. Ações de Limpeza / Rollback
+* O `admin` permanece com `<SENHA_NOVA_ADMIN>` durante o restante da rodada (a devolução para `<SENHA_INICIAL>` ocorre no caso `ENCERRAMENTO`).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 3** (`CT-01_1.png`) — Tela de login.
+* **Figura 4** (`CT-01_2.png`) — Mensagem genérica após senha incorreta.
+* **Figura 5** (`CT-01_3.png`) — Tela `Minha senha` com a confirmação divergente.
+
+---
+
+## Caso 03 — `CT-02` — Painel Inicial por Perfil
+
+### 1. Identificador e Título
+`CT-02 — Painel inicial por perfil`
+
+### 2. Objetivo
+Confirmar que o Painel Inicial (`/default/index`) e a barra de navegação se adaptam estritamente às funcionalidades de cada perfil (`ADMINISTRADOR`, `OPERADOR`, `HOMOLOG_RESTRITO` e `CONSULTA`), sem repetir atalhos de disparo no corpo do painel (CR-017b).
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/default/login`
+* **Usuários necessários:** `admin` (`<SENHA_NOVA_ADMIN>`), `op.prod` (`<SENHA_INICIAL>`), `homolog.restrito` (`<SENHA_INICIAL>`) e `consulta` (`<SENHA_INICIAL>`).
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Faça login como **`admin`** e inspecione os cartões do painel e os itens das faixas **OPERAÇÃO** e **ADMINISTRAÇÃO** do menu superior. Clique em **Sair**.
+2. Faça login como **`op.prod`** e inspecione os cartões e o menu superior. Clique em **Sair**.
+3. Faça login como **`homolog.restrito`** e inspecione os cartões e o menu superior. Clique em **Sair**.
+4. Faça login como **`consulta`** e inspecione os cartões e o menu superior. Clique em **Sair**.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* **`admin`:** vê os 4 cartões (`Tickets nas últimas 24 horas`, `Meus últimos tickets`, `Próximos agendamentos` e `Saúde dos agentes`); menu exibe **OPERAÇÃO** (`Rodar um script`, `Tickets`, `Saídas`, `Entrada`, `Pasta de Arquivos`, `Agenda`, `Agentes`) e **ADMINISTRAÇÃO** completo. Não há cartão de atalho de disparo duplicado no painel.
+* **`op.prod`:** vê `Tickets nas últimas 24 horas` e `Meus últimos tickets`; menu exibe `Rodar um script`, `Tickets`, `Saídas`, `Entrada` e `Pasta de Arquivos`. **Não** exibe `Próximos agendamentos`, `Saúde dos agentes`, `Agenda`, `Agentes` nem **ADMINISTRAÇÃO**.
+* **`homolog.restrito`:** mesma estrutura operacional do `op.prod` (com contadores restritos aos seus 3 ambientes), sem **ADMINISTRAÇÃO**.
+* **`consulta`:** vê `Tickets nas últimas 24 horas` e `Meus últimos tickets`; menu exibe **apenas `Tickets`**. **Não** exibe `Rodar um script`, `Saídas`, `Entrada`, `Pasta de Arquivos` nem **ADMINISTRAÇÃO**.
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma (caso somente leitura).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 6** (`CT-02_1.png`) — Painel inicial do `admin`.
+* **Figura 7** (`CT-02_2.png`) — Painel inicial do `op.prod`.
+* **Figura 8** (`CT-02_3.png`) — Painel inicial do `homolog.restrito`.
+* **Figura 9** (`CT-02_4.png`) — Painel inicial do `consulta`.
+
+---
+
+## Caso 04 — `CT-03` — Tela "O Que Eu Posso Fazer"
+
+### 1. Identificador e Título
+`CT-03 — O que eu posso fazer`
+
+### 2. Objetivo
+Validar a tela de autodiagnóstico de permissões (`/default/permissions`), conferindo a nomenclatura atualizada (`Rodar Scripts` e `Consultar Tickets`, CR-018b), o isolamento dos ambientes do perfil restrito e o atalho direto para os cartões de `Rodar um script`.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/default/permissions`
+* **Usuários:** `homolog.restrito`, `consulta` e `admin`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Entre como **`homolog.restrito`** e clique no botão **O que eu posso fazer** no canto superior direito.
+2. Leia os quadros exibidos (perfil, telas/funcionalidades, ambientes e scripts que pode rodar).
+3. Clique no link/botão **Abrir Rodar um script** e confirme o redirecionamento. Clique em **Sair**.
+4. Entre como **`consulta`**, clique em **O que eu posso fazer** e leia o conteúdo do quadro de scripts. Clique em **Sair**.
+5. Entre como **`admin`**, clique em **O que eu posso fazer** e verifique o destaque de acesso administrativo. Clique em **Sair**.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* **`homolog.restrito`:** exibe os quadros do perfil e a frase de orientação para pedir mais acesso; lista **apenas** `CLONE6`, `CLONE7` e `GFPREPROD` (`CLONE1` e `CLONE2` **não aparecem**); funcionalidades com os nomes atuais **`Rodar Scripts`** e **`Consultar Tickets`**; seção de scripts mostra apenas a contagem (`14`) e o link **Abrir Rodar um script** (sem botões repetidos `Rodar em…`), que leva a `/tickets/catalog`.
+* **`consulta`:** informa que ainda não pode rodar scripts e não exibe o termo legado `Disparar Scripts`.
+* **`admin`:** exibe a frase indicando acesso irrestrito de administrador.
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma (caso somente leitura).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 10** (`CT-03_1.png`) — Tela `O que eu posso fazer` (`homolog.restrito`).
+
+---
+
+## Caso 05 — `MASSA` — Preparação da Massa: Tickets Reais Executados pelos Agentes
+
+### 1. Identificador e Título
+`MASSA — Preparação da massa: tickets reais criados pelas telas e executados pelo agente`
+
+### 2. Objetivo
+Criar pela interface web 5 tickets reais de perfis e ambientes distintos (incluindo 4 casos de sucesso e 1 caso de erro real) para servirem de base nos casos de filtragem, visualização de log, reexecução, controle de escopo e quadro Registro (`CT-04` a `CT-25`).
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/tickets/catalog`
+* **Massa em disco (`var/agente0001/inputs/`):** arquivos `clientes_20261022.txt`, `notas_20261022.txt` e `extrato_20261022.csv` presentes no 3067.
+* **Usuários:** `admin`, `homolog.restrito` e `op.prod`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Conferir catálogo:** entre como `admin`, abra **OPERAÇÃO** → **Rodar um script** e confirme a presença dos 14 utilitários do seed. Clique em **Sair**.
+2. **Criar os 3 tickets do `homolog.restrito`:** entre como `homolog.restrito` e crie via **OPERAÇÃO** → **Rodar um script** (anote os números `#<id>` gerados):
+   * **Ticket `ok_hml`:** script `contar_linhas_arquivo`, ambiente `GFPREPROD`, parâmetro **Caminho do arquivo:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/agente0001/inputs/gfpreprod/contar_linhas_arquivo/clientes_20261022.txt` → **Criar ticket** → confirmar no modal.
+   * **Ticket `erro_hml`:** script `contar_linhas_arquivo`, ambiente `GFPREPROD`, parâmetro **Caminho do arquivo:** `/tmp/arquivo_inexistente_homolog.txt` → **Criar ticket** → confirmar no modal.
+   * **Ticket `ok_clone6`:** script `contar_linhas_arquivo`, ambiente `CLONE6`, parâmetro **Caminho do arquivo:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/agente0001/inputs/clone6/contar_linhas_arquivo/notas_20261022.txt` → **Criar ticket** → confirmar no modal.
+   * Clique em **Sair**.
+3. **Criar ticket `ok_prod` do `op.prod`:** entre como `op.prod`, abra **Rodar um script** → `gerar_hash_arquivo` → ambiente `CLONE2` → **Arquivo ou Pasta de Origem:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/agente0001/inputs/clone2/gerar_hash_arquivo/extrato_20261022.csv` → **Algoritmo de Hash:** `sha256` → **Criar ticket** → confirmar no modal. Anote o `#<id>` (`ok_prod`) e clique em **Sair**.
+4. **Criar ticket `ok_admin` do `admin`:** entre como `admin`, abra **Rodar um script** → `gerar_hash_arquivo` → ambiente `CLONE2` → mesmos parâmetros acima → **Criar ticket** → confirmar no modal. Anote o `#<id>` (`ok_admin`).
+5. **Aguardar conclusão:** abra **OPERAÇÃO** → **Tickets** e aguarde os 5 tickets terminarem nos respectivos agentes (`agente0001`, `agente0004`, `agente0002`).
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Os 14 utilitários aparecem nos cartões de `Rodar um script`.
+* Todos os 5 tickets são processados pelos agentes reais:
+  * `ok_hml`, `ok_clone6`, `ok_prod` e `ok_admin` terminam com selo verde **`Deu certo`** (código de retorno `0`).
+  * `erro_hml` termina com selo vermelho **`Deu erro`** (código de retorno diferente de `0`, arquivo inexistente).
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma: os 5 tickets permanecem no histórico como massa base e evidência para os testes seguintes.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* Sem figura própria (os tickets `#1` a `#5` criados aqui aparecem nas telas dos **CT-04** a **CT-09**, **CT-21** e **CT-23**).
+
+---
+
+## Caso 06 — `CT-04` — Rodar um Script (Cartões) e Histórico do Script
+
+### 1. Identificador e Título
+`CT-04 — Rodar um script (cartões) e histórico do script`
+
+### 2. Objetivo
+Validar a visualização dos cartões de rotinas, a busca instantânea no navegador, a exibição condicional do botão **Agendar** conforme permissão, a tela de **Histórico** (resumo + gráfico SVG de 30 dias + tabela numérica) e o bloqueio `403` para o perfil `CONSULTA`.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/tickets/catalog`
+* **Massa prévia:** Tickets da `MASSA` já concluídos.
+* **Usuários:** `homolog.restrito`, `admin` e `consulta`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Entre como **`homolog.restrito`** e clique em **OPERAÇÃO** → **Rodar um script**.
+2. Observe os cartões (descrição, contagem de perguntas, última execução, botões) e verifique se existe botão **Agendar**.
+3. No campo de busca, digite `gerar_hash_arquivo` e verifique a filtragem imediata.
+4. Troque o texto da busca para `nao_existe_xyz_999` e observe o retorno. Limpe a busca.
+5. No cartão de `contar_linhas_arquivo`, clique em **Histórico** e confira resumo, gráfico de 30 dias e tabela de números. Clique em **Sair**.
+6. Entre como **`admin`**, clique em **OPERAÇÃO** → **Rodar um script** e conte se todos os 14 cartões exibem o botão **Agendar**. Clique em **Sair**.
+7. Entre como **`consulta`** e tente abrir diretamente na barra de endereços `http://127.0.0.1:18000/script_scheduling_service/tickets/catalog`.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Cartões exibem descrição, número de perguntas, última execução e botões de ação.
+* Para `homolog.restrito` (sem permissão `MANAGE_SCHEDULES`), o botão **Agendar** **não** aparece; para `admin`, aparece nos **14 cartões**.
+* Busca por `gerar_hash_arquivo` filtra instantaneamente sem recarregar a página; busca sem correspondência exibe a mensagem literal **`Nenhuma rotina corresponde à busca.`**
+* Tela de **Histórico** exibe resumo de execuções, gráfico de barras empilhadas de 30 dias (com legenda e `<title>`) e tabela com os mesmos números.
+* Para `consulta`, o acesso direto retorna **HTTP 403** com a mensagem **`Você não tem permissão para abrir esta página.`**
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma (caso somente leitura).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 11** (`CT-04_1.png`) — `Rodar um script` (`homolog.restrito`).
+* **Figura 12** (`CT-04_2.png`) — Histórico do `contar_linhas_arquivo`.
+
+---
+
+## Caso 07 — `CT-05` — Disparo de Script (Criação de Ticket)
+
+### 1. Identificador e Título
+`CT-05 — Disparo de script (criação de ticket)`
+
+### 2. Objetivo
+Validar o fluxo completo em 3 etapas de criação de ticket (script → ambiente → questionário), restrição de prioridade por perfil (`op.prod` não pode usar prioridade 1), alerta visual e botão vermelho para ambiente de produção, confirmação modal com comando montado, reaproveitamento de respostas da última execução e não criação do ticket quando a modal é cancelada.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/tickets/new`
+* **Usuário logado:** `op.prod` (`<SENHA_INICIAL>`).
+* **Massa prévia:** Ticket `ok_prod` (`gerar_hash_arquivo` em `CLONE2`) já criado pelo `op.prod` na `MASSA`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Entre como **`op.prod`** e acesse diretamente `http://127.0.0.1:18000/script_scheduling_service/tickets/new` (sem informar `script_id`).
+2. **Etapa 1:** na tela **Rodar um script** aberta, localize o cartão `gerar_hash_arquivo` e clique em **Rodar** (ou no link do script).
+3. **Etapa 2:** observe os 5 ambientes listados (`CLONE1`, `CLONE2`, `CLONE6`, `CLONE7`, `GFPREPROD`) com o selo vermelho **`Produção`**. Clique em **`CLONE2`**.
+4. **Etapa 3:**
+   * Confira a lista de opções do campo **Prioridade** e o texto de ajuda abaixo dele (regra de envelhecimento da fila).
+   * Confirme que **não existe** botão separado "Pré-visualizar comando" no formulário (o comando aparece na modal).
+   * Preencha **Arquivo ou Pasta de Origem:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/agente0001/inputs/clone2/gerar_hash_arquivo/extrato_20261022.csv` e **Algoritmo de Hash:** `sha256`.
+   * Clique em **Criar ticket**.
+   > **ATENÇÃO — Ambiente de Produção:** `CLONE2` está marcado como ambiente de produção no cadastro; a janela modal exibirá alerta vermelho e botão de confirmação vermelho.
+5. **Modal de confirmação:** confira a frase-resumo, o alerta **`Ambiente de produção`**, o comando com o caminho relativo do script (`utilitarios/gerar_hash_arquivo.py`) e clique no botão vermelho **Criar ticket** dentro da modal.
+6. Acompanhe o ticket criado (anote o `#<id>`) até terminar em **`Deu certo`**.
+7. **Reaproveitamento da última execução e cancelamento da modal:**
+   * Volte a **Rodar um script** → `gerar_hash_arquivo` → `CLONE2`.
+   * Clique no botão **Usar as respostas da minha última execução**.
+   * Confira que os campos foram preenchidos automaticamente.
+   * Clique em **Criar ticket** para abrir a modal, mas clique em **Cancelar** / **Fechar** (X) sem confirmar.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Passo 1: redireciona para `/tickets/catalog` (`Rodar um script`) listando os 14 utilitários ativos e homologados.
+* Passo 3: os 5 ambientes exibem o selo vermelho **`Produção`**.
+* Passo 4: lista de **Prioridade** do `op.prod` oferece apenas `2, 3, 4` (a prioridade `1` é exclusiva de administradores); texto de ajuda menciona o envelhecimento automático da fila.
+* Passo 5: modal exibe resumo, comando com caminho relativo `utilitarios/gerar_hash_arquivo.py`, alerta vermelho **`Ambiente de produção`** e botão vermelho.
+* Passo 6: exibe mensagem literal **`Ticket #<N> criado com sucesso.`**, abre o detalhe com *O que aconteceu*, *O que fazer agora*, barra de etapas e caminho do script, e conclui com **`Deu certo`** no `agente0002`.
+* Passo 7: exibe o aviso **`Carregamos as respostas da sua última execução. Confira antes de criar; valores sigilosos precisam ser digitados de novo.`** com o caminho `extrato_20261022.csv` preenchido; ao fechar a modal sem confirmar, **nenhum ticket é criado** e a página permanece no formulário de disparo.
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma (o ticket criado serve de referência para o `CT-31`).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 13** (`CT-05_1.png`) — Etapa 1: escolha do script nos cartões.
+* **Figura 14** (`CT-05_2.png`) — Etapa 2: escolha do ambiente.
+* **Figura 15** (`CT-05_3.png`) — Etapa 3: questionário.
+* **Figura 16** (`CT-05_4.png`) — Confirmação do disparo, com resumo e alerta de produção.
+* **Figura 17** (`CT-05_5.png`) — Ticket criado (detalhe).
+* **Figura 18** (`CT-05_6.png`) — Questionário preenchido com a última execução.
+
+---
+
+## Caso 08 — `CT-06` — Lista de Tickets, Filtros e Escopo
+
+### 1. Identificador e Título
+`CT-06 — Lista de tickets, filtros e escopo`
+
+### 2. Objetivo
+Validar a fila de tickets (`/tickets/index`), coluna `Situação` com nomes simples de erro, filtro por situação `Rodando` sobre um ticket real em execução, atualização automática (`Atualizada às HH:MM:SS`), isolamento de ambientes para `homolog.restrito` e ocultação/ignoração de filtro `Solicitante (login)` para o perfil `consulta`.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/tickets/index`
+* **Massa prévia:** Lote de 2 GB em `var/agente0001/inputs/gfpreprod/zipar_arquivos/lote_20261022/` e tickets da `MASSA`.
+* **Usuários:** `admin`, `homolog.restrito` e `consulta`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Iniciar um ticket longo rodando:** entre como **`admin`**, abra **OPERAÇÃO** → **Rodar um script** → `zipar_arquivos` → `GFPREPROD`:
+   * **Pasta de Origem:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/agente0001/inputs/gfpreprod/zipar_arquivos/lote_20261022`
+   * **Arquivo ZIP de Destino:** `/tmp/homolog_ct06.zip`
+   * **Nível de Compressão:** `9`
+   * Clique em **Criar ticket** → confirme na modal. Aguarde ~5–10 s até ficar **`Rodando`** (anote o `#<id>`, usado também no `CT-07`).
+2. **Inspecionar lista como `admin`:**
+   * Clique em **OPERAÇÃO** → **Tickets**.
+   * Confira o nome da coluna (**`Situação`**, não `Status`), a presença do filtro **`Solicitante (login)`** e a descrição em linguagem simples na linha do ticket `erro_hml` (sem código técnico `EXIT_ERROR`).
+   * Em **Situação**, marque apenas **`Rodando`** e clique em **Filtrar**.
+   * Ative a chave **`Atualizar automaticamente`** no cabeçalho da tabela e aguarde 1 ciclo de atualização (~5 s). Clique em **Sair**.
+3. **Conferir escopo do `homolog.restrito`:**
+   * Entre como **`homolog.restrito`** e abra **OPERAÇÃO** → **Tickets**.
+   * Confirme que nenhum ticket de `CLONE1` ou `CLONE2` aparece na tabela. Clique em **Sair**.
+4. **Conferir mascaramento de solicitante no `consulta`:**
+   * Entre como **`consulta`** e abra **OPERAÇÃO** → **Tickets**.
+   * Verifique que o campo **Solicitante (login)** **não** existe no formulário de filtros e anote quantas linhas aparecem.
+   * Acrescente `?requested_by=op.prod` à URL (`http://127.0.0.1:18000/script_scheduling_service/tickets/index?requested_by=op.prod`) e pressione Enter.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Ticket longo de `zipar_arquivos` aparece como **`Rodando`** no agente `agente0001`.
+* `admin` visualiza tickets de todos os ambientes, coluna **`Situação`**, filtro **`Solicitante (login)`** e motivo do erro em texto simples (sem código técnico).
+* Filtro `Rodando` exibe apenas o ticket em execução; chave **`Atualizar automaticamente`** exibe **`Atualizada às HH:MM:SS`**.
+* `homolog.restrito` não enxerga nenhum ticket de `CLONE1` ou `CLONE2`.
+* `consulta` não tem o filtro **Solicitante**, vê solicitantes mascarados como `outra pessoa`, e a URL com `?requested_by=op.prod` é ignorada silenciosamente (devolve exatamente a mesma contagem de linhas).
+
+### 6. Ações de Limpeza / Rollback
+* Mantenha o ticket longo rodando para iniciar imediatamente o `CT-07` (ou cancele-o ao terminar o `CT-07` se ainda estiver executando).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 19** (`CT-06_1.png`) — Lista de tickets (`admin`).
+* **Figura 20** (`CT-06_2.png`) — Filtro pela situação `Rodando`.
+* **Figura 21** (`CT-06_3.png`) — Lista de tickets do `homolog.restrito` (só ambientes do perfil).
+* **Figura 22** (`CT-06_4.png`) — Lista do `consulta` com login alheio na URL (ignorado).
+
+---
+
+## Caso 09 — `CT-07` — Detalhe do Ticket e Visualizador de Log
+
+### 1. Identificador e Título
+`CT-07 — Detalhe do ticket e visualizador de log`
+
+### 2. Objetivo
+Validar a tela de detalhe de ticket em execução e encerrado com erro, o resumo com `Último sinal do servidor`, o download de arquivo `.log`, a proteção contra XSS na exibição do log (marcação HTML escapada como texto puro) e o marcador final `Log completo.` em tickets encerrados.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/tickets/detail/<id>`
+* **Massa prévia:** Ticket longo rodando do `CT-06` e ticket `erro_hml` da `MASSA`.
+* **Usuários:** `admin` e `homolog.restrito`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Detalhe do ticket rodando:** entre como **`admin`** e abra o detalhe do ticket longo do `CT-06` (se já terminou, dispare um novo `zipar_arquivos` com nível `9`).
+   * Confira a frase no quadro superior, as 4 etapas (`Pedido criado`, `Na fila`, `Rodando`, `Terminou`) e o campo **`Último sinal do servidor`** no quadro **Resumo**.
+   * No quadro **Log de execução**, clique em **`Baixar log`**.
+2. **Teste de escape HTML (anti-XSS) no log:**
+   * Entre como **`homolog.restrito`** e abra **OPERAÇÃO** → **Rodar um script** → `contar_linhas_arquivo` → `GFPREPROD`.
+   * No parâmetro **Caminho do arquivo**, informe `/tmp/<script>alert(1)</script><b>teste_xss</b>.txt`.
+   * Clique em **Criar ticket** → confirme na modal → aguarde o ticket encerrar (`Deu erro`) e abra o quadro **Log de execução**.
+3. **Detalhe do ticket com erro (`erro_hml`):**
+   * Abra o detalhe do ticket `erro_hml` da `MASSA`.
+   * Confira os textos de **O que aconteceu**, **O que fazer agora**, **Detalhe técnico** (`FAILED / EXIT_ERROR`) e o status do quadro **Log de execução**.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Ticket rodando: exibe a frase **`Está rodando agora. Começou há …`**, barra de etapas única (sem linha do tempo duplicada) e **`Último sinal do servidor`** no **Resumo**.
+* **Baixar log** faz download do arquivo nomeado `ticket_<id>.log`.
+* No ticket com payload `<script>alert(1)</script><b>teste_xss</b>`, nenhum alerta JavaScript é disparado e nenhum texto fica em negrito: as tags aparecem literalmente como texto plano no log.
+* No ticket `erro_hml`, aparecem **O que aconteceu**, **O que fazer agora**, o detalhe técnico (`FAILED / EXIT_ERROR`) e a indicação **`Log completo.`** no rodapé do visualizador.
+
+### 6. Ações de Limpeza / Rollback
+* Se o ticket longo do `CT-06` ainda estiver rodando, cancele-o pelo botão **Cancelar este pedido** (ou aguarde concluir) antes do `CT-08`.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 23** (`CT-07_1.png`) — Detalhe do ticket rodando, com log.
+* **Figura 24** (`CT-07_2.png`) — Detalhe de ticket que deu erro.
+
+---
+
+## Caso 10 — `CT-08` — Cancelamento de Ticket
+
+### 1. Identificador e Título
+`CT-08 — Cancelamento de ticket`
+
+### 2. Objetivo
+Validar o cancelamento de um ticket em execução (`Rodando`), o comportamento idempotente quando uma segunda aba tenta cancelar o mesmo ticket, o encerramento real do processo pelo agente, o desaparecimento do botão de cancelamento após o término e o cancelamento imediato de um ticket agendado (`Esperando`).
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/tickets/`
+* **Usuário logado:** `admin`.
+* **Massa prévia:** Lote de 2 GB em `var/agente0001/inputs/gfpreprod/zipar_arquivos/lote_20261022/`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Criar um ticket longo (`Rodando`):** dispare `zipar_arquivos` em `GFPREPROD` (origem `.../lote_20261022`, destino `/tmp/homolog_ct08.zip`, nível `9`) e aguarde ficar **`Rodando`**.
+2. **Abrir duas abas no mesmo ticket:** duplique a aba do Chrome na URL `/tickets/detail/<id>` antes de clicar em cancelar.
+3. **Na Aba 1:**
+   * Clique em **`Cancelar este pedido`**.
+   * Leia o texto da janela modal (**`Cancelar o pedido #<id>`**) explicando que o servidor vai parar a execução em alguns segundos.
+   * Clique em **`Sim, cancelar`**.
+4. **Na Aba 2 (aberta antes do cancelamento):**
+   * Clique também em **`Cancelar este pedido`** → **`Sim, cancelar`**.
+5. **Aguardar término no agente:** volte à Aba 1 e aguarde alguns segundos até o status mudar para **`Cancelado`**. Confira que o botão **Cancelar este pedido** não aparece mais.
+6. **Cancelar um ticket agendado (`Esperando`):**
+   * Dispare `contar_linhas_arquivo` em `GFPREPROD` (arquivo `.../clientes_20261022.txt`) preenchendo o campo **Agendar para (opcional)** com uma data/hora **2 horas no futuro**.
+   * No detalhe do ticket criado (status **`Esperando`**), clique em **`Cancelar este pedido`** → leia o texto ("será cancelado na hora") → clique em **`Sim, cancelar`**.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Passo 3 (Aba 1): exibe a mensagem literal **`Cancelamento solicitado ao agente; ele vai encerrar a execução.`**
+* Passo 4 (Aba 2): exibe **`O cancelamento já havia sido solicitado.`** (ou **`O ticket já estava encerrado.`**), sem erro 500.
+* Passo 5: o processo no `agente0001` é encerrado, o ticket muda para **`Cancelado`** (`CANCELLED / CANCEL_USER`) e o botão **Cancelar este pedido** desaparece.
+* Passo 6: o ticket agendado inicia como **`Esperando`** e muda **imediatamente** para **`Cancelado`** após a confirmação.
+* Cada cancelamento grava um evento `TICKET_CANCEL` na Auditoria (validado no `CT-19`).
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma (os dois tickets já encerram como `Cancelado`).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 25** (`CT-08_1.png`) — Confirmação de cancelamento.
+* **Figura 26** (`CT-08_2.png`) — Ticket após o pedido de cancelamento.
+
+---
+
+## Caso 11 — `CT-09` — Reexecução de Ticket
+
+### 1. Identificador e Título
+`CT-09 — Reexecução de ticket`
+
+### 2. Objetivo
+Validar a reexecução direta de um ticket concluído (`Rodar de novo com as mesmas respostas`), a criação do vínculo `Ticket original ↔ Reexecuções deste ticket`, o bloqueio com retorno ao formulário quando o cadastro do script ganha um novo parâmetro obrigatório e a ocultação do botão em tickets de terceiros.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/tickets/detail/<id>`
+* **Massa prévia:** Ticket `ok_prod` (criado por `op.prod` na `MASSA`, `gerar_hash_arquivo` em `CLONE2`) e ticket `ok_admin` (criado por `admin`).
+* **Usuários:** `op.prod` e `admin`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Reexecução direta válida:**
+   * Entre como **`op.prod`** e abra o detalhe do ticket `ok_prod`.
+   * Clique em **`Rodar de novo com as mesmas respostas`**.
+   * Confira na modal o aviso de que um novo pedido será criado com as mesmas respostas e clique em **`Sim, rodar de novo`**.
+   * Volte ao detalhe do ticket original `ok_prod` e confira a seção **Reexecuções**. Clique em **Sair**.
+2. **Simular alteração incompatível no cadastro do script:**
+   * Entre como **`admin`**, abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → na linha de `gerar_hash_arquivo`, clique em **Parâmetros**.
+   * Adicione o vínculo do parâmetro `termo_busca` marcado como **Obrigatório** e clique em **Salvar**. Clique em **Sair**.
+3. **Tentar reexecutar após mudança no cadastro:**
+   * Entre como **`op.prod`**, abra novamente o detalhe de `ok_prod` e clique em **`Rodar de novo com as mesmas respostas`** → **`Sim, rodar de novo`**.
+4. **Verificar ocultação em ticket de terceiros:**
+   * Ainda como `op.prod`, abra o detalhe do ticket `ok_admin` (criado por `admin` em `CLONE2`) e confira os botões no topo direito. Clique em **Sair**.
+5. **Restaurar o cadastro (rollback obrigatório):**
+   * Entre como **`admin`**, abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Parâmetros** de `gerar_hash_arquivo` → remova o vínculo temporário de `termo_busca` (mantendo apenas `arq_origem` e `tipo_hash`) → clique em **Salvar**.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Passo 1: cria o novo ticket imediatamente com a mensagem literal **`Ticket #<N> criado como reexecução do ticket #<orig>.`**; o ticket original passa a listar `#<N>` na seção **Reexecuções**.
+* Passo 3: detecta o novo parâmetro obrigatório ausente, **não cria ticket** e redireciona para o formulário de disparo (`/tickets/new?rerun=<orig>`) com aviso explicativo e respostas anteriores pré-carregadas.
+* Passo 4: em ticket criado por outro usuário (`ok_admin`), o botão **Rodar de novo com as mesmas respostas** **não** aparece.
+
+### 6. Ações de Limpeza / Rollback
+* **Obrigatório (Passo 5):** remover o vínculo temporário `termo_busca` do script `gerar_hash_arquivo`, deixando apenas `arq_origem` e `tipo_hash`.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 27** (`CT-09_1.png`) — Confirmação de reexecução.
+* **Figura 28** (`CT-09_2.png`) — Ticket criado por reexecução.
+
+---
+
+## Caso 12 — `CT-10` — Perfil Somente Leitura (`consulta`)
+
+### 1. Identificador e Título
+`CT-10 — Perfil somente leitura (consulta)`
+
+### 2. Objetivo
+Confirmar que um usuário do perfil `CONSULTA` visualiza tickets e logs dos seus ambientes liberados, mas não possui nenhuma ação de escrita (cancelamento, reexecução ou disparo) nem pela interface nem por acesso direto à URL.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
+* **Usuário logado:** `consulta` (`<SENHA_INICIAL>`).
+* **Massa prévia:** Tickets da `MASSA` concluídos.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Faça login como **`consulta`**.
+2. Clique em **OPERAÇÃO** → **Tickets** e verifique que os tickets dos ambientes liberados aparecem na lista.
+3. Clique no ticket `ok_hml` (`#1`) para abrir o detalhe e verifique o quadro **Log de execução** e os botões do cabeçalho.
+4. Digite diretamente na barra de endereços `http://127.0.0.1:18000/script_scheduling_service/tickets/new` e pressione Enter.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Lista de tickets carrega normalmente nos ambientes liberados ao perfil `CONSULTA`.
+* Tela de detalhe exibe o log completo, porém **sem** o botão **Cancelar este pedido** e **sem** o botão **Rodar de novo com as mesmas respostas**.
+* Acesso direto a `/tickets/new` retorna **HTTP 403** com a mensagem **`Você não tem permissão para abrir esta página.`**
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma (caso somente leitura).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 29** (`CT-10_1.png`) — Lista de tickets do `consulta`.
+* **Figura 30** (`CT-10_2.png`) — Detalhe sem ações para o `consulta`.
+* **Figura 31** (`CT-10_3.png`) — Página de acesso negado (`403`) no disparo.
+
+---
+
+## Caso 13 — `CT-11` — Gestão de Ambientes
+
+### 1. Identificador e Título
+`CT-11 — Gestão de Ambientes`
+
+### 2. Objetivo
+Validar o ciclo CRUD completo de ambientes (`/admin_environments/`): validação de espaços no identificador, unicidade de nome traduzida pelo nome lógico da constraint, flag `Ambiente de produção`, edição sem mudança preservando o quadro `Registro`, aceitação de DSN no formato `host/serviço` (sem porta, CR-018g) e confirmação de impacto na desativação.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/admin_environments/index`
+* **Usuário logado:** `admin` (`<SENHA_NOVA_ADMIN>`).
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Entre como **`admin`** e clique em **ADMINISTRAÇÃO** → **Gestão de Ambientes**. Observe os 5 ambientes ativos e a coluna **Produção**.
+2. **Testar identificador inválido com espaços:**
+   * Clique em **Novo ambiente**.
+   * Em **Nome**, digite `  AMBIENTE_ESPACO  ` (com espaços ao redor) ou `AMB COM ESPACO`, preencha **Descrição:** `Teste invalido` e clique em **Salvar**.
+3. **Incluir ambiente válido:**
+   * Preencha **Nome:** `HOMOLOG_<AAAAMMDD>_<HHMM>` (ex.: `HOMOLOG_20261207_1436`), **Descrição:** `Ambiente de teste da homologação`, **Conexão:** `10.129.177.188:1521/GFPR`.
+   * Observe que a caixa **Ambiente de produção** nasce **desmarcada** (CR-017a). Clique em **Salvar**.
+4. **Testar nome duplicado:**
+   * Clique novamente em **Novo ambiente**, informe o **mesmo nome** `HOMOLOG_<AAAAMMDD>_<HHMM>`, preencha **Descrição:** `Duplicado` e clique em **Salvar**.
+5. **Alterar e salvar sem mudança (teste do quadro Registro):**
+   * Volte à lista, clique em **Editar** no ambiente `HOMOLOG_<AAAAMMDD>_<HHMM>`, altere **Descrição** para `Ambiente alterado na homologação` e clique em **Salvar**.
+   * Abra **Editar** novamente, anote data/hora de **Última alteração** no quadro **Registro** e clique em **Salvar** **sem alterar nenhum campo**. Reabra **Editar** e compare **Última alteração**.
+6. **Validar DSN sem porta e flag `Ambiente de produção` em `GFPREPROD`:**
+   * Na lista, clique em **Editar** em `GFPREPROD` (observe que **Conexão** está no formato `10.129.177.188/GFPR`, sem porta, e **Ambiente de produção** está marcada).
+   * **Desmarque** `Ambiente de produção` e clique em **Salvar**.
+   * Reabra `GFPREPROD`, **marque novamente** `Ambiente de produção` e clique em **Salvar**.
+7. **Testar modal de desativação e desativar o ambiente temporário:**
+   * Abra `GFPREPROD` → clique em **Desativar** → confira a janela modal mostrando o impacto (scripts/perfis/regras) → clique em **Cancelar** (não desative `GFPREPROD`!).
+   * Abra `HOMOLOG_<AAAAMMDD>_<HHMM>` → clique em **Desativar** → confirme na modal.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Passo 2: recusa o nome com espaços e exibe alerta no topo (**`Alguns campos precisam de correção.`**) e no campo.
+* Passo 3: ambiente `HOMOLOG_<AAAAMMDD>_<HHMM>` salvo com sucesso, com `Ambiente de produção` desmarcada.
+* Passo 4: recusa a duplicidade exibindo mensagem de campo traduzida (`Já existe um ambiente com este nome.`), sem exibir erro `ORA-00001`.
+* Passo 5: alteração grava normalmente; salvar sem nenhuma mudança **não** altera o carimbo de **Última alteração** no quadro **Registro**.
+* Passo 6: `GFPREPROD` salva normalmente nos dois sentidos com DSN `host/serviço` sem porta (CR-018g) e volta marcado como **Produção**.
+* Passo 7: modal de desativação lista o impacto antes de confirmar; `HOMOLOG_<AAAAMMDD>_<HHMM>` fica `Inativo` (preservado como evidência para o `CT-23`).
+
+### 6. Ações de Limpeza / Rollback
+* Garanta que `GFPREPROD` voltou marcado como **Ambiente de produção** e **Ativo**, e que `HOMOLOG_<AAAAMMDD>_<HHMM>` foi deixado **Inativo**.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 32** (`CT-11_1.png`) — Lista de ambientes.
+* **Figura 33** (`CT-11_2.png`) — Identificador com espaços recusado.
+* **Figura 34** (`CT-11_3.png`) — Nome de ambiente repetido recusado.
+* **Figura 35** (`CT-11_4.png`) — Ambiente com a caixa `Ambiente de produção`.
+* **Figura 36** (`CT-11_5.png`) — Confirmação de desativação de ambiente.
+
+---
+
+## Caso 14 — `CT-12` — Gestão de Perfis e Matriz de Permissões
+
+### 1. Identificador e Título
+`CT-12 — Gestão de Perfis e matriz de permissões`
+
+### 2. Objetivo
+Validar a listagem dos perfis do seed em português (`ADMINISTRADOR`, `OPERADOR`, `CONSULTA`) + `HOMOLOG_RESTRITO`, a proteção contra auto-desativação ou remoção de acesso administrativo do próprio perfil, a pré-visualização de alterações na Matriz de Permissões (`+código` / `-amb:nome`) e a abertura automática da matriz ao criar um novo perfil (CR-018b).
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/admin_profiles/index`
+* **Usuário logado:** `admin` (`<SENHA_NOVA_ADMIN>`).
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Clique em **ADMINISTRAÇÃO** → **Gestão de Perfis** e confira que aparecem `ADMINISTRADOR`, `OPERADOR`, `CONSULTA` e `HOMOLOG_RESTRITO`.
+2. **Conferir impacto de desativação:** clique em **Editar** no perfil `CONSULTA` → clique em **Desativar** → leia na modal quem será afetado (usuário `consulta`) → clique em **Cancelar** (não desative!).
+3. **Testar Matriz de Permissões sem salvar (revisão cancelada):**
+   * Na lista, clique em **Permissões** na linha do perfil `HOMOLOG_RESTRITO`.
+   * Na aba **Funcionalidades**, marque `VIEW_AUDIT` (`Auditoria`).
+   * Na aba **Ambientes**, desmarque `CLONE7`.
+   * Observe o contador de alterações pendentes (`2 alterações pendentes`) e clique em **Revisar e salvar**.
+   * Confira o resumo na janela modal (`+VIEW_AUDIT`, `-amb:CLONE7`) e clique em **Cancelar** para manter a matriz inalterada.
+4. **Testar proteções do próprio perfil (`ADMINISTRADOR`):**
+   * Na lista, clique em **Editar** em `ADMINISTRADOR`.
+   * Tente desmarcar **Perfil de administrador** e salvar, e verifique que não é permitido desativar o próprio perfil nem remover o último acesso administrativo.
+5. **Incluir novo perfil (abertura imediata da matriz) e desativar ao final:**
+   * Clique em **Novo perfil**, preencha **Nome:** `HOMOLOG_<AAAAMMDD>_P<HHMM>`, **Descrição:** `Perfil temporário da homologação`, clique em **Salvar**.
+   * Confirme o redirecionamento automático para `/admin_profiles/matrix/<id>` com mensagem de perfil criado.
+   * Volte à lista de perfis, abra **Editar** em `HOMOLOG_<AAAAMMDD>_P<HHMM>`, clique em **Desativar** e confirme.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Lista exibe `ADMINISTRADOR`, `OPERADOR`, `CONSULTA` e `HOMOLOG_RESTRITO`.
+* Modal de desativação informa exatamente quantos e quais usuários ativos serão afetados.
+* Matriz de permissões exibe o contador de pendências ao vivo e a modal de revisão lista as alterações no formato `+VIEW_AUDIT` / `-amb:CLONE7`.
+* O sistema bloqueia remover o acesso administrativo ou desativar o próprio perfil (`Não pode ficar sem nenhum administrador ativo.`).
+* Incluir um perfil redireciona imediatamente para a matriz de permissões daquele perfil (CR-018b).
+
+### 6. Ações de Limpeza / Rollback
+* Garanta que a revisão da matriz do `HOMOLOG_RESTRITO` foi **cancelada** (sem salvar) e que o perfil temporário `HOMOLOG_<AAAAMMDD>_P<HHMM>` foi **desativado**.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 37** (`CT-12_1.png`) — Lista de perfis.
+* **Figura 38** (`CT-12_2.png`) — Desativação de perfil com usuários afetados.
+* **Figura 39** (`CT-12_3.png`) — Matriz de permissões (aba Ambientes).
+* **Figura 40** (`CT-12_4.png`) — Revisão das alterações da matriz.
+* **Figura 41** (`CT-12_5.png`) — Perfil incluído: matriz aberta na hora.
+
+---
+
+## Caso 15 — `CT-13` — Tela "Quem Pode o Quê"
+
+### 1. Identificador e Título
+`CT-13 — Quem pode o quê`
+
+### 2. Objetivo
+Validar o relatório de auditoria de acessos (`/admin_profiles/who_can`) nas visões **Por script** e **Por ambiente**, os textos atualizados (`tem Rodar Scripts…`, sem `Disparar Scripts`), o link direto do perfil para sua matriz e o bloqueio `403` para não administradores.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/admin_profiles/who_can`
+* **Usuários:** `admin` e `op.prod`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Entre como **`admin`**, abra **ADMINISTRAÇÃO** → **Gestão de Perfis** e clique no botão **Quem pode o quê** (canto superior direito).
+2. **Consulta por script:** selecione o script `contar_linhas_arquivo` e clique em **Consultar**.
+   * Observe os perfis ativos listados, o motivo (`tem Rodar Scripts…`), os ambientes e os usuários ativos.
+   * Clique no nome do perfil `HOMOLOG_RESTRITO` na tabela e confirme que abre a matriz de permissões daquele perfil.
+3. **Consulta por ambiente:** volte para **Quem pode o quê**, troque para a aba/modo **Por ambiente**, selecione `GFPREPROD` e clique em **Consultar**. Clique em **Sair**.
+4. **Bloqueio de não administrador:** entre como **`op.prod`** e acesse diretamente `http://127.0.0.1:18000/script_scheduling_service/admin_profiles/who_can`.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Consulta por script lista `ADMINISTRADOR`, `OPERADOR` e `HOMOLOG_RESTRITO`, motivo usando **`Rodar Scripts`** (nunca `Disparar Scripts`), ambientes e usuários ativos.
+* Clicar no nome do perfil redireciona para `/admin_profiles/matrix/<id>`.
+* Consulta por ambiente lista corretamente quem pode rodar quais scripts em `GFPREPROD`.
+* Para `op.prod`, retorna **HTTP 403** (`Você não tem permissão para abrir esta página.`).
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma (caso somente leitura).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 42** (`CT-13_1.png`) — `Quem pode o quê`: perfis que podem rodar `contar_linhas_arquivo`.
+
+---
+
+## Caso 16 — `CT-14` — Gestão de Usuários (Bloqueio, Desbloqueio e Redefinição de Senha)
+
+### 1. Identificador e Título
+`CT-14 — Gestão de Usuários`
+
+### 2. Objetivo
+Validar o bloqueio automático de conta após 5 falhas consecutivas de login, o filtro `Bloqueados`, a redefinição de senha com política de complexidade, a rejeição de caracteres de controle em texto livre, o desbloqueio administrativo, a confirmação de desativação e a ausência de botão `Desativar` no próprio usuário logado.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/default/login` e `/admin_users/index`
+* **Usuários:** `consulta` (`<SENHA_INICIAL>`), `admin` (`<SENHA_NOVA_ADMIN>`) e `op.prod`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Provocar bloqueio real da conta `consulta`:**
+   > **ATENÇÃO:** Este passo bloqueia propositalmente o usuário `consulta` por 15 minutos e em seguida o desbloqueia como `admin`. Nunca faça isso com o único `admin` ativo!
+   * Na tela de login, tente entrar com **Usuário:** `consulta` e **Senha:** `SenhaErrada01!` **5 vezes seguidas**. Na 5ª (ou 6ª) tentativa, observe a mensagem de conta bloqueada.
+2. **Inspecionar lista e filtro `Bloqueados` como `admin`:**
+   * Entre como **`admin`** e abra **ADMINISTRAÇÃO** → **Gestão de Usuários**.
+   * Confira os 4 usuários (`admin`, `op.prod`, `consulta`, `homolog.restrito`).
+   * Em filtros, selecione **Situação / Bloqueio:** `Bloqueados` e clique em **Filtrar**. Confirme que `consulta` aparece como bloqueado.
+3. **Desbloquear `consulta`:**
+   * Clique em **Editar** em `consulta` (ou no botão **Desbloquear**), clique em **Desbloquear** e confirme.
+4. **Testar validações em `op.prod`:**
+   * Abra **Editar** no usuário `op.prod`.
+   * Clique em **Desativar** → observe a modal de confirmação → clique em **Cancelar** (não desative!).
+   * Na seção **Redefinir senha**, informe uma senha fraca (`123`) e clique em **Redefinir senha** — observe a recusa explicativa.
+   * Redefina a senha de `op.prod` para a própria **`<SENHA_INICIAL>`** (para manter a senha documentada intacta) e confirme que a senha não aparece em texto claro na tela.
+   * No campo **Nome**, tente salvar texto com caractere de controle (ex.: quebra/tabulação via colagem) se testável, confirmando a rejeição de controle.
+5. **Confirmar proteção do próprio usuário:**
+   * Abra **Editar** no próprio usuário `admin` e confirme que **não existe** o botão **Desativar**. Clique em **Sair**.
+6. **Confirmar retorno do `consulta`:**
+   * Na tela de login, entre com `consulta` e `<SENHA_INICIAL>`. Clique em **Sair**.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Após 5 falhas, o `consulta` recebe mensagem de conta bloqueada (**`Houve muitas tentativas com a senha errada. Espere … minutos ou peça ao administrador para desbloquear.`**).
+* Filtro `Bloqueados` exibe o usuário `consulta`; botão **Desbloquear** libera a conta imediatamente com mensagem de sucesso.
+* Senha fora da política é recusada com explicação dos requisitos; senha válida é aceita sem nunca aparecer na tela.
+* Próprio usuário `admin` não exibe botão **Desativar**.
+* Usuário `consulta` volta a entrar normalmente com `<SENHA_INICIAL>`.
+
+### 6. Ações de Limpeza / Rollback
+* Garanta que `consulta` foi **desbloqueado** e testado no login, e que `op.prod` permanece **Ativo** com `<SENHA_INICIAL>`.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 43** (`CT-14_1.png`) — Lista de usuários.
+* **Figura 44** (`CT-14_2.png`) — Edição de usuário.
+
+---
+
+## Caso 17 — `CT-15` — Dicionário de Parâmetros
+
+### 1. Identificador e Título
+`CT-15 — Dicionário de Parâmetros`
+
+### 2. Objetivo
+Validar a listagem do Dicionário de Parâmetros (`/admin_parameters/`), a criação de parâmetro sigiloso (`sensitive = Y`) com alerta de credenciais, o testador interativo de regex (`Testar`) e o bloqueio de desativação para parâmetros em uso por scripts ativos.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/admin_parameters/index`
+* **Usuário logado:** `admin` (`<SENHA_NOVA_ADMIN>`).
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Entre como **`admin`** e clique em **ADMINISTRAÇÃO** → **Gestão de Parâmetros**. Confira os parâmetros do seed (`arq_origem`, `caminho_arquivo`, `tipo_hash`, etc.).
+2. **Criar um parâmetro sigiloso com regex:**
+   * Clique em **Novo parâmetro**.
+   * Preencha:
+     * **Código:** `documento_cliente_hml`
+     * **Rótulo:** `Documento do Cliente (Homolog)`
+     * **Tipo de componente:** `TEXT` (Texto)
+     * **Expressão regular de validação:** `^[0-9]{11}$`
+     * Marque a caixa **Valor sigiloso** (observe o aviso sobre credenciais e irreversibilidade).
+   * Clique em **Salvar**.
+3. **Testar a regex na tela de edição:**
+   * Reabra **Editar** em `documento_cliente_hml`.
+   * No campo de teste da regex, digite `12345678901` e clique em **Testar** (valor válido).
+   * Troque para `abc123` e clique em **Testar** (valor inválido).
+4. **Verificar proteção de parâmetro em uso:**
+   * Volte à lista e abra **Editar** no parâmetro `caminho_arquivo` (vinculado ao script ativo `contar_linhas_arquivo`).
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Parâmetro `documento_cliente_hml` salvo com sucesso e exibindo o aviso de parâmetro sigiloso.
+* Botão **Testar** aceita `12345678901` e recusa `abc123` com mensagem clara.
+* Em `caminho_arquivo`, o botão **Desativar** **não** aparece e há um aviso explicando que ele é usado por script ativo (e o que fazer antes de desativar).
+
+### 6. Ações de Limpeza / Rollback
+* O parâmetro `documento_cliente_hml` fica cadastrado sem vínculo com scripts como evidência (será reutilizado no `CT-24` para validar que `Valor sigiloso` não volta atrás).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 45** (`CT-15_1.png`) — Lista de parâmetros.
+* **Figura 46** (`CT-15_2.png`) — Parâmetro sigiloso.
+* **Figura 47** (`CT-15_3.png`) — Parâmetro usado por script ativo (sem `Desativar`, com aviso).
+
+---
+
+## Caso 18 — `CT-16` — Gestão de Scripts, Homologação e Vínculo de Parâmetros
+
+### 1. Identificador e Título
+`CT-16 — Gestão de Scripts, homologação e vínculo de parâmetros`
+
+### 2. Objetivo
+Validar as regras de segurança de caminho de arquivo de script (`path_file` relativo à pasta base `scripts_ambiente/`, CR-023), a recusa de caminhos inseguros (`./`, `..`, diretórios do sistema, pasta do SSS, barra final), a recusa do nome reservado `App`, a nota de conferência pelo agente em caminho inexistente no nó web, a tela de **Homologação** por ambiente e a tela de **Parâmetros** com prévia do comando.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/admin_scripts/index`
+* **Usuário logado:** `admin` (`<SENHA_NOVA_ADMIN>`).
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Clique em **ADMINISTRAÇÃO** → **Gestão de Scripts**. Confira que os 14 utilitários aparecem com caminho relativo (`utilitarios/...`).
+2. Abra **Editar** em `contar_linhas_arquivo` (caminho atual: `utilitarios/contar_linhas_arquivo.sh`) e leia o texto de ajuda abaixo do campo **Arquivo do script** (exemplos de caminho relativo e absoluto).
+3. **Testar caminhos inválidos/proibidos (um por vez, clicando em Salvar):**
+   * `./contar_linhas_arquivo.sh`
+   * `/opt/automacoes/../scripts/contar.sh`
+   * `utilitarios/../contar.sh`
+   * `/etc/passwd`
+   * `/opt/automacoes/scripts/`
+   * `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/src/sss/x.py`
+4. **Testar nome reservado:** abra **Novo script**, digite **Nome:** `App`, preencha os demais obrigatórios e clique em **Salvar**.
+5. **Testar arquivo inexistente no nó web:** reabra **Editar** em `contar_linhas_arquivo`, troque **Arquivo do script** para `/opt/automacoes/scripts/nao_existe_neste_no.sh` e clique em **Salvar**.
+6. **Restaurar caminho original (obrigatório):** reabra **Editar** em `contar_linhas_arquivo`, volte **Arquivo do script** para `utilitarios/contar_linhas_arquivo.sh` e clique em **Salvar**.
+7. **Conferir Homologação e Vínculo de Parâmetros:**
+   * Na lista, clique em **Homologação** em `contar_linhas_arquivo` e confirme os 5 ambientes ativos marcados.
+   * Clique em **Parâmetros** em `contar_linhas_arquivo` e confira os parâmetros vinculados e a prévia do comando montado.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Cada caminho proibido do Passo 3 é recusado com mensagem literal específica:
+  * `./...` e `.../`: **`Escreva o caminho sem // repetida, sem ./ e sem / no fim.`**
+  * `..`: **`O caminho não pode conter '..'.`**
+  * `/etc/passwd`: **`Scripts não podem ficar em pastas do sistema (/bin, /sbin, /usr, /lib, /etc, /boot, /proc, /sys, /dev, /root).`**
+  * Pasta da aplicação: **`Scripts não podem ficar na pasta da aplicação do SSS, que é trocada a cada atualização. Use outra pasta.`**
+* Nome `App` é recusado com **`Este nome é reservado pelo sistema. Escolha outro.`**
+* Caminho válido que não existe no nó web (`/opt/automacoes/scripts/nao_existe_neste_no.sh`) **é salvo** exibindo a nota informativa de que o agente confere o arquivo na execução (CR-011).
+* Telas **Homologação** (5 ambientes ativos) e **Parâmetros** (com prévia do comando) carregam corretamente.
+
+### 6. Ações de Limpeza / Rollback
+* **Obrigatório (Passo 6):** restaurar **Arquivo do script** de `contar_linhas_arquivo` para `utilitarios/contar_linhas_arquivo.sh`.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 48** (`CT-16_1.png`) — Lista de scripts.
+* **Figura 49** (`CT-16_2.png`) — Edição de script com caminho completo.
+* **Figura 50** (`CT-16_3.png`) — Script salvo com a nota de conferência pelo agente.
+* **Figura 51** (`CT-16_4.png`) — Homologação por ambiente.
+* **Figura 52** (`CT-16_5.png`) — Vínculo de parâmetros.
+
+---
+
+## Caso 19 — `CT-17` — Regras de Agendamento
+
+### 1. Identificador e Título
+`CT-17 — Regras de Agendamento`
+
+### 2. Objetivo
+Validar criação de regra de agendamento em etapas (script → ambiente → recorrência/parâmetros), validação de expressões CRON inválidas e datas impossíveis (`31/02`), cálculo em tempo real da prévia `Próximas execuções`, filtro de ambiente em lista suspensa, pausa com confirmação e retomada com recálculo da próxima execução.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/schedules/index`
+* **Usuário logado:** `admin` (`<SENHA_NOVA_ADMIN>`).
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Clique em **ADMINISTRAÇÃO** → **Regras de Agendamento** e clique em **Nova regra**.
+2. **Etapa 1:** use a busca e selecione o script `contar_linhas_arquivo`.
+3. **Etapa 2:** na lista de ambientes clicáveis (5 ambientes), selecione **`GFPREPROD`**.
+4. **Testar validações CRON:**
+   * Preencha **Nome da regra:** `HOMOLOG_<AAAAMMDD>_DIARIA_<HHMM>`.
+   * Em **Tipo de recorrência**, escolha **`CRON`**.
+   * Em **Expressão CRON**, digite `61 * * * *` e observe a prévia/erro (ou clique em **Incluir regra**).
+   * Troque **Expressão CRON** para `0 8 31 2 *` (31 de fevereiro) e observe o erro.
+5. **Criar regra diária válida para disparar em 3–5 minutos:**
+   * Troque **Tipo de recorrência** para **`Diária` (`DAILY`)**.
+   * Em **Horário**, informe o horário atual do servidor somado de **4 minutos** (ex.: se agora são `14:46`, informe `14:50`).
+   * Confira o quadro **Próximas execuções** exibindo as datas calculadas.
+   * No cartão **Parâmetros**, preencha **Caminho do arquivo:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/agente0001/inputs/gfpreprod/contar_linhas_arquivo/clientes_20261022.txt`.
+   * Clique em **Incluir regra**.
+6. **Validar lista, filtro, pausa e retomada:**
+   * Na lista de **Regras de Agendamento**, verifique que o filtro **Ambiente** é uma lista suspensa (`select`) e não texto livre.
+   * Filtre pela regra criada, clique em **Pausar** → leia a modal de confirmação → clique em **Confirmar** (observe a situação mudar para `Pausado`).
+   * Clique em **Ativar** (retomar) para deixar a regra ativa novamente antes do horário programado (usada no `CT-18`).
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* `61 * * * *` recusado com **`Campo minuto: 61 fora da faixa 0–59.`**
+* `0 8 31 2 *` recusado com **`A expressão não ocorre nos próximos 1461 dias a partir do início.`**
+* Prévia **Próximas execuções** exibe datas/horários coerentes com a regra diária.
+* Regra `HOMOLOG_<AAAAMMDD>_DIARIA_<HHMM>` salva com sucesso; pausar muda status para **`Pausado`** com mensagem de confirmação; retomar recalcula `Próxima execução` e reativa a regra.
+
+### 6. Ações de Limpeza / Rollback
+* **Deixe a regra ATIVA** para o `CT-18` (ela será pausada definitivamente no `ENCERRAMENTO`).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 53** (`CT-17_1.png`) — Nova regra: escolha do script.
+* **Figura 54** (`CT-17_2.png`) — Nova regra: escolha do ambiente.
+* **Figura 55** (`CT-17_3.png`) — Edição de regra com prévia.
+* **Figura 56** (`CT-17_4.png`) — Lista de regras de agendamento.
+* **Figura 57** (`CT-17_5.png`) — Confirmação de pausa.
+
+---
+
+## Caso 20 — `CT-18` — Agenda dos Próximos 7 Dias e Disparo Automático
+
+### 1. Identificador e Título
+`CT-18 — Agenda dos próximos 7 dias`
+
+### 2. Objetivo
+Validar a tela **OPERAÇÃO** → **Agenda** (`/schedules/agenda`), o link da regra para seu formulário, o bloqueio `403` para perfis sem `MANAGE_SCHEDULES` (`op.prod`) e o desdobro real da regra do `CT-17` pelo agente, gerando um ticket automático com selo `agend.` na fila.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/schedules/agenda`
+* **Massa prévia:** Regra ativa `HOMOLOG_<AAAAMMDD>_DIARIA_<HHMM>` criada no `CT-17` programada para rodar nos próximos minutos.
+* **Usuários:** `admin` e `op.prod`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Entre como **`admin`** e clique em **OPERAÇÃO** → **Agenda**.
+2. Confira que a regra `HOMOLOG_<AAAAMMDD>_DIARIA_<HHMM>` aparece listada nos próximos 7 dias com a recorrência em palavras e o aviso de que a agenda é uma previsão.
+3. Clique no nome da regra e confirme que abre `/schedules/form/<id>`. Clique em **Sair**.
+4. **Testar bloqueio para `op.prod`:** entre como **`op.prod`** e acesse diretamente `http://127.0.0.1:18000/script_scheduling_service/schedules/agenda`. Clique em **Sair**.
+5. **Confirmar geração real do ticket agendado:**
+   * Aguarde passar o horário configurado no `CT-17` (+ ~15 segundos).
+   * Entre como **`admin`**, clique em **OPERAÇÃO** → **Tickets**, filtre por **Origem:** `Agendamento` e clique em **Filtrar**.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Tela **Agenda** exibe a regra ativa com recorrência legível em português e link funcional para `/schedules/form/<id>`.
+* Acesso direto de `op.prod` a `/schedules/agenda` retorna **HTTP 403**.
+* Na fila de tickets filtrada por **Origem = Agendamento**, aparece o ticket criado automaticamente no horário exato da regra, exibindo o selo **`agend.`** e terminando em **`Deu certo`** no `agente0001`.
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma agora (a regra permanece ativa até o `CT-24` / `CT-27` e é pausada no `ENCERRAMENTO`).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 58** (`CT-18_1.png`) — Agenda dos próximos 7 dias.
+* **Figura 59** (`CT-18_2.png`) — Ticket criado pela regra de agendamento (selo `agend.`).
+
+---
+
+## Caso 21 — `CT-19` — Auditoria: Trilha, Filtros e Exportação CSV
+
+### 1. Identificador e Título
+`CT-19 — Auditoria: trilha, filtros e exportação CSV`
+
+### 2. Objetivo
+Validar a tela **ADMINISTRAÇÃO** → **Auditoria** (`/audit/index`) separada do painel **Agentes**, os nomes simples de ações/entidades com código ao lado (CR-018b), os registros `TICKET_CANCEL` do `CT-08`, a trava de período acima de 90 dias sem filtro seletivo, a exportação CSV (`;` e cabeçalho em português) e a auto-auditoria da exportação (`AUDIT_EXPORT`).
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/audit/index`
+* **Usuário logado:** `admin` (`<SENHA_NOVA_ADMIN>`).
+* **Massa prévia:** Cancelamentos realizados no `CT-08`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Clique em **ADMINISTRAÇÃO** → **Auditoria**. Confirme que não há aba `Agentes` aqui (ela fica em **OPERAÇÃO** → **Agentes**) e que a lista exibe ações em nome simples com o código técnico ao lado.
+2. **Filtrar por cancelamento:** no campo **Ação**, selecione **`Cancelamento de ticket`** (`TICKET_CANCEL`) e clique em **Filtrar**. Confira os cancelamentos do `CT-08`.
+3. **Testar limite de 90 dias:** clique em **Limpar**, preencha **De** com uma data **120 dias atrás** (deixando **Ator** vazio) e clique em **Filtrar**.
+4. **Período longo com filtro seletivo:** mantendo a data de 120 dias atrás, preencha **Ator:** `admin` e clique em **Filtrar**.
+5. **Exportar CSV:** clique no botão **Exportar CSV**, salve o arquivo baixado e abra-o em um editor de texto simples.
+6. **Confirmar auto-auditoria:** limpe os filtros, filtre **Ação** por `Exportação de auditoria` (`AUDIT_EXPORT`) e clique em **Filtrar**.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Cancelamentos do `CT-08` aparecem como `Cancelamento de ticket` (`TICKET_CANCEL`), um registro por pedido.
+* Período acima de 90 dias sem filtro seletivo é recusado com mensagem clara; informando `Ator = admin`, a consulta é aceita.
+* Arquivo exportado tem o nome `auditoria_AAAAMMDD_HHMMSS.csv`, separador `;`, cabeçalho exato `ID;Data/hora;Ator;IP de origem;Ação;Entidade;ID da entidade;Detalhe` e mantém os códigos técnicos das ações (`LOGIN_OK`, `TICKET_CANCEL`, etc.).
+* A própria exportação fica gravada na trilha como **`AUDIT_EXPORT`**, registrando os filtros aplicados e a quantidade de linhas exportadas.
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma (caso somente leitura).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 60** (`CT-19_1.png`) — Trilha de auditoria.
+* **Figura 61** (`CT-19_2.png`) — Filtro por ação `TICKET_CANCEL`.
+* **Figura 62** (`CT-19_3.png`) — Período acima do limite.
+* **Figura 63** (`CT-19_4.png`) — Exportação registrada na trilha.
+
+---
+
+## Caso 22 — `CT-20` — Painel de Agentes
+
+### 1. Identificador e Título
+`CT-20 — Painel de agentes`
+
+### 2. Objetivo
+Validar a tela dedicada **OPERAÇÃO** → **Agentes** (`/audit/agents`), exibindo os 5 agentes reais do servidor 3067 (`agente0001` a `agente0005`), saúde (`OK`), último heartbeat, ambientes atendidos, pasta base de scripts, legenda de limiares e atualização automática ao vivo.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/audit/agents`
+* **Usuário logado:** `admin` (`<SENHA_NOVA_ADMIN>`).
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Clique em **OPERAÇÃO** → **Agentes**.
+2. Confira se o item **Agentes** aparece destacado como ativo no menu e o título da página é `Agentes`.
+3. Inspecione as 5 linhas (`agente0001` = `GFPREPROD`, `agente0002` = `CLONE2`, `agente0003` = `CLONE1`, `agente0004` = `CLONE6`, `agente0005` = `CLONE7`), verificando saúde `OK`, hostname `brtlvlty3067sl`, versão `1.0.0-dev+2612071022`, heartbeat e pasta base `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/scripts_ambiente`.
+4. Leia a legenda de saúde/limiares e aguarde ~10 segundos na página sem recarregar, observando o texto de atualização automática.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Todos os 5 agentes aparecem saudáveis (`OK`), cada um com seu ambiente, heartbeat recente e pasta base correta.
+* Legenda de estados (`OK`, `Atrasado`, `Em risco`, `Offline`) e limiares visível.
+* Texto **`Atualizado às HH:MM:SS`** atualiza sozinho sem recarregar a página.
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma (caso somente leitura).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 64** (`CT-20_1.png`) — Painel de agentes.
+
+---
+
+## Caso 23 — `CT-21` — Controle de Acesso Direto pela URL e Proteção contra Open Redirect
+
+### 1. Identificador e Título
+`CT-21 — Controle de acesso direto pela URL`
+
+### 2. Objetivo
+Garantir que a autorização RBAC é aplicada estritamente no servidor (não apenas ocultando itens de menu), retornando `403` para funcionalidades proibidas, `404` para recursos fora do escopo (sem vazar sua existência) e ignorando URLs externas no parâmetro `next` do login (proteção contra Open Redirect).
+
+### 3. Pré-requisitos e Ambiente
+* **URL Base:** `http://127.0.0.1:18000/script_scheduling_service`
+* **Massa prévia:** Ticket `ok_prod` (`#4`, ambiente `CLONE2`, fora do escopo do `homolog.restrito`).
+* **Usuários:** `op.prod`, `homolog.restrito` e `consulta`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Como `op.prod`:** acesse diretamente na barra de endereços (um por vez):
+   * `/admin_users/index`
+   * `/audit/index`
+   * `/schedules/agenda`
+   * `/admin_profiles/who_can`
+   * Clique em **Sair**.
+2. **Como `homolog.restrito`:**
+   * Acesse diretamente `/tickets/detail/<id_do_ok_prod>` (ticket do ambiente `CLONE2`, fora do perfil).
+   * Abra `/tickets/index` e inspecione o código-fonte da página (`Ctrl+U`), buscando por `CLONE1` e `CLONE2`.
+   * Clique em **Sair**.
+3. **Como `consulta`:** acesse diretamente `/tickets/catalog`. Clique em **Sair**.
+4. **Teste de Open Redirect no login:**
+   * Deslogado, acesse `http://127.0.0.1:18000/script_scheduling_service/default/login?next=https://evil.example/roubo`.
+   * Faça login como `homolog.restrito` (`<SENHA_INICIAL>`).
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Passo 1: todas as 4 URLs administrativas retornam **HTTP 403** (`Você não tem permissão para abrir esta página.`).
+* Passo 2: ticket de `CLONE2` retorna **HTTP 404** (`Não encontramos o que você procurou.`); `CLONE1` e `CLONE2` não aparecem no HTML das listas do `homolog.restrito`.
+* Passo 3: `/tickets/catalog` retorna **HTTP 403** para `consulta`.
+* Passo 4: após o login, o SSS ignora `https://evil.example/roubo` e redireciona seguramente para `http://127.0.0.1:18000/script_scheduling_service/default/index`.
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma (caso somente leitura).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 65** (`CT-21_1.png`) — Erro `404` em ticket fora do escopo.
+
+---
+
+## Caso 24 — `CT-22` — Tema Escuro e Uso em Celular (360 px)
+
+### 1. Identificador e Título
+`CT-22 — Tema escuro e uso em celular`
+
+### 2. Objetivo
+Validar a adaptação automática ao tema escuro (`prefers-color-scheme: dark`), incluindo contraste de tabelas e gráficos SVG, e a responsividade sem rolagem horizontal em telas estreitas de celular (`360 px`).
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
+* **Usuário logado:** `homolog.restrito` (ou `admin`) no Google Chrome com DevTools (`F12`).
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Simular tema escuro no Chrome:** abra o DevTools (`F12`) → `Ctrl+Shift+P` → digite `Emulate CSS prefers-color-scheme: dark` e pressione Enter.
+2. Abra o detalhe de um ticket concluído (`/tickets/detail/<id>`) e depois o histórico de `contar_linhas_arquivo` (com o gráfico de 30 dias). Confira contraste, legibilidade e cores das barras do gráfico.
+3. Desative a emulação de tema escuro (`Emulate CSS prefers-color-scheme: light`).
+4. **Simular celular (`360 × 780 px`):** no DevTools, clique no ícone de dispositivo móvel (`Toggle device toolbar`, `Ctrl+Shift+M`) e defina a largura para **`360`** px.
+5. Navegue para o **Painel Inicial** (`/default/index`) e depois para **OPERAÇÃO** → **Rodar um script** (`/tickets/catalog`), tentando rolar a página horizontalmente.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* No tema escuro, fundos, textos, selos e barras do gráfico SVG trocam para a paleta escura mantendo alto contraste legível.
+* Em `360 px`, tanto o Painel Inicial quanto os cartões de `Rodar um script` se reorganizam verticalmente **sem barra de rolagem horizontal** (`scrollWidth <= clientWidth`), sem cortar botões nem campos.
+
+### 6. Ações de Limpeza / Rollback
+* Feche o modo responsivo / emulação no DevTools do Chrome.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 66** (`CT-22_1.png`) — Tema escuro (detalhe do ticket).
+* **Figura 67** (`CT-22_2.png`) — Tema escuro (histórico com gráfico).
+* **Figura 68** (`CT-22_3.png`) — Painel inicial em `360 px`.
+* **Figura 69** (`CT-22_4.png`) — `Rodar um script` em `360 px`.
+
+---
+
+## Caso 25 — `CT-23` — Quadro "Registro": Quem Criou e Quem Alterou
+
+### 1. Identificador e Título
+`CT-23 — Quadro Registro: quem criou e quem alterou`
+
+### 2. Objetivo
+Validar as colunas de registro (`CR-006`) exibidas no quadro **Registro** nas telas de edição e detalhe: item criado na instalação (`Sistema (instalação)` / `Nunca alterado`), item alterado pela tela (`admin`), ticket finalizado pelo agente (`op.prod` → `Sistema (agente agente0002)`) e ausência do quadro em formulários de inclusão.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
+* **Usuário logado:** `admin` (`<SENHA_NOVA_ADMIN>`).
+* **Massa prévia:** Perfil `CONSULTA` (nunca alterado), ambiente `HOMOLOG_<AAAAMMDD>_<HHMM>` (alterado no `CT-11`) e ticket `ok_prod` (criado por `op.prod` e finalizado por `agente0002`).
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Item nunca alterado (seed):** abra **ADMINISTRAÇÃO** → **Gestão de Perfis** → **Editar** em `CONSULTA` e leia o quadro **Registro**.
+2. **Item alterado pela tela:** abra **ADMINISTRAÇÃO** → **Gestão de Ambientes** → **Editar** em `HOMOLOG_<AAAAMMDD>_<HHMM>` (desativado no `CT-11`) e leia o quadro **Registro**.
+3. **Ticket finalizado por agente:** abra **OPERAÇÃO** → **Tickets** → detalhe de `ok_prod` e leia o quadro **Registro**.
+4. **Inclusão sem quadro Registro:** clique em **ADMINISTRAÇÃO** → **Gestão de Ambientes** → **Novo ambiente** e confirme que o quadro **Registro** não é exibido.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Perfil `CONSULTA`: `Criado em <data> por Sistema (instalação)` e `Última alteração: Nunca alterado`.
+* Ambiente `HOMOLOG_<AAAAMMDD>_<HHMM>`: `Criado em <data> por admin` e `Última alteração <data> por admin`.
+* Ticket `ok_prod`: `Criado em <data> por op.prod` e `Última alteração <data> por Sistema (agente agente0002)`.
+* Tela de inclusão (`Novo ambiente`) **não** exibe o quadro **Registro**.
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma (caso somente leitura).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 70** (`CT-23_1.png`) — Perfil nunca alterado (`CONSULTA`).
+* **Figura 71** (`CT-23_2.png`) — Ambiente alterado pela tela.
+* **Figura 72** (`CT-23_3.png`) — Quadro `Registro` no detalhe do ticket.
+
+---
+
+## Caso 26 — `CT-24` — Robustez do Scheduler e Validações de Segurança na Interface (CR-007)
+
+### 1. Identificador e Título
+`CT-24 — Robustez do scheduler na interface`
+
+### 2. Objetivo
+Validar as proteções anti-ReDoS no Dicionário de Parâmetros, a irreversibilidade da flag `Valor sigiloso`, o horizonte máximo de 366 dias no agendamento pontual de ticket, a concorrência otimista ao pausar a mesma regra em duas abas simultâneas e o mascaramento do ator no quadro `Registro` conforme o perfil (`outra pessoa` vs. `você`).
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
+* **Massa prévia:** Parâmetro `documento_cliente_hml` (`CT-15`), regra ativa `HOMOLOG_<AAAAMMDD>_DIARIA_<HHMM>` (`CT-17`) e ticket `ok_prod` (`MASSA`).
+* **Usuários:** `admin`, `consulta` e `op.prod`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Proteção anti-ReDoS no Dicionário de Parâmetros (`admin`):**
+   * Abra **ADMINISTRAÇÃO** → **Gestão de Parâmetros** → **Novo parâmetro** (ou edição de um teste sem salvar).
+   * Preencha **Expressão regular de validação** com `(a|a)*b` e clique em **Salvar**.
+   * Troque para `^(\w|\d)+$` e clique em **Salvar**.
+   * Troque para `^\d+(\.\d{1,2})?$` e clique em **Testar** (ou valide que é aceita).
+2. **Irreversibilidade de `Valor sigiloso`:**
+   * Abra **Editar** em `documento_cliente_hml` (criado como sigiloso no `CT-15`) e confirme que a caixa **Valor sigiloso** não permite ser desmarcada.
+3. **Limite de 366 dias em `Agendar para`:**
+   * Abra **OPERAÇÃO** → **Rodar um script** → `contar_linhas_arquivo` → `GFPREPROD`.
+   * Em **Agendar para (opcional)**, digite uma data **400 dias no futuro** e clique em **Criar ticket** → confirme na modal.
+4. **Concorrência em duas abas ao pausar regra:**
+   * Abra **ADMINISTRAÇÃO** → **Regras de Agendamento** filtrando `HOMOLOG_<AAAAMMDD>_DIARIA_<HHMM>` em **duas abas simultâneas**.
+   * Na **Aba 1**, clique em **Pausar** → confirme na modal.
+   * Na **Aba 2** (aberta antes da pausa), clique também em **Pausar** → confirme na modal.
+   * Abra **Editar** na regra pausada e confira o aviso de quem pausou e o motivo.
+   * Volte à lista e clique em **Ativar** (retomar a regra para o `CT-27`). Clique em **Sair**.
+5. **Mascaramento do quadro `Registro` por perfil:**
+   * Entre como **`consulta`**, abra o detalhe de `ok_prod` e leia o quadro **Registro**. Clique em **Sair**.
+   * Entre como **`op.prod`**, abra o detalhe de `ok_prod` e leia o quadro **Registro**. Clique em **Sair**.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Regexes perigosas `(a|a)*b` e `^(\w|\d)+$` recusadas com **`A expressão regular foi recusada: grupo entre parênteses repetido por quantificador (use só ? depois de parênteses).`**; `^\d+(\.\d{1,2})?$` aceita.
+* `documento_cliente_hml` mantém `Valor sigiloso` travado (não volta atrás).
+* Data além de 366 dias recusada com **`Escolha uma data até <DD/MM/AAAA>.`**
+* Aba 1 pausa a regra com sucesso; Aba 2 responde graciosamente **`A regra já está pausada.`**; o formulário da regra pausada exibe quem pausou e o motivo.
+* No quadro `Registro` de `ok_prod`: `consulta` vê **`Criado em ... por outra pessoa`**; `op.prod` vê **`Criado em ... por você`**.
+
+### 6. Ações de Limpeza / Rollback
+* Garanta que a regra `HOMOLOG_<AAAAMMDD>_DIARIA_<HHMM>` foi **reativada** ao final do Passo 4 (necessária ativa para os testes de aviso do `CT-27`).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 73** (`CT-24_1.png`) — Regex recusada no Dicionário de Parâmetros.
+* **Figura 74** (`CT-24_2.png`) — Quadro `Registro` visto pelo perfil `consulta`.
+* **Figura 75** (`CT-24_3.png`) — Quadros de atenção da tela de agentes.
+
+---
+
+## Caso 27 — `CT-25` — Correções da Auditoria Final (CR-008)
+
+### 1. Identificador e Título
+`CT-25 — Correções da auditoria final`
+
+### 2. Objetivo
+Validar que um usuário não administrador com `MANAGE_USERS` não pode atribuir o perfil `ADMINISTRADOR` nem redefinir a senha de um administrador, que regexes com mais de 2 quantificadores largos são recusadas, que nenhum login de terceiros vaza no detalhe do ticket para `consulta` e que encerrar ou alterar o acesso revoga imediatamente a sessão em um segundo navegador (`session_epoch`).
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
+* **Navegadores:** duas sessões independentes (ex.: janela normal do Chrome + janela anônima `Ctrl+Shift+N`).
+* **Usuários:** `admin`, `op.prod` e `consulta`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Conceder `MANAGE_USERS` temporariamente ao perfil `OPERADOR`:**
+   * Entre como **`admin`**, abra **ADMINISTRAÇÃO** → **Gestão de Perfis** → **Permissões** de `OPERADOR` → aba **Funcionalidades** → marque **`MANAGE_USERS` (`Gestão de Usuários`)** → **Revisar e salvar** → **Confirmar e salvar**. Clique em **Sair**.
+2. **Testar proteção de administrador com `op.prod`:**
+   * Entre como **`op.prod`**, abra **ADMINISTRAÇÃO** → **Gestão de Usuários** → **Novo usuário** e inspecione a lista suspensa **Perfil** (confirme que `ADMINISTRADOR` não está disponível).
+   * Volte à lista, clique em **Editar** no usuário `admin` e tente **Redefinir senha** — observe a recusa. Clique em **Sair**.
+3. **Revogar `MANAGE_USERS` do `OPERADOR` (rollback imediato):**
+   * Entre como **`admin`**, abra **Gestão de Perfis** → **Permissões** de `OPERADOR` → desmarque **`MANAGE_USERS`** → **Revisar e salvar** → **Confirmar e salvar**.
+4. **Testar regex com mais de 2 quantificadores ilimitados:**
+   * Abra **ADMINISTRAÇÃO** → **Gestão de Parâmetros** → **Novo parâmetro**, preencha **Expressão regular:** `^a+b+c+$` (3 quantificadores `+`) e clique em **Salvar**.
+5. **Confirmar ausência de login de terceiros para `consulta`:**
+   * Entre como **`consulta`**, abra o detalhe de `ok_prod` e confira o subtítulo do cabeçalho e todo o conteúdo da tela.
+6. **Validar invalidação imediata de sessão em segundo navegador (`session_epoch`):**
+   * Na **Janela 1** (normal), faça login como **`op.prod`**.
+   * Na **Janela 2** (anônima), faça login também como **`op.prod`**.
+   * Na **Janela 1**, troque a senha de `op.prod` (para a mesma ou outra) ou peça ao `admin` para redefinir a senha de `op.prod` (e depois clique em **Sair** na Janela 1).
+   * Na **Janela 2**, recarregue a página (`F5`) ou clique em qualquer link do menu.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* `op.prod` com `MANAGE_USERS` vê apenas `CONSULTA`, `HOMOLOG_RESTRITO` e `OPERADOR` (nunca `ADMINISTRADOR`) e tem a tentativa de redefinir senha do `admin` recusada.
+* Regex com 3 quantificadores ilimitados (`^a+b+c+$`) recusada com **`A expressão regular foi recusada: mais de 2 quantificadores ilimitados (*, +, {n,} ou {m,n} com mais de 10 de diferença).`**
+* No detalhe do ticket aberto por `consulta`, o cabeçalho mostra **`solicitado por outra pessoa`** e nenhum login alheio (`op.prod`, `admin`) aparece na página.
+* Na Janela 2 (anônima), após a revogação de sessão, qualquer clique redireciona para `/default/login` com a mensagem literal **`Seu acesso mudou e a sessão foi encerrada.`**
+
+### 6. Ações de Limpeza / Rollback
+* **Obrigatório:** confirmar que `MANAGE_USERS` foi removida do perfil `OPERADOR` e que a senha de `op.prod` permanece como `<SENHA_INICIAL>`.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 76** (`CT-25_1.png`) — Redefinição de senha de administrador recusada.
+* **Figura 77** (`CT-25_2.png`) — Solicitante mascarado para o perfil `consulta`.
+
+---
+
+## Caso 28 — `CT-26` — CR-017: Menu de Tickets sem `VIEW_LOGS` e Atalho de Um Ambiente Só
+
+### 1. Identificador e Título
+`CT-26 — CR-017: menu de tickets e um ambiente só`
+
+### 2. Objetivo
+Validar que um perfil com `EXEC_SCRIPT` mas sem `VIEW_LOGS` continua vendo o item **Tickets** no menu (exibindo apenas seus próprios tickets, CR-017a) e que tanto o disparo quanto a criação de regra de agendamento pulam a Etapa 2 quando o script está homologado em apenas 1 ambiente (CR-017b/c).
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
+* **Usuários:** `admin` e `homolog.restrito`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Remover `VIEW_LOGS` temporariamente do `HOMOLOG_RESTRITO`:**
+   * Entre como **`admin`**, abra **ADMINISTRAÇÃO** → **Gestão de Perfis** → **Permissões** de `HOMOLOG_RESTRITO` → desmarque **`VIEW_LOGS` (`Consultar Tickets`)** → **Revisar e salvar** → **Confirmar e salvar**. Clique em **Sair**.
+2. **Conferir menu e lista de tickets do `homolog.restrito`:**
+   * Entre como **`homolog.restrito`**. Confira que o item **Tickets** continua visível em **OPERAÇÃO**.
+   * Clique em **OPERAÇÃO** → **Tickets** e confirme que aparecem **apenas os tickets criados pelo próprio `homolog.restrito`**. Clique em **Sair**.
+3. **Devolver `VIEW_LOGS` ao `HOMOLOG_RESTRITO` (rollback 1):**
+   * Entre como **`admin`**, reative **`VIEW_LOGS`** na matriz de `HOMOLOG_RESTRITO` → **Revisar e salvar** → **Confirmar e salvar**.
+4. **Restringir temporariamente `limpar_linhas_vazias` a 1 ambiente (`GFPREPROD`):**
+   * Abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Homologação** de `limpar_linhas_vazias` → deixe marcado **apenas `GFPREPROD`** (desmarque os outros 4) → clique em **Salvar**.
+5. **Validar salto da Etapa 2 no Disparo e em Nova Regra:**
+   * Abra **OPERAÇÃO** → **Rodar um script** → clique em `limpar_linhas_vazias` e verifique se abre diretamente na Etapa 3 (**Questionário**, já com `GFPREPROD` fixado).
+   * Abra **ADMINISTRAÇÃO** → **Regras de Agendamento** → **Nova regra** → escolha `limpar_linhas_vazias` e verifique se abre diretamente na etapa de **Recorrência**.
+6. **Restaurar homologação de `limpar_linhas_vazias` (rollback 2):**
+   * Abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Homologação** de `limpar_linhas_vazias` → marque novamente todos os **5 ambientes** (`CLONE1`, `CLONE2`, `CLONE6`, `CLONE7`, `GFPREPROD`) → clique em **Salvar**.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Mesmo sem `VIEW_LOGS`, o item **Tickets** permanece no menu de `homolog.restrito` e lista exclusivamente seus próprios tickets.
+* Com `limpar_linhas_vazias` homologado apenas em `GFPREPROD`, tanto o disparo quanto a nova regra pulam a escolha de ambiente e abrem diretamente no formulário principal (sem botão `Trocar ambiente`).
+
+### 6. Ações de Limpeza / Rollback
+* **Obrigatórios:** (1) devolver `VIEW_LOGS` ao perfil `HOMOLOG_RESTRITO` e (2) restaurar a homologação de `limpar_linhas_vazias` nos 5 ambientes.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 78** (`CT-26_1.png`) — Menu de quem só dispara scripts.
+* **Figura 79** (`CT-26_2.png`) — Disparo direto nas perguntas (um ambiente só).
+
+---
+
+## Caso 29 — `CT-27` — CR-018: Cancelar Só Quem Enxerga, Avisos de Impacto no Cadastro e Desempenho
+
+### 1. Identificador e Título
+`CT-27 — CR-018: cancelar só quem enxerga, avisos ao mudar o cadastro e desempenho`
+
+### 2. Objetivo
+Validar que um usuário com `CANCEL_TICKET` sem `VIEW_LOGS` não enxerga nem cancela ticket de terceiros (`404`), mas cancela seu próprio ticket; que devolvendo `VIEW_LOGS` pode cancelar o ticket alheio; que alterar a regex de um parâmetro usado por regra ativa exibe aviso da regra que será pausada; que trocar o arquivo de um script com ticket na fila exibe aviso do ticket que será recusado; e medir o tempo de abertura de `Rodar um script` e `O que eu posso fazer`.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
+* **Massa prévia:** Regra ativa `HOMOLOG_<AAAAMMDD>_DIARIA_<HHMM>` (usa o parâmetro `caminho_arquivo` em `contar_linhas_arquivo`).
+* **Usuários:** `admin` e `homolog.restrito`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Criar dois tickets agendados (`Esperando`, +2 h) em `GFPREPROD`:**
+   * Como **`admin`**, crie um ticket de `contar_linhas_arquivo` em `GFPREPROD` agendado para daqui a 2 horas (anote o `#<id_admin>`).
+   * Como **`homolog.restrito`**, crie outro ticket de `contar_linhas_arquivo` em `GFPREPROD` agendado para daqui a 2 horas (anote o `#<id_restrito>`).
+2. **Testar cancelamento sem `VIEW_LOGS`:**
+   * Como **`admin`**, remova temporariamente `VIEW_LOGS` de `HOMOLOG_RESTRITO` → salvar.
+   * Como **`homolog.restrito`**, tente abrir `/tickets/detail/<id_admin>` → confirme **404**.
+   * Abra `/tickets/detail/<id_restrito>` (seu próprio ticket) → clique em **`Cancelar este pedido`** → **`Sim, cancelar`**.
+3. **Devolver `VIEW_LOGS` e cancelar o ticket do `admin`:**
+   * Como **`admin`**, devolva `VIEW_LOGS` a `HOMOLOG_RESTRITO` → salvar.
+   * Como **`homolog.restrito`**, abra `/tickets/detail/<id_admin>` → agora carrega (`200`) e exibe **`Cancelar este pedido`** → clique e confirme em **`Sim, cancelar`**.
+4. **Testar aviso de regra afetada ao mudar regex de parâmetro (`admin`):**
+   * Abra **ADMINISTRAÇÃO** → **Gestão de Parâmetros** → **Editar** em `caminho_arquivo` (observe o aviso no formulário indicando quantas regras ativas usam o parâmetro).
+   * Preencha **Expressão regular de validação** com `^SOMENTE_INVALIDO$` e clique em **Salvar** → leia o aviso listando a regra `HOMOLOG_<AAAAMMDD>_DIARIA_<HHMM>` que será pausada.
+   * **Desfazer imediatamente:** reabra `caminho_arquivo`, **apague** `^SOMENTE_INVALIDO$` (deixe em branco) e clique em **Salvar** (salva sem aviso).
+5. **Testar aviso de ticket na fila ao trocar arquivo do script (`admin`):**
+   * Crie 1 ticket agendado (+2 h) de `contar_linhas_arquivo` em `GFPREPROD` (anote o `#<id_fila>`).
+   * Abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Editar** em `contar_linhas_arquivo`, troque **Arquivo do script** para `/opt/automacoes/scripts/outro.sh` e clique em **Salvar** → confira o aviso indicando que o ticket `#<id_fila>` na fila será recusado.
+   * **Desfazer imediatamente:** restaure **Arquivo do script** para `utilitarios/contar_linhas_arquivo.sh` → clique em **Salvar**, e cancele o ticket `#<id_fila>` pela tela de detalhe.
+6. **Conferir abertura rápida das telas (CR-018c):**
+   * Como `admin`, abra **OPERAÇÃO** → **Rodar um script** e **O que eu posso fazer** e confirme resposta fluida (em torno de 1–2 s pelo túnel).
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Sem `VIEW_LOGS`, o ticket alheio retorna **404** (impedindo cancelamento); o próprio ticket continua cancelável.
+* Com `VIEW_LOGS` restaurado, `homolog.restrito` visualiza e cancela o ticket `#<id_admin>`.
+* Alteração incompatível da regex de `caminho_arquivo` exibe o aviso identificando a regra ativa afetada; ao desfazer, salva sem aviso.
+* Alteração do caminho do script com ticket `Esperando` exibe o aviso identificando o ticket na fila; ao restaurar, volta ao estado limpo.
+
+### 6. Ações de Limpeza / Rollback
+* **Obrigatórios:** (1) `VIEW_LOGS` devolvido ao `HOMOLOG_RESTRITO`, (2) regex de `caminho_arquivo` limpa, (3) `path_file` de `contar_linhas_arquivo` restaurado para `utilitarios/contar_linhas_arquivo.sh` e (4) ticket `#<id_fila>` cancelado.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 80** (`CT-27_1.png`) — Ticket de outra pessoa sem `Consultar Tickets`: `404`.
+* **Figura 81** (`CT-27_2.png`) — Próprio ticket cancelado sem `Consultar Tickets`.
+* **Figura 82** (`CT-27_3.png`) — Parâmetro usado por regra ativa: aviso no formulário.
+* **Figura 83** (`CT-27_4.png`) — Aviso ao salvar: regra que vai ser pausada.
+* **Figura 84** (`CT-27_5.png`) — Aviso ao trocar o arquivo do script: tickets na fila.
+
+---
+
+## Caso 30 — `CT-28` — CR-020a: Saídas — Navegação e Download do ZIP ou de um Arquivo
+
+### 1. Identificador e Título
+`CT-28 — CR-020a: Saídas — navegação e download do zip ou de um arquivo`
+
+### 2. Objetivo
+Validar o empacotamento automático da pasta de saída de um script pelo agente, a navegação hierárquica em **OPERAÇÃO** → **Saídas** (`ambiente > script > dia > ticket`), o download do `.zip` completo e de arquivo individual com nome acentuado UTF-8, o bloqueio `403` para `consulta`, o retorno `404` para arquivo/ticket inexistente e o registro `OUTPUT_DOWNLOAD` na Auditoria.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/outputs/index`
+* **Arquivo em disco no 3067:** `scripts_ambiente/diagnostico/gerar_saida.sh` (permissão `0555`).
+* **Usuários:** `admin`, `op.prod` e `consulta`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Cadastrar, homologar e executar o script de diagnóstico `diag_gerar_saida` (`admin`):**
+   * Em **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Novo script**:
+     * **Nome:** `diag_gerar_saida`
+     * **Descrição:** `Diagnóstico da pasta de saída (CT-28)`
+     * **Interpretador:** `bash`
+     * **Arquivo do script:** `diagnostico/gerar_saida.sh`
+     * **Montagem:** `POSITIONAL` (Posicional)
+     * Clique em **Salvar**.
+   * Na lista, clique em **Homologação** em `diag_gerar_saida` → marque **`GFPREPROD`** → **Salvar**.
+   * Em **ADMINISTRAÇÃO** → **Gestão de Perfis** → **Permissões** de `OPERADOR` → aba **Scripts** → marque `diag_gerar_saida` → **Revisar e salvar** → **Confirmar e salvar**.
+   * Dispare `diag_gerar_saida` em `GFPREPROD` (sem parâmetros) e aguarde terminar em **`Deu certo`** e o quadro **Saída** do detalhe mostrar **`Baixar`** disponível (anote `#<id>`). Clique em **Sair**.
+2. **Navegar e baixar como `op.prod`:**
+   * Entre como **`op.prod`** e clique em **OPERAÇÃO** → **Saídas**.
+   * Clique em **`GFPREPROD`** → **`diag_gerar_saida`** → **dia de hoje**.
+   * Na tabela de tickets (confirme solicitante mascarado), clique em **`Baixar zip`** e salve o arquivo.
+   * Clique em **`Ver arquivos`** → confira `resumo.txt` e o CSV com acento na subpasta (`relatório de testes.csv`) → clique em **`Baixar`** no arquivo CSV.
+   * Teste URLs inválidas: `/outputs/file/<id>?path=nao_existe.txt` e `/outputs/files?ticket=999999`. Clique em **Sair**.
+3. **Testar bloqueio para `consulta`:** entre como **`consulta`** e acesse `/outputs/index`. Clique em **Sair**.
+4. **Conferir Auditoria e desativar script temporário (`admin`):**
+   * Entre como **`admin`**, abra **ADMINISTRAÇÃO** → **Auditoria**, filtre **Ação** por **`Download de saída`** (`OUTPUT_DOWNLOAD`) e confira os dois downloads do `op.prod` (zip e arquivo).
+   * Abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Editar** em `diag_gerar_saida` → clique em **Desativar** → confirme.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Ticket de `diag_gerar_saida` termina em **`Deu certo`** com a saída empacotada disponível.
+* `op.prod` navega por `GFPREPROD → diag_gerar_saida → <hoje> → #<id>`, baixa o `.zip` válido (`application/zip`, cabeçalho `PK`) e baixa o CSV com acento preservado (`UTF-8`).
+* Arquivo fora do índice do zip e ticket inexistente retornam **HTTP 404**; `consulta` recebe **HTTP 403**.
+* Auditoria registra os dois eventos **`Download de saída`** (`OUTPUT_DOWNLOAD`) para `op.prod`.
+
+### 6. Ações de Limpeza / Rollback
+* **Obrigatório (Passo 4):** **desativar** o script `diag_gerar_saida` ao final do teste para não alterar a contagem dos 14 utilitários do catálogo.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 85** (`CT-28_1.png`) — `Saídas`: ambientes.
+* **Figura 86** (`CT-28_2.png`) — `Saídas`: tickets do dia.
+* **Figura 87** (`CT-28_3.png`) — `Saídas`: arquivos do zip.
+* **Figura 88** (`CT-28_4.png`) — Auditoria dos downloads de saída.
+
+---
+
+## Caso 31 — `CT-29` — CR-020b a 020d: Entrada — Envio pela Tela, Entrega pelo Agente e Uso pelo Script
+
+### 1. Identificador e Título
+`CT-29 — CR-020b a 020d: Entrada — envio pela tela, entrega pelo agente e uso pelo script`
+
+### 2. Objetivo
+Validar o fluxo completo da tela **OPERAÇÃO** → **Entrada** (`/inputs/index`): envio de arquivo para subpasta, entrega assíncrona pelo agente `agente0001` (`0600`), atualização do retrato (`Atualizar retrato`), proteção contra sobrescrita sem marcar `Substituir se já existir`, modal de confirmação ao substituir, bloqueio de subpasta com `..`, recusa `413` para envio acima de 50 MiB, leitura real do arquivo enviado por um ticket, bloqueio `403` para `consulta` e registro na Auditoria.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/inputs/index`
+* **Arquivo de teste na sua máquina local:** crie um arquivo CSV simples `remessa_homolog_<AAAAMMDD>.csv` com ~2.001 linhas (ex.: `id;valor` + 2.000 linhas) e, opcionalmente, um arquivo de 51 MiB para testar HTTP 413.
+* **Usuários:** `homolog.restrito`, `consulta` e `admin`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Enviar arquivo novo em subpasta (`homolog.restrito`):**
+   * Entre como **`homolog.restrito`**, clique em **OPERAÇÃO** → **Entrada** → **`GFPREPROD`** → **`contar_linhas_arquivo`**.
+   * No cartão **Enviar arquivo**:
+     * **Arquivo:** selecione `remessa_homolog_<AAAAMMDD>.csv`
+     * **Subpasta:** `tela_r1`
+     * **Substituir se já existir:** deixe **desmarcado**
+     * Clique em **Enviar**.
+   * Aguarde ~10 s e recarregue a página para conferir na tabela **Últimos envios** o status `agente0001: Entregue`.
+2. **Atualizar e navegar pelo retrato do agente:**
+   * Clique em **`Atualizar retrato`** → aguarde ~10 s → recarregue a página.
+   * Clique na subpasta **`tela_r1/`** exibida na listagem e confirme que `remessa_homolog_<AAAAMMDD>.csv` aparece com tamanho, data e servidor `agente0001`.
+3. **Testar envio repetido sem substituir e depois com substituição:**
+   * Envie novamente o **mesmo arquivo** em **Subpasta:** `tela_r1` com **Substituir se já existir desmarcado** → aguarde ~10 s → confira em **Últimos envios** o status `Falhou — já existia`.
+   * Envie novamente marcando **Substituir se já existir** → clique em **Enviar** → leia a modal **`Substituir o arquivo?`** → clique em **Confirmar** → aguarde ~10 s → confira `Entregue`.
+4. **Testar subpasta insegura (`..`) e limite de 50 MiB:**
+   * Tente enviar com **Subpasta:** `../fora` → confirme a recusa na tela com explicação.
+   * (Opcional, se tiver arquivo > 50 MiB): tente enviar um arquivo de 51 MiB e confirme a recusa **HTTP 413**.
+5. **Executar script lendo o arquivo enviado pela tela:**
+   * Clique em **OPERAÇÃO** → **Rodar um script** → `contar_linhas_arquivo` → `GFPREPROD`.
+   * Preencha **Caminho do arquivo:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/agente0001/inputs/gfpreprod/contar_linhas_arquivo/tela_r1/remessa_homolog_<AAAAMMDD>.csv`.
+   * Clique em **Criar ticket** → confirme → aguarde terminar e leia o log (`2001 linhas`). Clique em **Sair**.
+6. **Testar bloqueio para `consulta` e conferir Auditoria (`admin`):**
+   * Como **`consulta`**, tente abrir `/inputs/index` → **403**. Clique em **Sair**.
+   * Como **`admin`**, abra **ADMINISTRAÇÃO** → **Auditoria** e confira o evento **`Entrega na entrada`** gravado pelo agente.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* 1º envio termina como **`agente0001: Entregue`**; **Atualizar retrato** exibe `tela_r1/` e o arquivo entregue.
+* 2º envio (sem substituir) registra **`Falhou — já existia`**; 3º envio (com substituição confirmada na modal) registra **`Entregue`**.
+* Subpasta `../fora` recusada com explicação; arquivo > 50 MiB retorna **HTTP 413** sem ler o corpo.
+* Ticket de `contar_linhas_arquivo` conclui com **`Deu certo`** exibindo a contagem exata de linhas no log.
+* `consulta` recebe **HTTP 403**; Auditoria registra a entrega pelo agente.
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma obrigatória (o arquivo em `tela_r1/` pode permanecer no ambiente de DEV; em repetição futura, remova-o ou use subpasta `tela_r2` para testar o 1º envio limpo).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 89** (`CT-29_1.png`) — `Entrada`: pasta do script.
+* **Figura 90** (`CT-29_2.png`) — `Entrada`: subpasta pelo retrato do agente.
+* **Figura 91** (`CT-29_3.png`) — `Entrada`: confirmação antes de substituir.
+* **Figura 92** (`CT-29_4.png`) — `Entrada`: últimos envios e subpasta recusada.
+* **Figura 93** (`CT-29_5.png`) — Ticket que leu o arquivo enviado pela tela.
+
+---
+
+## Caso 32 — `CT-30` — CR-019: Pasta de Trabalho do Script (`SSS_WORK_DIR`)
+
+### 1. Identificador e Título
+`CT-30 — CR-019: pasta de trabalho do script (SSS_WORK_DIR)`
+
+### 2. Objetivo
+Validar que o agente cria e injeta a pasta de trabalho dedicada do ticket (`SSS_WORK_DIR` em `var/agente0001/script_works/gfpreprod/<script>/AAAA/MM/DD/HH/MI/ticket_<id>`, modo `0700`) separada da pasta descartável `HOME` (`works/ticket_<id>`), e que os arquivos gravados nela permanecem em disco após o término do ticket.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
+* **Arquivo em disco no 3067:** `scripts_ambiente/diagnostico/pasta_trabalho.sh` (permissão `0555`).
+* **Usuário logado:** `admin` (`<SENHA_NOVA_ADMIN>`).
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Em **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Novo script**, cadastre:
+   * **Nome:** `diag_pasta_trabalho`, **Interpretador:** `bash`, **Arquivo do script:** `diagnostico/pasta_trabalho.sh`, **Montagem:** `POSITIONAL` → **Salvar**.
+2. Em **Homologação** de `diag_pasta_trabalho`, marque **`GFPREPROD`** → **Salvar**.
+3. Dispare `diag_pasta_trabalho` em `GFPREPROD` (sem parâmetros) e aguarde concluir em **`Deu certo`**.
+4. Leia o **Log de execução** no detalhe do ticket, conferindo os caminhos impressos de `SSS_WORK_DIR` e `HOME`.
+5. **Desativar ao final:** em **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Editar** em `diag_pasta_trabalho` → clique em **Desativar** → confirme.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Ticket conclui com **`Deu certo`**.
+* O log comprova que `SSS_WORK_DIR` aponta para `.../var/agente0001/script_works/gfpreprod/diag_pasta_trabalho/AAAA/MM/DD/HH/MI/ticket_<id>`, distinto da pasta `HOME` (em `works/ticket_<id>`), e que `diagnostico.txt` foi gravado com sucesso.
+
+### 6. Ações de Limpeza / Rollback
+* **Obrigatório (Passo 5):** **desativar** o script `diag_pasta_trabalho` ao final do teste.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 94** (`CT-30_1.png`) — Log do ticket com a pasta de trabalho (`SSS_WORK_DIR`).
+
+---
+
+## Caso 33 — `CT-31` — CR-023: Caminho Relativo à Pasta Base do Agente
+
+### 1. Identificador e Título
+`CT-31 — CR-023: caminho relativo à pasta base do agente`
+
+### 2. Objetivo
+Confirmar a exibição da pasta base (`scripts_ambiente`) no painel **Agentes**, a resolução do caminho relativo para o caminho real no detalhe de um ticket bem-sucedido e a recusa preventiva (`PRECHECK_FAILED` / `NOT_FOUND`) quando o caminho relativo aponta para arquivo inexistente.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
+* **Massa prévia:** Ticket do `CT-05` (`gerar_hash_arquivo` em `CLONE2`).
+* **Usuário logado:** `admin` (`<SENHA_NOVA_ADMIN>`).
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. Abra **OPERAÇÃO** → **Agentes** e confirme a coluna **Pasta base dos scripts** preenchida (`/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/scripts_ambiente`) nos 5 agentes.
+2. Abra o detalhe do ticket criado no **`CT-05`** e confira na seção **Comando executado** os campos **Arquivo do script** (`utilitarios/gerar_hash_arquivo.py (relativo à pasta base do agente)`) e **Caminho executado** (caminho completo real dentro de `scripts_ambiente/`).
+3. **Testar caminho relativo ausente:**
+   * Cadastre o script `diag_nao_existe` (**Interpretador:** `bash`, **Arquivo do script:** `diagnostico/nao_existe_mesmo_xyz.sh`, **Montagem:** `POSITIONAL`), homologue em **`GFPREPROD`** e dispare 1 ticket.
+   * Aguarde terminar e inspecione o detalhe e o log.
+4. **Desativar ao final:** abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Editar** em `diag_nao_existe` → clique em **Desativar** → confirme.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Painel **Agentes** exibe a pasta base de todos os agentes.
+* Ticket do `CT-05` exibe simultaneamente o caminho relativo cadastrado e o caminho absoluto resolvido em **Caminho executado**.
+* Ticket de `diag_nao_existe` falha na pré-checagem com **`Deu erro`**, detalhe técnico **`FAILED / PRECHECK_FAILED`**, sem **Caminho executado** preenchido e log indicando **`NOT_FOUND`**.
+
+### 6. Ações de Limpeza / Rollback
+* **Obrigatório (Passo 4):** **desativar** o script `diag_nao_existe` ao final do teste.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 95** (`CT-31_1.png`) — Painel de agentes com a pasta base dos scripts.
+* **Figura 96** (`CT-31_2.png`) — Detalhe do ticket com o caminho executado.
+* **Figura 97** (`CT-31_3.png`) — Caminho relativo para arquivo ausente (`PRECHECK_FAILED`).
+
+---
+
+## Caso 34 — `CT-32` — CR-025 a CR-027: Precedência de Interpretador (Disparo > `#!` > Cadastro)
+
+### 1. Identificador e Título
+`CT-32 — CR-025 a CR-027: interpretador do disparo, do #! e do cadastro`
+
+### 2. Objetivo
+Validar os 4 nomes de interpretador do cadastro (`python3`, `python`, `bash`, `sh`), a ordem de precedência **Interpretador informado no disparo → `#!` (shebang) do script → Interpretador cadastrado**, o fallback automático quando um interpretador informado ou `#!` não existe no servidor, o suporte a `#!/usr/bin/env python3` e a virtualenv, a recusa de formato inválido na confirmação e o registro do interpretador informado na Auditoria.
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
+* **Usuário logado:** `admin` (`<SENHA_NOVA_ADMIN>`).
+* **Scripts de diagnóstico no 3067 (`scripts_ambiente/diagnostico/`):** `interp_py36.py` (com `#!` ajustado para `/portaloptrib/TESHUVA/sparta/python3.8/bin/python3.8`), `interp_info.py` (sem `#!`), `interp_sem_shebang.sh` (sem `#!`), `interp_env.py` (`#!/usr/bin/env python3`), `interp_shebang_ausente.py` (`#!` inexistente).
+* **Interpretadores reais no 3067:** `/portaloptrib/TESHUVA/sparta/python3.8/bin/python3.8` (`3.8.5`), `/usr/bin/python2.6` (`2.6.6`), nome `python3.8` e virtualenv `/home/mastersafgf/.sss_homolog_venv/bin/python`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Conferir o formulário de script:** abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Novo script** e confira que **Interpretador** oferece exatamente `python3`, `python`, `bash` e `sh`, com texto de ajuda explicando a ordem *disparo → `#!` → cadastro*.
+2. **Cadastrar e homologar em `GFPREPROD` os 5 scripts de diagnóstico** (`Montagem: POSITIONAL`):
+   * `diag_interp_py36` → `diagnostico/interp_py36.py` (`python3`)
+   * `diag_interp_info` → `diagnostico/interp_info.py` (`python3`)
+   * `diag_interp_sem_shebang` → `diagnostico/interp_sem_shebang.sh` (`sh`)
+   * `diag_interp_env` → `diagnostico/interp_env.py` (`python3`)
+   * `diag_interp_shebang_ausente` → `diagnostico/interp_shebang_ausente.py` (`python3`)
+3. **Executar os 10 disparos de precedência em `GFPREPROD`** (preenchendo o campo opcional **Interpretador** conforme abaixo e conferindo o detalhe e o log de cada ticket):
+   1. `diag_interp_py36` | **Interpretador:** *(em branco)* → usa `#!` (`/portaloptrib/TESHUVA/sparta/python3.8/bin/python3.8`, `3.8.5`).
+   2. `diag_interp_info` | **Interpretador:** `/usr/bin/python2.6` → usa o caminho completo digitado (`2.6.6`).
+   3. `diag_interp_info` | **Interpretador:** `python3.8` → resolve pelo nome no `PATH` do agente (`3.8.5`).
+   4. `diag_interp_info` | **Interpretador:** `python9.99` (inexistente) → ignora o digitado inexistente e cai para o cadastro (`python3`).
+   5. `diag_interp_sem_shebang` | **Interpretador:** *(em branco)* → sem `#!` e sem digitado, usa o cadastro (`sh`).
+   6. `diag_interp_env` | **Interpretador:** *(em branco)* → resolve `#!/usr/bin/env python3` usando o Python do agente (`3.8.5`).
+   7. `diag_interp_info` | **Interpretador:** `/home/mastersafgf/.sss_homolog_venv/bin/python` → aceita symlink do virtualenv (`3.8.5`).
+   8. `diag_interp_py36` | **Interpretador:** `/usr/bin/python2.6` → **digitado vence o `#!` existente** (`2.6.6`).
+   9. `diag_interp_shebang_ausente` | **Interpretador:** *(em branco)* → `#!` inexistente ignorado, vale o cadastro (`python3`).
+   10. `diag_interp_py36` | **Interpretador:** `python9.99` → digitado inexistente ignorado, vale o `#!` (`/portaloptrib/TESHUVA/sparta/python3.8/bin/python3.8`).
+4. **Testar formato inválido no campo Interpretador:** tente disparar `diag_interp_info` preenchendo **Interpretador:** `python3; rm -rf /` → clique em **Criar ticket** → confirme recusa de formato inválido.
+5. **Conferir Auditoria:** abra **ADMINISTRAÇÃO** → **Auditoria** e confira os eventos `TICKET_CREATE` exibindo `interpretador informado: ...` no detalhe completo (`ver mais`).
+6. **Desativar os 5 scripts de diagnóstico ao final** em **ADMINISTRAÇÃO** → **Gestão de Scripts**.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Todos os 10 tickets terminam com **`Deu certo`**; o detalhe de cada ticket exibe corretamente **Interpretador cadastrado**, **Interpretador informado** e **Interpretador usado**, batendo com as linhas `[SSS] interpretador usado:` e `Interpretador:` no log.
+* Formato inválido com caracteres proibidos (`;`, espaço) é recusado antes de criar o ticket.
+* Auditoria registra o interpretador informado em cada disparo.
+
+### 6. Ações de Limpeza / Rollback
+* **Obrigatório (Passo 6):** **desativar os 5 scripts temporários** (`diag_interp_py36`, `diag_interp_info`, `diag_interp_sem_shebang`, `diag_interp_env`, `diag_interp_shebang_ausente`) ao final.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 98** (`CT-32_1.png`) — Disparo com o interpretador informado (caminho completo).
+* **Figura 99** (`CT-32_2.png`) — Detalhe: `#!` do Python 3.8.5, nada digitado.
+* **Figura 100** (`CT-32_3.png`) — Detalhe: nome digitado que não existe (pulado, vale o cadastro).
+* **Figura 101** (`CT-32_4.png`) — Detalhe: o digitado vence o `#!` existente.
+* **Figura 102** (`CT-32_5.png`) — Detalhe: `#!` inexistente ignorado, vale o cadastro (`python3`).
+* **Figura 103** (`CT-32_6.png`) — Detalhe: digitado inexistente, vale o `#!`.
+
+---
+
+## Caso 35 — `CT-33` — CR-037: Pasta de Arquivos — Envio para `inputs`, Uso pelo Script e Download de `outputs` (Sem Banco)
+
+### 1. Identificador e Título
+`CT-33 — CR-037: Pasta de Arquivos — envio para inputs, uso pelo script e download de outputs, sem banco`
+
+### 2. Objetivo
+Validar o ciclo completo da **Pasta de Arquivos** (`/files/index`), que trafega arquivos diretamente em disco (até 1 GiB) sem gravar conteúdo no banco: envio para `inputs`, proteção contra sobrescrita acidental, confirmação modal para substituir, consumo das variáveis `SSS_FILES_INPUTS_DIR` e `SSS_FILES_OUTPUTS_DIR` por um script real, download individual e em `.zip` da área `outputs`, recusa `404` para caminhos com `..`, bloqueio `403` para `consulta` e registro na Auditoria (SHA-256).
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/files/index`
+* **Arquivo em disco no 3067:** `scripts_ambiente/diagnostico/pasta_arquivos.sh` (permissão `0555`).
+* **Arquivo de teste local:** crie `arquivos_homolog_<AAAAMMDD>.csv` (texto simples) na sua máquina.
+* **Usuários:** `admin`, `op.prod` e `consulta`.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Cadastrar e liberar `diag_pasta_arquivos` (`admin`):**
+   * Em **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Novo script**: **Nome:** `diag_pasta_arquivos`, **Interpretador:** `bash`, **Arquivo do script:** `diagnostico/pasta_arquivos.sh`, **Montagem:** `POSITIONAL` → **Salvar**.
+   * Homologue em **`GFPREPROD`** e libere na matriz do perfil **`OPERADOR`** (aba **Scripts**). Clique em **Sair**.
+2. **Enviar arquivo em `inputs` e testar substituição (`op.prod`):**
+   * Entre como **`op.prod`**, clique em **OPERAÇÃO** → **Pasta de Arquivos** → **`GFPREPROD`** → **`diag_pasta_arquivos`**.
+   * Confira a informação da variável `SSS_FILES_INPUTS_DIR` na tela.
+   * Em **Enviar arquivo**, selecione `arquivos_homolog_<AAAAMMDD>.csv` (deixe **Substituir se já existir desmarcado**) e clique em **Enviar**. Confirme que o arquivo aparece imediatamente na tabela.
+   * Tente enviar novamente o **mesmo arquivo sem marcar substituição** → observe a recusa preservando o arquivo original.
+   * Envie novamente **marcando `Substituir se já existir`** → leia a modal **`Substituir o arquivo?`** → clique em **Confirmar**.
+3. **Executar o script e baixar de `outputs` (`op.prod`):**
+   * Dispare `diag_pasta_arquivos` em `GFPREPROD` (via **Rodar um script**) e aguarde **`Deu certo`**. Confira no log que o script recebeu `SSS_FILES_INPUTS_DIR` e `SSS_FILES_OUTPUTS_DIR` e copiou o arquivo enviado para `outputs/ticket_<id>/`.
+   * Volte em **OPERAÇÃO** → **Pasta de Arquivos** → `GFPREPROD` → `diag_pasta_arquivos` → clique em **`Abrir outputs (o que o script gravou)`**.
+   * Abra a subpasta `ticket_<id>/`, clique em **`Baixar`** em `resumo.txt` e depois clique em **`Baixar a pasta em zip`**.
+   * Teste URL com path traversal (`/files/download?...&path=../segredo`) → confirme **HTTP 404**. Clique em **Sair**.
+4. **Testar bloqueio para `consulta`:** entre como **`consulta`** e tente abrir `/files/index` → **HTTP 403**. Clique em **Sair**.
+5. **Conferir Auditoria e desativar script temporário (`admin`):**
+   * Entre como **`admin`**, abra **ADMINISTRAÇÃO** → **Auditoria** e confira os eventos `FILES_UPLOAD` (com SHA-256 e substituição) e `FILES_DOWNLOAD` (arquivo e zip).
+   * Abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Editar** em `diag_pasta_arquivos` → clique em **Desativar** → confirme.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Envio grava direto no disco (`var/agente0001/files/gfpreprod/diag_pasta_arquivos/inputs/`) e lista imediatamente; duplicado sem substituir é recusado; substituição exige modal e atualiza o arquivo.
+* Ticket de `diag_pasta_arquivos` conclui em **`Deu certo`**, copiando o arquivo para `outputs/ticket_<id>/`.
+* Download de `resumo.txt` (`200`, `nosniff`) e download da pasta em `.zip` (`application/zip`, `PK`) funcionam; caminho com `..` retorna **404**; `consulta` recebe **403**.
+* Auditoria registra `FILES_UPLOAD` (com SHA-256) e `FILES_DOWNLOAD`.
+
+### 6. Ações de Limpeza / Rollback
+* **Obrigatório (Passo 5):** **desativar** o script `diag_pasta_arquivos` ao final (sem isso, rodadas futuras contariam 15 scripts em vez de 14).
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 104** (`CT-33_1.png`) — `Pasta de Arquivos`: ambientes.
+* **Figura 105** (`CT-33_2.png`) — `Pasta de Arquivos`: `inputs` do script.
+* **Figura 106** (`CT-33_3.png`) — `Pasta de Arquivos`: arquivo enviado.
+* **Figura 107** (`CT-33_4.png`) — `Pasta de Arquivos`: arquivo já existe.
+* **Figura 108** (`CT-33_5.png`) — `Pasta de Arquivos`: confirmação antes de substituir.
+* **Figura 109** (`CT-33_6.png`) — Log do ticket com as pastas de arquivos.
+* **Figura 110** (`CT-33_7.png`) — `Pasta de Arquivos`: `outputs` do ticket.
+* **Figura 111** (`CT-33_8.png`) — Auditoria dos envios para a pasta de arquivos.
+
+---
+
+## Caso 36 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
+
+### 1. Identificador e Título
+`ENCERRAMENTO — Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado`
+
+### 2. Objetivo
+Deixar o ambiente DEV do servidor 3067 limpo, seguro e pronto para operação normal após a bateria manual: pausar todas as regras `HOMOLOG_<AAAAMMDD>_*` (mantendo-as no histórico sem gerar novos tickets), desativar o usuário temporário `homolog.restrito` e devolver a senha do `admin` para `<SENHA_INICIAL>` (quando aplicável à política do ambiente DEV — decisão 15 do `DEPLOYMENT-SERVER.md`).
+
+### 3. Pré-requisitos e Ambiente
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
+* **Usuário logado:** `admin` (`<SENHA_NOVA_ADMIN>`).
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Pausar todas as regras `HOMOLOG_<AAAAMMDD>_*`:**
+   * Clique em **ADMINISTRAÇÃO** → **Regras de Agendamento**.
+   * Filtre por **Nome:** `HOMOLOG_<AAAAMMDD>`.
+   * Para cada regra que ainda esteja **Ativa** (ex.: `HOMOLOG_<AAAAMMDD>_DIARIA_<HHMM>`), clique em **Pausar** → confirme na modal. Confirme que restam **0 regras ativas** da homologação.
+2. **Desativar o usuário temporário `homolog.restrito`:**
+   * Clique em **ADMINISTRAÇÃO** → **Gestão de Usuários**.
+   * Localize `homolog.restrito`, clique em **Editar** → clique em **Desativar** → confirme na modal.
+   * *(O perfil `HOMOLOG_RESTRITO` permanece ativo sem usuários ativos, pronto para ser reaproveitado na próxima rodada.)*
+3. **Conferir scripts de diagnóstico:**
+   * Clique em **ADMINISTRAÇÃO** → **Gestão de Scripts** (filtro `Ativos`) e confirme que aparecem **apenas os 14 utilitários do seed** (nenhum `diag_*` ativo).
+4. **Devolver a senha do `admin` para `<SENHA_INICIAL>` (se seguindo a decisão 15 do 3067):**
+   * Clique em **Minha senha** (canto superior direito).
+   * Preencha **Senha atual:** `<SENHA_NOVA_ADMIN>`, **Nova senha:** `<SENHA_INICIAL>`, **Confirmação da nova senha:** `<SENHA_INICIAL>` → clique em **Trocar senha**.
+   * Clique em **Sair** e faça um login final como `admin` usando `<SENHA_INICIAL>` para confirmar o acesso. Clique em **Sair**.
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Todas as regras `HOMOLOG_<AAAAMMDD>_*` exibem situação **`Pausado`** (`0` ativas).
+* Usuário `homolog.restrito` consta como **`Inativo`** na lista de usuários.
+* Catálogo ativo contém exatamente os 14 utilitários do seed (nenhum `diag_*` residual ativo).
+* Login final do `admin` com `<SENHA_INICIAL>` entra com sucesso no Painel Inicial.
+
+### 6. Ações de Limpeza / Rollback
+* Este caso **é** a etapa final de limpeza da rodada. Os registros `HOMOLOG_<AAAAMMDD>_*` (tickets, ambiente inativo, perfil temporário inativo, regras pausadas e trilha de auditoria) permanecem no banco como evidência auditável. Ao encerrar o dia, pode fechar o terminal do túnel SSH (`Ctrl+C`) na sua estação.
+
+### 7. Referência à Evidência Oficial (07/12/2026)
+* **Figura 112** (`ENCERRAMENTO_1.png`) — Regras da homologação pausadas ao final.

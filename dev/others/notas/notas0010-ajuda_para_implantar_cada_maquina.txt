@@ -1,0 +1,152 @@
+Analyzed DEPLOYMENT.md:L165-245
+Analyzed DEPLOYMENT.md:L335-415
+Analyzed README.md:L1075-1120
+
+Essa topologia (**Máquina 1 com `web0001` + `agente0001`** e **demais máquinas com 1 agente cada**) é totalmente suportada pelo SSS, pois todos os processos se coordenam exclusivamente pelo banco Oracle.
+
+Antes de começar, há **uma definição importante** que define como você configura `instance/` e o `crontab`: **disco local por máquina** (mais comum e simples) vs. **pasta compartilhada NFS** ([docs/DEPLOYMENT.md](file:///z:/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/docs/DEPLOYMENT.md) §4.1).
+
+---
+
+### 1. Escolha da Arquitetura de Disco: Local vs. NFS
+
+| Aspecto | Opção 1 — Disco local em cada máquina (recomendada se sem NFS) | Opção 2 — Raiz `<RAIZ>` compartilhada por NFS ([DEPLOYMENT.md](file:///z:/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/docs/DEPLOYMENT.md) §4.1) |
+|---|---|---|
+| **Instalação do pacote** | Extrai `sss-<versao>.tar.gz` (e `utilitarios.tar.gz`) em cada máquina. | Extrai uma única vez na pasta compartilhada. |
+| **Pasta `instance/`** | Cada máquina tem **só** os processos dela em `instance/`. | Uma única `instance/` com todas as pastas (`web0001`, `agente0001`…`0005`). |
+| **Uso do `bin/sss-ctl.sh`** | Funciona direto (`start`/`stop`/`cron install`) em cada máquina. | **Não usar** `sss-ctl.sh start`/`cron install` (ele subiria todos os agentes em todas as máquinas); usar `bin/sss-keepalive.sh` com o nome específico no `crontab` de cada máquina. |
+| **Entrada / Saídas (via banco)** | Funcionam 100% em todas as máquinas. | Funcionam 100% em todas as máquinas. |
+| **Tela "Pasta de Arquivos" (`CR-037`)** | Funciona **apenas** para `agente0001` (mesma máquina do `web0001`). Nos ambientes das outras máquinas, usar **Entrada** e **Saídas** (via banco). | Funciona para todos os agentes (pois o web enxerga `var/<agente>/files` de todos no NFS). |
+| **Conta de SO** | Conta sem privilégio em cada máquina (pode ter UID diferente). | Exige **mesmo UID** em todas as máquinas (por causa do `0600` do `secrets.cfg`). |
+
+---
+
+### 2. Regras Obrigatórias em TODAS as Máquinas (para evitar recusa na subida)
+
+1. **Mesmo caminho de ambiente (`PROD`):** todas as máquinas devem usar a pasta `<TIPO>` como `PROD` (ex.: `/portaloptrib/TESHUVA/SSS/PROD/script_scheduling_service`) para que todas derivem o mesmo prefixo físico `tbsprd_`.
+2. **Mesmo banco Oracle (`instance/common.ini`):** `dsn`, `owner`, `user` e `driver_mode = thick` iguais em todas as máquinas. O banco (`01_deploy`) é criado **uma única vez** — não rode SQL nem `init_db` nas máquinas dos demais agentes.
+3. **Mesmo `critical_config` em todos os agentes:** `call_timeout_ms` e `misfire_policy` devem ser idênticos em todos os agentes (se divergirem, o agente novo é recusado na subida com **código 16**, `CONFIG_DIVERGENTE`).
+4. **Relógio e fuso:** NTP ativo em todas as máquinas e mesmo `SSS_TZ` configurado no ambiente/launchers.
+5. **Scripts locais:** se usar disco local, cada máquina precisa ter os scripts que executa em `<RAIZ>/scripts_ambiente/` (inclusive extrair `utilitarios.tar.gz` em cada máquina que for rodar os utilitários).
+
+---
+
+### 3. Passo a Passo — Disco Local em Cada Máquina (Cenário Padrão)
+
+#### A. Máquina 1 (`web0001` + `agente0001`)
+
+1. **Estrutura de `instance/` na Máquina 1 (somente esses dois processos):**
+   * `instance/common.ini` (`0640`): seção `[oracle]` (`user`, `dsn`, `owner`, `driver_mode = thick`).
+   * `instance/secrets.cfg` (`0600`):
+     * `[oracle]` → `password`
+     * `[web]` → `cookie_key` (gerada com `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`)
+     * `[environment:<AMBIENTE_AGENTE0001>]` → `user` e `password` (ex.: `[environment:GFPREPROD]`)
+   * `instance/web0001/config.ini` (`0640`): `[app] name = web0001` + `[web] allowed_origins = http://<IP_OU_HOST>:18000`.
+   * `instance/agente0001/config.ini` (`0640`): `[app] name = agente0001` + `[agent] environments = GFPREPROD`.
+
+2. **Conferência, subida e `crontab` na Máquina 1:**
+   ```bash
+   export R="/portaloptrib/TESHUVA/SSS/PROD/script_scheduling_service"
+   cd "$R"
+   # Carregue suas variaveis (PYTHON, SSS_TZ, SSS_IC_DIR, SSS_LOCALE, SSS_WEB_HOST=0.0.0.0)
+   . ~/sss_pacote/sss_vars.sh
+
+   "${PYTHON:-python3}" scripts/run_web.py --name web0001 --check
+   "${PYTHON:-python3}" scripts/check_env.py --name agente0001
+
+   bin/sss-ctl.sh start
+   bin/sss-ctl.sh status
+   bin/sss-ctl.sh cron show      # confira que lista apenas web0001 e agente0001 + health.py
+   bin/sss-ctl.sh cron install
+   ```
+
+---
+
+#### B. Máquinas 2, 3, 4, 5 (1 agente por máquina — ex.: `agente0002`, `agente0003`, `agente0004`, `agente0005`)
+
+Repita este bloco em cada servidor remoto, trocando `<AGENTE>` (ex.: `agente0002`) e `<AMBIENTE>` (ex.: `CLONE2`):
+
+1. **Extrair o pacote local transferido (`~/sss_pacote`) na mesma estrutura `PROD/`:**
+   ```bash
+   cd ~/sss_pacote && sha256sum -c SHA256SUMS
+   mkdir -p /portaloptrib/TESHUVA/SSS/PROD
+   cd /portaloptrib/TESHUVA/SSS/PROD
+   tar -xzf ~/sss_pacote/sss-*.tar.gz
+   mv sss-* script_scheduling_service
+   chmod 0750 script_scheduling_service
+   cd script_scheduling_service
+   sha256sum -c --quiet SHA256SUMS && echo "conteudo confere"
+
+   # Se for rodar os scripts utilitarios nesta maquina:
+   tar -xzf ~/sss_pacote/utilitarios.tar.gz -C "$(pwd -P)"
+   find scripts_ambiente/utilitarios -type d -exec chmod 0555 {} +
+   find scripts_ambiente/utilitarios -type f -exec chmod 0444 {} +
+   find scripts_ambiente/utilitarios -type f \( -name '*.py' -o -name '*.sh' \) -exec chmod 0555 {} +
+   ```
+
+2. **Configurar `instance/` apenas com o agente desta máquina (NÃO criar `instance/web0001/` aqui):**
+   ```bash
+   cp instance/exemplos/common.ini.example instance/common.ini && chmod 0640 instance/common.ini
+   cp instance/exemplos/secrets.cfg.example instance/secrets.cfg && chmod 0600 instance/secrets.cfg
+   mkdir -m 0750 instance/<AGENTE>
+   cp instance/exemplos/agente0001/config.ini.example instance/<AGENTE>/config.ini && chmod 0640 instance/<AGENTE>/config.ini
+   ```
+   * **`instance/common.ini`:** igual ao da Máquina 1 (`[oracle]`).
+   * **`instance/secrets.cfg` (`0600`):** preencher apenas `[oracle]` (`password`) e `[environment:<AMBIENTE>]` (`user`, `password`). A seção `[web]` pode ser removida (o agente a ignora).
+   * **`instance/<AGENTE>/config.ini`:** definir `[app] name = <AGENTE>` (exatamente igual ao nome da pasta!) e `[agent] environments = <AMBIENTE>`, mantendo `call_timeout_ms` e `misfire_policy` iguais aos do `agente0001`.
+
+3. **Validar, subir e instalar o `crontab` desta máquina:**
+   ```bash
+   # Carregue as variaveis locais desta maquina (PYTHON, SSS_TZ, SSS_IC_DIR, SSS_LOCALE)
+   . ~/sss_pacote/sss_vars.sh
+
+   "${PYTHON:-python3}" scripts/check_env.py --name <AGENTE>
+   # Esperado: sem linhas FALHA (codigo 0)
+
+   bin/sss-ctl.sh start
+   bin/sss-ctl.sh status
+   bin/sss-ctl.sh cron show      # confira que lista apenas <AGENTE>
+   bin/sss-ctl.sh cron install
+   ```
+
+---
+
+### 4. Validação Final do Cluster (na Máquina 1)
+
+Após subir todas as máquinas, valide tudo de uma vez na Máquina 1:
+
+```bash
+cd /portaloptrib/TESHUVA/SSS/PROD/script_scheduling_service
+"${PYTHON:-python3}" scripts/health.py --name agente0001
+echo "codigo_nagios=$?"
+# Esperado: OK (codigo 0) — o health.py verifica todos os agentes e ambientes no Oracle
+```
+
+E na tela **Agentes** do `web0001`, confirme que todos os agentes (`agente0001` a `agente0005`) aparecem como **OK**, cada um exibindo o seu próprio `hostname`, ambiente e versão idêntica.
+
+> **Nota para atualizações futuras em disco local:** execute `bin/sss-ctl.sh stop` → `bin/sss-update.sh ~/sss_pacote/sss-*.tar.gz` → `bin/sss-ctl.sh start` em cada máquina (em atualizações que mudem `critical_config` ou esquema, pare todas as máquinas antes de subir a primeira).
+
+```text
+==================================================
+RELATÓRIO DE EXECUÇÃO
+==================================================
+1. Arquivos Criados:
+   - (nenhum)
+
+2. Arquivos Alterados:
+   - (nenhum — orientação de topologia multi-servidor baseada em docs/DEPLOYMENT.md §4.0, §4.1, §7, §8 e README.md §5.11)
+
+3. Testes Executados:
+   - (nenhum — etapa de orientação operacional sem alteração de código)
+
+4. Checklist §8:
+   - Todos os itens OK | Itens não aplicáveis: alteração de código, SQL, migrações e testes | Itens violados: nenhum
+
+5. Veredito:
+   - PASS
+
+6. Observações / Anomalias:
+   - Atenção ao CR-037 (README.md §5.11 / DEPLOYMENT.md §8): com disco local por máquina, a tela "Pasta de Arquivos" só enxerga `var/agente0001/files` (na mesma máquina do `web0001`); nos ambientes dos agentes remotos, utilizar as telas Entrada e Saídas (que operam via banco Oracle), a menos que todas as máquinas compartilhem a mesma `<RAIZ>` via NFS.
+   - Em caso de raiz compartilhada NFS (DEPLOYMENT.md §4.1), não usar `sss-ctl.sh start`/`cron install` diretamente: listar no `crontab` de cada máquina apenas os nomes de processo locais no `bin/sss-keepalive.sh`.
+==================================================
+```
