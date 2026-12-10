@@ -1,7 +1,6 @@
-; common.ini do SERVIDOR (CR-032, D18): copie para instance/common.ini (ao lado do secrets.cfg).
-; Lido pelo web e por todos os agentes deste servidor. So aceita [oracle]: o banco do SSS comum a todos.
-; Uma chave escrita no config.ini de um processo vale no lugar desta (caso raro: outro banco ou outra conta).
-; A senha e uma so por servidor ([oracle] password do secrets.cfg; CR-032, D20): outra conta precisa da mesma senha.
+; common.ini do SERVIDOR (CR-032, D18; Fase 2): copie para instance/common.ini (ao lado do secrets.cfg).
+; Lido pelo web e por todos os agentes deste servidor. Aceita [oracle] e [storage].
+; Uma chave escrita no config.ini de um processo vale no lugar desta.
 ; A senha fica no instance/secrets.cfg ([oracle] password), nunca aqui.
 
 [oracle]
@@ -11,3 +10,8 @@ owner = openrisow
 driver_mode = thick               ; thick (recomendado com python-oracledb) | cx_oracle | auto | thin (README §2.3)
 ; Em servidores corporativos sem python-oracledb ou cryptography no Python 3.8 (ex.: CentOS 6 / glibc 2.12),
 ; fixe driver_mode = cx_oracle (no lugar de auto ou thick) para evitar o erro fatal LIBRARY: IMPORT_ERROR.
+
+[storage]
+work_dir_retention_days = 365     ; retencao (dias) de var/<agent_id>/works/ticket_<id>/ apos o fim do ticket
+shared_base_dir = var/shared      ; diretorio base padrao para caminhos relativos no modulo Upload
+upload_max_size_mb = 15360        ; teto de upload HTTP no modulo Upload (15360 MiB = 15 GiB)

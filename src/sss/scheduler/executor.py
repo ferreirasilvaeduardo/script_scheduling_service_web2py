@@ -174,9 +174,8 @@ def failure_before_spawn(log_fd, ticket_id, error, label, work_dir_ticket=None):
 
 
 def start(ticket_id, argv, log_fd, env, work_dir_ticket, rlimits, label,
-          output=None, input_value=None, work=None, files=None,
-          context_content=None, context_file=None):
-    """Inicia o script e devolve a Execucao (README §8.4 passos 3 a 5; CR-008 R-01).
+          output=None, context_content=None, context_file=None):
+    """Inicia o script e devolve a Execucao (README §8.4 passos 3 a 5; CR-008 R-01; Fase 2).
 
     Ordem: pastas + sss_context.env (0600) -> .sss_spawn -> os_platform.start_process -> rename
     do log para ticket_<id>_<PID>.log -> identidade -> .sss_proc -> os.close(log_fd).
@@ -185,9 +184,6 @@ def start(ticket_id, argv, log_fd, env, work_dir_ticket, rlimits, label,
     acompanha a execucao ate o grupo acabar e so entao finaliza SPAWN_ERROR.
 
     output: (base, relativo) da pasta de saida (CR-012), criada pela plataforma antes do script.
-    input_value: (base, relativo) da pasta de entrada (CR-014), permanente: idem, so se faltar.
-    work: (base, relativo) da pasta de trabalho (CR-019): como a saida, mas fica no disco.
-    files: (base, relativo) da pasta de arquivos (CR-037): inputs e outputs permanentes.
     context_content: texto POSIX de sss_context.env (gravado com 0600 antes de .sss_spawn).
     context_file: caminho explicito opcional para o arquivo de contexto.
     """
@@ -196,18 +192,12 @@ def start(ticket_id, argv, log_fd, env, work_dir_ticket, rlimits, label,
     try:
         if execution.log_path is None:
             raise ValueError("log_fd nao foi aberto por abrir_log")
-        # O cwd e a pasta exec de work_dir/ticket_<id> (CR-008, R-36), apagada com ela no fim do ticket.
+        # O cwd/HOME e a pasta exec de work_dir/ticket_<id> (preservada apos o ticket ate retencao).
         cwd = os_platform.create_work_dir(os.path.join(work_dir_ticket, "exec"))
         os_platform.create_work_dir(os.path.join(cwd, "tmp"))
         spec = {"argv": list(argv), "cwd": cwd, "env": dict(env), "rlimits": dict(rlimits or {})}
         if output is not None:
             os_platform.create_output_dir(output[0], output[1])
-        if input_value is not None:
-            os_platform.create_input_dir(input_value[0], input_value[1])
-        if work is not None:
-            os_platform.create_script_work_dir(work[0], work[1])
-        if files is not None:
-            os_platform.create_files_dirs(files[0], files[1])
         if context_content is not None:
             ctx_target = context_file or os.path.join(work_dir_ticket, "sss_context.env")
             os_platform.write_text_restricted(ctx_target, context_content)
@@ -349,7 +339,7 @@ def append_local_line(execution, text):
 
 
 def clean(execution):
-    """Remove work_dir/ticket_<id>/, com o diretorio do script dentro dela (CR-008, R-26 e R-36).
+    """Remove explicitamente work_dir/ticket_<id>/ quando permitido (ex.: expurgo ou limpeza forcada).
 
     So depois de o grupo estar vazio: com membros vivos, lanca RuntimeError e nada e apagado.
     """
@@ -360,3 +350,78 @@ def clean(execution):
         raise RuntimeError("ticket %s: pasta de trabalho inesperada" % execution.ticket_id)
     if os.path.isdir(dir_value):
         shutil.rmtree(dir_value)
+
+
+def purge_expired_work_dirs(
+    work_dir,
+    retention_days,
+    now_wall=None,
+    active_ticket_ids=(),
+    plat=None,
+):
+    """Expurga pastas work_dir/ticket_<id> concluidas cujo mtime excedeu retention_days (Fase 2).
+
+    Seguranca contra concorrencia:
+      - Nunca remove ticket listado em active_ticket_ids (em execucao/claim/encerramento/saida).
+      - Nunca remove pasta com .sss_spawn ativo sem .sss_result (em andamento ou nao finalizada).
+      - Nunca remove pasta cujo .sss_proc aponte para grupo de processo vivo.
+    Devolve a lista de ticket_ids removidos.
+    """
+    if not work_dir or not os.path.isdir(work_dir):
+        return []
+    days = max(1, int(retention_days))
+    cutoff = (time.time() if now_wall is None else float(now_wall)) - (days * 86400.0)
+    active = set(int(t) for t in (active_ticket_ids or ()))
+    platform = plat or os_platform
+    base_real = platform.final_path(work_dir)
+    removed = []
+    try:
+        entries = sorted(os.listdir(work_dir))
+    except OSError:
+        return []
+    for name in entries:
+        if not name.startswith("ticket_"):
+            continue
+        suffix = name[7:]
+        if not suffix.isdigit():
+            continue
+        tid = int(suffix)
+        if tid in active:
+            continue
+        folder = os.path.join(work_dir, name)
+        if os.path.islink(folder) or not os.path.isdir(folder):
+            continue
+        real = platform.final_path(folder)
+        try:
+            if real == base_real or os.path.commonpath([real, base_real]) != base_real:
+                continue
+        except ValueError:
+            continue
+        spawn_path = os.path.join(real, SPAWN)
+        result_path = os.path.join(real, RESULT)
+        proc_path = os.path.join(real, PROC)
+        # Pasta com .sss_spawn sem .sss_result indica ticket em curso ou pendente de reconciliacao.
+        if os.path.exists(spawn_path) and not os.path.exists(result_path):
+            continue
+        if os.path.exists(proc_path):
+            try:
+                proc_data = platform.read_state(proc_path)
+            except (OSError, ValueError):
+                continue
+            if proc_data is not None and platform.reopen_group(proc_data) is not None:
+                continue
+        try:
+            mtime = os.lstat(real).st_mtime
+            if os.path.exists(result_path):
+                mtime = max(mtime, os.lstat(result_path).st_mtime)
+        except OSError:
+            continue
+        if mtime >= cutoff:
+            continue
+        try:
+            shutil.rmtree(real)
+            removed.append(tid)
+        except OSError as exc:
+            _log.warning("expurgo da pasta do ticket %s falhou (%s)", tid, exc.__class__.__name__,
+                         extra={"ticket": tid, "action": "RETENCAO"})
+    return removed

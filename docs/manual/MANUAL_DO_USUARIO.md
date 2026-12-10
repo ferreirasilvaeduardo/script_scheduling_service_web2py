@@ -16,7 +16,7 @@
   2. [Painel Inicial e "O Que Eu Posso Fazer"](#2-painel-inicial-e-o-que-eu-posso-fazer)
   3. [Disparando uma Rotina (Criando Tickets)](#3-disparando-uma-rotina-criando-tickets)
   4. [Acompanhando Execuções e Lendo Logs](#4-acompanhando-execuções-e-lendo-logs)
-  5. [Gestão de Arquivos (Entrada, Saídas e Pasta de Arquivos)](#5-gestão-de-arquivos-entrada-saídas-e-pasta-de-arquivos)
+  5. [Gestão de Arquivos (Módulo Upload em Disco, Saídas e Cadastro de Diretórios)](#5-gestão-de-arquivos-módulo-upload-em-disco-saídas-e-cadastro-de-diretórios)
   6. [Agendamentos Recorrentes e Agenda](#6-agendamentos-recorrentes-e-agenda)
 * **PARTE 3 — Guia Técnico para Desenvolvedores de Scripts**
   7. [Contexto em Arquivo (`SSS_CONTEXT_FILE`) e Parâmetros Sigilosos (`SSS_PARAM_*`)](#7-contexto-em-arquivo-sss_context_file-e-parâmetros-sigilosos-sss_param_)
@@ -62,6 +62,7 @@ O sistema funciona em três blocos independentes que se comunicam através do **
 * **Controle de concorrência:** os agentes respeitam um limite máximo de execuções simultâneas e organizam a fila por prioridade e tempo de espera, evitando sobrecarga nos servidores.
 * **Rastreabilidade total:** cada execução tem número de ticket, data/hora de início e fim, código de retorno, comando montado (com campos sigilosos mascarados), log completo e registro na trilha de **Auditoria**.
 * **Separação clara entre DEV e PROD:** o ambiente de **DEV** exibe sempre uma **faixa amarela no topo** (`AMBIENTE DEV — DADOS E EXECUÇÕES NÃO PRODUTIVOS`) e cabeçalho em tom marrom; o ambiente de **PROD** não exibe a faixa de aviso e usa o cabeçalho padrão.
+* **Governança de instâncias (`agente*` e `web*`):** por segurança e rastreabilidade, o SSS valida no boot que toda instância Web comece obrigatoriamente com `web` (ex.: `web0001`, `web0002`) e todo agente executor comece com `agente` (ex.: `agente0001`, `agente_fiscal`). Qualquer desvio interrompe a inicialização imediatamente.
 
 ---
 
@@ -104,9 +105,9 @@ O que aparece no menu e o que você consegue executar no SSS depende do **Perfil
 
 | Perfil | Tipo | O que vê no menu | O que pode fazer |
 |---|---|---|---|
-| **ADMINISTRADOR** | Administrativo | **Operação** (completo) + **Administração** (Usuários, Perfis, Ambientes, Scripts, Parâmetros, Regras de Agendamento e Auditoria) | Acesso irrestrito a todas as telas, todos os ambientes, todos os scripts e gestão completa de cadastros, agendamentos e auditoria. |
-| **OPERADOR** | Operacional | **Operação:** *Rodar um script*, *Tickets*, *Saídas*, *Entrada* e *Pasta de Arquivos* | Dispara rotinas nos ambientes e scripts liberados ao perfil, acompanha e cancela tickets do seu escopo, envia arquivos (*Entrada* / *Pasta de Arquivos*) e baixa resultados (*Saídas* / *Pasta de Arquivos*). Não vê telas de Administração. |
-| **CONSULTA** | Somente leitura | **Operação:** apenas *Tickets* | Visualiza a fila, os detalhes e os logs dos tickets nos ambientes liberados ao perfil. **Não** dispara scripts, **não** cancela, **não** reexecuta e **não** envia ou baixa arquivos (tentativas diretas pela URL retornam acesso negado). |
+| **ADMINISTRADOR** | Administrativo | **Operação** (completo, incluindo *Upload*) + **Administração** (Usuários, Perfis, Ambientes, Scripts, Parâmetros, Regras de Agendamento, **Diretórios de Upload** e Auditoria) | Acesso irrestrito a todas as 13 funcionalidades, todos os ambientes, todos os scripts, cadastro de diretórios de Upload e gestão completa de cadastros, agendamentos e auditoria. |
+| **OPERADOR** | Operacional | **Operação:** *Rodar um script*, *Tickets*, *Saídas* (e *Upload*, quando liberado na matriz do perfil) | Dispara rotinas nos ambientes e scripts liberados ao perfil, acompanha e cancela tickets do seu escopo, baixa resultados em *Saídas* e, quando possuir `UPLOAD_ACCESS`, gerencia arquivos em disco no explorador *Upload*. Não vê telas de Administração. |
+| **CONSULTA** | Somente leitura | **Operação:** apenas *Tickets* | Visualiza a fila, os detalhes e os logs dos tickets nos ambientes liberados ao perfil. **Não** dispara scripts, **não** cancela, **não** reexecuta e **não** acessa *Saídas* ou *Upload* (tentativas diretas pela URL retornam acesso negado — `403 Forbidden`). |
 | **Perfis Restritos** *(customizados)* | Operacional sob medida | Apenas as telas e os botões liberados na matriz do perfil | Limitados a um subconjunto específico de **funcionalidades**, **ambientes** e **scripts** (por exemplo, acesso apenas a `CLONE6`, `CLONE7` e `GFPREPROD`, sem enxergar tickets ou arquivos de `CLONE1` ou `CLONE2`). Qualquer item fora do escopo do perfil não aparece nas listas e retorna **404 (não encontrado)** se acessado diretamente pela URL. |
 
 > **Observação de segurança:** Mesmo quem possui permissão apenas para disparar scripts (*Rodar um script*) consegue acompanhar e cancelar os **próprios tickets**, mas não vê tickets de outros colegas sem a permissão de consulta de tickets.
@@ -273,40 +274,53 @@ Na tela **`Ticket #<id>`**, as informações aparecem organizadas em blocos clar
 
 ---
 
-## 5. Gestão de Arquivos (Entrada, Saídas e Pasta de Arquivos)
+## 5. Gestão de Arquivos (Módulo Upload em Disco, Saídas e Cadastro de Diretórios)
 
-O SSS oferece **três telas complementares** para trabalhar com arquivos, cada uma com um propósito claro:
+O SSS trabalha com **duas áreas operacionais complementares** para arquivos, além do **cadastro administrativo** dos diretórios de Upload:
 
-| Tela no Menu | Para que serve | Onde fica armazenado | Quando usar |
-|---|---|---|---|
-| **`Entrada`** | Enviar arquivos de entrada para um script (replicados para os agentes do ambiente). | Trânsito pelo banco → entregue na pasta `inputs` dos agentes ativos. | Remessas médias (até 50 MiB por padrão) que precisam ser distribuídas automaticamente para todos os agentes do ambiente. |
-| **`Saídas`** | Baixar pacotes `.zip` ou arquivos individuais produzidos por tickets já executados. | Guardado no banco (vinculado a cada ticket, organizado por ambiente → script → dia → ticket). | Consultar e baixar relatórios/arquivos gerados por execuções anteriores de forma histórica e auditável. |
-| **`Pasta de Arquivos`** | Trocar arquivos diretamente no disco do agente (`inputs` e `outputs`), sem passar pelo banco. | Diretamente no disco do servidor do agente (permanente; o SSS nunca apaga automaticamente). | Arquivos maiores (até 1 GiB por padrão) ou troca contínua de arquivos em disco com os scripts. |
+| Tela no Menu | Permissão RBAC | Para que serve | Onde fica armazenado | Quando usar |
+|---|---|---|---|---|
+| **`OPERAÇÃO → Upload`** | `UPLOAD_ACCESS` | Explorador de arquivos completo em disco (subpastas, breadcrumb, Nova Pasta, envio atômico até 15 GB, download individual/`.zip` e exclusão). | **100% em disco** no servidor, nos diretórios cadastrados em `tbsss_upload_dirs` (zero BLOB no banco; sem vínculo por script). | Troca operacional contínua de remessas, arquivos grandes (até 15 GB padrão) e arquivos compartilhados consumidos pelos scripts via `SSS_UPLOAD_*`. |
+| **`OPERAÇÃO → Saídas`** | `DOWNLOAD_OUTPUT` | Baixar pacotes `.zip` ou arquivos individuais produzidos na pasta `SSS_OUTPUT_DIR` de tickets já executados. | Guardado no Oracle (`tbsss_ticket_output`), vinculado a cada ticket (ambiente → script → dia → ticket). | Consultar e baixar evidências/relatórios históricos gerados por um ticket específico. |
+| **`ADMINISTRAÇÃO → Diretórios de Upload`** | `MANAGE_UPLOAD_DIRS` | Cadastrar, editar e governar os diretórios físicos disponíveis no explorador `Upload` e injetados nos scripts. | Metadados em `tbsss_upload_dirs` (Oracle) apontando para diretórios físicos no servidor (base padrão `var/shared`). | Disponibilizar novos diretórios operacionais e controlar individualmente `ALLOW_UPLOAD`, `ALLOW_DOWNLOAD` e `ALLOW_DELETE`. |
 
 ---
 
-### 5.1 Tela "Entrada" — Enviando remessas e atualizando o retrato (Figuras 89 a 92)
+### 5.1 Tela "Upload" — Explorador de Arquivos em Disco (`OPERAÇÃO → Upload`)
 
-* **Objetivo:** enviar arquivos que serão lidos por um script em um ambiente específico e verificar o que já existe na pasta do servidor.
-* **Caminho no Menu:** **`OPERAÇÃO`** → **`Entrada`**
+* **Objetivo:** navegar, organizar subpastas, enviar arquivos grandes de forma atômica, baixar arquivos individuais ou pastas compactadas em `.zip` e excluir itens diretamente no disco do servidor, com controle de acesso em duas camadas e trilha completa de auditoria.
+* **Caminho no Menu:** **`OPERAÇÃO`** → **`Upload`**
+* **Controle de acesso em duas camadas:**
+  1. **Permissão RBAC (`UPLOAD_ACCESS`):** sem ela, o item não aparece no menu e qualquer acesso direto à URL retorna **`403 Forbidden`**.
+  2. **Flags do diretório:** cada diretório ativo controla separadamente **`ALLOW_UPLOAD`** (enviar arquivos e criar subpastas), **`ALLOW_DOWNLOAD`** (baixar arquivos e pastas `.zip`) e **`ALLOW_DELETE`** (excluir arquivos e subpastas).
 * **Passo a Passo com Campos:**
-  1. Navegue clicando em **`Ambiente`** → **`Script`** (Figura 89).
-  2. No cartão da pasta, clique em **`Atualizar retrato`** para pedir aos agentes do ambiente uma listagem atualizada dos arquivos e subpastas existentes em disco (Figura 90). Você pode clicar em qualquer subpasta para navegar por ela.
-  3. No cartão **`Enviar arquivo`**:
-     * **`Arquivo`**: escolha o arquivo no seu computador (o nome original é mantido; respeite o limite de tamanho exibido abaixo do campo).
-     * **`Subpasta`**: opcional — informe subpastas separadas por `/` dentro da pasta do script (em branco envia na raiz do script; subpastas novas são criadas automaticamente).
-     * **`Substituir se já existir`**: marque apenas se quiser sobrescrever um arquivo com o mesmo nome.
-  4. Clique em **`Enviar`**. Se `Substituir se já existir` estiver marcado, uma janela modal (**`Substituir o arquivo?`**, Figura 91) pede confirmação explícita porque a versão anterior não pode ser recuperada pela tela.
+  1. **Selecionar o diretório ativo:** no topo da tela, escolha no seletor um dos diretórios ativos cadastrados em **`Diretórios de Upload`** (por exemplo, `CARGA_FISCAL`). Todos os usuários com `UPLOAD_ACCESS` têm acesso aos diretórios ativos, sem filtro por script.
+  2. **Navegar por subpastas e Breadcrumb:**
+     * A listagem exibe subpastas e arquivos com ícones diferenciados, nome, tamanho formatado (`B`, `KiB`, `MiB`, `GiB`) e data/hora da última modificação.
+     * Clique em qualquer **subpasta** para abri-la.
+     * Use a barra de **Breadcrumb** clicável no topo (ex.: `Carga Fiscal / 2026 / lote_12`) para saltar direto a qualquer nível anterior, ou clique no botão **`Subir um nível`**.
+  3. **Criar subpasta (`Nova Pasta`, quando `ALLOW_UPLOAD = Y`):**
+     * No bloco **`Nova pasta`**, informe o nome desejado (sem `/`, `\` ou `..`) e clique em **`Nova Pasta`**. A pasta é criada dentro do nível atual.
+  4. **Enviar arquivo em disco (quando `ALLOW_UPLOAD = Y`):**
+     * Selecione o arquivo no campo **`Arquivo`** (streaming direto para disco respeitando `[storage] upload_max_size_mb`, padrão **15 GB**).
+     * Marque **`Substituir se já existir`** somente se desejar sobrescrever um arquivo com o mesmo nome.
+     * Clique em **`Enviar arquivo`**. O SSS grava primeiro em um arquivo temporário oculto `.sss_upload_tmp.<uuid>` no mesmo filesystem e promove atomicamente via `os.replace()` apenas ao concluir a transferência, evitando arquivos corrompidos ou parciais.
+  5. **Baixar arquivos e pastas (quando `ALLOW_DOWNLOAD = Y`):**
+     * Clique em **`Baixar`** na linha de um arquivo para download individual.
+     * Clique em **`Baixar ZIP`** na linha de uma subpasta (ou **`Baixar pasta atual (.zip)`** no topo) para gerar o pacote `.zip` em streaming sem ocupar o banco de dados.
+  6. **Excluir arquivos ou subpastas (quando `ALLOW_DELETE = Y`):**
+     * Clique em **`Excluir`** ao lado do item desejado e confirme na janela modal exibida (o diretório raiz nunca pode ser excluído).
 * **O que esperar na tela:**
-  * A tabela **`Últimos envios`** mostra a situação da entrega para cada agente (aguardando entrega, entregue com sucesso ou recusado se já existia sem marcar substituição — Figura 92).
-  * Subpastas com caracteres inválidos ou tentativa de sair da pasta (`..`) são recusadas com alerta claro na tela (Figura 92).
-  * Depois da entrega, clique em **`Atualizar retrato`** para ver o novo arquivo listado na pasta do servidor.
+  * Arquivos enviados aparecem imediatamente na listagem após a conclusão atômica.
+  * Tentativas de enviar arquivo com nome já existente **sem** marcar substituição são bloqueadas (`409`), preservando o arquivo original.
+  * Tentativas de manipulação de caminho (`..` ou symlinks) são bloqueadas pela proteção contra *path traversal*.
+  * Todas as operações ficam registradas na **Auditoria** (`UPLOAD_FILE`, `UPLOAD_MKDIR`, `UPLOAD_DOWNLOAD`, `UPLOAD_DELETE`) com usuário, `CODE` do diretório, `subpath`, nome do arquivo e tamanho.
 
 ---
 
 ### 5.2 Tela "Saídas" — Baixando relatórios e pacotes ZIP (Figuras 85 a 87)
 
-* **Objetivo:** localizar e baixar os arquivos gerados por execuções anteriores de forma organizada por data e ticket.
+* **Objetivo:** localizar e baixar os arquivos gerados por execuções anteriores na pasta `SSS_OUTPUT_DIR`, organizados historicamente no banco por ambiente, script, data e ticket.
 * **Caminho no Menu:** **`OPERAÇÃO`** → **`Saídas`**
 * **Passo a Passo com Campos:**
   1. Selecione o **`Ambiente`** na lista (Figura 85 — mostra quantas saídas existem e a data da última).
@@ -317,29 +331,28 @@ O SSS oferece **três telas complementares** para trabalhar com arquivos, cada u
      * **`Ver arquivos`** (ou clique no `#<id>`) — abre a listagem interna dos arquivos dentro do zip (Figura 87), permitindo baixar um arquivo individual específico sem precisar baixar o pacote inteiro.
 * **O que esperar na tela:**
   * A barra de navegação (trilha no topo: `Saídas / AMBIENTE / script / DD/MM/AAAA`) permite voltar rapidamente a qualquer nível.
-  * Todos os downloads de saída ficam registrados na **Auditoria** (quem baixou, qual ticket e quando).
+  * Todos os downloads de saída ficam registrados na **Auditoria** (`OUTPUT_DOWNLOAD`: quem baixou, qual ticket e quando).
 
 ---
 
-### 5.3 Tela "Pasta de Arquivos" — Armazenamento persistente em disco (Figuras 104 a 108 e 110)
+### 5.3 Cadastro Administrativo — "Diretórios de Upload" (`ADMINISTRAÇÃO → Diretórios de Upload`)
 
-* **Objetivo:** enviar arquivos de entrada (`inputs`) diretamente para o disco do servidor do agente — sem trafegar pelo banco de dados — e baixar os arquivos gravados pelo script em `outputs`.
-* **Caminho no Menu:** **`OPERAÇÃO`** → **`Pasta de Arquivos`**
+* **Objetivo:** cadastrar e gerenciar os diretórios físicos disponibilizados para a tela `OPERAÇÃO → Upload` e injetados automaticamente no contexto de execução dos scripts (`SSS_UPLOAD_*`).
+* **Caminho no Menu:** **`ADMINISTRAÇÃO`** → **`Diretórios de Upload`** (exige permissão **`MANAGE_UPLOAD_DIRS`**, concedida por padrão ao perfil `ADMINISTRADOR`).
 * **Passo a Passo com Campos:**
-  1. Selecione o **`Ambiente`** (Figura 104) e depois o **`Script`**. (Se mais de um agente atender o mesmo ambiente, escolha o servidor desejado.)
-  2. A tela abre na área **`inputs (enviar para o script)`** (Figura 105) e exibe no cabeçalho o botão para alternar para **`Abrir outputs (o que o script gravou)`** (e vice-versa).
-  3. **Para enviar um arquivo em `inputs`:**
-     * Em **`Arquivo`**, selecione o arquivo (até 1 GiB por padrão).
-     * Em **`Subpasta`**, informe uma subpasta relativa dentro de `inputs` (ou deixe em branco para a raiz).
-     * Marque **`Substituir se já existir`** somente se desejar sobrescrever (abre modal de confirmação — Figura 108).
-     * Clique em **`Enviar`**.
-  4. **Para baixar resultados em `outputs` (Figura 110):**
-     * Clique em **`Abrir outputs (o que o script gravou)`**.
-     * Navegue pelas subpastas (por exemplo, `ticket_30/`) e clique em **`Baixar`** ao lado de um arquivo individual, **`Baixar em zip`** ao lado de uma subpasta, ou **`Baixar a pasta em zip`** no topo.
+  1. Clique em **`Novo diretório`** (ou **`Editar`** em um registro existente).
+  2. Preencha:
+     * **`Código (CODE)`**: identificador único em maiúsculas no padrão POSIX `^[A-Z][A-Z0-9_]{1,29}$` (ex.: `CARGA_FISCAL`, `TABELAS_NGIN`). Este código define o nome da variável entregue aos scripts (`SSS_UPLOAD_<CODE>_DIR`).
+     * **`Nome de exibição`**: rótulo amigável mostrado no seletor do Explorer (até 80 caracteres).
+     * **`Caminho físico (PATH)`**: caminho absoluto no servidor (ex.: `/portaloptrib/dados/carga_fiscal`) ou caminho relativo (ex.: `carga_fiscal`), que será resolvido automaticamente contra `[storage] shared_base_dir` configurado em `instance/common.ini` (padrão `var/shared`).
+     * **`Permitir upload (ALLOW_UPLOAD)`**: habilita envio de arquivos e criação de subpastas (`Nova Pasta`).
+     * **`Permitir download (ALLOW_DOWNLOAD)`**: habilita download individual e compactado `.zip`.
+     * **`Permitir exclusão (ALLOW_DELETE)`**: habilita exclusão de arquivos e subpastas (desmarcado por padrão).
+     * **`Ativo`**: apenas diretórios ativos aparecem no Explorer e são validados/injetados pelos agentes.
+  3. Clique em **`Salvar`**.
 * **O que esperar na tela:**
-  * O arquivo enviado aparece imediatamente na listagem de `inputs` (Figura 106), sem precisar aguardar ciclo de entrega pelo banco.
-  * Se você enviar um arquivo com nome que já existe **sem marcar substituição**, o SSS recusa o envio preservando o arquivo original (Figura 107).
-  * A tela informa qual variável o script recebe automaticamente para ler e gravar nesses diretórios, e lembra que **esses arquivos são persistentes** (o SSS não os apaga sozinho; a limpeza periódica é responsabilidade operacional).
+  * **Validação física obrigatória ao salvar:** o SSS verifica imediatamente se o diretório já existe fisicamente no servidor (`os.path.isdir`) e se o usuário do sistema operacional possui permissão de leitura (`R_OK`) e de escrita (`W_OK`, quando `Permitir upload` ou `Permitir exclusão` estiver marcado). Se a pasta não existir ou não tiver permissão adequada, o salvamento é recusado com mensagem clara indicando o caminho completo.
+  * Para liberar o acesso operacional a outros perfis (como `OPERADOR`), abra **`ADMINISTRAÇÃO`** → **`Gestão de Perfis`** → **`Permissões`** e marque **`Upload de Arquivos (UPLOAD_ACCESS)`**.
 
 ---
 
@@ -393,7 +406,11 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 
 O SSS adota o **modelo em dois canais** no processo filho executado pelo agente:
 
-1. **Arquivo de contexto (`sss_context.env`, apontado pela variável `SSS_CONTEXT_FILE`):** gravado com permissão restrita `0600` na pasta de trabalho do ticket e removido automaticamente ao término da execução. Contém **apenas metadados e diretórios não sensíveis** no formato POSIX `CHAVE='valor'` (`SSS_TICKET_ID`, `SSS_REQUESTED_BY`, `SSS_ENVIRONMENT`, `SSS_AGENT_ID`, `SSS_SCRIPT_ID`, `SSS_SCRIPT_NAME`, `SSS_SCRIPT_FILE`, `SSS_INPUT_DIR`, `SSS_OUTPUT_DIR`, `SSS_WORK_DIR`, `SSS_FILES_INPUTS_DIR`, `SSS_FILES_OUTPUTS_DIR`, `SSS_LOG_DIR`, `SSS_LOG_FILE`, etc.). **Nunca leia essas variáveis diretamente de `os.environ`**: elas não são mais injetadas no ambiente do processo filho.
+1. **Arquivo de contexto (`sss_context.env`, apontado pela variável `SSS_CONTEXT_FILE`):** gravado com permissão restrita `0600` em `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>/sss_context.env`) e **preservado após o término do ticket** junto com a pasta de trabalho até o prazo de retenção configurado em `[storage] work_dir_retention_days` (padrão **365 dias**, com expurgo automático periódico no agente). Contém **apenas metadados e diretórios não sensíveis** no formato POSIX `CHAVE='valor'`:
+   * Identificação e execução: `SSS_TICKET_ID`, `SSS_REQUESTED_BY`, `SSS_ENVIRONMENT`, `SSS_AGENT_ID`, `SSS_SCRIPT_ID`, `SSS_SCRIPT_NAME`, `SSS_SCRIPT_FILE`, `SSS_LOG_DIR`, `SSS_LOG_FILE`, etc.
+   * Trabalho e evidência: `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>`) e `SSS_OUTPUT_DIR` (coletada para `tbsss_ticket_output` ao fim do ticket).
+   * Diretórios de Upload ativos (`tbsss_upload_dirs`): `SSS_UPLOAD_DIRS` (lista CSV dos códigos ativos, ex.: `CARGA_FISCAL,TABELAS_NGIN`) e `SSS_UPLOAD_<CODE>_DIR` para cada diretório ativo (ex.: `SSS_UPLOAD_CARGA_FISCAL_DIR='/caminho/completo/carga_fiscal'`). Antes de iniciar o processo filho, o agente valida fisicamente que todos os diretórios ativos existem no disco (`UPLOAD_DIR_MISSING` caso algum esteja ausente).
+   * **Nunca leia essas variáveis diretamente de `os.environ`**: elas são entregues exclusivamente via `SSS_CONTEXT_FILE`.
 2. **Ambiente em memória (`os.environ` do filho / `$VAR` no Shell):** além das variáveis básicas de sistema (`PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`) e do `env_passthrough` (`ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG`, `LD_LIBRARY_PATH`), recebe apenas:
    * `SSS_CONTEXT_FILE` — caminho absoluto do `sss_context.env`;
    * `SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD` — string `usuario/senha@dsn` do ambiente (somente em memória);
@@ -417,7 +434,9 @@ if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then
 fi
 
 echo "Ticket: ${SSS_TICKET_ID:-} | Solicitante: ${SSS_REQUESTED_BY:-}"
-echo "Pasta de arquivos outputs: ${SSS_FILES_OUTPUTS_DIR:-}"
+echo "WorkDir (retido 365 dias): ${SSS_WORK_DIR:-}"
+echo "Diretorios de Upload ativos: ${SSS_UPLOAD_DIRS:-}"
+echo "Caminho CARGA_FISCAL: ${SSS_UPLOAD_CARGA_FISCAL_DIR:-}"
 ```
 
 ### Como ler `SSS_CONTEXT_FILE` em Python 3.6+ (compatível com `python3 -I`)
@@ -448,6 +467,8 @@ def load_sss_context():
 ctx = load_sss_context()
 ticket_id = ctx.get("SSS_TICKET_ID")
 work_dir = ctx.get("SSS_WORK_DIR")
+upload_dirs = [c for c in ctx.get("SSS_UPLOAD_DIRS", "").split(",") if c]
+carga_fiscal_dir = ctx.get("SSS_UPLOAD_CARGA_FISCAL_DIR")
 ```
 
 *(Observação: o mesmo helper também é distribuído em `scripts_ambiente/utilitarios/sss_context.py` como referência para scripts em ambientes onde `utilitarios/` esteja acessível no `sys.path`.)*

@@ -552,9 +552,9 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 ###
 ### 1. Contexto nao sensivel em arquivo (`sss_context.env`, apontado por `SSS_CONTEXT_FILE`):
 ###    Metadados e diretorios (`SSS_TICKET_ID`, `SSS_REQUESTED_BY`, `SSS_ENVIRONMENT`,
-###    `SSS_SCRIPT_FILE`, `SSS_LOG_DIR`, `SSS_INPUT_DIR`, `SSS_OUTPUT_DIR`, `SSS_WORK_DIR`,
-###    `SSS_FILES_INPUTS_DIR`, `SSS_FILES_OUTPUTS_DIR`, `SSS_AGENT_ID`, etc.) sao carregados
-###    via `load_sss_context()`, compativel com `python3 -I` sem depender de `PYTHONPATH`.
+###    `SSS_SCRIPT_FILE`, `SSS_LOG_DIR`, `SSS_OUTPUT_DIR`, `SSS_WORK_DIR`, `SSS_UPLOAD_DIRS`,
+###    `SSS_UPLOAD_<CODE>_DIR`, `SSS_AGENT_ID`, etc.) sao carregados via `_load_sss_context()`,
+###    compativel com `python3 -I` sem depender de `PYTHONPATH`.
 ### 2. Segredos e credenciais exclusivamente em memoria (`os.environ`):
 ###    - `PADRAO_VALOR_RUN_CONEXAO_BD` / `SSS_ENVIRONMENT_CONNECTION` (mascaradas em logs)
 ###    - `SSS_PARAM_<CODIGO_MAIUSCULO>` para parametros marcados como `SENSITIVE = 'Y'`.
@@ -576,8 +576,8 @@ def _load_sss_context():
 
 _SSS_CTX = _load_sss_context()
 SSS_LOG_DIR = _SSS_CTX.get('SSS_LOG_DIR')
-SSS_INPUT_DIR = _SSS_CTX.get('SSS_INPUT_DIR')
 SSS_WORK_DIR = _SSS_CTX.get('SSS_WORK_DIR')
+SSS_UPLOAD_DIRS = _SSS_CTX.get('SSS_UPLOAD_DIRS', '')
 PADRAO_VALOR_RUN_CONEXAO_BD = os.getenv('PADRAO_VALOR_RUN_CONEXAO_BD')
 #=========================================================================================
 
@@ -636,8 +636,6 @@ if not IMPORTA_BIBLITECA_PADRAO:
         DIRETORIO_LOG = SSS_LOG_DIR
     if SSS_WORK_DIR:
         DIRETORIO_GERACAO_ARQUIVOS = SSS_WORK_DIR
-    if SSS_INPUT_DIR:
-        DIR_ENTRADA = SSS_INPUT_DIR
     if PADRAO_VALOR_RUN_CONEXAO_BD:
         STRING_CONEXAO_SUGERIDO = PADRAO_VALOR_RUN_CONEXAO_BD
 

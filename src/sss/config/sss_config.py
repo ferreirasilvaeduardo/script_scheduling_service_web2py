@@ -71,6 +71,13 @@ IGNORED_KEYS = dict(_OLD_REMOVED)
 IGNORED_KEYS.update({
     ("agent", "interpreters"): "o interpretador vem do script (#!), do disparo ou do cadastro (CR-026)",
     ("agent", "interpretadores"): "o interpretador vem do script (#!), do disparo ou do cadastro (CR-026)",
+    ("agent", "input_dir"): "a tela de Entradas e SSS_INPUT_DIR foram removidas na Fase 2; use o modulo Upload",
+    ("agent", "entrada_dir"): "a tela de Entradas e SSS_INPUT_DIR foram removidas na Fase 2; use o modulo Upload",
+    ("agent", "script_work_dir"): (
+        "SSS_WORK_DIR foi unificada em var/<agente>/works/ticket_<id>/ na Fase 2 (retencao em [storage])"
+    ),
+    ("web", "input_upload_max_bytes"): "substituida por [storage] upload_max_size_mb na Fase 2",
+    ("web", "files_upload_max_bytes"): "substituida por [storage] upload_max_size_mb na Fase 2",
     ("logging", "app_log_retention_days"): _NO_PURGE,
     ("logging", "local_log_retention_days"): _NO_PURGE,
     ("logging", "output_retention_days"): _NO_PURGE,
@@ -101,7 +108,7 @@ IGNORED_KEYS.update(dict((("agent", key), _NO_OUTPUT_LIMIT)
 # CR-032 (D4, D14): sempre do [app] name; o secrets.cfg e o unico da pasta de cima (instance/secrets.cfg).
 _DERIVED_REASON = "derivada do [app] name desde o CR-032"
 IGNORED_KEYS.update({("agent", "agent_id"): _DERIVED_REASON, ("agent", "work_dir"): _DERIVED_REASON,
-                     ("agent", "files_dir"): "derivada do [app] name desde o CR-037 (var/<nome>/files)",
+                     ("agent", "files_dir"): "a Pasta de Arquivos foi removida na Fase 2; use o modulo Upload",
                      ("logging", "log_dir"): _DERIVED_REASON,
                      ("secrets", "secrets_file"): "o secrets.cfg e o unico de instance/ desde o CR-032"})
 IGNORED_KEYS.update({("agent", "claim_batch_size"): _REMOVED_REASON,
@@ -120,9 +127,9 @@ IGNORED_KEYS.update(dict((("agent", key), _NO_EXEC_USER)
                          for key in ("exec_users", "usuarios_execucao", "exec_work_dir", "helper_path")))
 
 _NO_MONITOR = "sem papel monitor desde o CR-032; o health.py usa a conta do proprio processo"
-# CR-032 (D18): arquivo comum do servidor, ao lado do secrets.cfg, com o banco comum ao web e aos agentes.
+# CR-032 (D18) + Fase 2: arquivo comum do servidor, ao lado do secrets.cfg, com [oracle] e [storage].
 COMMON_FILE = "common.ini"
-COMMON_SECTIONS = ("oracle",)
+COMMON_SECTIONS = ("oracle", "storage")
 # Secoes inteiras ignoradas com aviso (CR-030): o load() registra uma linha por chave.
 IGNORED_SECTIONS = {"retention": _NO_PURGE, "retencao": _NO_PURGE,
                     "secrets": "o secrets.cfg e o unico de instance/ desde o CR-032"}
@@ -141,7 +148,6 @@ def pending_warnings() -> List[str]:
 # Chaves com nome novo (CR-015a): o config.ini antigo e recusado com o nome a usar, sem aceitar o antigo.
 RENAMED_KEYS = {
     ("agent", "saida_dir"): "output_dir",
-    ("agent", "entrada_dir"): "input_dir",
     # CR-016b: configuracao e operacao em ingles
     ("oracle", "modo_driver"): "driver_mode",
     ("agent", "ambientes_atendidos"): "environments",
@@ -157,6 +163,10 @@ RENAMED_SECTIONS = {"ambiente:": "environment:"}
 
 # Atores do sistema que nao podem ser agent_id (README §4.4 e §8.12).
 RESERVED_AGENT_IDS = ("init_db", "seed", "purge")
+AGENT_NAME_PREFIX = "agente"
+WEB_NAME_PREFIX = "web"
+_RE_AGENT_NAME = re.compile(r"^agente[a-z0-9_-]{0,24}$")
+_RE_WEB_NAME = re.compile(r"^web[a-z0-9_-]{0,27}$")
 _ENVIRONMENTS_MAX = 1000
 ROLES = ("web", "agent")
 
@@ -241,13 +251,15 @@ SCHEMA = collections.OrderedDict([
         ("log_dir_min_free_mb", FieldDef("int", required=False, min_val=0, max_val=1048576, default=1024)),
         # CR-012: pasta de saida dos scripts (vazio desliga; o zip nao tem limite desde o CR-036, README §8.13).
         ("output_dir", FieldDef("path", required=False, default=None)),
-        # CR-014: pasta de entrada dos scripts, permanente, uma por ambiente e script (vazio desliga; README §8.14).
-        ("input_dir", FieldDef("path", required=False, default=None)),
-        # CR-019: pasta de trabalho dos scripts, por ticket, com as partes da pasta de saida (vazio desliga; README §8.15).
-        ("script_work_dir", FieldDef("path", required=False, default=None)),
         # CR-023: pasta base dos scripts cadastrados com caminho relativo (vazio desliga; README §8.5).
         ("script_base_dir", FieldDef("path", required=False, default=None)),
         ("env_passthrough", FieldDef("list_csv", required=False, default=())),
+    ])),
+    ("storage", collections.OrderedDict([
+        # Fase 2: retencao das pastas var/<agente>/works/ticket_<id>/ concluidas, raiz padrao e limite do Upload.
+        ("work_dir_retention_days", FieldDef("int", required=False, min_val=1, max_val=3650, default=365)),
+        ("shared_base_dir", FieldDef("path", required=False, default="var/shared")),
+        ("upload_max_size_mb", FieldDef("int", required=False, min_val=1, max_val=1048576, default=15360)),
     ])),
     ("logging", collections.OrderedDict([
         ("level", FieldDef("enum", required=False, allowed_values=("DEBUG", "INFO", "WARN", "ERROR"), default="INFO")),
@@ -262,12 +274,6 @@ SCHEMA = collections.OrderedDict([
         ("login_lockout_s", FieldDef("int", required=False, min_val=1, max_val=86400, default=900)),
         ("trusted_proxies", FieldDef("list_csv", required=False, default=())),
         ("allowed_origins", FieldDef("list_csv", required=True)),
-        # CR-020d: tamanho maximo do arquivo enviado pela tela de Entrada (o POST maior e recusado antes de ser lido).
-        ("input_upload_max_bytes", FieldDef("int", required=False, min_val=1048576, max_val=209715200,
-                                            default=52428800)),
-        # CR-037 (D6): envio para a pasta de arquivos, em blocos para o disco (nunca inteiro na memoria nem no banco).
-        ("files_upload_max_bytes", FieldDef("int", required=False, min_val=1048576, max_val=10737418240,
-                                            default=1073741824)),
     ])),
 ])
 
@@ -318,8 +324,14 @@ class AgentConfig(_ItemAccessMixin, collections.namedtuple("AgentConfig", [
     "shutdown_mode", "shutdown_grace_s", "misfire_policy",
     "misfire_tolerance_s", "cron_horizon_days", "child_locale",
     "env_passthrough", "queue_aging_min",
-    "log_dir_min_free_mb", "output_dir", "output_max_bytes", "output_max_files", "input_dir",
-    "script_work_dir", "script_base_dir", "files_dir"
+    "log_dir_min_free_mb", "output_dir", "output_max_bytes", "output_max_files",
+    "script_base_dir",
+])):
+    __slots__ = ()
+
+
+class StorageConfig(_ItemAccessMixin, collections.namedtuple("StorageConfig", [
+    "work_dir_retention_days", "shared_base_dir", "upload_max_size_mb"
 ])):
     __slots__ = ()
 
@@ -332,14 +344,14 @@ class LoggingConfig(_ItemAccessMixin, collections.namedtuple("LoggingConfig", [
 
 class WebConfig(_ItemAccessMixin, collections.namedtuple("WebConfig", [
     "session_idle_timeout_s", "session_max_hours", "login_max_attempts", "login_lockout_s",
-    "log_poll_interval_s", "trusted_proxies", "allowed_origins", "input_upload_max_bytes",
-    "max_threads", "socket_timeout_s", "files_upload_max_bytes"
+    "log_poll_interval_s", "trusted_proxies", "allowed_origins",
+    "max_threads", "socket_timeout_s",
 ])):
     __slots__ = ()
 
 
 class Config(_ItemAccessMixin, collections.namedtuple("Config", [
-    "app", "oracle", "secrets", "agent", "logging", "web"
+    "app", "oracle", "secrets", "agent", "logging", "web", "storage"
 ])):
     __slots__ = ()
 
@@ -515,8 +527,48 @@ def role_of(sections):
 # CR-032 (032e, D21): pastas do agente no plural. Nome novo -> nome anterior, renomeado na subida do agente quando a
 # pasta derivada do nome ainda tem o nome anterior (scheduler_loop._rename_legacy_dirs).
 LEGACY_DIR_NAMES = collections.OrderedDict([
-    ("works", "work"), ("outputs", "output"), ("inputs", "input"), ("script_works", "script_work"),
+    ("works", "work"), ("outputs", "output"),
 ])
+
+
+def default_storage_config() -> StorageConfig:
+    """Configuracao padrao da secao [storage] (Fase 2)."""
+    return StorageConfig(365, os.path.normpath(os.path.join(APP_DIR, "var", "shared")), 15360)
+
+
+Config.__new__.__defaults__ = (default_storage_config(),)
+
+
+def resolve_shared_base_dir(value: Optional[str]) -> str:
+    """Resolve [storage] shared_base_dir: relativo a raiz APP_DIR quando nao absoluto."""
+    raw = (value or "var/shared").strip()
+    if os.path.isabs(raw):
+        return os.path.normpath(raw)
+    return os.path.normpath(os.path.join(APP_DIR, raw))
+
+
+def upload_max_size_bytes(cfg: "Config") -> int:
+    """Teto de upload HTTP em bytes derivado de [storage] upload_max_size_mb."""
+    mb = cfg.storage.upload_max_size_mb if getattr(cfg, "storage", None) is not None else 15360
+    return int(mb) * 1024 * 1024
+
+
+def validate_instance_name(name: str, role: str) -> None:
+    """Valida a convencao obrigatoria de prefixo por papel (Fase 2): agente* e web*."""
+    if role == "agent":
+        if not _RE_AGENT_NAME.fullmatch(name or ""):
+            raise ConfigError(
+                section="app", key="name",
+                reason="Identificador de agente invalido ('%s'): deve iniciar com '%s' "
+                       "(ex.: agente0001, agente_fiscal)" % (name, AGENT_NAME_PREFIX),
+            )
+    elif role == "web":
+        if not _RE_WEB_NAME.fullmatch(name or ""):
+            raise ConfigError(
+                section="app", key="name",
+                reason="Identificador de instancia web invalido ('%s'): deve iniciar com '%s' "
+                       "(ex.: web0001, web0002)" % (name, WEB_NAME_PREFIX),
+            )
 
 
 def _derived_paths(name, role, present):
@@ -527,8 +579,6 @@ def _derived_paths(name, role, present):
     if role != "web":
         derived.update({
             ("agent", "output_dir"): os.path.join(base, "outputs"),
-            ("agent", "input_dir"): os.path.join(base, "inputs"),
-            ("agent", "script_work_dir"): os.path.join(base, "script_works"),
             ("agent", "script_base_dir"): SCRIPTS_DIR,
         })
     return dict((key, value) for key, value in derived.items() if key not in present)
@@ -675,6 +725,11 @@ def load(ini_path: str) -> "Config":
         data_sections[sec_name][k] = value
 
     app_name = data_sections["app"]["name"]
+    # CR-034 (D9): reservado em todo papel (antes so no agente, cujo nome vai ao banco como ator).
+    if app_name in RESERVED_AGENT_IDS:
+        raise ConfigError(section="app", key="name",
+                          reason="Nome reservado do sistema: %s (README §4.4 e §8.12)" % app_name)
+    validate_instance_name(app_name, role)
     folder = os.path.dirname(os.path.realpath(ini_path))
     if (app_name and os.path.dirname(folder) == os.path.realpath(os.path.join(APP_DIR, "instance"))
             and os.path.basename(folder) != app_name):
@@ -687,13 +742,9 @@ def load(ini_path: str) -> "Config":
     data_sections["logging"]["log_dir"] = os.path.join(base, "logs")
     data_sections["agent"]["agent_id"] = app_name if role == "agent" else None
     data_sections["agent"]["work_dir"] = os.path.join(base, "works") if role == "agent" else None
-    # CR-037 (D2): pasta de arquivos so em disco, sempre do nome (var/<agente>/files), sem chave no config.
-    data_sections["agent"]["files_dir"] = os.path.join(base, "files") if role == "agent" else None
-    # CR-034 (D9): reservado em todo papel (antes so no agente, cujo nome vai ao banco como ator), como diz o
-    # README §12.1: uma regra so para o nome do processo.
-    if app_name in RESERVED_AGENT_IDS:
-        raise ConfigError(section="app", key="name",
-                          reason="Nome reservado do sistema: %s (README §4.4 e §8.12)" % app_name)
+    data_sections["storage"]["shared_base_dir"] = resolve_shared_base_dir(
+        data_sections["storage"]["shared_base_dir"]
+    )
     data_sections["app"]["role"] = role
     data_sections["app"]["config_path"] = os.path.abspath(ini_path)
     data_sections["app"]["common_path"] = common_path
@@ -731,6 +782,7 @@ def load(ini_path: str) -> "Config":
     agent_cfg = AgentConfig(**agent_dict)
     logging_cfg = LoggingConfig(**data_sections["logging"])
     web_cfg = WebConfig(**data_sections["web"])
+    storage_cfg = StorageConfig(**data_sections["storage"])
 
     return Config(
         app=app_cfg,
@@ -739,6 +791,7 @@ def load(ini_path: str) -> "Config":
         agent=agent_cfg,
         logging=logging_cfg,
         web=web_cfg,
+        storage=storage_cfg,
     )
 
 
@@ -760,12 +813,12 @@ def _validate_script_base_dir(agent: dict, log_dir: str) -> None:
     if not os.path.isabs(base) or os.path.normpath(base) != base:
         raise ConfigError(section="agent", key="script_base_dir",
                           reason="Deve ser um caminho absoluto e normalizado")
-    sss_dirs = (agent["work_dir"], log_dir, agent["output_dir"], agent["input_dir"], agent["script_work_dir"])
+    sss_dirs = (agent["work_dir"], log_dir, agent["output_dir"])
     try:
         path_guard.check_forbidden_dirs(base, sss_dirs)
     except path_guard.PathGuardError as exc:
         reasons = {"SYSTEM_DIR": "Nao pode ficar numa pasta do sistema",
-                   "SSS_DIR": "Nao pode ficar dentro de uma pasta do SSS (log, trabalho, entrada, saida)",
+                   "SSS_DIR": "Nao pode ficar dentro de uma pasta do SSS (log, trabalho, saida)",
                    "APP_DIR": "Nao pode ficar dentro da pasta da aplicacao "
                               "(so em dev/ ou scripts_ambiente/, onde existem)"}
         raise ConfigError(section="agent", key="script_base_dir",
@@ -791,7 +844,7 @@ def _validate_cr007(app, oracle, agent, logging_dict, role="all"):
 
 
 def _validate_agent_paths(app, agent, logging_dict):
-    """Validacoes do agente (CR-007, CR-012, CR-014, CR-019, CR-023): ambientes e pastas."""
+    """Validacoes do agente (CR-007, CR-012, CR-023): ambientes e pastas."""
     if len(",".join(agent["environments"])) > _ENVIRONMENTS_MAX:
         raise ConfigError(section="agent", key="environments",
                          reason="Lista com mais de %d caracteres (coluna tbsss_agentes.ambientes)" % _ENVIRONMENTS_MAX)
@@ -803,24 +856,6 @@ def _validate_agent_paths(app, agent, logging_dict):
         for name, other in (("work_dir", agent["work_dir"]), ("log_dir", logging_dict["log_dir"])):
             if other and (_inside(agent["output_dir"], other) or _inside(other, agent["output_dir"])):
                 raise ConfigError(section="agent", key="output_dir",
-                                 reason="Nao pode ficar dentro de %s nem conte-lo" % name)
-    if agent["input_dir"]:
-        # CR-014: a pasta de entrada nao se sobrepoe as pastas do SSS nem a de saida (README §8.14).
-        if not os.path.isabs(agent["input_dir"]):
-            raise ConfigError(section="agent", key="input_dir", reason="Deve ser um caminho absoluto")
-        for name, other in (("work_dir", agent["work_dir"]), ("log_dir", logging_dict["log_dir"]),
-                            ("output_dir", agent["output_dir"])):
-            if other and (_inside(agent["input_dir"], other) or _inside(other, agent["input_dir"])):
-                raise ConfigError(section="agent", key="input_dir",
-                                 reason="Nao pode ficar dentro de %s nem conte-lo" % name)
-    if agent["script_work_dir"]:
-        # CR-019: a pasta de trabalho nao se sobrepoe as pastas do SSS, a de saida nem a de entrada (README §8.15).
-        if not os.path.isabs(agent["script_work_dir"]):
-            raise ConfigError(section="agent", key="script_work_dir", reason="Deve ser um caminho absoluto")
-        for name, other in (("work_dir", agent["work_dir"]), ("log_dir", logging_dict["log_dir"]),
-                            ("output_dir", agent["output_dir"]), ("input_dir", agent["input_dir"])):
-            if other and (_inside(agent["script_work_dir"], other) or _inside(other, agent["script_work_dir"])):
-                raise ConfigError(section="agent", key="script_work_dir",
                                  reason="Nao pode ficar dentro de %s nem conte-lo" % name)
     if agent["script_base_dir"]:
         _validate_script_base_dir(agent, logging_dict["log_dir"])

@@ -19,7 +19,7 @@ class TestStartupOracle(_Base):
         _Base.setUp(self)
         from tests.support._oracle_test_support import prepare_disposable_schema
         self.cfg_real = prepare_disposable_schema("agent")
-        self.code = "tst-f83b-%d" % (int(time.time() * 1000) % 100000000)
+        self.code = "agente_tst_%d" % (int(time.time() * 1000) % 100000000)
         self.addCleanup(self._clean_registration)
 
     def _clean_registration(self):
@@ -53,12 +53,13 @@ class TestStartupOracle(_Base):
         finally:
             conn.close()
         self.assertTrue(active, "o seed precisa de um ambiente ativo")
-        # Revisao do CR-032 (032e): todas as pastas do agente na pasta temporaria; o teste nunca grava no var/ real
-        # (antes, saida, entrada e trabalho dos scripts ficavam no var/agente0001 do DEV).
-        agent = cfg.agent._replace(agent_id=self.code, environments=tuple(active[:1]), work_dir=self.work,
-                                   output_dir=os.path.join(self.root, "outputs"),
-                                   input_dir=os.path.join(self.root, "inputs"),
-                                   script_work_dir=os.path.join(self.root, "script_works"))
+        # Revisao do CR-032 (032e) + Fase 2: todas as pastas do agente na pasta temporaria.
+        agent = cfg.agent._replace(
+            agent_id=self.code,
+            environments=tuple(active[:1]),
+            work_dir=self.work,
+            output_dir=os.path.join(self.root, "outputs"),
+        )
         cfg = cfg._replace(agent=agent, logging=cfg.logging._replace(log_dir=self.logs))
         ag = sl.Agent(cfg=cfg, secrets=seg, hostname="host-tst", pid=os.getpid())
         self.agents.append(ag)

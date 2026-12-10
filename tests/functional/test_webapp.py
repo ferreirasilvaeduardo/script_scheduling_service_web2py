@@ -158,8 +158,9 @@ class SecurityHooksTest(unittest.TestCase):
         self.addCleanup(app_context.set_config, previous)
         self.cfg = types.SimpleNamespace(
             app=types.SimpleNamespace(name="web0001"),
-            web=types.SimpleNamespace(input_upload_max_bytes=1000, files_upload_max_bytes=5000,
-                                      allowed_origins=("https://sss",),
+            storage=types.SimpleNamespace(work_dir_retention_days=365, shared_base_dir="/tmp/shared",
+                                          upload_max_size_mb=20),
+            web=types.SimpleNamespace(allowed_origins=("https://sss",),
                                       trusted_proxies=(), session_idle_timeout_s=1800,
                                       session_max_hours=12))
         app_context.set_config(self.cfg)
@@ -182,7 +183,10 @@ class SecurityHooksTest(unittest.TestCase):
 
     def test_post_size_origin_and_csrf(self):
         """POST acima do limite: 413; Origin de fora: 403; token errado ou ausente: 403; certo passa."""
-        ctx = _context(method="POST", CONTENT_LENGTH=str(1000 + security.POST_MARGIN_BYTES + 1))
+        ctx = _context(
+            method="POST",
+            CONTENT_LENGTH=str(security.DEFAULT_POST_MAX_BYTES + security.POST_MARGIN_BYTES + 1),
+        )
         with self.assertRaises(HTTP) as raised:
             security.before_request(ctx)
         self.assertEqual(raised.exception.status, 413)
@@ -198,33 +202,34 @@ class SecurityHooksTest(unittest.TestCase):
                     security.before_request(ctx)
                 self.assertEqual(raised.exception.status, status)
 
-    def test_cr037_limite_grande_so_no_envio_da_pasta_de_arquivos(self):
-        """CR-037 (D6): files/upload aceita files_upload_max_bytes; qualquer outra rota, o da Entrada."""
+    def test_fase2_limite_grande_so_no_envio_do_modulo_upload(self):
+        """Fase 2: upload/send aceita upload_max_size_mb com sessao logada; demais rotas, 10 MiB."""
         margin = security.POST_MARGIN_BYTES
-        self.assertEqual(security.max_body_bytes(), 5000 + margin)
-        self.assertEqual(security.body_limit("files", "upload"), 5000 + margin)
-        self.assertEqual(security.body_limit("inputs", "upload"), 1000 + margin)
-        self.assertEqual(security.body_limit("default", "login"), 1000 + margin)
-        self.assertEqual(security.body_limit("files", "upload", logged=False), 1000 + margin,
-                         "sem login, o envio grande nem chega a ser lido (revisao do CR-037)")
+        default_lim = security.DEFAULT_POST_MAX_BYTES
+        upload_lim = 20 * 1024 * 1024
+        self.assertEqual(security.max_body_bytes(), upload_lim + margin)
+        self.assertEqual(security.body_limit("upload", "send"), upload_lim + margin)
+        self.assertEqual(security.body_limit("default", "login"), default_lim + margin)
+        self.assertEqual(security.body_limit("upload", "send", logged=False), default_lim + margin,
+                         "sem login, o envio grande nem chega a ser lido")
         ctx = _context(controller="default", function="login", method="POST",
-                       CONTENT_LENGTH=str(1000 + margin + 1))
+                       CONTENT_LENGTH=str(default_lim + margin + 1))
         with self.assertRaises(HTTP) as raised:
             security.before_request(ctx)
         self.assertEqual(raised.exception.status, 413, "login nao herda o limite grande")
-        ctx = _context(controller="files", function="upload", method="POST",
-                       CONTENT_LENGTH=str(1000 + margin + 1))
+        ctx = _context(controller="upload", function="send", method="POST",
+                       CONTENT_LENGTH=str(default_lim + margin + 1))
         with self.assertRaises(HTTP) as raised:
             security.before_request(ctx)
-        self.assertEqual(raised.exception.status, 413, "sem sessao logada: o limite da Entrada")
-        logged = _context(controller="files", function="upload", method="POST",
-                          CONTENT_LENGTH=str(1000 + margin + 1))
+        self.assertEqual(raised.exception.status, 413, "sem sessao logada: limite padrao")
+        logged = _context(controller="upload", function="send", method="POST",
+                          CONTENT_LENGTH=str(default_lim + margin + 1))
         logged.session.user_id = 7
         with mock.patch.object(security, "_revalidate"), self.assertRaises(HTTP) as raised:
             security.before_request(logged)
         self.assertEqual(raised.exception.status, 403, "logado: passa do tamanho e para no CSRF")
-        ctx = _context(controller="files", function="upload", method="POST",
-                       CONTENT_LENGTH=str(5000 + margin + 1))
+        ctx = _context(controller="upload", function="send", method="POST",
+                       CONTENT_LENGTH=str(upload_lim + margin + 1))
         with self.assertRaises(HTTP) as raised:
             security.before_request(ctx)
         self.assertEqual(raised.exception.status, 413)

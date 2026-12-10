@@ -41,13 +41,13 @@ _Agent = collections.namedtuple("_Agent", (
     "misfire_policy", "misfire_tolerance_s", "cron_horizon_days", "queue_aging_min", "child_locale",
     "cancel_poll_interval_s", "orchestrator_interval_s", "max_parallel_jobs",
     "log_dir_min_free_mb", "script_timeout_s", "env_passthrough", "output_dir", "output_max_bytes",
-    "output_max_files", "schedule_batch_size", "shutdown_mode", "shutdown_grace_s", "input_dir",
-    "script_base_dir", "files_dir"))
-# CR-012: sem output_dir por padrao; F8.4b: lote do desdobro; F8.4d: parada TERMINATE; CR-014: sem input_dir;
-# CR-023: sem script_base_dir; CR-037: sem files_dir.
-_Agent.__new__.__defaults__ = (None, 20971520, 1000, 50, "TERMINATE", 30, None, None, None)
+    "output_max_files", "schedule_batch_size", "shutdown_mode", "shutdown_grace_s",
+    "script_base_dir"))
+# CR-012: sem output_dir por padrao; F8.4b: lote do desdobro; F8.4d: parada TERMINATE; CR-023: sem script_base_dir.
+_Agent.__new__.__defaults__ = (None, 20971520, 1000, 50, "TERMINATE", 30, None)
 _Log = collections.namedtuple("_Log", "log_dir max_log_size_bytes max_local_log_size_bytes")
-_Cfg = collections.namedtuple("_Cfg", "agent logging app oracle secrets")
+_Storage = collections.namedtuple("_Storage", "work_dir_retention_days shared_base_dir upload_max_size_mb")
+_Cfg = collections.namedtuple("_Cfg", "agent logging app oracle secrets storage")
 _App = collections.namedtuple("_App", "name")
 _Oracle = collections.namedtuple("_Oracle", "dsn call_timeout_ms owner table_prefix")
 
@@ -88,6 +88,7 @@ class _Db(object):
         self.offline = set()
         self.node_offline_calls = 0
         self.sysdate_offset_s = 0
+        self.upload_dirs = []
 
     def _fail(self, method):
         self.calls[method] += 1
@@ -136,6 +137,10 @@ class _Db(object):
     def active_environments(self, conn, served):
         self._fail("active_environments")
         return ([AMB] if self.environment["active"] == "Y" and AMB in served else []), []
+
+    def active_upload_dirs(self, conn):
+        self._fail("active_upload_dirs")
+        return list(self.upload_dirs)
 
     def check_config(self, conn, agent_id, critical, offline):
         self._fail("check_config")
@@ -359,7 +364,7 @@ class _Base(unittest.TestCase):
         shutil.rmtree(self.root, ignore_errors=True)
 
     def cfg(self, **changes):
-        base = dict(agent_id="srv-t", environments=(AMB,), work_dir=self.work,
+        base = dict(agent_id="agente_t", environments=(AMB,), work_dir=self.work,
                     heartbeat_interval_s=0.2, fence_timeout_s=40, node_offline_timeout_s=120, kill_grace_s=1,
                     misfire_policy="RUN_ONCE", misfire_tolerance_s=300, cron_horizon_days=366,
                     queue_aging_min=30, child_locale="C.UTF-8",
@@ -367,9 +372,11 @@ class _Base(unittest.TestCase):
                     log_dir_min_free_mb=1, script_timeout_s=60, env_passthrough=())
         local = changes.pop("max_local_log_size_bytes", 10 * 1024 * 1024)
         db_cap = changes.pop("max_log_size_bytes", 5 * 1024 * 1024)
+        retention = changes.pop("work_dir_retention_days", 365)
         base.update(changes)
-        return _Cfg(_Agent(**base), _Log(self.logs, db_cap, local), _App("srv-t"),
-                    _Oracle("db:1521/x", 30000, "OWN_X", "pfx_"), None)
+        return _Cfg(_Agent(**base), _Log(self.logs, db_cap, local), _App(base["agent_id"]),
+                    _Oracle("db:1521/x", 30000, "OWN_X", "pfx_"), None,
+                    _Storage(retention, "var/shared", 15360))
 
     def start_agent(self, **changes):
         secrets_value = Secrets("SenhaOracle#1", None, {AMB: EnvironmentSecret("app_dev", ENV_PASSWORD)})
@@ -417,8 +424,12 @@ class TestExecution(_Base):
         self.assertNotIn(ENV_PASSWORD, t["log"])
         self.assertIn("%d\n" % tid, t["log"])
         self.assertIsNotNone(t["process_id"])
-        self.assertEqual(t["updated_by"], "SYSTEM:srv-t")
-        self.assertFalse(os.path.exists(os.path.join(self.work, "ticket_%d" % tid)), "limpeza no fim")
+        self.assertEqual(t["updated_by"], "SYSTEM:agente_t")
+        ticket_dir = os.path.join(self.work, "ticket_%d" % tid)
+        self.assertTrue(os.path.isdir(ticket_dir), "Fase 2: work_dir preservado apos o fim do ticket")
+        ctx_file = os.path.join(ticket_dir, "sss_context.env")
+        self.assertTrue(os.path.isfile(ctx_file), "Fase 2: sss_context.env preservado com 0600")
+        self.assertEqual(os.stat(ctx_file).st_mode & 0o777, 0o600)
 
     def test_script_cadastrado_por_link_executa_o_real(self):
         # CR-011: o caminho cadastrado e um link; o agente executa o arquivo real e informa os dois.
@@ -501,52 +512,63 @@ class TestExecution(_Base):
         self.assertEqual(self.final(tid)[:2], ("FAILED", "PRECHECK_FAILED"))
         self.assertTrue(any("NO_BASE_DIR" in line for line in logs.output))
 
-    def test_cr014_pasta_de_entrada_permanente_por_ambiente_e_script(self):
-        # CR-014 (README §8.14): SSS_INPUT_DIR = input_dir/<ambiente>/<script>, criada sob demanda e mantida.
-        input_value = os.path.join(self.root, "input")
-        os.mkdir(input_value, 0o700)
-        sid = self.db.script(self._WITH_CTX
-                             + 'n=$(ls "$SSS_INPUT_DIR" | wc -l)\n'
-                             + 'echo "dir=$SSS_INPUT_DIR n=$n"\n'
-                             + 'echo ok > "$SSS_INPUT_DIR/lote_$SSS_TICKET_ID.txt"\n')
-        first = self.db.ticket(sid)
-        self.start_agent(input_dir=input_value)
-        self.run_loop(self.finished(first))
-        second = self.db.ticket(sid)
-        self.run_loop(self.finished(second))
-        dir_value = os.path.join(input_value, "dev", "script_%d" % sid)
-        for tid, n in ((first, 0), (second, 1)):
-            self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
-            self.assertIn("dir=%s n=%d" % (dir_value, n), self.db.tickets[tid]["log"])
-        self.assertEqual(sorted(os.listdir(dir_value)), ["lote_%d.txt" % first, "lote_%d.txt" % second],
-                         "o SSS nao limpa a pasta de entrada")
-        self.assertEqual(os.stat(dir_value).st_mode & 0o777, 0o700)
-
-    def test_cr037_pasta_de_arquivos_permanente_com_as_variaveis(self):
-        # CR-037 (D5): o script le de SSS_FILES_INPUTS_DIR e grava em SSS_FILES_OUTPUTS_DIR; nada e apagado.
-        files = os.path.join(self.root, "files")
-        os.mkdir(files, 0o700)
-        sid = self.db.script(self._WITH_CTX
-                             + 'echo "in=$SSS_FILES_INPUTS_DIR out=$SSS_FILES_OUTPUTS_DIR"\n'
-                             + 'echo "t$SSS_TICKET_ID" > "$SSS_FILES_OUTPUTS_DIR/resultado_$SSS_TICKET_ID.txt"\n')
-        first = self.db.ticket(sid)
-        self.start_agent(files_dir=files)
-        self.run_loop(self.finished(first))
-        second = self.db.ticket(sid)
-        self.run_loop(self.finished(second))
-        folder = os.path.join(files, "dev", "script_%d" % sid)
-        for tid in (first, second):
-            self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
-            self.assertIn("in=%s/inputs out=%s/outputs" % (folder, folder), self.db.tickets[tid]["log"])
-        self.assertEqual(sorted(os.listdir(os.path.join(folder, "outputs"))),
-                         ["resultado_%d.txt" % first, "resultado_%d.txt" % second], "o SSS nao limpa a pasta")
-        self.assertEqual(os.listdir(os.path.join(folder, "inputs")), [])
-
-    def test_cr014_sem_entrada_dir_sem_variavel(self):
-        tid = self.db.ticket(self.db.script(self._WITH_CTX + 'echo "entrada=[${SSS_INPUT_DIR:-}]"\n'))
+    def test_fase2_upload_dirs_injetados_no_contexto(self):
+        up1 = os.path.join(self.root, "carga_fiscal")
+        up2 = os.path.join(self.root, "tabelas_ngin")
+        os.mkdir(up1, 0o755)
+        os.mkdir(up2, 0o755)
+        self.db.upload_dirs = [
+            {"code": "CARGA_FISCAL", "path": up1},
+            {"code": "TABELAS_NGIN", "path": up2},
+        ]
+        sid = self.db.script(
+            self._WITH_CTX
+            + 'echo "dirs=$SSS_UPLOAD_DIRS"\n'
+            + 'echo "c1=$SSS_UPLOAD_CARGA_FISCAL_DIR"\n'
+            + 'echo "c2=$SSS_UPLOAD_TABELAS_NGIN_DIR"\n'
+            + 'echo "wd=$SSS_WORK_DIR"\n'
+            + 'echo "leg=${SSS_INPUT_DIR:-}|${SSS_FILES_INPUTS_DIR:-}|${SSS_FILES_OUTPUTS_DIR:-}"\n'
+        )
+        tid = self.db.ticket(sid)
         self.start_agent()
         self.run_loop(self.finished(tid))
-        self.assertIn("entrada=[]", self.db.tickets[tid]["log"])
+        self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
+        log = self.db.tickets[tid]["log"]
+        self.assertIn("dirs=CARGA_FISCAL,TABELAS_NGIN\n", log)
+        self.assertIn("c1=%s\n" % up1, log)
+        self.assertIn("c2=%s\n" % up2, log)
+        self.assertIn("wd=%s\n" % os.path.join(self.work, "ticket_%d" % tid), log)
+        self.assertIn("leg=||\n", log)
+
+    def test_fase2_upload_dir_ausente_falha_precheck(self):
+        missing = os.path.join(self.root, "nao_existe")
+        self.db.upload_dirs = [{"code": "CARGA_FISCAL", "path": missing}]
+        tid = self.db.ticket(self.db.script("echo nunca\n"))
+        self.start_agent()
+        with self.assertLogs("sss_scheduler", "WARNING") as logs:
+            self.run_loop(self.finished(tid))
+        self.assertEqual(self.final(tid), ("FAILED", "PRECHECK_FAILED", -4))
+        self.assertIn("UPLOAD_DIR_MISSING", self.db.tickets[tid]["log"])
+        self.assertIn("CARGA_FISCAL", self.db.tickets[tid]["log"])
+        self.assertTrue(any("UPLOAD_DIR_MISSING" in m for m in logs.output))
+
+    def test_fase2_expurgo_work_dir_respeita_retencao_e_ativos(self):
+        old_dir = executor.prepare_directory(self.work, 501)
+        fresh_dir = executor.prepare_directory(self.work, 502)
+        active_dir = executor.prepare_directory(self.work, 503)
+        spawn_dir = executor.prepare_directory(self.work, 504)
+        os_platform.write_state(os.path.join(spawn_dir, executor.SPAWN), {"ticket_id": 504})
+        old_ts = time.time() - (400 * 86400)
+        for d in (old_dir, active_dir, spawn_dir):
+            os.utime(d, (old_ts, old_ts))
+        removed = executor.purge_expired_work_dirs(
+            self.work, 365, time.time(), frozenset([503]), os_platform
+        )
+        self.assertEqual(removed, [501])
+        self.assertFalse(os.path.exists(old_dir))
+        self.assertTrue(os.path.isdir(fresh_dir))
+        self.assertTrue(os.path.isdir(active_dir))
+        self.assertTrue(os.path.isdir(spawn_dir))
 
     def test_exit_error(self):
         tid = self.db.ticket(self.db.script("echo falhou\nexit 3\n"))
@@ -666,21 +688,19 @@ class TestPrevalidation(_Base):
         self.start_agent(**start_agent)
         self.run_loop(self.finished(tid))
         self.assertEqual(self.final(tid), ("FAILED", "PRECHECK_FAILED", -4))
-        self.assertIn("[SSS] pre-validacao recusada: %s (agente srv-t)" % code, self.db.tickets[tid]["log"])
+        self.assertIn("[SSS] pre-validacao recusada: %s (agente agente_t)" % code, self.db.tickets[tid]["log"])
         self.assertIsNone(self.db.tickets[tid]["process_id"])
 
-    def test_cr014_script_dentro_da_entrada_ou_da_saida_e_pasta_do_sss(self):
-        # CR-014: o usuario de execucao grava em input_dir e output_dir; um script ali poderia ser trocado.
-        for key in ("input_dir", "output_dir"):
-            dir_value = os.path.join(self.root, key)
-            os.mkdir(dir_value, 0o700)
-            sid = self.db.script("echo nao deveria rodar\n")
-            path = os.path.join(dir_value, "s%d.sh" % sid)
-            os.rename(self.db.scripts[sid]["path_file"], path)
-            self.db.scripts[sid]["path_file"] = path
-            tid = self.db.ticket(sid)
-            self._refusal(tid, "SSS_DIR", **{key: dir_value})
-            self.ag.release_resources()
+    def test_script_dentro_da_saida_e_pasta_do_sss(self):
+        dir_value = os.path.join(self.root, "output_dir")
+        os.mkdir(dir_value, 0o700)
+        sid = self.db.script("echo nao deveria rodar\n")
+        path = os.path.join(dir_value, "s%d.sh" % sid)
+        os.rename(self.db.scripts[sid]["path_file"], path)
+        self.db.scripts[sid]["path_file"] = path
+        tid = self.db.ticket(sid)
+        self._refusal(tid, "SSS_DIR", output_dir=dir_value)
+        self.ag.release_resources()
 
     def test_snapshots_antigos(self):
         sid = self.db.script("echo x\n")
@@ -781,14 +801,14 @@ class TestPending(_Base):
             self.run_loop(self.finished(tid))
         self.assertEqual(self.final(tid), ("FAILED", "SPAWN_ERROR", -4))
         self.assertEqual(self.db.calls["register_pid"], 0)
-        self.assertIn("[SSS] falha ao iniciar: OSError (agente srv-t)", self.db.tickets[tid]["log"])
+        self.assertIn("[SSS] falha ao iniciar: OSError (agente agente_t)", self.db.tickets[tid]["log"])
 
     def test_reconciliacao_de_ticket_fora_do_mapa(self):
         sid = self.db.script("echo x\n")
         without_pid, with_pid = self.db.ticket(sid), self.db.ticket(sid)
         self.start_agent()
         for tid, pid in ((without_pid, None), (with_pid, 4242)):
-            self.db.tickets[tid].update(status="RUNNING", agent_id="srv-t", process_id=pid)
+            self.db.tickets[tid].update(status="RUNNING", agent_id="agente_t", process_id=pid)
         self.db.candidates = lambda *a: []
         self.run_loop(lambda: self.db.tickets[with_pid]["status"] == "FAILED"
                    and self.db.tickets[without_pid]["status"] == "PENDING")
@@ -841,11 +861,11 @@ class TestCycles(_Base):
         tid = self.db.ticket(self.db.script("touch %s\nsleep 300\n" % ready))
         self.start_agent()
         self.run_loop(lambda: os.path.exists(ready))
-        open(os.path.join(self.work, "sss-srv-t.stop"), "w").close()
+        open(os.path.join(self.work, "sss-agente_t.stop"), "w").close()
         self.assertEqual(self.run_loop(lambda: False, limit=15), 0)
         self.assertEqual(self.final(tid), ("FAILED", "SHUTDOWN", -6))
         self.assertEqual(self.db.stopped_flag, "TERMINATE")
-        self.assertFalse(os.path.exists(os.path.join(self.work, "sss-srv-t.stop")))
+        self.assertFalse(os.path.exists(os.path.join(self.work, "sss-agente_t.stop")))
 
     def test_sem_banco_o_processo_segue_acompanhado(self):
         tid = self.db.ticket(self.db.script("sleep 300\n", timeout=1))

@@ -13,7 +13,6 @@ do preexec_fn (README §3.1, C10). Toda primitiva de SO vem de `os_platform`; o 
 repositorios internos do daemon. Cada passo que falha registra CRITICAL e sai com um codigo proprio.
 """
 import datetime
-import json
 import logging
 import os
 import socket
@@ -24,7 +23,6 @@ from sss.persistence import db_conn
 from sss.scheduler import schedule_expansion
 from sss.scheduler import env_builder
 from sss.scheduler import executor
-from sss.scheduler import input_phase
 from sss.scheduler import output_phase
 from sss.scheduler import log_pump
 from sss.core import params_compiler
@@ -32,12 +30,10 @@ from sss.config import log_paths
 from sss.platform import os_platform
 from sss.platform import path_guard
 from sss.core import rbac
-from sss.persistence.contracts import repo_inputs
 from sss.config import sss_config
 from sss.persistence.oracle.scheduler_schedules import RepoSchedulerSchedules
 from sss.persistence.oracle.scheduler_queue import DuplicateAgent, RegistrationLost, RepoSchedulerQueue
 from sss.persistence.oracle.scheduler_log import RepoSchedulerLog
-from sss.persistence.oracle.scheduler_input import RepoSchedulerInput
 from sss.persistence.oracle.scheduler_output import RepoSchedulerOutput
 
 _log = logging.getLogger("sss_scheduler")
@@ -73,6 +69,7 @@ DISK_WARNING_INTERVAL_S = 60
 CLOCK_SKEW_S = 60
 # Salto de relogio (CR-007 D3, CR-008 R-10): avanco do SYSDATE diferente do monotonico em mais que isso.
 CLOCK_JUMP_S = 30
+WORK_DIR_PURGE_INTERVAL_S = 3600
 _DIR_PREFIX = "ticket_"
 
 
@@ -97,13 +94,10 @@ class _Log(logging.LoggerAdapter):
 
 def _sss_dirs(cfg):
     """Pastas do SSS onde nenhum script pode ficar (SSS_DIR, README §8.5; o interpretador nao e conferido
-    contra elas desde o CR-026, risco aceito, README §14). CR-014 e CR-019:
-    inclui output_dir, input_dir e script_work_dir, que os scripts gravam (um script ali poderia ser trocado
-    por outro)."""
+    contra elas desde o CR-026, risco aceito, README §14)."""
     agent = cfg.agent
     return tuple(d for d in (cfg.logging.log_dir, agent.work_dir,
-                             getattr(agent, "output_dir", None), getattr(agent, "input_dir", None),
-                             getattr(agent, "script_work_dir", None), getattr(agent, "files_dir", None)) if d)
+                             getattr(agent, "output_dir", None)) if d)
 
 
 def _read_state(folder, name, plat):
@@ -118,7 +112,7 @@ class Agent(object):
 
     def __init__(self, cfg=None, secrets=None, plat=None, connection=None, repo=None, repo_log=None,
                  clock=None, wall_clock=None, hostname=None, pid=None, load_config=None,
-                 load_secrets=None, repo_output=None, repo_schedules=None, repo_input=None):
+                 load_secrets=None, repo_output=None, repo_schedules=None):
         self.cfg = cfg
         self.secrets = secrets
         self.plat = plat or os_platform
@@ -127,8 +121,6 @@ class Agent(object):
         self.repo_log = repo_log
         self.repo_output = repo_output
         self.repo_schedules = repo_schedules
-        # CR-020c: entregas da pasta de entrada pela tela e o retrato da pasta.
-        self.repo_input = repo_input
         self.expansion = None
         self.clock = clock or time.monotonic
         self.wall_clock = wall_clock or time.time
@@ -210,6 +202,7 @@ class Agent(object):
         agent = self.cfg.agent
         self.log.extra["agent"] = agent.agent_id
         try:
+            sss_config.validate_instance_name(agent.agent_id, "agent")
             sss_config.check_encoding()
         except sss_config.ConfigError as exc:
             self._fail(EXIT_CONFIG, "%s", exc)
@@ -261,12 +254,12 @@ class Agent(object):
             self._fail(EXIT_DIRECTORIES, "%s %s nao pode ser criada: %s", key, path, exc.__class__.__name__)
 
     def _rename_legacy_dirs(self):
-        """CR-032 (032e, D21): as pastas que saem do nome passaram ao plural (inputs, outputs, works,
-        script_works). Na subida, a pasta com o nome anterior vira a nova por rename (mesma particao, sem copia),
-        so quando a chave nao foi escrita no config (a pasta e a derivada), a anterior existe e a nova nao."""
+        """CR-032 (032e, D21) + Fase 2: pastas derivadas no plural (works, outputs). Na subida, a pasta
+        com o nome anterior vira a nova por rename (mesma particao, sem copia), so quando a chave nao
+        foi escrita no config (a pasta e a derivada), a anterior existe e a nova nao."""
         agent = self.cfg.agent
         base = os.path.join(sss_config.VAR_DIR, str(agent.agent_id))
-        for key in ("work_dir", "output_dir", "input_dir", "script_work_dir"):
+        for key in ("work_dir", "output_dir"):
             path = getattr(agent, key, None)
             if not path or os.path.dirname(path) != base:
                 continue
@@ -293,7 +286,7 @@ class Agent(object):
                 self._fail(EXIT_DIRECTORIES, "%s %s recusado: %s", name, path, code)
         # CR-026: sem [agent] interpreters; o interpretador e conferido a cada ticket (#!, digitado, cadastro).
         # CR-032 (D7): sem usuario de execucao nem helper; tudo roda com a conta do agente.
-        for key in ("output_dir", "input_dir", "script_work_dir", "files_dir"):
+        for key in ("output_dir",):
             self._check_user_dir(key)
         self._check_script_base_dir()
 
@@ -357,8 +350,6 @@ class Agent(object):
                 self.repo_output = RepoSchedulerOutput.from_config(self.cfg)
             if self.repo_schedules is None:
                 self.repo_schedules = RepoSchedulerSchedules.from_config(self.cfg)
-            if self.repo_input is None:
-                self.repo_input = RepoSchedulerInput.from_config(self.cfg)
             now_db = db_conn.db_now(conn)
             local = self.wall_clock()
             divergence = abs((datetime.datetime.fromtimestamp(local) - now_db).total_seconds())
@@ -465,26 +456,25 @@ class Agent(object):
                                     "resultado local gravado antes da queda")
                 else:
                     self._finalize(tid, "FAILED", "ORPHAN_PROCESS", -2, log, "processo sem acompanhamento")
+                    if tid not in self.stopping and tid not in self.preserved:
+                        try:
+                            executor.record_result(
+                                executor.Execution(tid, dirs[tid], None), "FAILED", "ORPHAN_PROCESS", -2
+                            )
+                        except OSError:
+                            pass
             elif ticket["process_id"] is None:
                 outcome = self.repo.return_to_queue(conn, tid, self.agent_id)
                 (log.warning if outcome != "PERDIDO" else log.info)("ticket sem pasta local e sem PID: %s",
                                                                      outcome)
             else:
                 self._finalize(tid, "FAILED", "ORPHAN_PROCESS", -2, log, "PID sem pasta local")
-        for tid, dir_value in sorted(dirs.items()):
-            if tid in self.stopping or tid in self.preserved:
-                continue
-            self._clean_dir(tid, dir_value)
+        # Fase 2: work_dir/ticket_<id>/ concluidos ficam preservados ate o expurgo por retencao.
         # CR-012 (README §8.13): saidas que ficaram em gravacao numa queda viram FALHOU; a pasta fica no disco.
         failed = self.repo_output.fail_agent_writing(conn, self.agent_id)
         conn.commit()
         if failed:
             self.log.warning("%d saida(s) em gravacao marcada(s) FALHOU na subida", failed,
-                             extra={"action": "STARTUP"})
-        # CR-020c (README §8.14): temporarios de entregas interrompidas; as entregas seguem PENDING.
-        removed = input_phase.clean_leftovers(agent.work_dir)
-        if removed:
-            self.log.warning("%d temporario(s) de entrega da pasta de entrada removido(s) na subida", removed,
                              extra={"action": "STARTUP"})
 
     def _reopen(self, tid, folder, proc, log):
@@ -550,10 +540,7 @@ class Agent(object):
         self.pending_returns = set()
         # CR-012: saidas a gravar depois da finalizacao do ticket {tid: (Saida, Execucao, log)}.
         self.outputs = {}
-        # CR-020c: a entrega da pasta de entrada em andamento (input_phase.Delivery) e os retratos com falha.
-        self.delivery = None
-        self._listing_retry = {}
-        self._input_warned_until = 0.0
+        self._next_work_purge = 0.0
         # Parada (README §8.11; F8.4d): _parando suspende claim e desdobro; _terminando abandona a saida em
         # andamento. DRAIN liga so o primeiro ate shutdown_grace_s; TERMINATE liga os dois.
         self._stopping = False
@@ -720,7 +707,11 @@ class Agent(object):
         for tid, ex in list(self.stopping.items()):
             if executor.advance_stop(ex, now):
                 del self.stopping[tid]
-                self._clean(tid, ex.work_dir_ticket)
+                if not os.path.exists(os.path.join(ex.work_dir_ticket, executor.RESULT)):
+                    try:
+                        executor.record_result(ex, "FAILED", "ORPHAN_PROCESS", -2)
+                    except OSError:
+                        pass
         flush_done = False
         for tid, item in sorted(self.executions.items()):
             ex = item.execution
@@ -738,7 +729,6 @@ class Agent(object):
             if item.phase == _Item.FINALIZAR and not flush_done:
                 flush_done = self._finalize_execution(item)
         self._advance_outputs(now)
-        self._advance_input(now)
 
     # ---------------------------------------------------- saida (CR-012)
 
@@ -801,7 +791,7 @@ class Agent(object):
                     except Exception as exc:  # noqa: BLE001 - fica no disco (limpeza manual, README §11.3)
                         log.warning("pasta de saida nao removida (%s)", exc.__class__.__name__,
                                     extra={"action": "SAIDA"})
-            self._clean(tid, ex.work_dir_ticket, ex)
+            # Fase 2: work_dir/ticket_<id>/ permanece preservada ate work_dir_retention_days.
 
     def _stop(self, item, reason):
         """Pede o encerramento do grupo (SIGTERM, prazo, SIGKILL) sem esperar. motivo None: saida natural."""
@@ -874,10 +864,10 @@ class Agent(object):
     def _remove(self, item):
         self.executions.pop(item.tid, None)
         self.pumps.pop(item.tid, None)
-        self._clean(item.tid, item.execution.work_dir_ticket if item.execution else None,
-                     item.execution)
+        # Fase 2: work_dir/ticket_<id>/ (exec/ e sss_context.env) fica preservada ate retencao.
 
     def _clean(self, tid, folder, execution=None):
+        """Preservado apenas como ponto explicito de remocao quando solicitado fora do fim normal."""
         if not folder:
             return
         if execution is None:
@@ -911,116 +901,39 @@ class Agent(object):
         for tid in sorted(set(own) - set(self.executions) - set(self.stopping) - self.pending_returns):
             self._reconcile(tid)
         self._pending()
-        if self.repo_input is not None:
-            # A entrada pela tela nunca atrapalha os tickets: uma falha dela fica nela (rede segue o fluxo comum).
-            try:
-                self._input_cycle(conn)
-            except Exception as exc:  # noqa: BLE001 - registrada no maximo uma vez por minuto
-                if db_conn.is_network_error(exc):
-                    raise
-                now = self.clock()
-                if now >= self._input_warned_until:
-                    self._input_warned_until = now + 60
-                    self.log.warning("ciclo da pasta de entrada falhou: %s", exc.__class__.__name__,
-                                     extra={"action": "ENTRADA"})
 
-    # ---------------------------------------------------- entrada pela tela (CR-020c)
-
-    def _input_cycle(self, conn):
-        """Atende os pedidos de retrato da pasta de entrada e pega a proxima entrega deste agente."""
-        if self._stopping:
-            return
-        for due in self.repo_input.listings_due(self.agent_id, conn=conn):
-            self._publish_listing(conn, due["environment"], due["script_id"], due["script_name"])
-        if self.delivery is not None:
-            return
-        rows = self.repo_input.pending_deliveries(self.agent_id, limit=1, conn=conn)
-        if not rows:
-            return
-        delivery = input_phase.Delivery(rows[0], self.cfg.agent.work_dir)
-        if not self.cfg.agent.input_dir or delivery.environment not in self.cfg.agent.environments:
-            self.log.error("entrega %s em %s sem pasta de entrada neste agente ([agent] input_dir ou ambiente)",
-                           delivery.id, delivery.environment, extra={"action": "ENTRADA"})
-            delivery.fail("ERROR")
-        self.delivery = delivery
-
-    def _input_place(self, environment, script_name, script_id):
-        """(base, pasta do script), criadas pelo agente se faltarem."""
-        base, script_dir = log_paths.input_dir(self.cfg.agent.input_dir, environment, script_name, script_id)
-        self.plat.create_input_dir(base, script_dir)
-        return base, script_dir
-
-    def _publish_listing(self, conn, environment, script_id, script_name):
-        """Retrato da pasta pelo list-input; falha registrada e nova tentativa so depois de um minuto."""
-        key = (environment, script_id)
+    def _purge_expired_work_dirs(self, force=False):
+        """Rotina periodica de expurgo de work_dir/ticket_* por retencao (Fase 2)."""
         now = self.clock()
-        if self._listing_retry.get(key, 0) > now:
-            return
-        agent = self.cfg.agent
-        if not agent.input_dir or environment not in agent.environments:
-            result = {"files": [], "count": 0, "truncated": False}
-        else:
+        if not force and now < getattr(self, "_next_work_purge", 0.0):
+            return []
+        self._next_work_purge = now + WORK_DIR_PURGE_INTERVAL_S
+        storage = getattr(self.cfg, "storage", None)
+        retention_days = storage.work_dir_retention_days if storage is not None else 365
+        active_ids = (
+            set(getattr(self, "executions", ()))
+            | set(getattr(self, "stopping", ()))
+            | set(getattr(self, "outputs", ()))
+            | set(getattr(self, "preserved", ()))
+            | set(getattr(self, "pending_returns", ()))
+        )
+        conn = self._conn() if self.connection is not None else None
+        if conn is not None and self.repo is not None:
             try:
-                base, script_dir = self._input_place(environment, script_name, script_id)
-                result = self.plat.list_input(base, script_dir, repo_inputs.LISTING_MAX_ITEMS)
-            except Exception as exc:  # noqa: BLE001 - o pedido continua valendo; nova tentativa depois
-                self._listing_retry[key] = now + 60
-                self.log.warning("retrato da pasta de entrada de %s/%s falhou (%s)", environment, script_name,
-                                 exc.__class__.__name__, extra={"action": "ENTRADA"})
-                return
-        self._listing_retry.pop(key, None)
-        self.repo_input.save_listing(self.agent_id, environment, script_id, json.dumps(result["files"]),
-                                     result["count"], "Y" if result["truncated"] else "N", conn=conn)
-
-    def _advance_input(self, now):
-        """Avanca a entrega em andamento sem esperar: baixar, gravar pelo put-input e marcar (README §8.14)."""
-        delivery = self.delivery
-        if delivery is None or self._terminating or now < delivery.next_attempt:
-            return
-        try:
-            if delivery.step == input_phase.DOWNLOAD:
-                conn = self.connection.get_connection()
-                if conn is None:
-                    return
-                input_phase.download(delivery, conn, self.repo_input)
-            if delivery.step == input_phase.WRITE:
-                if delivery.process is None:
-                    try:
-                        base, script_dir = self._input_place(delivery.environment, delivery.script_name,
-                                                             delivery.script_id)
-                    except Exception as exc:  # noqa: BLE001 - pasta de entrada inutilizavel: FAILED ERROR
-                        self.log.warning("entrega %s: pasta de entrada recusada (%s)", delivery.id,
-                                         exc.__class__.__name__, extra={"action": "ENTRADA"})
-                        delivery.fail("ERROR")
-                    else:
-                        input_phase.start_write(delivery, self.plat, base, script_dir, now)
-                        if delivery.step == input_phase.WRITE:
-                            return
-                elif not input_phase.advance_write(delivery, self.plat, now):
-                    return
-            if delivery.step == input_phase.MARK:
-                conn = self.connection.get_connection()
-                if conn is None:
-                    return
-                marked = input_phase.mark(delivery, conn, self.repo_input, self.agent_id)
-                input_phase.discard(delivery, self.plat)
-                self.delivery = None
-                if not marked:
-                    self.log.error("entrega %s ja nao e deste agente: nada gravado", delivery.id,
-                                   extra={"action": "ENTRADA"})
-                    return
-                self.log.info("entrega %s de %s em %s: %s%s", delivery.id, delivery.file_name, delivery.environment,
-                              delivery.state, " (%s)" % delivery.reason if delivery.reason else "",
-                              extra={"action": "ENTRADA"})
-                if delivery.state == "DELIVERED":
-                    self._publish_listing(conn, delivery.environment, delivery.script_id, delivery.script_name)
-        except Exception as exc:  # noqa: BLE001 - entrega refeita no proximo prazo
-            delivery.next_attempt = now + self.cfg.agent.cancel_poll_interval_s
-            if not delivery.pending_warned:
-                delivery.pending_warned = True
-                self.log.warning("entrega %s pendente (%s)", delivery.id, exc.__class__.__name__,
-                                 extra={"action": "ENTRADA"})
-            self.connection.notify_error(exc)
+                for row in self.repo.agent_running_tickets(conn, self.agent_id):
+                    active_ids.add(int(row["id"]))
+            except Exception as exc:  # noqa: BLE001 - falha pontual nao bloqueia expurgo de ja finalizados
+                self.log.warning("leitura de tickets ativos no expurgo falhou (%s)",
+                                 exc.__class__.__name__, extra={"action": "RETENCAO"})
+                return []
+        removed = executor.purge_expired_work_dirs(
+            self.cfg.agent.work_dir, retention_days,
+            now_wall=self.wall_clock(), active_ticket_ids=active_ids, plat=self.plat,
+        )
+        if removed:
+            self.log.info("expurgo de retencao (%d dias): %d pasta(s) de ticket removida(s)",
+                          retention_days, len(removed), extra={"action": "RETENCAO"})
+        return removed
 
     def _check_limits(self):
         now = self.clock()
@@ -1149,6 +1062,7 @@ class Agent(object):
         self._node_offline()
         self._expansion()
         self._claims()
+        self._purge_expired_work_dirs()
 
     def _node_offline(self):
         """Deteccao de no offline (README §8.8; F8.4c): so com o proprio heartbeat em dia (menos de
@@ -1279,6 +1193,17 @@ class Agent(object):
         ok, _reason = rbac.can_execute(context["ctx"], script, environment, context["homologations"])
         if not ok:
             return self._refuse(item, "NO_PERMISSION")
+        upload_dirs = self.repo.active_upload_dirs(conn) if hasattr(self.repo, "active_upload_dirs") else []
+        storage = getattr(self.cfg, "storage", None)
+        shared_base = storage.shared_base_dir if storage is not None else sss_config.resolve_shared_base_dir(None)
+        resolved_upload = []
+        for ud in upload_dirs:
+            raw_path = str(ud.get("path") or "").strip()
+            full_path = raw_path if os.path.isabs(raw_path) else os.path.normpath(os.path.join(shared_base, raw_path))
+            if not os.path.isdir(full_path):
+                return self._refuse(item, "UPLOAD_DIR_MISSING (%s: %s)" % (ud["code"], full_path))
+            resolved_upload.append({"code": ud["code"], "path": full_path})
+        context = dict(context, upload_dirs=resolved_upload)
         return snap, argv, script_real, context
 
     def _cfg_snapshot(self):
@@ -1342,8 +1267,6 @@ class Agent(object):
             item.log.info("ticket finalizado sem execucao: %s/%s", item.result[0], item.result[1],
                           extra={"action": "FINALIZAR"})
         self.executions.pop(item.tid, None)
-        if item.execution is not None:
-            self._clean(item.tid, item.execution.work_dir_ticket, item.execution)
 
     def _spawn(self, item, snap, argv, script_real, context):
         agent = self.cfg.agent
@@ -1366,27 +1289,12 @@ class Agent(object):
         timeout = context["script"].get("timeout_s") or agent.script_timeout_s
         connection = None
         output = None
-        input_value = None
-        work = None
-        files = None
         try:
-            if getattr(agent, "files_dir", None):
-                # CR-037 (D5): inputs e outputs permanentes do script no ambiente, criados antes do script.
-                files = log_paths.files_dirs(agent.files_dir, ticket["environment"], snap["script_name"],
-                                             snap.get("script_id"))
-            if agent.input_dir:
-                # CR-014 (README §8.14): pasta permanente do script no ambiente, com o nome do snapshot.
-                input_value = log_paths.input_dir(agent.input_dir, ticket["environment"], snap["script_name"],
-                                                   snap.get("script_id"))
             if agent.output_dir:
                 # CR-012 (README §8.13): pasta de saida com as partes do log e o mesmo minuto.
                 base, relative = log_paths.output_dir(agent.output_dir, ticket["environment"], snap["script_name"],
                                                         item.started_at, item.tid, snap.get("script_id"))
                 output = output_phase.Output(item.tid, base, relative, work_dir_ticket)
-            if getattr(agent, "script_work_dir", None):
-                # CR-019 (README §8.15): pasta de trabalho com as partes da pasta de saida e o mesmo minuto.
-                work = log_paths.script_work_dir(agent.script_work_dir, ticket["environment"], snap["script_name"],
-                                                 item.started_at, item.tid, snap.get("script_id"))
             ticket_env = dict(ticket, started_at=item.started_at)
             env, context_vars = env_builder.build(
                 self.cfg, self.secrets, ticket_env, context["environment"], script_real,
@@ -1394,10 +1302,7 @@ class Agent(object):
                 schedule=context["schedule"], log_path=path,
                 timeout_sec=timeout, hostname=self.hostname, version=sss_config.SSS_VERSION,
                 output_dir=output.folder if output else None,
-                input_dir=os.path.join(*input_value) if input_value else None,
-                work_folder=os.path.join(*work) if work else None,
-                files_inputs=files[2] if files else None,
-                files_outputs=files[3] if files else None,
+                upload_dirs=context.get("upload_dirs"),
             )
             context_content = env_builder.format_context(context_vars)
             context_file = env.get(env_builder.CONTEXT_FILE_VAR)
@@ -1408,7 +1313,6 @@ class Agent(object):
         ex = executor.start(
             item.tid, argv, fd, env, work_dir_ticket, dict(self.plat.DEFAULT_RLIMITS), label,
             output=(output.base, output.relative) if output else None,
-            input_value=input_value, work=work, files=files[:2] if files else None,
             context_content=context_content, context_file=context_file,
         )
         if not ex.spawn_error:
@@ -1467,15 +1371,10 @@ class Agent(object):
         # CR-012: a saida em andamento e abandonada (a pasta fica no disco; GRAVANDO vira FALHOU na subida).
         self._stopping = True
         self._terminating = True
-        for tid, (_output, ex, log) in sorted(getattr(self, "outputs", {}).items()):
+        for tid, (_output, _ex, log) in sorted(getattr(self, "outputs", {}).items()):
             log.warning("saida abandonada na parada", extra={"action": "PARADA"})
-            self._clean(tid, ex.work_dir_ticket, ex)
         if hasattr(self, "outputs"):
             self.outputs.clear()
-        # CR-020c: a entrega em andamento e abandonada sem marcar nada (segue PENDING para a proxima subida).
-        if getattr(self, "delivery", None) is not None:
-            input_phase.discard(self.delivery, self.plat)
-            self.delivery = None
         for item in list(self.executions.values()):
             self._stop(item, "SHUTDOWN")
         limit = self.clock() + self.cfg.agent.kill_grace_s + 5

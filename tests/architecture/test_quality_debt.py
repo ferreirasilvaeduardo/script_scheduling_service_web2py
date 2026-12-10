@@ -21,8 +21,8 @@ from tests.support import _testenv
 APP_DIR = _testenv.APP_DIR
 MAX_COLUMNS = 99
 # Tetos medidos no CR-022b9 (2026-10-25) e rebaixados ao real em 2026-11-06; so podem descer.
-FLAKE8_DEBT_MAX = 189
-MYPY_DEBT_MAX = 105
+FLAKE8_DEBT_MAX = 178
+MYPY_DEBT_MAX = 98
 
 
 def _flake8_section(path=os.path.join(APP_DIR, ".flake8")):

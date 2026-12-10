@@ -1,8 +1,8 @@
-; config.ini do AGENTE (CR-028): copie para instance/agente0001/config.ini (o nome da pasta e o do processo).
-; Sem [web] (README §12.1). O agent_id e o proprio nome, unico em toda a instalacao. As pastas saem de
-; var/agente0001/ (logs, works, outputs, inputs, script_works, files) e scripts_ambiente/, criadas na subida.
+; config.ini do AGENTE (CR-028; Fase 2): copie para instance/agente0001/config.ini (o nome da pasta e o do processo).
+; Sem [web] (README §12.1). Todo agente deve iniciar com o prefixo 'agente' (ex.: agente0001, agente_fiscal).
+; As pastas saem de var/agente0001/ (logs, works, outputs) e scripts_ambiente/, criadas na subida.
 ; Os segredos ficam no instance/secrets.cfg unico do servidor (modelo: instance/exemplos/secrets.cfg.example).
-; O banco ([oracle]) fica no instance/common.ini do servidor (modelo: instance/exemplos/common.ini.example).
+; O banco ([oracle]) e retencao ([storage]) ficam no instance/common.ini do servidor.
 ; Suba com: bin/sss-scheduler.sh agente0001
 ;
 ; DEV e PROD sao iguais (CR-032): o ambiente mostrado vem da pasta acima da raiz (DEV ou PROD).
@@ -10,7 +10,7 @@
 ; suba pelo bin/sss-keepalive.sh agente0001 no cron (§10.6).
 
 [app]
-name = agente0001                 ; nome do processo e agent_id
+name = agente0001                 ; obrigatorio iniciar com 'agente' (ex.: agente0001, agente_fiscal)
 
 [agent]
 environments = PRODUCAO           ; ambientes que este agente atende

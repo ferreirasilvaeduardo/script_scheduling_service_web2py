@@ -66,10 +66,9 @@ Gravado pelo executor antes de `.sss_spawn` com modo `0600` e escape seguro via 
 | `SSS_SCRIPT_DIR` | Sempre | Diretório real do arquivo do script |
 | `SSS_SCRIPT_LINK` | Se houver symlink/relativo | Caminho cadastrado (já resolvido na pasta base) quando difere do real |
 | `SSS_OUTPUT_DIR` | Se `output_dir` ativo | Pasta de saída do ticket empacotada em `.zip` no fim da execução |
-| `SSS_INPUT_DIR` | Se `input_dir` ativo | Pasta permanente de entrada do script (`var/<agente>/inputs/<amb>/<script>`) |
-| `SSS_WORK_DIR` | Se `script_work_dir` ativo | Pasta de trabalho dedicada do ticket (`var/<agente>/script_works/.../ticket_<id>`) |
-| `SSS_FILES_INPUTS_DIR` | Sempre (CR-037) | Pasta de Arquivos em disco — `inputs` (`var/<agente>/files/<amb>/<script>/inputs`) |
-| `SSS_FILES_OUTPUTS_DIR` | Sempre (CR-037) | Pasta de Arquivos em disco — `outputs` (`var/<agente>/files/<amb>/<script>/outputs`) |
+| `SSS_WORK_DIR` | Sempre (Fase 2) | Pasta persistente de trabalho do ticket (`var/<agente>/works/ticket_<id>`, retida por `work_dir_retention_days = 365` dias) |
+| `SSS_UPLOAD_DIRS` | Quando há diretórios ativos | Lista CSV com os códigos (`CODE`) dos diretórios ativos cadastrados em `tbsss_upload_dirs` (ex.: `CARGA_FISCAL,TABELAS_NGIN`) |
+| `SSS_UPLOAD_<CODE>_DIR` | Para cada diretório ativo | Caminho absoluto em disco do diretório de Upload ativo (ex.: `SSS_UPLOAD_CARGA_FISCAL_DIR='/caminho/completo/carga_fiscal'`) |
 | `SSS_SHARED_<CODE>_DIR` / `SSS_SHARED_DIRS` | Se `shared_dirs` (Fase 2) | Diretórios compartilhados opcionais por código |
 | `SSS_LOG_DIR` | Quando aberto | Pasta do arquivo de log local do ticket |
 | `SSS_LOG_FILE` | Quando aberto | Nome do arquivo de log local (`ticket_<id>_<PID>.log.parcial`) |

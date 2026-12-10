@@ -23,12 +23,8 @@ _log = logging.getLogger("sss_scheduler")
 
 NAME = "UNIX" if not sys.platform.startswith("linux") else "LINUX"
 
-# Operacoes de arquivo das pastas do ticket (CR-032, D7): rodam num processo proprio, com a conta do agente.
+# Operacoes de arquivo da pasta de saida do ticket (CR-032, D7): rodam num processo proprio, com a conta do agente.
 TICKET_FILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ticket_files.py")
-# Codigos do put-input (CR-020c, README §8.14).
-INPUT_EXISTS = 9
-INPUT_SPACE = 10
-INPUT_HASH = 11
 # Codigos do pack (CR-012, README §8.13).
 OUTPUT_EMPTY = 6
 OUTPUT_TOO_MANY_FILES = 7
@@ -441,7 +437,7 @@ def validate_script_path(path):
 # -----------------------------------------------------------------------------
 
 def _run_short(argv):
-    """Comando curto (locale -a na subida, list-input e clean-output): devolve (codigo, saida).
+    """Comando curto (locale -a na subida e clean-output): devolve (codigo, saida).
 
     A saida e lida em bytes e decodificada como UTF-8 com substituicao: o `locale -a` de sistemas antigos
     (ex.: CentOS 6) lista nomes em Latin-1 (`bokm\\xe5l`), que no modo texto derrubavam a subida do agente."""
@@ -465,11 +461,6 @@ def create_output_dir(base, relative):
     return _create_ticket_dir(base, relative, "pasta de saida")
 
 
-def create_script_work_dir(base, relative):
-    """Pasta de trabalho do ticket (CR-019, README §8.15): as regras de create_output_dir."""
-    return _create_ticket_dir(base, relative, "pasta de trabalho")
-
-
 def _create_ticket_dir(base, relative, name):
     current = None
     for part in [base] + relative.split("/"):
@@ -488,41 +479,6 @@ def _create_ticket_dir(base, relative, name):
     return current
 
 
-def create_input_dir(base, relative):
-    """Pasta de entrada (CR-014, README §8.14): base e a pasta do script com 0700 se nao existirem, recusando link
-    ou item que nao seja diretorio do proprio usuario. A pasta e permanente: a existente fica como esta."""
-    os.makedirs(base, 0o700, exist_ok=True)
-    dir_value = os.path.join(base, relative)
-    try:
-        os.mkdir(dir_value, 0o700)
-    except FileExistsError:  # fluxo previsto: a pasta do script ja existe (tickets anteriores)
-        pass
-    for item in (base, dir_value):
-        st = os.lstat(item)
-        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid():
-            raise RuntimeError("pasta de entrada com item que nao e diretorio do agente")
-    return dir_value
-
-
-def create_files_dirs(base, relative):
-    """Pasta de arquivos (CR-037): base, a pasta do script e as subpastas inputs e outputs, com 0700 se nao
-    existirem, recusando link ou item que nao seja diretorio do proprio usuario. Permanentes, como a de entrada:
-    o agente nunca apaga nem empacota nada aqui. Devolve (inputs, outputs)."""
-    folder = create_input_dir(base, relative)
-    created = []
-    for name in ("inputs", "outputs"):
-        sub = os.path.join(folder, name)
-        try:
-            os.mkdir(sub, 0o700)
-        except FileExistsError:  # fluxo previsto: as subpastas ja existem (tickets anteriores)
-            pass
-        st = os.lstat(sub)
-        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid():
-            raise RuntimeError("pasta de arquivos com item que nao e diretorio do agente")
-        created.append(sub)
-    return created[0], created[1]
-
-
 def start_pack(base, relative, max_bytes, max_files, destination_fd):
     """Inicia o pack num grupo proprio, com o zip no descritor destination_fd; nao espera.
 
@@ -532,26 +488,6 @@ def start_pack(base, relative, max_bytes, max_files, destination_fd):
     p = subprocess.Popen(argv, shell=False, start_new_session=True, close_fds=True, stdin=subprocess.DEVNULL,
                          stdout=destination_fd, stderr=subprocess.DEVNULL, env=dict(_ENV_MINIMAL))
     return Process(p.pid, process_identity(p.pid), popen=p)
-
-
-def start_put_input(base, script, relative, name, replace, sha256, size, source_fd):
-    """Inicia o put-input num grupo proprio, com o arquivo baixado em source_fd na entrada padrao; nao
-    espera (CR-020c, README §8.14). O agente acompanha por popen.poll() e encerra no prazo com signal_group."""
-    argv = _files_argv("put-input", [base, script, relative or "-", name, replace, sha256, int(size)])
-    p = subprocess.Popen(argv, shell=False, start_new_session=True, close_fds=True, stdin=source_fd,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(_ENV_MINIMAL))
-    return Process(p.pid, process_identity(p.pid), popen=p)
-
-
-def list_input(base, script, max_items):
-    """Retrato da pasta de entrada do script pelo list-input (CR-020c): {files, count, truncated}."""
-    code, output = _run_short(_files_argv("list-input", [base, script, int(max_items)]))
-    if code != 0:
-        raise RuntimeError("list-input falhou (codigo %s)" % code)
-    try:
-        return json.loads(output.strip().splitlines()[-1])
-    except (ValueError, IndexError):
-        raise RuntimeError("list-input sem retrato")
 
 
 def clean_output(base, relative):

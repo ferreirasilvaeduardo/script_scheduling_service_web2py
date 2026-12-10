@@ -86,6 +86,7 @@ class RepoSchedulerQueue(object):
         self._agt, self._aud, self._usr, self._prf = t("agents"), t("audit"), t("users"), t("profiles")
         self._pfea, self._penv, self._pscr = t("profile_feature"), t("profile_env"), t("profile_script")
         self._fea, self._senv, self._sch = t("features"), t("script_env"), t("schedules")
+        self._upl = t("upload_dirs")
         self._seq_agt = sql_ident.sequence(owner, prefix, "agents")
         self._seq_aud = sql_ident.sequence(owner, prefix, "audit")
 
@@ -557,6 +558,19 @@ class RepoSchedulerQueue(object):
                 return aid
             finally:
                 cur.close()
+
+    def active_upload_dirs(self, conn):
+        """Diretorios ativos de Upload (tbsss_upload_dirs), ordenados por code (Fase 2)."""
+        cur = conn.cursor()
+        try:
+            cur.execute(
+                "SELECT id, code, name, path, allow_upload, allow_download, allow_delete, active "
+                "FROM " + self._upl + " WHERE active = 'Y' ORDER BY code"
+            )
+            cols = ("id", "code", "name", "path", "allow_upload", "allow_download", "allow_delete", "active")
+            return [dict(zip(cols, row)) for row in cur.fetchall()]
+        finally:
+            cur.close()
 
     def stop_agent(self, conn, agent_id, hostname, pid, mode):
         """status = 'PARADO' com updated_* e AGENT_STOP, com o filtro de hostname/pid do heartbeat (README

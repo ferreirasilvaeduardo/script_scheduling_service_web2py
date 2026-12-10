@@ -32,9 +32,9 @@ from tests.support._output_memory import RepoOutputMemory
 _Agent = collections.namedtuple("_Agent", (
     "agent_id", "environments", "work_dir", "heartbeat_interval_s", "fence_timeout_s", "node_offline_timeout_s", "kill_grace_s",
     "misfire_policy", "misfire_tolerance_s", "cron_horizon_days", "queue_aging_min", "child_locale",
-    "output_dir", "input_dir", "script_work_dir", "files_dir"))
-# CR-012, CR-014, CR-019 e CR-037: pastas opcionais desligadas.
-_Agent.__new__.__defaults__ = (None, None, None, None)
+    "output_dir"))
+# CR-012: pasta de saida opcional desligada.
+_Agent.__new__.__defaults__ = (None,)
 _Cfg = collections.namedtuple("_Cfg", "agent logging app oracle secrets")
 _NS = collections.namedtuple("_NS", "log_dir")
 _App = collections.namedtuple("_App", "name")
@@ -177,13 +177,13 @@ class _Base(unittest.TestCase):
         shutil.rmtree(self.root, ignore_errors=True)
 
     def cfg(self, **agent):
-        base = dict(agent_id="srv-t", environments=("DEV",), work_dir=self.work,
+        base = dict(agent_id="agente_t", environments=("DEV",), work_dir=self.work,
                     heartbeat_interval_s=10, fence_timeout_s=40, node_offline_timeout_s=120, kill_grace_s=1,
                     misfire_policy="RUN_ONCE", misfire_tolerance_s=300, cron_horizon_days=366,
                     queue_aging_min=30, child_locale="C.UTF-8")
         log_dir = agent.pop("log_dir", self.logs)
         base.update(agent)
-        return _Cfg(_Agent(**base), _NS(log_dir), _App("srv-t"),
+        return _Cfg(_Agent(**base), _NS(log_dir), _App(base["agent_id"]),
                     _Oracle("db:1521/x", 30000, "OWN_X", "pfx_"), None)
 
     def agent(self, cfg=None, plat=None, **kw):
@@ -226,10 +226,14 @@ class TestSteps(_Base):
         self.assertNotIn("SEM_EXIGENCIA_HASH", text, "CR-011: sem hash")
         r = self.repo.registro
         self.assertEqual((r["code"], r["hostname"], r["version"], r["platform"]),
-                         ("srv-t", "host-t", sss_config.SSS_VERSION, os_platform.NAME))
+                         ("agente_t", "host-t", sss_config.SSS_VERSION, os_platform.NAME))
         self.assertNotIn("interpreters", r, "CR-026: o agente nao publica lista de interpretadores")
         self.assertEqual(r["critical_config"], "call=30;misfire=RUN_ONCE")
-        self.assertTrue(os.path.exists(os.path.join(self.work, "sss-srv-t.lock")))
+        self.assertTrue(os.path.exists(os.path.join(self.work, "sss-agente_t.lock")))
+
+    def test_fase2_prefixo_invalido_recusado_no_boot(self):
+        self.failure(sl.EXIT_CONFIG, self.agent(cfg=self.cfg(agent_id="srv-t")))
+        self.failure(sl.EXIT_CONFIG, self.agent(cfg=self.cfg(agent_id="web0001")))
 
     def test_root_recusado(self):
         self.failure(sl.EXIT_USER, self.agent(plat=_Plat(is_privileged_user=lambda: True)))
@@ -281,71 +285,30 @@ class TestSteps(_Base):
         self.failure(sl.EXIT_DIRECTORIES, self.agent(cfg=self.cfg(work_dir=blocked)))
 
     def test_cr032_pastas_no_plural_renomeadas_na_subida(self):
-        """CR-032 (032e, D21): var/<nome>/work, input, output e script_work viram works, inputs, outputs e
-        script_works por rename, so quando a anterior existe e a nova nao; pasta escrita fora de var/<nome>/ fica."""
+        """CR-032 (032e, D21) + Fase 2: var/<nome>/work e output viram works e outputs por rename,
+        so quando a anterior existe e a nova nao; pasta escrita fora de var/<nome>/ fica."""
         var = os.path.join(self.root, "var")
-        base = os.path.join(var, "srv-t")
-        for old in ("work", "input", "output"):
+        base = os.path.join(var, "agente_t")
+        for old in ("work", "output"):
             os.makedirs(os.path.join(base, old), 0o700)
-        with open(os.path.join(base, "input", "lote.txt"), "w") as f:
+        with open(os.path.join(base, "work", "lote.txt"), "w") as f:
             f.write("dados")
-        os.makedirs(os.path.join(base, "script_work"))
-        os.makedirs(os.path.join(base, "script_works"))   # a nova ja existe: nada e renomeado
         other = os.path.join(self.root, "fora", "work")
         os.makedirs(other)
-        cfg = self.cfg(work_dir=os.path.join(base, "works"), input_dir=os.path.join(base, "inputs"),
-                       output_dir=os.path.join(base, "outputs"), script_work_dir=os.path.join(base, "script_works"))
+        cfg = self.cfg(work_dir=os.path.join(base, "works"),
+                       output_dir=os.path.join(base, "outputs"))
         with mock.patch.object(sss_config, "VAR_DIR", var), self.assertLogs("sss_scheduler", "INFO") as logs:
             agent = self.agent(cfg=cfg)
             agent.initialize()
             agent.release_resources()
-        for old, new in (("work", "works"), ("input", "inputs"), ("output", "outputs")):
+        for old, new in (("work", "works"), ("output", "outputs")):
             self.assertFalse(os.path.exists(os.path.join(base, old)), old)
             self.assertTrue(os.path.isdir(os.path.join(base, new)), new)
-        with open(os.path.join(base, "inputs", "lote.txt")) as f:
+        with open(os.path.join(base, "works", "lote.txt")) as f:
             self.assertEqual(f.read(), "dados", "o conteudo vai junto")
-        self.assertTrue(os.path.isdir(os.path.join(base, "script_work")), "com a nova presente, a anterior fica")
         self.assertTrue(os.path.isdir(other), "pasta fora de var/<nome>/ nao e tocada")
         renamed = [line for line in logs.output if "pasta renomeada" in line]
-        self.assertEqual(len(renamed), 3, renamed)
-
-    def test_cr014_pasta_de_entrada_na_subida(self):
-        # CR-014 (README §8.12 passo 4): input_dir fora das pastas do sistema e existente.
-        self.failure(sl.EXIT_DIRECTORIES, self.agent(cfg=self.cfg(input_dir="/usr/local/sss-entrada")))
-        # CR-032 (D12): a pasta que falta e criada na subida, com o modo certo.
-        created = os.path.join(self.root, "nao_input_dir")
-        agent_created = self.agent(cfg=self.cfg(input_dir=created))
-        agent_created.initialize()
-        agent_created.release_resources()
-        self.assertEqual(stat.S_IMODE(os.stat(created).st_mode), 0o755)
-        input_value = os.path.join(self.root, "entrada")
-        os.mkdir(input_value, 0o755)
-        self.agent(cfg=self.cfg(input_dir=input_value)).initialize()
-
-    def test_cr019_pasta_de_trabalho_na_subida(self):
-        # CR-019 (README §8.12 passo 4): script_work_dir como a de saida.
-        self.failure(sl.EXIT_DIRECTORIES, self.agent(cfg=self.cfg(script_work_dir="/usr/local/sss-work")))
-        # CR-032 (D12): a pasta que falta e criada na subida, com o modo certo.
-        created = os.path.join(self.root, "nao_script_work_dir")
-        agent_created = self.agent(cfg=self.cfg(script_work_dir=created))
-        agent_created.initialize()
-        agent_created.release_resources()
-        self.assertEqual(stat.S_IMODE(os.stat(created).st_mode), 0o755)
-        work = os.path.join(self.root, "trabalho")
-        os.mkdir(work, 0o755)
-        self.agent(cfg=self.cfg(script_work_dir=work)).initialize()
-        self.assertIn(work, sl._sss_dirs(self.cfg(script_work_dir=work)), "script nem interpretador dentro dela (SSS_DIR)")
-
-    def test_cr037_pasta_de_arquivos_criada_na_subida_e_sem_script(self):
-        # CR-037: var/<agente>/files criada na subida (0755, linha "pasta criada") e fora do alcance de script.
-        files = os.path.join(self.root, "files_do_agente")
-        with self.assertLogs("sss_scheduler", "INFO") as logs:
-            ag = self.agent(cfg=self.cfg(files_dir=files))
-            ag.initialize()
-            ag.release_resources()
-        self.assertEqual(stat.S_IMODE(os.stat(files).st_mode), 0o755)
-        self.assertTrue(any("pasta criada: files_dir" in m for m in logs.output), logs.output)
-        self.assertIn(files, sl._sss_dirs(self.cfg(files_dir=files)), "script nem interpretador dentro dela (SSS_DIR)")
+        self.assertEqual(len(renamed), 2, renamed)
 
     def test_pasta_de_saida_na_subida(self):
         # CR-012 (README §8.12 passo 4): output_dir fora das pastas do sistema e existente.
@@ -361,7 +324,7 @@ class TestSteps(_Base):
         self.agent(cfg=self.cfg(output_dir=output)).initialize()
 
     def test_instancia_unica_e_stop_antigo(self):
-        stop = os.path.join(self.work, "sss-srv-t.stop")
+        stop = os.path.join(self.work, "sss-agente_t.stop")
         open(stop, "w").close()
         with self.assertLogs("sss_scheduler", "WARNING") as logs:
             self.agent().initialize()
@@ -370,7 +333,7 @@ class TestSteps(_Base):
         code = ("import sys\nsys.path.insert(0, %r)\nfrom sss.platform import os_platform\n"
                   "try:\n    os_platform.lock_instance(%r)\nexcept os_platform.InstanceAlreadyRunning:\n"
                   "    sys.exit(7)\n" % (os.path.join(_testenv.APP_DIR, "src"),
-                                        os.path.join(self.work, "sss-srv-t.lock")))
+                                        os.path.join(self.work, "sss-agente_t.lock")))
         self.assertEqual(subprocess.call([sys.executable, "-c", code]), 7, "segunda instancia recusada")
 
     def test_segunda_instancia_no_mesmo_processo(self):
@@ -417,7 +380,7 @@ class TestStartupCheck(_Base):
 
     def test_saida_em_gravacao_vira_falhou(self):
         # CR-012 (README §8.13): queda durante a gravacao do zip; a pasta fica no disco.
-        self.repo_output.rows = {5: {"state": "WRITING", "agent_id": "srv-t", "content": b"PK"},
+        self.repo_output.rows = {5: {"state": "WRITING", "agent_id": "agente_t", "content": b"PK"},
                                   6: {"state": "WRITING", "agent_id": "outro", "content": b"PK"}}
         with self.assertLogs("sss_scheduler", "WARNING") as logs:
             self.agent().initialize()
@@ -477,7 +440,7 @@ class TestStartupCheck(_Base):
         ag, _logs = self._start_agent()
         self.assertTrue(_alive(p.pid), "PID reciclado: o processo de agora nao e o do ticket")
         self.assertIn(("finalize", 7, "FAILED", "ORPHAN_PROCESS", -2), self.repo.calls)
-        self.assertFalse(os.path.exists(dir_value))
+        self.assertTrue(os.path.isdir(dir_value), "Fase 2: pasta preservada para retencao")
 
     def test_resultado_local_prevalece(self):
         dir_value = self._dir(8, sss_proc={"ticket_id": 8, "pid": 2 ** 31 - 2, "pgid": 2 ** 31 - 2,
@@ -487,7 +450,7 @@ class TestStartupCheck(_Base):
         self.repo.running = [{"id": 8, "process_id": 1, "process_start": 1, "cancel_requested": "N"}]
         self._start_agent()
         self.assertIn(("finalize", 8, "SUCCESS", "EXIT_OK", 0), self.repo.calls)
-        self.assertFalse(os.path.exists(dir_value))
+        self.assertTrue(os.path.isdir(dir_value), "Fase 2: pasta preservada para retencao")
 
     def test_sem_identidade_preserva_a_pasta(self):
         p = self._group("sleep 300")
@@ -512,7 +475,7 @@ class TestStartupCheck(_Base):
         self.assertNotIn(("return_to_queue", 10), self.repo.calls)
         self.assertIn(("finalize", 10, "FAILED", "ORPHAN_PROCESS", -2), self.repo.calls)
         self.assertEqual(grandchild.wait(5), -signal.SIGTERM, "encerrado pelo diretorio atual na pasta do ticket")
-        self.assertFalse(os.path.exists(dir_value))
+        self.assertTrue(os.path.isdir(dir_value), "Fase 2: pasta preservada para retencao")
 
     def test_talvez_iniciado_nao_suportado_preserva(self):
         dir_value = self._dir(11, sss_spawn={"ticket_id": 11, "exec_user": None})
@@ -530,13 +493,13 @@ class TestStartupCheck(_Base):
         self.assertIn(("return_to_queue", 12), self.repo.calls)
         self.assertIn(("finalize", 13, "FAILED", "ORPHAN_PROCESS", -2), self.repo.calls)
 
-    def test_pasta_vazia_e_removida_e_link_ignorado(self):
+    def test_pasta_sem_estado_preservada_e_link_ignorado(self):
         dir_value = self._dir(14)
         outside = os.path.join(self.root, "fora")
         os.mkdir(outside)
         os.symlink(outside, os.path.join(self.work, "ticket_15"))
         self._start_agent()
-        self.assertFalse(os.path.exists(dir_value))
+        self.assertTrue(os.path.isdir(dir_value), "Fase 2: pasta preservada para retencao")
         self.assertTrue(os.path.isdir(outside), "link simbolico nunca seguido")
         self.assertEqual(self.repo.calls, [])
 

@@ -67,7 +67,7 @@ O seed não tem mais perfil nem usuário de escopo restrito (o `11966d7` retirou
 
 | Item | Valor | O que tem |
 |---|---|---|
-| Perfil | `HOMOLOG_RESTRITO` (não administrativo) | As 7 funcionalidades de operação (`EXEC_SCRIPT`, `VIEW_LOGS`, `CANCEL_TICKET`, `DOWNLOAD_OUTPUT`, `UPLOAD_INPUT`, `FILES_UPLOAD`, `FILES_DOWNLOAD`), nenhuma de administração; ambientes `CLONE6`, `CLONE7` e `GFPREPROD` (`CLONE1` e `CLONE2` **fora**); os 14 utilitários do seed (lidos da matriz do `OPERADOR`) |
+| Perfil | `HOMOLOG_RESTRITO` (não administrativo) | As 5 funcionalidades de operação (`EXEC_SCRIPT`, `VIEW_LOGS`, `CANCEL_TICKET`, `DOWNLOAD_OUTPUT`, `UPLOAD_ACCESS`), nenhuma de administração; ambientes `CLONE6`, `CLONE7` e `GFPREPROD` (`CLONE1` e `CLONE2` **fora**); os 14 utilitários do seed (lidos da matriz do `OPERADOR`) |
 | Usuário | `homolog.restrito`, no perfil acima | Senha: a senha inicial documentada (a mesma do seed, lida do DEPLOYMENT.md); nenhuma senha no código |
 
 - **Idempotente:** os nomes são fixos, com a marca `HOMOLOG`. Se já existem (rodada anterior), o `PREPARO` os reaproveita: reativa o perfil e o usuário, devolve a matriz exatamente ao escopo acima, devolve o usuário ao perfil e redefine a senha (o que zera tentativas e bloqueio). Não há inclusão repetida, então a mensagem de nome duplicado da tela nunca aparece.
@@ -197,7 +197,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 | CT-26, CT-27 | CR-017 e CR-018 (menu de tickets, um ambiente só, cancelar só quem enxerga, avisos de cadastro, desempenho) |
 | CT-28 a CT-30 | Saídas (download), Entrada (envio, entrega, uso pelo script), pasta de trabalho |
 | CT-31, CT-32 | Caminho relativo à pasta base; interpretador do disparo, do `#!` e do cadastro |
-| CT-33 | Pasta de Arquivos (inputs, uso pelo script, outputs) |
+| CT-33 | Módulo Upload em disco (`ADMINISTRAÇÃO → Diretórios de Upload`, `OPERAÇÃO → Upload` Explorer, uso via `SSS_UPLOAD_*` nos scripts) |
 | ENCERRAMENTO | Regras `HOMOLOG_*` pausadas (ficam como evidência); `homolog.restrito` desativado; com `SSS_ADMIN_RESET=seed`, admin de volta à senha inicial e login conferido |
 
 ---

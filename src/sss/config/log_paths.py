@@ -9,7 +9,6 @@ Modulo puro: nao importa gluon (AGENTS §7.1). E o unico lugar que monta caminho
 import os
 import re
 import unicodedata
-from typing import Optional, Tuple
 
 # Pasta dos logs da aplicacao; nenhum script pode ter essa pasta de log (CR-005, D7).
 APP_DIR = 'app'
@@ -95,35 +94,6 @@ def output_dir(output_dir, environment, script_name, started_at, ticket_id, scri
     relative = "/".join((script_dir(script_name, script_id),) + minute_parts(started_at)
                         + ("ticket_%d" % int(ticket_id),))
     return base, relative
-
-
-def script_work_dir(script_work_dir, environment, script_name, started_at, ticket_id, script_id=None):
-    """Pasta de trabalho do ticket (CR-019, README §8.15), com as mesmas partes da pasta de saida.
-
-    Devolve (base, relativo) no formato de output_dir: base = script_work_dir/<ambiente> e relativo =
-    <pasta do script>/AAAA/MM/DD/HH/MI/ticket_<id>.
-    """
-    return output_dir(script_work_dir, environment, script_name, started_at, ticket_id, script_id)
-
-
-def input_dir(input_dir, environment, script_name, script_id=None):
-    """Pasta de entrada do script (CR-014, README §8.14): permanente, uma por ambiente e script, sem data nem ticket.
-
-    Devolve (base, relativo): base = input_dir/<ambiente> (da conta do agente, CR-032) e relativo =
-    <pasta do script>, com a mesma regra da pasta do log (minusculo, sem acento e sem espaco).
-    """
-    return os.path.join(input_dir, environment_dir(environment)), script_dir(script_name, script_id)
-
-
-def files_dirs(files_dir: str, environment: str, script_name: str,
-               script_id: Optional[int] = None) -> Tuple[str, str, str, str]:
-    """Pasta de arquivos do script (CR-037, so em disco): permanente, uma por ambiente e script, como a de
-    entrada. Devolve (base, relativo, inputs, outputs): base = files_dir/<ambiente>, relativo = <pasta do script>
-    (a regra da pasta do log) e os caminhos completos das subpastas inputs e outputs."""
-    base = os.path.join(files_dir, environment_dir(environment))
-    relative = script_dir(script_name, script_id)
-    folder = os.path.join(base, relative)
-    return base, relative, os.path.join(folder, "inputs"), os.path.join(folder, "outputs")
 
 
 def ensure_directory(directory, warnings=None):

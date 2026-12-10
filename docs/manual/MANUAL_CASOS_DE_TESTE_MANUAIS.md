@@ -19,12 +19,12 @@
 
 ### 2. Pré-condições do Ambiente DEV (3067)
 * **Processos no ar:** `web0001` e os 5 agentes (`agente0001` = `GFPREPROD`, `agente0002` = `CLONE2`, `agente0003` = `CLONE1`, `agente0004` = `CLONE6`, `agente0005` = `CLONE7`) todos com status `OK` no painel **Agentes** e em `scripts/health.py --name agente0001` (`SSS OK - 0 problemas | healthy_agents=5`).
-* **Scripts em disco (`<RAIZ>/scripts_ambiente/`):** pasta `utilitarios/` (14 utilitários do seed, permissões `0444`/`0555`) e pasta `diagnostico/` (`gerar_saida.sh`, `pasta_trabalho.sh`, `nao_existe.sh`, `interp_py36.py`, `interp_info.py`, `interp_sem_shebang.sh`, `interp_env.py`, `interp_shebang_ausente.py`, `pasta_arquivos.sh`).
-* **Massa de arquivos no agente (`var/agente0001/inputs/`):**
-  * `gfpreprod/contar_linhas_arquivo/clientes_20261022.txt` (5.000 linhas)
-  * `clone6/contar_linhas_arquivo/notas_20261022.txt` (3.000 linhas)
-  * `clone2/gerar_hash_arquivo/extrato_20261022.csv` (2.000 linhas)
-  * `gfpreprod/zipar_arquivos/lote_20261022/` (lote de 2 GB para tickets longos dos CT-06 a CT-08)
+* **Scripts em disco (`<RAIZ>/scripts_ambiente/`):** pasta `utilitarios/` (14 utilitários do seed, permissões `0444`/`0555`) e pasta `diagnostico/` (`gerar_saida.sh`, `pasta_trabalho.sh`, `nao_existe.sh`, `interp_py36.py`, `interp_info.py`, `interp_sem_shebang.sh`, `interp_env.py`, `interp_shebang_ausente.py`, `upload_dirs.sh`).
+* **Massa de arquivos em disco (`var/shared/homolog/`):**
+  * `clientes_20261022.txt` (5.000 linhas)
+  * `notas_20261022.txt` (3.000 linhas)
+  * `extrato_20261022.csv` (2.000 linhas)
+  * `lote_20261022/` (lote de 2 GB para tickets longos dos CT-06 a CT-08)
 * **Convenção de senhas neste roteiro:**
   * `<SENHA_INICIAL>`: senha inicial dos usuários do seed (`admin`, `op.prod`, `consulta`), documentada em `docs/DEPLOYMENT.md` §5.3.
   * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
@@ -61,7 +61,7 @@ Criar (ou reaproveitar e normalizar) exclusivamente pela interface web o perfil 
      * Clique em **Salvar** (o sistema abre automaticamente a matriz de permissões do perfil recém-criado).
    * Se já existir de rodada anterior, clique em **Editar** (garanta que esteja **Ativo** e não administrativo) e depois em **Permissões**.
 4. **Configurar a matriz de permissões de `HOMOLOG_RESTRITO`:**
-   * **Aba Funcionalidades:** marque **exatamente as 7 funcionalidades de operação** (`EXEC_SCRIPT` / Rodar Scripts, `VIEW_LOGS` / Consultar Tickets, `CANCEL_TICKET` / Cancelar Tickets, `DOWNLOAD_OUTPUT` / Baixar Saídas, `UPLOAD_INPUT` / Enviar Arquivos, `FILES_UPLOAD` / Enviar na Pasta de Arquivos, `FILES_DOWNLOAD` / Baixar da Pasta de Arquivos). Deixe **todas as funcionalidades de administração desmarcadas**.
+   * **Aba Funcionalidades:** marque **exatamente as 5 funcionalidades de operação** (`EXEC_SCRIPT` / Rodar Scripts, `VIEW_LOGS` / Consultar Tickets, `CANCEL_TICKET` / Cancelar Tickets, `DOWNLOAD_OUTPUT` / Baixar Saídas, `UPLOAD_ACCESS` / Upload de Arquivos). Deixe **todas as funcionalidades de administração desmarcadas**.
    * **Aba Ambientes:** marque **apenas** `CLONE6`, `CLONE7` e `GFPREPROD`. Deixe **`CLONE1` e `CLONE2` desmarcados**.
    * **Aba Scripts:** marque exatamente os **14 utilitários do seed**.
    * Clique em **Revisar e salvar** → confira o resumo na modal de revisão → clique em **Confirmar e salvar**.
@@ -78,7 +78,7 @@ Criar (ou reaproveitar e normalizar) exclusivamente pela interface web o perfil 
    * Faça login com `homolog.restrito` e `<SENHA_INICIAL>`.
 
 ### 5. Resultado Esperado (Critérios de Aceite)
-* Perfil `HOMOLOG_RESTRITO` salvo, listado como `Operacional` e `Ativo`, contendo exatamente as 7 funcionalidades operacionais, os 3 ambientes (`CLONE6`, `CLONE7`, `GFPREPROD`) e os 14 utilitários.
+* Perfil `HOMOLOG_RESTRITO` salvo, listado como `Operacional` e `Ativo`, contendo exatamente as 5 funcionalidades operacionais, os 3 ambientes (`CLONE6`, `CLONE7`, `GFPREPROD`) e os 14 utilitários.
 * Usuário `homolog.restrito` salvo e vinculado ao perfil `HOMOLOG_RESTRITO`.
 * Login de `homolog.restrito` bem-sucedido, redirecionando para o Painel Inicial (`/default/index`), **sem** o menu **ADMINISTRAÇÃO**.
 
@@ -166,10 +166,10 @@ Confirmar que o Painel Inicial (`/default/index`) e a barra de navegação se ad
 4. Faça login como **`consulta`** e inspecione os cartões e o menu superior. Clique em **Sair**.
 
 ### 5. Resultado Esperado (Critérios de Aceite)
-* **`admin`:** vê os 4 cartões (`Tickets nas últimas 24 horas`, `Meus últimos tickets`, `Próximos agendamentos` e `Saúde dos agentes`); menu exibe **OPERAÇÃO** (`Rodar um script`, `Tickets`, `Saídas`, `Entrada`, `Pasta de Arquivos`, `Agenda`, `Agentes`) e **ADMINISTRAÇÃO** completo. Não há cartão de atalho de disparo duplicado no painel.
-* **`op.prod`:** vê `Tickets nas últimas 24 horas` e `Meus últimos tickets`; menu exibe `Rodar um script`, `Tickets`, `Saídas`, `Entrada` e `Pasta de Arquivos`. **Não** exibe `Próximos agendamentos`, `Saúde dos agentes`, `Agenda`, `Agentes` nem **ADMINISTRAÇÃO**.
-* **`homolog.restrito`:** mesma estrutura operacional do `op.prod` (com contadores restritos aos seus 3 ambientes), sem **ADMINISTRAÇÃO**.
-* **`consulta`:** vê `Tickets nas últimas 24 horas` e `Meus últimos tickets`; menu exibe **apenas `Tickets`**. **Não** exibe `Rodar um script`, `Saídas`, `Entrada`, `Pasta de Arquivos` nem **ADMINISTRAÇÃO**.
+* **`admin`:** vê os 4 cartões (`Tickets nas últimas 24 horas`, `Meus últimos tickets`, `Próximos agendamentos` e `Saúde dos agentes`); menu exibe **OPERAÇÃO** (`Rodar um script`, `Tickets`, `Saídas`, `Upload`, `Agenda`, `Agentes`) e **ADMINISTRAÇÃO** completo (incluindo **`Diretórios de Upload`**). Não há cartão de atalho de disparo duplicado no painel.
+* **`op.prod`:** vê `Tickets nas últimas 24 horas` e `Meus últimos tickets`; menu exibe `Rodar um script`, `Tickets` e `Saídas` (e `Upload` caso `UPLOAD_ACCESS` seja concedida ao perfil). **Não** exibe `Próximos agendamentos`, `Saúde dos agentes`, `Agenda`, `Agentes` nem **ADMINISTRAÇÃO**.
+* **`homolog.restrito`:** exibe `Rodar um script`, `Tickets`, `Saídas` e `Upload` (com contadores restritos aos seus 3 ambientes), sem **ADMINISTRAÇÃO**.
+* **`consulta`:** vê `Tickets nas últimas 24 horas` e `Meus últimos tickets`; menu exibe **apenas `Tickets`**. **Não** exibe `Rodar um script`, `Saídas`, `Upload` nem **ADMINISTRAÇÃO**.
 
 ### 6. Ações de Limpeza / Rollback
 * Nenhuma (caso somente leitura).
@@ -224,17 +224,17 @@ Criar pela interface web 5 tickets reais de perfis e ambientes distintos (inclui
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/tickets/catalog`
-* **Massa em disco (`var/agente0001/inputs/`):** arquivos `clientes_20261022.txt`, `notas_20261022.txt` e `extrato_20261022.csv` presentes no 3067.
+* **Massa em disco (`var/shared/homolog/`):** arquivos `clientes_20261022.txt`, `notas_20261022.txt` e `extrato_20261022.csv` presentes no 3067.
 * **Usuários:** `admin`, `homolog.restrito` e `op.prod`.
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
 1. **Conferir catálogo:** entre como `admin`, abra **OPERAÇÃO** → **Rodar um script** e confirme a presença dos 14 utilitários do seed. Clique em **Sair**.
 2. **Criar os 3 tickets do `homolog.restrito`:** entre como `homolog.restrito` e crie via **OPERAÇÃO** → **Rodar um script** (anote os números `#<id>` gerados):
-   * **Ticket `ok_hml`:** script `contar_linhas_arquivo`, ambiente `GFPREPROD`, parâmetro **Caminho do arquivo:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/agente0001/inputs/gfpreprod/contar_linhas_arquivo/clientes_20261022.txt` → **Criar ticket** → confirmar no modal.
+   * **Ticket `ok_hml`:** script `contar_linhas_arquivo`, ambiente `GFPREPROD`, parâmetro **Caminho do arquivo:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/shared/homolog/clientes_20261022.txt` → **Criar ticket** → confirmar no modal.
    * **Ticket `erro_hml`:** script `contar_linhas_arquivo`, ambiente `GFPREPROD`, parâmetro **Caminho do arquivo:** `/tmp/arquivo_inexistente_homolog.txt` → **Criar ticket** → confirmar no modal.
-   * **Ticket `ok_clone6`:** script `contar_linhas_arquivo`, ambiente `CLONE6`, parâmetro **Caminho do arquivo:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/agente0001/inputs/clone6/contar_linhas_arquivo/notas_20261022.txt` → **Criar ticket** → confirmar no modal.
+   * **Ticket `ok_clone6`:** script `contar_linhas_arquivo`, ambiente `CLONE6`, parâmetro **Caminho do arquivo:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/shared/homolog/notas_20261022.txt` → **Criar ticket** → confirmar no modal.
    * Clique em **Sair**.
-3. **Criar ticket `ok_prod` do `op.prod`:** entre como `op.prod`, abra **Rodar um script** → `gerar_hash_arquivo` → ambiente `CLONE2` → **Arquivo ou Pasta de Origem:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/agente0001/inputs/clone2/gerar_hash_arquivo/extrato_20261022.csv` → **Algoritmo de Hash:** `sha256` → **Criar ticket** → confirmar no modal. Anote o `#<id>` (`ok_prod`) e clique em **Sair**.
+3. **Criar ticket `ok_prod` do `op.prod`:** entre como `op.prod`, abra **Rodar um script** → `gerar_hash_arquivo` → ambiente `CLONE2` → **Arquivo ou Pasta de Origem:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/shared/homolog/extrato_20261022.csv` → **Algoritmo de Hash:** `sha256` → **Criar ticket** → confirmar no modal. Anote o `#<id>` (`ok_prod`) e clique em **Sair**.
 4. **Criar ticket `ok_admin` do `admin`:** entre como `admin`, abra **Rodar um script** → `gerar_hash_arquivo` → ambiente `CLONE2` → mesmos parâmetros acima → **Criar ticket** → confirmar no modal. Anote o `#<id>` (`ok_admin`).
 5. **Aguardar conclusão:** abra **OPERAÇÃO** → **Tickets** e aguarde os 5 tickets terminarem nos respectivos agentes (`agente0001`, `agente0004`, `agente0002`).
 
@@ -310,7 +310,7 @@ Validar o fluxo completo em 3 etapas de criação de ticket (script → ambiente
 4. **Etapa 3:**
    * Confira a lista de opções do campo **Prioridade** e o texto de ajuda abaixo dele (regra de envelhecimento da fila).
    * Confirme que **não existe** botão separado "Pré-visualizar comando" no formulário (o comando aparece na modal).
-   * Preencha **Arquivo ou Pasta de Origem:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/agente0001/inputs/clone2/gerar_hash_arquivo/extrato_20261022.csv` e **Algoritmo de Hash:** `sha256`.
+   * Preencha **Arquivo ou Pasta de Origem:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/shared/homolog/extrato_20261022.csv` e **Algoritmo de Hash:** `sha256`.
    * Clique em **Criar ticket**.
    > **ATENÇÃO — Ambiente de Produção:** `CLONE2` está marcado como ambiente de produção no cadastro; a janela modal exibirá alerta vermelho e botão de confirmação vermelho.
 5. **Modal de confirmação:** confira a frase-resumo, o alerta **`Ambiente de produção`**, o comando com o caminho relativo do script (`utilitarios/gerar_hash_arquivo.py`) e clique no botão vermelho **Criar ticket** dentro da modal.
@@ -352,12 +352,12 @@ Validar a fila de tickets (`/tickets/index`), coluna `Situação` com nomes simp
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/tickets/index`
-* **Massa prévia:** Lote de 2 GB em `var/agente0001/inputs/gfpreprod/zipar_arquivos/lote_20261022/` e tickets da `MASSA`.
+* **Massa prévia:** Lote de 2 GB em `var/shared/homolog/lote_20261022/` e tickets da `MASSA`.
 * **Usuários:** `admin`, `homolog.restrito` e `consulta`.
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
 1. **Iniciar um ticket longo rodando:** entre como **`admin`**, abra **OPERAÇÃO** → **Rodar um script** → `zipar_arquivos` → `GFPREPROD`:
-   * **Pasta de Origem:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/agente0001/inputs/gfpreprod/zipar_arquivos/lote_20261022`
+   * **Pasta de Origem:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/shared/homolog/lote_20261022`
    * **Arquivo ZIP de Destino:** `/tmp/homolog_ct06.zip`
    * **Nível de Compressão:** `9`
    * Clique em **Criar ticket** → confirme na modal. Aguarde ~5–10 s até ficar **`Rodando`** (anote o `#<id>`, usado também no `CT-07`).
@@ -443,7 +443,7 @@ Validar o cancelamento de um ticket em execução (`Rodando`), o comportamento i
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/tickets/`
 * **Usuário logado:** `admin`.
-* **Massa prévia:** Lote de 2 GB em `var/agente0001/inputs/gfpreprod/zipar_arquivos/lote_20261022/`.
+* **Massa prévia:** Lote de 2 GB em `var/shared/homolog/lote_20261022/`.
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
 1. **Criar um ticket longo (`Rodando`):** dispare `zipar_arquivos` em `GFPREPROD` (origem `.../lote_20261022`, destino `/tmp/homolog_ct08.zip`, nível `9`) e aguarde ficar **`Rodando`**.
@@ -857,7 +857,7 @@ Validar criação de regra de agendamento em etapas (script → ambiente → rec
    * Troque **Tipo de recorrência** para **`Diária` (`DAILY`)**.
    * Em **Horário**, informe o horário atual do servidor somado de **4 minutos** (ex.: se agora são `14:46`, informe `14:50`).
    * Confira o quadro **Próximas execuções** exibindo as datas calculadas.
-   * No cartão **Parâmetros**, preencha **Caminho do arquivo:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/agente0001/inputs/gfpreprod/contar_linhas_arquivo/clientes_20261022.txt`.
+   * No cartão **Parâmetros**, preencha **Caminho do arquivo:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/shared/homolog/clientes_20261022.txt`.
    * Clique em **Incluir regra**.
 6. **Validar lista, filtro, pausa e retomada:**
    * Na lista de **Regras de Agendamento**, verifique que o filtro **Ambiente** é uma lista suspensa (`select`) e não texto livre.
@@ -1343,71 +1343,60 @@ Validar o empacotamento automático da pasta de saída de um script pelo agente,
 
 ---
 
-## Caso 31 — `CT-29` — CR-020b a 020d: Entrada — Envio pela Tela, Entrega pelo Agente e Uso pelo Script
+## Caso 31 — `CT-29` — Fase 2: Cadastro Administrativo de Diretórios de Upload (`tbsss_upload_dirs`)
 
 ### 1. Identificador e Título
-`CT-29 — CR-020b a 020d: Entrada — envio pela tela, entrega pelo agente e uso pelo script`
+`CT-29 — Fase 2: cadastro administrativo de Diretórios de Upload (validação física, CODE POSIX e RBAC)`
 
 ### 2. Objetivo
-Validar o fluxo completo da tela **OPERAÇÃO** → **Entrada** (`/inputs/index`): envio de arquivo para subpasta, entrega assíncrona pelo agente `agente0001` (`0600`), atualização do retrato (`Atualizar retrato`), proteção contra sobrescrita sem marcar `Substituir se já existir`, modal de confirmação ao substituir, bloqueio de subpasta com `..`, recusa `413` para envio acima de 50 MiB, leitura real do arquivo enviado por um ticket, bloqueio `403` para `consulta` e registro na Auditoria.
+Validar o CRUD administrativo **`ADMINISTRAÇÃO → Diretórios de Upload`** (`/admin_upload_dirs/index`), protegido por **`MANAGE_UPLOAD_DIRS`**: validação de `CODE` POSIX (`^[A-Z][A-Z0-9_]{1,29}$`), resolução de `PATH` relativo contra `[storage] shared_base_dir` (`var/shared`), rejeição obrigatória quando o diretório não existe fisicamente no disco (`os.path.isdir`) ou sem permissão `R_OK`/`W_OK`, unicidade de `CODE`, controle de concorrência otimista, trilha na Auditoria e bloqueio `403` para perfis sem `MANAGE_UPLOAD_DIRS`.
 
 ### 3. Pré-requisitos e Ambiente
-* **URL:** `http://127.0.0.1:18000/script_scheduling_service/inputs/index`
-* **Arquivo de teste na sua máquina local:** crie um arquivo CSV simples `remessa_homolog_<AAAAMMDD>.csv` com ~2.001 linhas (ex.: `id;valor` + 2.000 linhas) e, opcionalmente, um arquivo de 51 MiB para testar HTTP 413.
-* **Usuários:** `homolog.restrito`, `consulta` e `admin`.
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/admin_upload_dirs/index`
+* **Pasta física criada no 3067:** `mkdir -p <RAIZ>/var/shared/homolog_upload && chmod 750 <RAIZ>/var/shared/homolog_upload`
+* **Usuários:** `admin` (`<SENHA_NOVA_ADMIN>`) e `homolog.restrito` (`<SENHA_INICIAL>`).
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
-1. **Enviar arquivo novo em subpasta (`homolog.restrito`):**
-   * Entre como **`homolog.restrito`**, clique em **OPERAÇÃO** → **Entrada** → **`GFPREPROD`** → **`contar_linhas_arquivo`**.
-   * No cartão **Enviar arquivo**:
-     * **Arquivo:** selecione `remessa_homolog_<AAAAMMDD>.csv`
-     * **Subpasta:** `tela_r1`
-     * **Substituir se já existir:** deixe **desmarcado**
-     * Clique em **Enviar**.
-   * Aguarde ~10 s e recarregue a página para conferir na tabela **Últimos envios** o status `agente0001: Entregue`.
-2. **Atualizar e navegar pelo retrato do agente:**
-   * Clique em **`Atualizar retrato`** → aguarde ~10 s → recarregue a página.
-   * Clique na subpasta **`tela_r1/`** exibida na listagem e confirme que `remessa_homolog_<AAAAMMDD>.csv` aparece com tamanho, data e servidor `agente0001`.
-3. **Testar envio repetido sem substituir e depois com substituição:**
-   * Envie novamente o **mesmo arquivo** em **Subpasta:** `tela_r1` com **Substituir se já existir desmarcado** → aguarde ~10 s → confira em **Últimos envios** o status `Falhou — já existia`.
-   * Envie novamente marcando **Substituir se já existir** → clique em **Enviar** → leia a modal **`Substituir o arquivo?`** → clique em **Confirmar** → aguarde ~10 s → confira `Entregue`.
-4. **Testar subpasta insegura (`..`) e limite de 50 MiB:**
-   * Tente enviar com **Subpasta:** `../fora` → confirme a recusa na tela com explicação.
-   * (Opcional, se tiver arquivo > 50 MiB): tente enviar um arquivo de 51 MiB e confirme a recusa **HTTP 413**.
-5. **Executar script lendo o arquivo enviado pela tela:**
-   * Clique em **OPERAÇÃO** → **Rodar um script** → `contar_linhas_arquivo` → `GFPREPROD`.
-   * Preencha **Caminho do arquivo:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/agente0001/inputs/gfpreprod/contar_linhas_arquivo/tela_r1/remessa_homolog_<AAAAMMDD>.csv`.
-   * Clique em **Criar ticket** → confirme → aguarde terminar e leia o log (`2001 linhas`). Clique em **Sair**.
-6. **Testar bloqueio para `consulta` e conferir Auditoria (`admin`):**
-   * Como **`consulta`**, tente abrir `/inputs/index` → **403**. Clique em **Sair**.
-   * Como **`admin`**, abra **ADMINISTRAÇÃO** → **Auditoria** e confira o evento **`Entrega na entrada`** gravado pelo agente.
+1. **Validar bloqueio RBAC (`homolog.restrito`):**
+   * Entre como **`homolog.restrito`** e tente abrir `/admin_upload_dirs/index` → confirme **HTTP 403**. Clique em **Sair**.
+2. **Testar validações ao salvar (`admin`):**
+   * Entre como **`admin`**, clique em **ADMINISTRAÇÃO** → **Diretórios de Upload** → **Novo diretório**.
+   * Tente salvar com **Código:** `1_invalido`, **Nome:** *(vazio)* e **Caminho físico:** `/caminho/que/nao/existe/no/servidor` → clique em **Salvar** e confira as 3 mensagens de erro nos campos.
+3. **Cadastrar diretório válido com caminho relativo (`shared_base_dir`):**
+   * Preencha:
+     * **Código:** `HOMOLOG_UPLOAD`
+     * **Nome:** `Diretório de Homologação Upload`
+     * **Caminho físico:** `homolog_upload` (relativo a `var/shared`)
+     * **Permitir upload:** marcado (`Y`)
+     * **Permitir download:** marcado (`Y`)
+     * **Permitir exclusão:** marcado (`Y`)
+   * Clique em **Salvar** e confira na lista que o caminho foi resolvido para `<RAIZ>/var/shared/homolog_upload`.
+4. **Testar duplicidade de `CODE`:**
+   * Clique em **Novo diretório**, informe novamente **Código:** `HOMOLOG_UPLOAD` e caminho existente → **Salvar** → confirme recusa no campo **Código** (`Já existe um diretório de Upload cadastrado com este código.`).
+5. **Conferir Auditoria:**
+   * Abra **ADMINISTRAÇÃO** → **Auditoria** e confirme o evento `CREATE` na entidade `tbsss_upload_dirs`.
 
 ### 5. Resultado Esperado (Critérios de Aceite)
-* 1º envio termina como **`agente0001: Entregue`**; **Atualizar retrato** exibe `tela_r1/` e o arquivo entregue.
-* 2º envio (sem substituir) registra **`Falhou — já existia`**; 3º envio (com substituição confirmada na modal) registra **`Entregue`**.
-* Subpasta `../fora` recusada com explicação; arquivo > 50 MiB retorna **HTTP 413** sem ler o corpo.
-* Ticket de `contar_linhas_arquivo` conclui com **`Deu certo`** exibindo a contagem exata de linhas no log.
-* `consulta` recebe **HTTP 403**; Auditoria registra a entrega pelo agente.
+* `homolog.restrito` recebe **HTTP 403** em `/admin_upload_dirs/index`.
+* `CODE` inválido e pasta fisicamente inexistente são recusados com mensagem clara indicando o caminho completo.
+* Cadastro válido com caminho relativo resolve para `<RAIZ>/var/shared/homolog_upload` e grava auditoria `CREATE`.
+* Código duplicado é recusado no próprio campo `code`.
 
 ### 6. Ações de Limpeza / Rollback
-* Nenhuma obrigatória (o arquivo em `tela_r1/` pode permanecer no ambiente de DEV; em repetição futura, remova-o ou use subpasta `tela_r2` para testar o 1º envio limpo).
+* Mantenha `HOMOLOG_UPLOAD` ativo para o `CT-33` (ele será desativado ao final do `CT-33`).
 
-### 7. Referência à Evidência Oficial (07/12/2026)
-* **Figura 89** (`CT-29_1.png`) — `Entrada`: pasta do script.
-* **Figura 90** (`CT-29_2.png`) — `Entrada`: subpasta pelo retrato do agente.
-* **Figura 91** (`CT-29_3.png`) — `Entrada`: confirmação antes de substituir.
-* **Figura 92** (`CT-29_4.png`) — `Entrada`: últimos envios e subpasta recusada.
-* **Figura 93** (`CT-29_5.png`) — Ticket que leu o arquivo enviado pela tela.
+### 7. Referência de Validação
+* Coberto pela suíte `tests/unit/services/test_admin_upload_dirs_service.py` e roteiro manual Fase 2.
 
 ---
 
-## Caso 32 — `CT-30` — CR-019: Pasta de Trabalho do Script (`SSS_WORK_DIR` via `sss_context.env`)
+## Caso 32 — `CT-30` — Fase 2: Persistência e Retenção de `SSS_WORK_DIR` (`var/<agente>/works/ticket_<id>/`)
 
 ### 1. Identificador e Título
-`CT-30 — CR-019: pasta de trabalho do script (SSS_WORK_DIR via SSS_CONTEXT_FILE)`
+`CT-30 — Fase 2: persistência de SSS_WORK_DIR e sss_context.env (0600) após o ticket (retenção 365 dias)`
 
 ### 2. Objetivo
-Validar que o agente cria e injeta a pasta de trabalho dedicada do ticket (`SSS_WORK_DIR` no `sss_context.env` em `var/agente0001/script_works/gfpreprod/<script>/AAAA/MM/DD/HH/MI/ticket_<id>`, modo `0700`, carregada via `. "$SSS_CONTEXT_FILE"`) separada da pasta descartável `HOME` (`works/ticket_<id>`), e que os arquivos gravados nela permanecem em disco após o término do ticket.
+Validar que, na Fase 2, `SSS_WORK_DIR` está unificado em `var/agente0001/works/ticket_<id>/` (contendo `sss_context.env` com permissão `0600` e `exec/` como `HOME`/`cwd`), que a pasta **permanece preservada em disco após a conclusão do ticket** (substituindo a exclusão imediata), e que o expurgo automático remove apenas pastas vencidas conforme `[storage] work_dir_retention_days` (padrão 365 dias) sem afetar tickets ativos.
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
@@ -1420,17 +1409,23 @@ Validar que o agente cria e injeta a pasta de trabalho dedicada do ticket (`SSS_
 2. Em **Homologação** de `diag_pasta_trabalho`, marque **`GFPREPROD`** → **Salvar**.
 3. Dispare `diag_pasta_trabalho` em `GFPREPROD` (sem parâmetros) e aguarde concluir em **`Deu certo`**.
 4. Leia o **Log de execução** no detalhe do ticket, conferindo os caminhos impressos de `SSS_WORK_DIR` e `HOME`.
-5. **Desativar ao final:** em **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Editar** em `diag_pasta_trabalho` → clique em **Desativar** → confirme.
+5. No servidor `3067`, verifique após o término do ticket:
+   ```bash
+   ls -la <RAIZ>/var/agente0001/works/ticket_<id>/
+   stat -c '%a %U' <RAIZ>/var/agente0001/works/ticket_<id>/sss_context.env
+   ```
+6. **Desativar ao final:** em **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Editar** em `diag_pasta_trabalho` → clique em **Desativar** → confirme.
 
 ### 5. Resultado Esperado (Critérios de Aceite)
 * Ticket conclui com **`Deu certo`**.
-* O log comprova que `SSS_WORK_DIR` aponta para `.../var/agente0001/script_works/gfpreprod/diag_pasta_trabalho/AAAA/MM/DD/HH/MI/ticket_<id>`, distinto da pasta `HOME` (em `works/ticket_<id>`), e que `diagnostico.txt` foi gravado com sucesso.
+* O log comprova que `SSS_WORK_DIR` aponta para `.../var/agente0001/works/ticket_<id>` e `HOME` para `.../var/agente0001/works/ticket_<id>/exec`, e que `diagnostico.txt` foi gravado com sucesso.
+* Após o término do ticket, `ticket_<id>/`, `exec/`, `diagnostico.txt` e `sss_context.env` (`600`) permanecem intactos no disco aguardando a janela de retenção (`work_dir_retention_days = 365`).
 
 ### 6. Ações de Limpeza / Rollback
-* **Obrigatório (Passo 5):** **desativar** o script `diag_pasta_trabalho` ao final do teste.
+* **Obrigatório (Passo 6):** **desativar** o script `diag_pasta_trabalho` ao final do teste.
 
-### 7. Referência à Evidência Oficial (07/12/2026)
-* **Figura 94** (`CT-30_1.png`) — Log do ticket com a pasta de trabalho (`SSS_WORK_DIR`).
+### 7. Referência à Evidência Oficial
+* **Figura 94** (`CT-30_1.png`) — Log do ticket com `SSS_WORK_DIR` + testes `test_scheduler_claim.py::test_fase2_expurgo_work_dir_respeita_retencao_e_ativos`.
 
 ---
 
@@ -1525,58 +1520,57 @@ Validar os 4 nomes de interpretador do cadastro (`python3`, `python`, `bash`, `s
 
 ---
 
-## Caso 35 — `CT-33` — CR-037: Pasta de Arquivos — Envio para `inputs`, Uso pelo Script e Download de `outputs` (Sem Banco)
+## Caso 35 — `CT-33` — Fase 2: Módulo Upload (File Explorer em Disco) e Variáveis `SSS_UPLOAD_*` nos Scripts
 
 ### 1. Identificador e Título
-`CT-33 — CR-037: Pasta de Arquivos — envio para inputs, uso pelo script e download de outputs, sem banco`
+`CT-33 — Fase 2: Módulo Upload estilo File Explorer em disco (zero BLOB), RBAC em duas camadas e consumo via SSS_UPLOAD_*`
 
 ### 2. Objetivo
-Validar o ciclo completo da **Pasta de Arquivos** (`/files/index`), que trafega arquivos diretamente em disco (até 1 GiB) sem gravar conteúdo no banco: envio para `inputs`, proteção contra sobrescrita acidental, confirmação modal para substituir, consumo de `SSS_FILES_INPUTS_DIR` e `SSS_FILES_OUTPUTS_DIR` via `sss_context.env` (`SSS_CONTEXT_FILE`) por um script real, download individual e em `.zip` da área `outputs`, recusa `404` para caminhos com `..`, bloqueio `403` para `consulta` e registro na Auditoria (SHA-256).
+Validar o ciclo completo do módulo **Upload** (`/upload/index`), 100% em disco e sem vínculo por script: controle em duas camadas (RBAC `UPLOAD_ACCESS` → `403` fora dela + flags `ALLOW_UPLOAD`/`ALLOW_DOWNLOAD`/`ALLOW_DELETE`), navegação por subpastas com **Breadcrumb** e **"Subir um nível"**, criação de pasta (**Nova Pasta**), upload atômico (`.sss_upload_tmp.<uuid>` → `os.replace()`), proteção contra sobrescrita e contra path traversal, download individual e `.zip` em streaming, exclusão com modal de confirmação, injeção de `SSS_UPLOAD_DIRS` / `SSS_UPLOAD_<CODE>_DIR` no `sss_context.env`, falha `UPLOAD_DIR_MISSING` quando diretório ativo está ausente no disco e auditoria completa.
 
 ### 3. Pré-requisitos e Ambiente
-* **URL:** `http://127.0.0.1:18000/script_scheduling_service/files/index`
-* **Arquivo em disco no 3067:** `scripts_ambiente/diagnostico/pasta_arquivos.sh` (permissão `0555`).
+* **URL:** `http://127.0.0.1:18000/script_scheduling_service/upload/index`
+* **Diretório cadastrado no `CT-29`:** `HOMOLOG_UPLOAD` (`<RAIZ>/var/shared/homolog_upload`, ativo, com Upload/Download/Exclusão habilitados).
+* **Arquivo em disco no 3067:** `scripts_ambiente/diagnostico/upload_dirs.sh` (permissão `0555`).
 * **Arquivo de teste local:** crie `arquivos_homolog_<AAAAMMDD>.csv` (texto simples) na sua máquina.
-* **Usuários:** `admin`, `op.prod` e `consulta`.
+* **Usuários:** `admin`, `homolog.restrito` e `consulta`.
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
-1. **Cadastrar e liberar `diag_pasta_arquivos` (`admin`):**
-   * Em **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Novo script**: **Nome:** `diag_pasta_arquivos`, **Interpretador:** `bash`, **Arquivo do script:** `diagnostico/pasta_arquivos.sh`, **Montagem:** `POSITIONAL` → **Salvar**.
-   * Homologue em **`GFPREPROD`** e libere na matriz do perfil **`OPERADOR`** (aba **Scripts**). Clique em **Sair**.
-2. **Enviar arquivo em `inputs` e testar substituição (`op.prod`):**
-   * Entre como **`op.prod`**, clique em **OPERAÇÃO** → **Pasta de Arquivos** → **`GFPREPROD`** → **`diag_pasta_arquivos`**.
-   * Confira a informação da variável `SSS_FILES_INPUTS_DIR` na tela.
-   * Em **Enviar arquivo**, selecione `arquivos_homolog_<AAAAMMDD>.csv` (deixe **Substituir se já existir desmarcado**) e clique em **Enviar**. Confirme que o arquivo aparece imediatamente na tabela.
-   * Tente enviar novamente o **mesmo arquivo sem marcar substituição** → observe a recusa preservando o arquivo original.
-   * Envie novamente **marcando `Substituir se já existir`** → leia a modal **`Substituir o arquivo?`** → clique em **Confirmar**.
-3. **Executar o script e baixar de `outputs` (`op.prod`):**
-   * Dispare `diag_pasta_arquivos` em `GFPREPROD` (via **Rodar um script**) e aguarde **`Deu certo`**. Confira no log que o script carregou `SSS_FILES_INPUTS_DIR` e `SSS_FILES_OUTPUTS_DIR` via `SSS_CONTEXT_FILE` e copiou o arquivo enviado para `outputs/ticket_<id>/`.
-   * Volte em **OPERAÇÃO** → **Pasta de Arquivos** → `GFPREPROD` → `diag_pasta_arquivos` → clique em **`Abrir outputs (o que o script gravou)`**.
-   * Abra a subpasta `ticket_<id>/`, clique em **`Baixar`** em `resumo.txt` e depois clique em **`Baixar a pasta em zip`**.
-   * Teste URL com path traversal (`/files/download?...&path=../segredo`) → confirme **HTTP 404**. Clique em **Sair**.
-4. **Testar bloqueio para `consulta`:** entre como **`consulta`** e tente abrir `/files/index` → **HTTP 403**. Clique em **Sair**.
-5. **Conferir Auditoria e desativar script temporário (`admin`):**
-   * Entre como **`admin`**, abra **ADMINISTRAÇÃO** → **Auditoria** e confira os eventos `FILES_UPLOAD` (com SHA-256 e substituição) e `FILES_DOWNLOAD` (arquivo e zip).
-   * Abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Editar** em `diag_pasta_arquivos` → clique em **Desativar** → confirme.
+1. **Cadastrar e liberar `diag_upload_dirs` (`admin`):**
+   * Em **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Novo script**: **Nome:** `diag_upload_dirs`, **Interpretador:** `bash`, **Arquivo do script:** `diagnostico/upload_dirs.sh`, **Montagem:** `POSITIONAL` → **Salvar**.
+   * Homologue em **`GFPREPROD`** e libere na matriz do perfil **`HOMOLOG_RESTRITO`** (aba **Scripts**). Clique em **Sair**.
+2. **Navegar, criar pasta e enviar arquivo no File Explorer (`homolog.restrito`):**
+   * Entre como **`homolog.restrito`**, clique em **OPERAÇÃO** → **Upload** e selecione o diretório **`HOMOLOG_UPLOAD`**.
+   * No bloco **Nova pasta**, digite `lote_2026` e clique em **Nova Pasta**. Clique na pasta **`lote_2026`** para abri-la e confira o **Breadcrumb** (`Diretório de Homologação Upload / lote_2026`) e o botão **`Subir um nível`**.
+   * Em **Enviar arquivo**, selecione `arquivos_homolog_<AAAAMMDD>.csv` (deixe **Substituir se já existir desmarcado**) e clique em **Enviar arquivo**. Confirme que o arquivo aparece imediatamente na tabela com tamanho e data/hora.
+   * Tente enviar novamente o **mesmo arquivo sem marcar substituição** → observe a recusa (`409`), preservando o original.
+   * Envie novamente **marcando `Substituir se já existir`** → confirme a atualização do arquivo.
+3. **Executar script lendo `SSS_UPLOAD_DIRS` e `SSS_UPLOAD_HOMOLOG_UPLOAD_DIR` (`homolog.restrito`):**
+   * Dispare `diag_upload_dirs` em `GFPREPROD` (via **Rodar um script**) e aguarde **`Deu certo`**.
+   * Confira no log que o script carregou `SSS_CONTEXT_FILE`, listou `SSS_UPLOAD_DIRS` contendo `HOMOLOG_UPLOAD` e imprimiu o caminho absoluto em `SSS_UPLOAD_HOMOLOG_UPLOAD_DIR` junto com `lote_2026/arquivos_homolog_<AAAAMMDD>.csv`.
+4. **Testar download individual, `.zip` de pasta, path traversal e exclusão (`homolog.restrito`):**
+   * Volte em **OPERAÇÃO** → **Upload** (`HOMOLOG_UPLOAD` → `lote_2026`).
+   * Clique em **`Baixar`** no CSV (confirme conteúdo íntegro) e clique em **`Subir um nível`** → clique em **`Baixar ZIP`** na pasta `lote_2026` (confirme `.zip` válido).
+   * Teste URL com path traversal (`/upload/index?dir=<id>&subpath=../etc`) → confirme recusa (`400`, caminho bloqueado).
+   * Clique em **`Excluir`** na pasta `lote_2026` → confirme na modal visual e verifique que o item foi removido. Clique em **Sair**.
+5. **Testar bloqueio para `consulta` (`403`):**
+   * Entre como **`consulta`** e tente abrir `/upload/index` → confirme **HTTP 403 Forbidden**. Clique em **Sair**.
+6. **Conferir Auditoria e limpeza (`admin`):**
+   * Entre como **`admin`**, abra **ADMINISTRAÇÃO** → **Auditoria** e confira os eventos `UPLOAD_MKDIR`, `UPLOAD_FILE` (novo e sobrescrita com SHA-256), `UPLOAD_DOWNLOAD` (arquivo e zip) e `UPLOAD_DELETE` na entidade `tbsss_upload_dirs`.
+   * Desative o script `diag_upload_dirs` em **Gestão de Scripts** e desative o diretório `HOMOLOG_UPLOAD` em **Diretórios de Upload**.
 
 ### 5. Resultado Esperado (Critérios de Aceite)
-* Envio grava direto no disco (`var/agente0001/files/gfpreprod/diag_pasta_arquivos/inputs/`) e lista imediatamente; duplicado sem substituir é recusado; substituição exige modal e atualiza o arquivo.
-* Ticket de `diag_pasta_arquivos` conclui em **`Deu certo`**, copiando o arquivo para `outputs/ticket_<id>/`.
-* Download de `resumo.txt` (`200`, `nosniff`) e download da pasta em `.zip` (`application/zip`, `PK`) funcionam; caminho com `..` retorna **404**; `consulta` recebe **403**.
-* Auditoria registra `FILES_UPLOAD` (com SHA-256) e `FILES_DOWNLOAD`.
+* `Nova Pasta`, Breadcrumb e `Subir um nível` navegam corretamente dentro de `HOMOLOG_UPLOAD`; nenhum arquivo `.sss_upload_tmp.*` fica visível após o upload.
+* Duplicado sem substituir é recusado (`409`); sobrescrita substitui atomicamente.
+* Ticket de `diag_upload_dirs` conclui em **`Deu certo`** exibindo `SSS_UPLOAD_DIRS` e `SSS_UPLOAD_HOMOLOG_UPLOAD_DIR` corretos.
+* Download individual e `.zip` em streaming funcionam; path traversal bloqueado (`400`); exclusão exige modal; `consulta` recebe **403**.
+* Auditoria registra `UPLOAD_MKDIR`, `UPLOAD_FILE`, `UPLOAD_DOWNLOAD` e `UPLOAD_DELETE`.
 
 ### 6. Ações de Limpeza / Rollback
-* **Obrigatório (Passo 5):** **desativar** o script `diag_pasta_arquivos` ao final (sem isso, rodadas futuras contariam 15 scripts em vez de 14).
+* **Obrigatório (Passo 6):** **desativar** `diag_upload_dirs` e `HOMOLOG_UPLOAD` ao final da bateria.
 
-### 7. Referência à Evidência Oficial (07/12/2026)
-* **Figura 104** (`CT-33_1.png`) — `Pasta de Arquivos`: ambientes.
-* **Figura 105** (`CT-33_2.png`) — `Pasta de Arquivos`: `inputs` do script.
-* **Figura 106** (`CT-33_3.png`) — `Pasta de Arquivos`: arquivo enviado.
-* **Figura 107** (`CT-33_4.png`) — `Pasta de Arquivos`: arquivo já existe.
-* **Figura 108** (`CT-33_5.png`) — `Pasta de Arquivos`: confirmação antes de substituir.
-* **Figura 109** (`CT-33_6.png`) — Log do ticket com as pastas de arquivos.
-* **Figura 110** (`CT-33_7.png`) — `Pasta de Arquivos`: `outputs` do ticket.
-* **Figura 111** (`CT-33_8.png`) — Auditoria dos envios para a pasta de arquivos.
+### 7. Referência de Validação
+* Coberto pelas suítes `test_upload_area.py`, `test_upload_explorer_service.py` e `test_scheduler_claim.py` (Fase 2).
 
 ---
 
@@ -1622,9 +1616,9 @@ Deixar o ambiente DEV do servidor 3067 limpo, seguro e pronto para operação no
 
 ---
 
-## Anexo — Roteiro Complementar: Validação Manual do `sss_context.env` e `SSS_PARAM_*` (Corte Limpo — Fase 1)
+## Anexo — Roteiro Complementar: Validação Manual do `sss_context.env`, `SSS_PARAM_*` e Governança de Instâncias (Fases 1 e 2)
 
-Use este roteiro em **DEV** (`http://127.0.0.1:18000/`) para validar em tela e no servidor `brtlvlty3067sl` a refatoração do contexto de execução em arquivo (`sss_context.env`) e parâmetros sigilosos em memória:
+Use este roteiro em **DEV** (`http://127.0.0.1:18000/`) para validar em tela e no servidor `brtlvlty3067sl` o contexto em arquivo (`sss_context.env`), os parâmetros sigilosos em memória, a persistência de `SSS_WORK_DIR` e a governança `agente*`/`web*`:
 
 ### 1. Pré-requisitos
 * Usuário **`admin`** logado no portal.
@@ -1643,10 +1637,11 @@ Use este roteiro em **DEV** (`http://127.0.0.1:18000/`) para validar em tela e n
    * Na modal **`Confirmar disparo`**, confirme que **`Comando que será executado`** mostra apenas `python3 -I operacional/teste_conexao_parametros/teste_conexao_parametros.py` (sem `--flag` nem valor sigiloso), enquanto o resumo de respostas exibe **`****`**. Confirme o disparo.
 3. **Conferir o log do ticket e o isolamento do `os.environ` vs `sss_context.env`:**
    * Aguarde o ticket concluir em **`Deu certo`** e abra o **Log de execução**:
-     * Em **`--- Variaveis do ambiente (os.environ) ---`**: confira que constam **`SSS_CONTEXT_FILE`** (apontando para `.../work_dir/ticket_<id>/sss_context.env`), **`SSS_ENVIRONMENT_CONNECTION`**, **`PADRAO_VALOR_RUN_CONEXAO_BD`**, **`SSS_PARAM_DOCUMENTO_CLIENTE_HML`** (mascarado como `****` no log), variáveis base do SO (`PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`) e `env_passthrough`, **sem** as antigas `SSS_TICKET_ID`, `SSS_WORK_DIR`, `SSS_INPUT_DIR`, `SSS_FILES_INPUTS_DIR`, etc. no `os.environ`.
-     * Em **`--- Contexto SSS (SSS_CONTEXT_FILE) ---`**: confira todas as chaves não sensíveis carregadas por `load_sss_context()` sob `python3 -I` (`SSS_TICKET_ID`, `SSS_REQUESTED_BY=admin`, `SSS_ENVIRONMENT=GFPREPROD`, `SSS_AGENT_ID=agente0001`, `SSS_SCRIPT_NAME=diag_context_none`, `SSS_INPUT_DIR`, `SSS_OUTPUT_DIR`, `SSS_WORK_DIR`, `SSS_FILES_INPUTS_DIR`, `SSS_FILES_OUTPUTS_DIR`, etc.), **sem** `SSS_ENVIRONMENT_CONNECTION`, `PADRAO_VALOR_RUN_CONEXAO_BD` nem `SSS_PARAM_DOCUMENTO_CLIENTE_HML`.
-4. **Conferir permissão `0600` em andamento e limpeza automática pós-término:**
-   * Durante um ticket demorado (ex.: `infra/longo.py`), confira no servidor do agente:
-     `stat -c '%a %U' <RAIZ>/var/agente0001/works/ticket_<id>/sss_context.env` → deve retornar `600` com o dono do agente.
-   * Após a conclusão do ticket, confirme que a pasta `<RAIZ>/var/agente0001/works/ticket_<id>/` (e o `sss_context.env`) foi removida automaticamente.
-5. **Limpeza:** desative o script temporário `diag_context_none` em **Gestão de Scripts**.
+     * Em **`--- Variaveis do ambiente (os.environ) ---`**: confira que constam **`SSS_CONTEXT_FILE`** (apontando para `.../works/ticket_<id>/sss_context.env`), **`SSS_ENVIRONMENT_CONNECTION`**, **`PADRAO_VALOR_RUN_CONEXAO_BD`**, **`SSS_PARAM_DOCUMENTO_CLIENTE_HML`** (mascarado como `****` no log), variáveis base do SO (`PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`) e `env_passthrough`, **sem** `SSS_TICKET_ID`, `SSS_WORK_DIR`, `SSS_UPLOAD_DIRS` ou qualquer variável legada no `os.environ`.
+     * Em **`--- Contexto SSS (SSS_CONTEXT_FILE) ---`**: confira todas as chaves não sensíveis carregadas por `load_sss_context()` sob `python3 -I` (`SSS_TICKET_ID`, `SSS_REQUESTED_BY=admin`, `SSS_ENVIRONMENT=GFPREPROD`, `SSS_AGENT_ID=agente0001`, `SSS_SCRIPT_NAME=diag_context_none`, `SSS_OUTPUT_DIR`, `SSS_WORK_DIR`, `SSS_UPLOAD_DIRS`, `SSS_UPLOAD_<CODE>_DIR`), **sem** `SSS_ENVIRONMENT_CONNECTION`, `PADRAO_VALOR_RUN_CONEXAO_BD` nem `SSS_PARAM_DOCUMENTO_CLIENTE_HML`.
+4. **Conferir permissão `0600` e preservação de `SSS_WORK_DIR` pós-término:**
+   * Após a conclusão do ticket, confira no servidor do agente:
+     `stat -c '%a %U' <RAIZ>/var/agente0001/works/ticket_<id>/sss_context.env` → deve retornar `600` com o dono do agente, permanecendo preservada até `work_dir_retention_days` (365 dias).
+5. **Conferir governança de nomes `agente*` e `web*` no boot:**
+   * No servidor, teste `python3 scripts/run_web.py --check --config <config_com_name_invalido>` e confirme aborto imediato com mensagem explícita exigindo prefixo `web` (e `agente` para processos de agente).
+6. **Limpeza:** desative o script temporário `diag_context_none` em **Gestão de Scripts**.

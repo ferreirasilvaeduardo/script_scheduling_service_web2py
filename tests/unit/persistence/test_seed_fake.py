@@ -17,8 +17,9 @@ CATALOG = {
     "MANAGE_USERS": u"Gestão de Usuários", "MANAGE_PROFILES": u"Gestão de Perfis", "MANAGE_ENVIRONMENTS": u"Gestão de Ambientes",
     "MANAGE_SCRIPTS": u"Gestão de Scripts", "MANAGE_PARAMETERS": u"Gestão de Parâmetros",
     "MANAGE_SCHEDULES": u"Regras de Agendamento", "VIEW_AUDIT": u"Auditoria",
-    "DOWNLOAD_OUTPUT": u"Baixar Saídas", "UPLOAD_INPUT": u"Enviar Arquivos",
-    "FILES_UPLOAD": u"Enviar para Pasta de Arquivos", "FILES_DOWNLOAD": u"Baixar da Pasta de Arquivos",  # CR-037
+    "DOWNLOAD_OUTPUT": u"Baixar Saídas",
+    "UPLOAD_ACCESS": u"Upload de Arquivos",
+    "MANAGE_UPLOAD_DIRS": u"Diretórios de Upload",
 }
 _CREDENTIAL_WORDS = ("senha", "password", "token", "chave", "api", "secret", "credencial")
 

@@ -96,9 +96,9 @@ def _oracle_class(normalized_name):
     if normalized_name == "agents":
         from sss.persistence.oracle.agents import RepoAgentsOracle
         return RepoAgentsOracle
-    if normalized_name == "inputs":
-        from sss.persistence.oracle.inputs import RepoInputsOracle
-        return RepoInputsOracle
+    if normalized_name == "upload_dirs":
+        from sss.persistence.oracle.upload_dirs import RepoUploadDirsOracle
+        return RepoUploadDirsOracle
     return None
 
 
@@ -142,11 +142,11 @@ def get(name: str, config: Any = None) -> Any:
             from sss.persistence.fake.agents import RepoAgentsFake
             from sss.persistence.fake.audit import RepoAuditFake
             from sss.persistence.fake.catalog import RepoCatalogFake
-            from sss.persistence.fake.inputs import RepoInputsFake
             from sss.persistence.fake.rbac import RepoRbacFake
             from sss.persistence.fake.seed import load_seed
             from sss.persistence.fake.store import FakeDataStore
             from sss.persistence.fake.tickets import RepoTicketsFake
+            from sss.persistence.fake.upload_dirs import RepoUploadDirsFake
             from sss.persistence.fake.users import RepoUsersFake
             _fake_store = FakeDataStore()
             load_seed(_fake_store, dev_password=_dev_seed_password())
@@ -158,7 +158,7 @@ def get(name: str, config: Any = None) -> Any:
             _singletons["schedules"] = RepoSchedulesFake(_fake_store)
             _singletons["audit"] = RepoAuditFake(_fake_store)
             _singletons["agents"] = RepoAgentsFake(_fake_store)
-            _singletons["inputs"] = RepoInputsFake(_fake_store)
+            _singletons["upload_dirs"] = RepoUploadDirsFake(_fake_store)
 
         if name_norm not in _singletons:
             raise ValueError("Repositorio desconhecido: %s" % name)

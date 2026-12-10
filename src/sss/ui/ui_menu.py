@@ -14,10 +14,8 @@ _CATALOG = (
         (("VIEW_LOGS", "EXEC_SCRIPT"), u"Tickets", "tickets", "index", "icon-list"),
         # Navegacao pelas saidas guardadas no banco, com download do zip ou de um arquivo (CR-020a).
         ("DOWNLOAD_OUTPUT", u"Saídas", "outputs", "index", "icon-download"),
-        # Envio de arquivos para a pasta de entrada dos scripts, entregue pelos agentes (CR-020d).
-        ("UPLOAD_INPUT", u"Entrada", "inputs", "index", "icon-upload"),
-        # Pasta de arquivos so em disco, por ambiente e script (CR-037): com qualquer das duas.
-        (("FILES_UPLOAD", "FILES_DOWNLOAD"), u"Pasta de Arquivos", "files", "index", "icon-folder"),
+        # Modulo Upload 100% em disco (Fase 2): File Explorer sobre diretorios ativos cadastrados.
+        ("UPLOAD_ACCESS", u"Upload", "upload", "index", "icon-folder"),
         # Telas que antes so abriam por botao ou aba (CR-017c): o que vai rodar e a saude dos agentes.
         ("MANAGE_SCHEDULES", u"Agenda", "schedules", "agenda", "icon-calendar"),
         ("VIEW_AUDIT", u"Agentes", "audit", "agents", "icon-server"),
@@ -29,6 +27,7 @@ _CATALOG = (
         ("MANAGE_SCRIPTS", u"Gestão de Scripts", "admin_scripts", "index", "icon-file-code"),
         ("MANAGE_PARAMETERS", u"Gestão de Parâmetros", "admin_parameters", "index", "icon-sliders"),
         ("MANAGE_SCHEDULES", u"Regras de Agendamento", "schedules", "index", "icon-calendar"),
+        ("MANAGE_UPLOAD_DIRS", u"Diretórios de Upload", "admin_upload_dirs", "index", "icon-folder"),
         ("VIEW_AUDIT", u"Auditoria", "audit", "index", "icon-audit"),
     )),
 )

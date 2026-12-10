@@ -401,26 +401,38 @@ class TestSpawnFailures(_Base):
         self.assertEqual(ex.spawn_error_info, "PermissionError")
         self.assertTrue(ex.log_path.endswith("ticket_13_0.log"))
 
-    def test_cr014_entrada_criada_antes_do_script(self):
-        base = os.path.join(self.root, "input", "dev")
-        wd = executor.prepare_directory(self.work, 16)
-        fd, _ = executor.open_log(self.logs, "DEV", "Teste Script", STARTED_AT, 16)
-        with mock.patch.object(os_platform, "start_process", side_effect=RuntimeError("parar")), \
-                self.assertLogs("sss_scheduler", "ERROR"):
-            executor.start(16, ["/bin/true"], fd, {}, wd, os_platform.DEFAULT_RLIMITS, "SSS-srv-01-16",
-                             input_value=(base, "teste_script"))
-        self.assertEqual(os.stat(os.path.join(base, "teste_script")).st_mode & 0o777, 0o700)
+    def test_fase2_expurgo_work_dir_respeita_retencao_e_ativos(self):
+        """Fase 2: expurga apenas ticket_<id> concluidos antigos; ignora ativos e em execucao."""
+        old_dir = executor.prepare_directory(self.work, 101)
+        os_platform.write_state(os.path.join(old_dir, executor.SPAWN), {"ticket_id": 101})
+        os_platform.write_state(os.path.join(old_dir, executor.RESULT), {"ticket_id": 101, "status": "SUCCESS"})
+        os_platform.write_text_restricted(os.path.join(old_dir, "sss_context.env"), "SSS_TICKET_ID='101'\n")
 
-    def test_cr019_trabalho_criado_antes_do_script(self):
-        base = os.path.join(self.root, "work_scripts", "dev")
-        rel = "teste_script/2026/10/20/03/00/ticket_17"
-        wd = executor.prepare_directory(self.work, 17)
-        fd, _ = executor.open_log(self.logs, "DEV", "Teste Script", STARTED_AT, 17)
-        with mock.patch.object(os_platform, "start_process", side_effect=RuntimeError("parar")), \
-                self.assertLogs("sss_scheduler", "ERROR"):
-            executor.start(17, ["/bin/true"], fd, {}, wd, os_platform.DEFAULT_RLIMITS, "SSS-srv-01-17",
-                             work=(base, rel))
-        self.assertEqual(os.stat(os.path.join(base, rel)).st_mode & 0o777, 0o700)
+        recent_dir = executor.prepare_directory(self.work, 102)
+        os_platform.write_state(os.path.join(recent_dir, executor.SPAWN), {"ticket_id": 102})
+        os_platform.write_state(os.path.join(recent_dir, executor.RESULT), {"ticket_id": 102, "status": "SUCCESS"})
+
+        inflight_dir = executor.prepare_directory(self.work, 103)
+        os_platform.write_state(os.path.join(inflight_dir, executor.SPAWN), {"ticket_id": 103})
+
+        active_dir = executor.prepare_directory(self.work, 104)
+        os_platform.write_state(os.path.join(active_dir, executor.SPAWN), {"ticket_id": 104})
+        os_platform.write_state(os.path.join(active_dir, executor.RESULT), {"ticket_id": 104, "status": "SUCCESS"})
+
+        now_wall = time.time()
+        old_ts = now_wall - (400 * 86400)
+        for p in (old_dir, os.path.join(old_dir, executor.RESULT), inflight_dir,
+                  active_dir, os.path.join(active_dir, executor.RESULT)):
+            os.utime(p, (old_ts, old_ts))
+
+        removed = executor.purge_expired_work_dirs(
+            self.work, retention_days=365, now_wall=now_wall, active_ticket_ids=(104,)
+        )
+        self.assertEqual(removed, [101])
+        self.assertFalse(os.path.exists(old_dir))
+        self.assertTrue(os.path.isdir(recent_dir), "recente preservado")
+        self.assertTrue(os.path.isdir(inflight_dir), ".sss_spawn sem .sss_result preservado")
+        self.assertTrue(os.path.isdir(active_dir), "ativo em memoria preservado")
 
 
 class TestSnapshotV4(_Base):

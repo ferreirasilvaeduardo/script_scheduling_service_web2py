@@ -73,8 +73,9 @@ O `health.py` usa a conta do processo do `--name` (CR-032, D8: não há papel mo
 │   └── agente0002/   config.ini
 ├── var/                                # PRESERVADO; de preferência numa partição própria (§4.3)
 │   ├── web0001/      logs/  tmp/
-│   ├── agente0001/   logs/  works/  outputs/  inputs/  script_works/  files/
-│   ├── agente0002/   logs/  works/  outputs/  inputs/  script_works/  files/
+│   ├── agente0001/   logs/  works/  outputs/
+│   ├── agente0002/   logs/  works/  outputs/
+│   └── shared/       base padrão [storage] shared_base_dir para Diretórios de Upload (Fase 2)
 │   └── update/<data>/                  # sss-retorno-<data>.tar.gz e SHA256SUMS do sss-update.sh
 └── scripts_ambiente/                   # PRESERVADO: scripts dos ambientes (script_base_dir padrão)
 ```
@@ -89,10 +90,8 @@ O `health.py` usa a conta do processo do `--name` (CR-032, D8: não há papel mo
 | `<RAIZ>/var/<nome>/logs` | Logs da aplicação e dos scripts | `0750` | do nome |
 | `<RAIZ>/var/<agente>/works` | Trabalho do agente (trava, `.stop`, pastas dos tickets) | `0700` | do nome |
 | `<RAIZ>/var/<agente>/outputs` | Saída dos scripts (CR-012) | `0755`; abaixo, `0700` | padrão de `[agent] output_dir` |
-| `<RAIZ>/var/<agente>/inputs` | Entrada dos scripts, uma subpasta permanente por script (CR-014) | `0755`; abaixo, `0700` | padrão de `[agent] input_dir` |
-| `<RAIZ>/var/<agente>/script_works` | Pasta de trabalho dos scripts, uma por ticket (CR-019) | `0755`; abaixo, `0700` | padrão de `[agent] script_work_dir` |
-| `<RAIZ>/var/<agente>/files` | Pasta de arquivos só em disco: `<ambiente>/<script>/inputs` e `outputs`, permanentes (CR-037; README §5.11 e §8.16) | `0755`; abaixo, `0700` | sempre do nome (sem chave) |
-| `<RAIZ>/var/<web>/tmp` | Temporário dos envios do web acima de 1 MiB, da Entrada e da Pasta de Arquivos (CR-037, D6) | `0700` | sempre do nome (sem chave) |
+| `<RAIZ>/var/shared` | Base padrão (`[storage] shared_base_dir`) para caminhos relativos em Diretórios de Upload (`tbsss_upload_dirs`, Fase 2; README §5.10 e §5.11) | `0750` | `[storage] shared_base_dir` |
+| `<RAIZ>/var/<web>/tmp` | Temporário dos envios multipart do web acima de 1 MiB (módulo Upload, Fase 2) | `0700` | sempre do nome (sem chave) |
 | `<RAIZ>/scripts_ambiente` | Scripts dos ambientes | `0755` (criada pelo agente); `utilitarios/`: pastas `0555`, arquivos `0444`, `.py`/`.sh` `0555` (§3) | padrão de `[agent] script_base_dir` |
 
 Tudo pertence à conta do SSS. As pastas saem do nome do processo, sem precisar escrevê-las, e são criadas na subida (CR-028, D5; CR-032, D12; README §12.1). Uma chave escrita no `config.ini` vale no lugar do padrão; escrita vazia (ex.: `output_dir =`) desliga a função.
@@ -195,7 +194,7 @@ LD_LIBRARY_PATH=/opt/oracle/instantclient_19_27
 * **Limpeza (§12):** o `sss-ctl.sh` não gera. Se quiser automatizar, acrescente a linha **fora** das marcas `# --- SSS ... ---` (o `cron remove` só tira o bloco do SSS), começando por listar:
 
 ```text
-15 2 * * *   cd <RAIZ> && find var/*/logs var/*/outputs var/*/script_works -mindepth 7 -maxdepth 7 -type d -mtime +30 -print
+15 2 * * *   cd <RAIZ> && find var/*/logs var/*/outputs -mindepth 7 -maxdepth 7 -type d -mtime +30 -print
 ```
 
 * **Risco aceito (README §14):** os scripts rodam com a mesma conta do agente e podem ler o `secrets.cfg`, o `common.ini`, os `config.ini` e os logs do SSS, além de alterar o código. Quem cadastra um script tem o poder dessa conta. E a conta do banco, sendo a dona do esquema, pode alterar qualquer objeto dele.
@@ -358,7 +357,7 @@ O papel vem do próprio arquivo (CR-028, D4): o do web tem `[web]` e, no máximo
 | Web (`instance/web0001/`) | `[app] name` (o nome da pasta); `[web] allowed_origins` e, atrás de proxy, `trusted_proxies` |
 | Agente (`instance/agente0001/`) | `[app] name` (o nome da pasta, que é o `agent_id`); `[agent] environments`, `max_parallel_jobs` |
 
-As pastas (`log_dir`, `work_dir`, `output_dir`, `input_dir`, `script_work_dir`, `script_base_dir` e `files_dir`, CR-037) saem do nome e não precisam ser escritas. A tabela completa, com o padrão e a faixa de cada chave, está no README §12.1. **O próprio processo cria na subida as pastas que faltarem** (CR-032, D12): não há passo manual de pastas. `[agent] interpreters` não existe mais (CR-026): uma linha antiga só gera aviso. Dos valores de `[agent]`, o web usa só a `misfire_policy` (os demais são fixos desde o CR-032). Sem `[agent]` no config do web, vale o padrão. Se mudar a `misfire_policy` nos agentes, escreva o mesmo valor num `[agent]` do config do web, que só aceita essa chave e continua com o papel web (README §12.1). Em `instance/<nome>/`, o `[app] name` precisa ser o nome da pasta: ao copiar a pasta de um agente para criar outro, troque o `name`.
+As pastas (`log_dir`, `work_dir`, `output_dir` e `script_base_dir`) saem do nome e não precisam ser escritas; `[storage]` (`work_dir_retention_days = 365`, `shared_base_dir = var/shared`, `upload_max_size_mb = 15360`) pode ficar em `instance/common.ini` e ser sobrescrito por processo. A tabela completa, com o padrão e a faixa de cada chave, está no README §12.1. **O próprio processo cria na subida as pastas que faltarem** (CR-032, D12): não há passo manual de pastas. `[agent] interpreters` e as chaves legadas (`input_dir`, `script_work_dir`, `files_dir`, `input_upload_max_bytes`, `files_upload_max_bytes`) não existem mais e só geram aviso. Dos valores de `[agent]`, o web usa só a `misfire_policy` (os demais são fixos desde o CR-032). Sem `[agent]` no config do web, vale o padrão. Se mudar a `misfire_policy` nos agentes, escreva o mesmo valor num `[agent]` do config do web, que só aceita essa chave e continua com o papel web (README §12.1). Em `instance/<nome>/`, o `[app] name` precisa ser o nome da pasta **e** respeitar a convenção obrigatória de prefixo validada no boot (Fase 2): `agente*` para agentes e `web*` para instâncias web.
 
 **Tempos que precisam ser idênticos em todos os agentes (README §8.9, D7):** desde o CR-032, os tempos de saúde e os ajustes do desdobro são fixos no código (`heartbeat_interval_s` 10, `fence_timeout_s` 90, `node_offline_timeout_s` 180, `kill_grace_s` 5, `misfire_tolerance_s` 300, `cron_horizon_days` 1461, `queue_aging_min` 60). O `critical_config` tem só `call_timeout_ms` e `misfire_policy` (CR-032, D16): escreva-os iguais em todos os agentes (ou deixe o padrão). Na troca desta versão, pare todos os agentes antes de subir o primeiro, porque o texto mudou. Cada agente registra na subida:
 
@@ -391,16 +390,16 @@ Um `secrets.cfg` antigo dentro de `instance/<nome>/` ainda é lido, com um aviso
 
 ## 8. Pastas dos processos
 
-O web e o agente criam na subida as pastas que faltarem (CR-032, D12): `var/<nome>/logs` (`0750`); o agente, `var/<agente>/works` (`0700`), `outputs`, `inputs`, `script_works`, `files` e a pasta base `scripts_ambiente` (`0755`; só o agente a cria); o web, `var/<web>/tmp` (`0700`, CR-037), o temporário de todo envio acima de 1 MiB, criado se faltar (sem a recusa com código 13). O web lê e grava em `var/<agente>/files` de cada agente que atende o ambiente: a tela Pasta de Arquivos só funciona com o web no mesmo servidor do agente ou na raiz compartilhada (§4.1). Uma pasta existente que não possa ser usada (arquivo no lugar, sem escrita, pasta do sistema) recusa a subida (código 13, §15). Não há helper de execução, `sudoers` nem usuário de execução (CR-032, D7): os scripts rodam com a conta do agente, em `var/<agente>/works/ticket_<id>/exec`, apagada no fim do ticket.
+O web e o agente criam na subida as pastas que faltarem (CR-032, D12): `var/<nome>/logs` (`0750`); o agente, `var/<agente>/works` (`0700`), `outputs` e a pasta base `scripts_ambiente` (`0755`; só o agente a cria); o web, `var/<web>/tmp` (`0700`), o temporário de envios multipart acima de 1 MiB, criado se faltar (sem a recusa com código 13). Os diretórios físicos cadastrados em `tbsss_upload_dirs` (módulo Upload, Fase 2) precisam existir previamente no disco e ser acessíveis tanto pelo web quanto pelos agentes (§4.1). Uma pasta existente que não possa ser usada (arquivo no lugar, sem escrita, pasta do sistema) recusa a subida (código 13, §15). Não há helper de execução, `sudoers` nem usuário de execução (CR-032, D7): os scripts rodam com a conta do agente, em `var/<agente>/works/ticket_<id>/exec`, preservada junto com `sss_context.env` até o expurgo por retenção (`[storage] work_dir_retention_days`, padrão 365 dias).
 
 ---
 
 ## 9. Scripts cadastrados (CR-005, CR-011, CR-023)
 
-* O caminho cadastrado (`path_file`) é **absoluto** ou **relativo à pasta base** do agente (CR-023), em qualquer pasta fora das pastas do sistema (`/bin`, `/sbin`, `/usr`, `/lib*`, `/etc`, `/boot`, `/proc`, `/sys`, `/dev`, `/root`), fora das pastas do SSS (`log_dir`, `work_dir`, `output_dir`, `input_dir`, `script_work_dir` e `files_dir`) e fora da pasta da aplicação (a `<RAIZ>`, cujo código é trocado a cada atualização), **exceto** `<RAIZ>/scripts_ambiente/`, que a atualização preserva (CR-028, D3).
+* O caminho cadastrado (`path_file`) é **absoluto** ou **relativo à pasta base** do agente (CR-023), em qualquer pasta fora das pastas do sistema (`/bin`, `/sbin`, `/usr`, `/lib*`, `/etc`, `/boot`, `/proc`, `/sys`, `/dev`, `/root`), fora das pastas do SSS (`log_dir`, `work_dir` e `output_dir`) e fora da pasta da aplicação (a `<RAIZ>`, cujo código é trocado a cada atualização), **exceto** `<RAIZ>/scripts_ambiente/`, que a atualização preserva (CR-028, D3).
 * **Pasta base (CR-023, CR-028):** `[agent] script_base_dir`, por padrão `<RAIZ>/scripts_ambiente/`. O agente junta o caminho relativo cadastrado (ex.: `faturamento/carga.py`) a ela e confere o resultado como um caminho absoluto; o arquivo real pode ficar fora da pasta base (link). A pasta pode ser diferente em cada servidor, mas **todo agente de um ambiente que tem script com caminho relativo precisa dela**: o ticket vai para qualquer agente do ambiente, e o agente sem pasta base termina o ticket em `PRECHECK_FAILED` (`NO_BASE_DIR`). Na subida, o log mostra a pasta base (INFO) ou avisa que ela não existe (WARNING); o painel de agentes mostra a de cada um. Os 14 scripts de demonstração do seed são cadastrados como `utilitarios/<arquivo>`, e vêm do `utilitarios.tar.gz` (§3); o `sss-update.sh` não os troca: numa versão com utilitários novos, extraia o `utilitarios.tar.gz` de novo.
-* **Pasta de entrada (CR-014):** com `[agent] input_dir`, cada script recebe `SSS_INPUT_DIR` no `sss_context.env` (`SSS_CONTEXT_FILE`) = `input_dir/<ambiente>/<nome do script em minúsculo, sem acento nem espaço>/` (ex.: "Carga Diária" em `PRODUCAO`, no `agente0001` → `<RAIZ>/var/agente0001/inputs/producao/carga_diaria/`). A pasta é criada na primeira execução e **nunca** é limpa pelo SSS: quem deposita os arquivos e o próprio script cuidam do conteúdo. Para depositar arquivos de fora, use a conta do agente (ou a tela de Entrada, CR-020).
-* **Pasta de trabalho (CR-019):** com `[agent] script_work_dir`, cada ticket recebe `SSS_WORK_DIR` no `sss_context.env` (`SSS_CONTEXT_FILE`) = `script_work_dir/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>/`, criada antes da execução e mantida depois dela, para consulta no servidor do agente. O `HOME` e a pasta corrente do script continuam na pasta descartável `work_dir/ticket_<id>/exec`.
+* **Pasta de trabalho persistente (`SSS_WORK_DIR`, Fase 2):** cada ticket recebe `SSS_WORK_DIR` no `sss_context.env` (`SSS_CONTEXT_FILE`) apontando para `var/<agente>/works/ticket_<id>/` (com `exec/` como `HOME`/`cwd` e `sss_context.env` em `0600`), preservada após o fim do ticket e expurgada automaticamente pelo agente após `[storage] work_dir_retention_days` (padrão 365 dias).
+* **Diretórios de Upload (`SSS_UPLOAD_DIRS` e `SSS_UPLOAD_<CODE>_DIR`, Fase 2):** todos os diretórios ativos cadastrados em `tbsss_upload_dirs` (`ADMINISTRAÇÃO → Diretórios de Upload`) são validados fisicamente no disco antes do spawn (`UPLOAD_DIR_MISSING` em caso de ausência) e injetados no `sss_context.env` de todos os tickets. Os operadores manipulam os arquivos diretamente em disco via `OPERAÇÃO → Upload`.
 * Pode ser um link simbólico. O arquivo **real** precisa existir no servidor do agente, ser arquivo regular, ser legível pela conta do agente e **não** ter escrita de grupo nem de outros (`chmod go-w`).
 * O conteúdo e a versão do script são controlados pelo ambiente: o SSS não confere hash nem dono (CR-011). Quem grava na pasta do script muda o que vai rodar.
 * O nó web confere o formato do caminho e, no caminho absoluto, as pastas do sistema e a da aplicação (o relativo só pelo formato). A conferência do arquivo é feita pelo agente, antes de cada execução; uma recusa aparece como `PRECHECK_FAILED` (§15).
@@ -464,7 +463,7 @@ bin/sss-scheduler.sh agente0001            # instance/agente0001/config.ini (CR-
 * **Túnel SSH em duas pernas (via bastion):** quando o servidor de aplicação (`10.129.164.55`) só é alcançável a partir do bastion Clone 7 (`10.238.10.109`), o acesso web pelo navegador local usa duas pernas encadeadas:
   * **Perna 1 (fixo no bastion — Clone 7, `10.238.10.109`):** loop em `nohup` mantendo o redirecionamento das portas locais `18000` (DEV) e `18001` (PROD) da Clone 7 para `127.0.0.1:18000` e `127.0.0.1:18001` no servidor destino (`10.129.164.55`).
   * **Perna 2 (estação local do desenvolvedor):** túnel SSH da estação apontando para a Clone 7 (`10.238.10.109`) nas portas `18000` (DEV) e `18001` (PROD), liberando `http://127.0.0.1:18000/` (DEV) e `http://127.0.0.1:18001/` (PROD) no navegador local (comandos detalhados em `docs/DEPLOYMENT-SERVER.md`, passo 13).
-* **Proxy** [não ensaiado]: o limite de corpo dele precisa ser pelo menos o maior entre `[web] input_upload_max_bytes` (tela de Entrada, CR-020d) e `[web] files_upload_max_bytes` (Pasta de Arquivos, CR-037; 1 GiB por padrão), mais 64 KiB (`security.max_body_bytes`); o endereço dele vai em `[web] trusted_proxies`. Um proxy HTTPS precisa mandar `X-Forwarded-Proto: https`: sem isso, o web acha que a requisição chegou por HTTP e o cookie de sessão sai sem `Secure` (CR-032, D11).
+* **Proxy** [não ensaiado]: o limite de corpo dele precisa ser pelo menos `[storage] upload_max_size_mb` (padrão 15 GiB para `upload/send`), mais 64 KiB (`security.max_body_bytes`); o endereço dele vai em `[web] trusted_proxies`. Um proxy HTTPS precisa mandar `X-Forwarded-Proto: https`: sem isso, o web acha que a requisição chegou por HTTP e o cookie de sessão sai sem `Secure` (CR-032, D11).
 * **Trocar o endereço de um web que já está no ar:** o keepalive confere só o nome, não o endereço. Depois de mudar a linha do cron (ex.: de `web0001:18000` para `web0001:0.0.0.0:18000`), pare o web (`--pause`, `SIGTERM` e `--resume`, §10.6) para ele subir de novo no endereço novo.
 
 ### 10.5 Variáveis dos launchers
@@ -550,8 +549,8 @@ Depois:
 O SSS não apaga nada sozinho: não há `purge.py` nem retenção automática. O README §11.3 traz o procedimento completo:
 
 * **Banco:** o SQL comentado, em lotes, para tickets terminais, auditoria e envios da tela de Entrada. Roda o DBA, ou a conta do SSS quando ela é a dona do esquema (§4.0).
-* **Arquivos:** os `find` para as pastas de minuto de `var/<nome>/logs`, `outputs` e `script_works`, primeiro só listando e depois apagando, e para os `.out` dos processos e os pacotes de retorno do `sss-update.sh`.
-* **Pasta de arquivos** (`var/<agente>/files`, CR-037): sem procedimento (decisão D8 do CR-037). Os arquivos ficam até alguém apagar à mão; acompanhe o espaço da partição do `var/` (§4.3).
+* **Arquivos:** os `find` para as pastas de minuto de `var/<nome>/logs` e `outputs`, primeiro só listando e depois apagando, e para os `.out` dos processos e os pacotes de retorno do `sss-update.sh`. As pastas `var/<agente>/works/ticket_*` têm expurgo automático periódico no agente conforme `[storage] work_dir_retention_days` (padrão 365 dias).
+* **Diretórios de Upload (`tbsss_upload_dirs`, Fase 2):** gerenciados pela operação (`OPERAÇÃO → Upload`) ou limpeza manual no servidor; acompanhe o espaço das partições utilizadas (§4.3).
 * **Pelo cron** da conta que roda o SSS, como no exemplo do §4.0. Comece listando (`-print`) e só depois troque por `-exec rm -rf {} +`.
 
 ---
@@ -645,8 +644,8 @@ Procure a linha indicada no log da aplicação do processo (§14.2). As mensagen
 | 11 | `configuracao invalida: [secao] chave: <motivo>` | Chave ausente, desconhecida ou fora da faixa | Compare com o modelo de `instance/exemplos/`; uma chave retirada só gera aviso "apague a linha" (CR-036, D6) |
 | 11 | `child_locale <x> nao consta em locale -a, e nao ha outro locale UTF-8 (CR-007, R-17)` | Nenhum locale UTF-8 instalado | Instale o `C.UTF-8` (ou outro UTF-8, como `en_US.utf8`). Sem o `C.UTF-8` mas com outro UTF-8, o agente sobe com um WARNING e usa o substituto nos scripts (README §8.12, passo 2) |
 | 12 | `secrets.cfg invalido: <reason>` (ex.: `Arquivo de segredos possui permissoes inseguras (mode 644, ...)`, `... deve pertencer ao usuario corrente`, `Ambientes atendidos sem credencial em secrets.cfg: X`) | Modo, dono ou seções do `secrets.cfg` | `chmod 0600` e dono a conta do SSS (§7.2); com a raiz compartilhada, o mesmo UID em todos os servidores (§4.1) |
-| 13 | `work_dir <pasta> recusado: <motivo>` (ou `output_dir`, `input_dir`, `script_work_dir`, `files_dir`) | A pasta existe mas não pode ser usada (arquivo no lugar, sem escrita, pasta do sistema); a que falta é criada na subida (CR-032, D12) | Corrija ou apague o que está no caminho e suba de novo |
-| 13 | `<nome> <caminho> recusado: <código>` (`log_dir`, `work_dir`...), `output_dir ... recusado`, `input_dir ... recusado` e `script_work_dir ... recusado` | Pasta sem escrita ou nas pastas do sistema | §4 e §8 |
+| 13 | `work_dir <pasta> recusado: <motivo>` (ou `output_dir`) | A pasta existe mas não pode ser usada (arquivo no lugar, sem escrita, pasta do sistema); a que falta é criada na subida (CR-032, D12) | Corrija ou apague o que está no caminho e suba de novo |
+| 13 | `<nome> <caminho> recusado: <código>` (`log_dir`, `work_dir`, `output_dir`) | Pasta sem escrita ou nas pastas do sistema | §4 e §8 |
 | 14 | `Outra instancia do agente ja esta em execucao (<work_dir>/sss-<agent_id>.lock)` | Outro agente com o mesmo `work_dir` e `agent_id` | Pare o outro, ou use `config.ini` próprio (§7.1) |
 | 15 | `sem conexao com o Oracle` ou `banco: <erro>` (ex.: `Versao do esquema incompativel: esperada N, encontrada M`) | Banco inacessível, driver (§15.2) ou versão do esquema | §15.2, §15.3 ou a migração (§18) |
 | 16 | `agent_id duplicado: ...` | Outro agente ativo com o mesmo `agent_id` (com a raiz compartilhada, o mesmo nome no cron de dois servidores) | Nome único; cada nome no cron de um servidor só (§4.1) |
@@ -690,7 +689,8 @@ Procure a linha indicada no log da aplicação do processo (§14.2). As mensagen
 | `FAILED` / `PRECHECK_FAILED` | `pre-validacao recusada: <código>` e `[SSS] pre-validacao recusada: <código> (agente X)` | Ver os códigos abaixo | Ver abaixo |
 | ↳ `NOT_FOUND`, `NO_ACCESS`, `NOT_A_FILE` | | O arquivo real não existe, não é legível ou não é arquivo, no servidor do agente | Corrija o arquivo no agente (§9) |
 | ↳ `GROUP_OTHER_WRITABLE` | | Arquivo real com escrita de grupo ou outros | `chmod go-w <arquivo>` |
-| ↳ `SYSTEM_DIR`, `SSS_DIR`, `APP_DIR` | | Script nas pastas do sistema, nas do SSS (inclusive `output_dir`, `input_dir`, `script_work_dir` e `files_dir`, CR-014, CR-019 e CR-037) ou na pasta da aplicação (CR-023) | Mova o script e corrija o cadastro |
+| ↳ `SYSTEM_DIR`, `SSS_DIR`, `APP_DIR` | | Script nas pastas do sistema, nas do SSS (`log_dir`, `work_dir`, `output_dir`) ou na pasta da aplicação (CR-023) | Mova o script e corrija o cadastro |
+| ↳ `UPLOAD_DIR_MISSING` | | Um diretório ativo em `tbsss_upload_dirs` não existe fisicamente no disco do agente (Fase 2) | Crie a pasta no servidor ou desative o diretório em `Diretórios de Upload` |
 | ↳ `NO_BASE_DIR` | | Script com caminho relativo e **este** agente sem `[agent] script_base_dir` (CR-023) | Configure a pasta base no agente (§9) e suba de novo |
 | ↳ `RELATIVE_PATH` | | Agente de versão anterior ao CR-023 diante de script com caminho relativo | Atualize todos os agentes do ambiente (§18) |
 | ↳ `INTERPRETER_NOT_FOUND` | | Nenhum interpretador existe e é executável neste servidor (CR-027): nem o digitado no disparo, nem o do `#!`, nem o nome do cadastro (`python` e `python3` são tentados um pelo outro). Os nomes são procurados no `PATH` do agente; o log do ticket mostra uma linha `[SSS]` por tentativa pulada, antes da linha de recusa | Instale o interpretador, ajuste o `PATH` do serviço, corrija o `#!` ou dispare de novo com outro interpretador |
@@ -800,10 +800,11 @@ Do mais novo para o mais antigo. Quem vem de uma versão anterior aplica na orde
   * Atualizar uma instalação com outro prefixo (`s3dev_`, `s3prd_`, `ssdev_`, `tbsss_`...) faz a subida do agente falhar com **código 15** (`banco: <erro>`, com `ORA-00942` na tabela de controle `<owner>.tbsdev_control`/`tbsprd_control`) até haver as tabelas `tbsdev_`/`tbsprd_` no owner. O procedimento está no `docs/DEPLOYMENT-SERVER.md`, seção "Migração para o prefixo fixo (a75e3c1)".
   * **Uma instalação por tipo por owner:** dois DEV (ou dois PROD) no mesmo owner dividiriam as mesmas tabelas.
 
-* **CR-037: Pasta de Arquivos, só em disco (sem mudança de esquema; muda o catálogo).**
-  * Duas funcionalidades novas no catálogo, `FILES_UPLOAD` e `FILES_DOWNLOAD`, e no seed dos perfis `ADMINISTRADOR` e `OPERADOR`. Numa instalação nova, o `01_deploy` já as traz. **Num banco em uso, não rode o `init_db`**: ele refaz o seed inteiro e devolve ao padrão ambientes, parâmetros, scripts, perfis e usuários do seed (reativa e sobrescreve o que foi mudado pela tela). Aplique só os blocos `MERGE` das duas funcionalidades e das marcas dos perfis, copiados do `docs/sql/01_deploy_sss_<owner>_<prefixo>.sql` da versão (procure por `FILES_UPLOAD` e `FILES_DOWNLOAD`), com `COMMIT` no fim.
-  * Pastas novas, criadas na subida: `var/<agente>/files` (agente) e `var/<web>/tmp` (web). Chave opcional nova: `[web] files_upload_max_bytes` (1 GiB por padrão).
-  * O script recebe `SSS_FILES_INPUTS_DIR` e `SSS_FILES_OUTPUTS_DIR` no `sss_context.env` (`SSS_CONTEXT_FILE`). A tela exige o web no mesmo servidor do agente ou na raiz compartilhada (§4.1, §8).
+* **Fase 2: Módulo Upload em disco, persistência de `SSS_WORK_DIR` e governança `agente*`/`web*` (corte limpo).**
+  * Esquema atualizado para 19 tabelas (`SCHEMA_VERSION = 1`): remove as antigas tabelas de entrada e cria `tbsss_upload_dirs`, atualizando o catálogo para 13 funcionalidades (`UPLOAD_ACCESS` e `MANAGE_UPLOAD_DIRS`). Em instalação nova, use `docs/sql/01_deploy_sss_<owner>_<prefixo>.sql`; em esquema existente no servidor, aplique `docs/sql/03_phase2_upload_dirs_<owner>_<prefixo>.sql` com o SSS parado.
+  * Nova seção opcional `[storage]` em `instance/common.ini`: `work_dir_retention_days = 365`, `shared_base_dir = var/shared` e `upload_max_size_mb = 15360`. Chaves aposentadas (`input_dir`, `script_work_dir`, `files_dir`, `input_upload_max_bytes`, `files_upload_max_bytes`) geram apenas aviso.
+  * Todos os agentes devem iniciar com `agente` (`agente*`) e as instâncias web com `web` (`web*`), validado no boot.
+  * O script recebe `SSS_WORK_DIR` (`var/<agente>/works/ticket_<id>/`, preservada até `work_dir_retention_days`), `SSS_UPLOAD_DIRS` e `SSS_UPLOAD_<CODE>_DIR` no `sss_context.env` (`SSS_CONTEXT_FILE`). A tela `OPERAÇÃO → Upload` opera diretamente em disco (§4.1, §8).
   * **Retorno:** o pacote de retorno; as funcionalidades novas ficam no banco, sem efeito na versão anterior (os perfis podem desmarcá-las).
 * **CR-036: alertas no lugar de bloqueios (sem mudança de esquema).**
   * Log local do ticket acima de `max_local_log_size_bytes`: só alerta (`[SSS] log local acima de <n> MB`); o script continua. Novos tickets não terminam mais em `FAILED/LOG_LIMIT`.
@@ -819,7 +820,7 @@ Do mais novo para o mais antigo. Quem vem de uma versão anterior aplica na orde
   * `[app] name` igual a `init_db`, `seed` ou `purge` é recusado também no web (D9); `sss-stop.sh --config` segue a mesma regra de nome (D10). Confira os nomes antes de atualizar.
   * **Retorno:** o pacote de retorno do `sss-update.sh`, sem SQL.
 
-* **Pastas no plural (CR-032, 032e, D21).** As pastas que saem do nome do agente passam a `var/<nome>/works`, `inputs`, `outputs` e `script_works`. Na primeira subida da versão nova, o agente renomeia sozinho as anteriores (`work`, `input`, `output`, `script_work`), com a linha `pasta renomeada` no log; nada a fazer à mão. Ajuste os `find` da limpeza manual no `crontab` (§4.0 e §12). Com uma pasta escrita no `config.ini`, nada muda. A pasta `var/exec/` do helper (CR-028) não é mais usada e pode ser apagada.
+* **Pastas no plural (CR-032, 032e, D21).** As pastas que saem do nome do agente passam a `var/<nome>/works` e `outputs`. Na primeira subida da versão nova, o agente renomeia sozinho as anteriores (`work`, `output`), com a linha `pasta renomeada` no log; nada a fazer à mão. Ajuste os `find` da limpeza manual no `crontab` (§4.0 e §12). Com uma pasta escrita no `config.ini`, nada muda. A pasta `var/exec/` do helper (CR-028) não é mais usada e pode ser apagada.
 * **CR-032: com tudo parado em todos os servidores.**
   * **`critical_config`:** passa a ser `call=<s>;misfire=<política>` (D16). Um agente novo convivendo com um antigo seria recusado (código 16); por isso, nenhum agente antigo pode estar ativo quando o primeiro novo sobe.
   * **Chaves retiradas, que só geram aviso** (apague as linhas):
@@ -849,7 +850,7 @@ Do mais novo para o mais antigo. Quem vem de uma versão anterior aplica na orde
 - [ ] `instance/common.ini` com o `[oracle]` (CR-032, D18) e nenhum `config.ini` de processo repetindo o `[oracle]` sem motivo
 - [ ] `instance/secrets.cfg` único, com `0600` e dono a conta do SSS, com o `[environment:*]` de todo ambiente atendido
 - [ ] Nenhuma linha `[app] sss_env`, `data_backend`, `exec_users`, `exec_work_dir`, `helper_path`, `script_owner_uids`, `ambientes_exigem_hash`, `output_max_bytes`, `output_max_files`, `[retention]`, `*_retention_days`, `[purge]` nem `[monitor]` (só geram aviso)
-- [ ] Espaço da partição do `var/` acompanhado também para a pasta de arquivos (`var/<agente>/files`), que não tem limpeza (CR-037, D8)
+- [ ] Espaço da partição do `var/` e dos diretórios cadastrados em `tbsss_upload_dirs` acompanhado (§4.3)
 - [ ] Alerta de espaço do tablespace do esquema combinado com o DBA: o zip da saída vai inteiro para o banco, sem teto por ticket (§5.5, CR-036)
 - [ ] Na tela, sem a faixa de ambiente e com o rodapé `Ambiente PROD`; no log de subida, `ambiente da instalacao: PROD`
 - [ ] Limpeza manual combinada: quem roda o SQL do banco e o `find` dos arquivos, e com que frequência (§12, README §11.3)

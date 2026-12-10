@@ -255,53 +255,6 @@ class TestOutputDir(unittest.TestCase):
         os_platform.clean_output(self.base, self.rel)
         self.assertFalse(os.path.exists(dir_value))
 
-    def test_cr014_dev_cria_a_entrada_e_preserva_a_existente(self):
-        base = os.path.join(self.root, "input", "producao")
-        dir_value = os_platform.create_input_dir(base, "carga")
-        self.assertEqual((dir_value, os.stat(dir_value).st_mode & 0o777), (os.path.join(base, "carga"), 0o700))
-        with open(os.path.join(dir_value, "lote.csv"), "w") as f:
-            f.write("1;2\n")
-        os.chmod(dir_value, 0o750)
-        self.assertEqual(os_platform.create_input_dir(base, "carga"), dir_value, "idempotente")
-        self.assertEqual(os.stat(dir_value).st_mode & 0o777, 0o750, "a existente fica como esta")
-        self.assertEqual(os.listdir(dir_value), ["lote.csv"], "conteudo permanente")
-        outside = os.path.join(self.root, "fora_entrada")
-        os.mkdir(outside)
-        os.symlink(outside, os.path.join(base, "ligada"))
-        with self.assertRaises(RuntimeError):
-            os_platform.create_input_dir(base, "ligada")
-
-    def test_cr037_cria_inputs_e_outputs_e_preserva_o_conteudo(self):
-        base = os.path.join(self.root, "files", "producao")
-        inputs, outputs = os_platform.create_files_dirs(base, "carga")
-        self.assertEqual((inputs, outputs), (os.path.join(base, "carga", "inputs"), os.path.join(base, "carga", "outputs")))
-        for folder in (inputs, outputs):
-            self.assertEqual(os.stat(folder).st_mode & 0o777, 0o700)
-        with open(os.path.join(outputs, "resultado.csv"), "w") as f:
-            f.write("1;2\n")
-        self.assertEqual(os_platform.create_files_dirs(base, "carga"), (inputs, outputs), "idempotente")
-        self.assertEqual(os.listdir(outputs), ["resultado.csv"], "o agente nunca apaga a pasta de arquivos")
-        outside = os.path.join(self.root, "fora_files")
-        os.mkdir(outside)
-        os.symlink(outside, os.path.join(base, "carga", "ligada_inputs"))
-        os.makedirs(os.path.join(base, "outro"))
-        os.symlink(outside, os.path.join(base, "outro", "inputs"))
-        with self.assertRaises(RuntimeError):
-            os_platform.create_files_dirs(base, "outro")
-
-    def test_cr019_dev_cria_a_pasta_de_trabalho(self):
-        base = os.path.join(self.root, "work_scripts", "producao")
-        dir_value = os_platform.create_script_work_dir(base, self.rel)
-        self.assertEqual((dir_value, os.stat(dir_value).st_mode & 0o777), (os.path.join(base, self.rel), 0o700))
-        self.assertEqual(os_platform.create_script_work_dir(base, self.rel), dir_value, "idempotente")
-        outside = os.path.join(self.root, "fora_trabalho")
-        os.mkdir(outside)
-        os.symlink(outside, os.path.join(base, "ligada"))
-        with self.assertRaises(RuntimeError) as ctx:
-            os_platform.create_script_work_dir(base, "ligada/2026/10/20/14/05/ticket_12")
-        self.assertIn("pasta de trabalho", str(ctx.exception))
-        self.assertEqual(os.listdir(outside), [])
-
     def test_dev_recusa_link_no_caminho(self):
         os.makedirs(self.base)
         outside = os.path.join(self.root, "fora")

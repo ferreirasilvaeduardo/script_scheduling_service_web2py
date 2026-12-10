@@ -25,7 +25,7 @@ DAEMON = {"PATH": "/opt/daemon/bin:/usr/bin", "HOME": "/home/sssagente", "TZ": "
 
 
 def _cfg(passthrough=("ORACLE_HOME", "NLS_LANG", "TNS_ADMIN")):
-    return _Cfg(_AgentStub("srv-01", "C.UTF-8", tuple(passthrough), None))
+    return _Cfg(_AgentStub("agente0001", "C.UTF-8", tuple(passthrough), None))
 
 
 def _secrets(environments=None):
@@ -62,7 +62,8 @@ class TestEnvBuilder(unittest.TestCase):
             ("SSS_ENVIRONMENT_DSN", "dbprod:1521/FAT"),
             ("SSS_SCRIPT_FILE", SCRIPT),
             ("SSS_SCRIPT_DIR", "/opt/automacoes/scripts/faturamento"),
-            ("SSS_AGENT_ID", "srv-01"),
+            ("SSS_WORK_DIR", WORK),
+            ("SSS_AGENT_ID", "agente0001"),
             ("SSS_PLATFORM", "LINUX"),
         ]))
 
@@ -173,7 +174,8 @@ class TestEnvBuilder(unittest.TestCase):
             "SSS_SCRIPT_FILE": SCRIPT, "SSS_SCRIPT_DIR": "/opt/automacoes/scripts/faturamento",
             "SSS_LOG_DIR": "/srv/sss/logs/producao/carga_faturas/2026/10/20/03/00",
             "SSS_LOG_FILE": "ticket_41.log.parcial",
-            "SSS_AGENT_ID": "srv-01", "SSS_AGENT_HOST": "srv-linux-01", "SSS_PLATFORM": "LINUX",
+            "SSS_WORK_DIR": WORK,
+            "SSS_AGENT_ID": "agente0001", "SSS_AGENT_HOST": "srv-linux-01", "SSS_PLATFORM": "LINUX",
             "SSS_VERSION": "1.0"})
         # Apenas SSS_CONTEXT_FILE, conexao e SSS_PARAM_* (sensitive='Y') vao em env.
         sss_in_env = dict((k, v) for k, v in env.items() if k.startswith("SSS_"))
@@ -247,35 +249,14 @@ class TestEnvBuilder(unittest.TestCase):
         self.assertEqual(ctx["SSS_OUTPUT_DIR"], "/srv/sss/output/producao/carga/2026/10/20/03/00/ticket_41")
         self.assertNotIn("SSS_OUTPUT_DIR", without)
 
-    def test_cr014_pasta_de_entrada_so_quando_informada(self):
+    def test_fase2_work_dir_unificado_e_sem_variaveis_legadas(self):
         with self.assertLogs("sss_scheduler", "WARNING"):
-            _env, ctx = env_builder.build(_cfg(), _secrets(), TICKET, AMB, SCRIPT, WORK, {}, "LINUX",
-                                          input_dir="/srv/sss/input/producao/carga")
-            _env2, without = env_builder.build(_cfg(), _secrets(), TICKET, AMB, SCRIPT, WORK, {}, "LINUX")
-        self.assertEqual(ctx["SSS_INPUT_DIR"], "/srv/sss/input/producao/carga")
-        self.assertNotIn("SSS_INPUT_DIR", without)
-
-    def test_cr019_pasta_de_trabalho_so_quando_informada(self):
-        with self.assertLogs("sss_scheduler", "WARNING"):
-            env, ctx = env_builder.build(
-                _cfg(), _secrets(), TICKET, AMB, SCRIPT, WORK, {}, "LINUX",
-                work_folder="/srv/sss/work/producao/carga/2026/10/20/03/00/ticket_41",
-            )
-            _env2, without = env_builder.build(_cfg(), _secrets(), TICKET, AMB, SCRIPT, WORK, {}, "LINUX")
-        self.assertEqual(ctx["SSS_WORK_DIR"], "/srv/sss/work/producao/carga/2026/10/20/03/00/ticket_41")
-        self.assertNotIn("SSS_WORK_DIR", without)
-        self.assertNotEqual(env["HOME"], ctx["SSS_WORK_DIR"], "HOME e cwd continuam na pasta descartavel")
-
-    def test_cr037_pasta_de_arquivos_so_quando_informada(self):
-        with self.assertLogs("sss_scheduler", "WARNING"):
-            _env, ctx = env_builder.build(_cfg(), _secrets(), TICKET, AMB, SCRIPT, WORK, {}, "LINUX",
-                                          files_inputs="/v/a/files/producao/carga/inputs",
-                                          files_outputs="/v/a/files/producao/carga/outputs")
-            _env2, without = env_builder.build(_cfg(), _secrets(), TICKET, AMB, SCRIPT, WORK, {}, "LINUX")
-        self.assertEqual((ctx["SSS_FILES_INPUTS_DIR"], ctx["SSS_FILES_OUTPUTS_DIR"]),
-                         ("/v/a/files/producao/carga/inputs", "/v/a/files/producao/carga/outputs"))
-        self.assertNotIn("SSS_FILES_INPUTS_DIR", without)
-        self.assertNotIn("SSS_FILES_OUTPUTS_DIR", without)
+            env, ctx = env_builder.build(_cfg(), _secrets(), TICKET, AMB, SCRIPT, WORK, {}, "LINUX")
+        self.assertEqual(ctx["SSS_WORK_DIR"], WORK)
+        self.assertEqual(env["HOME"], os.path.join(WORK, "exec"))
+        for removed in ("SSS_INPUT_DIR", "SSS_FILES_INPUTS_DIR", "SSS_FILES_OUTPUTS_DIR"):
+            self.assertNotIn(removed, ctx)
+            self.assertNotIn(removed, env)
 
     def test_parametros_sensiveis_no_child_env(self):
         snap = {
@@ -290,16 +271,16 @@ class TestEnvBuilder(unittest.TestCase):
         self.assertNotIn("SSS_PARAM_VAZIO", env)
         self.assertFalse([k for k in ctx if k.startswith("SSS_PARAM_")])
 
-    def test_shared_dirs_fase2_e_format_context(self):
+    def test_upload_dirs_fase2_e_format_context(self):
         with self.assertLogs("sss_scheduler", "WARNING"):
-            _env, ctx = self.build(shared_dirs={
-                "fin-01": "/mnt/shared/fin $2026 'a' \"b\"",
-                "logs": "/mnt/shared/logs",
-                "vazio": "  ",
+            _env, ctx = self.build(upload_dirs={
+                "CARGA_FISCAL": "/mnt/shared/fin $2026 'a' \"b\"",
+                "TABELAS_NGIN": "/mnt/shared/ngin",
+                "VAZIO": "  ",
             })
-        self.assertEqual(ctx["SSS_SHARED_FIN_01_DIR"], "/mnt/shared/fin $2026 'a' \"b\"")
-        self.assertEqual(ctx["SSS_SHARED_LOGS_DIR"], "/mnt/shared/logs")
-        self.assertEqual(ctx["SSS_SHARED_DIRS"], "FIN_01,LOGS")
+        self.assertEqual(ctx["SSS_UPLOAD_CARGA_FISCAL_DIR"], "/mnt/shared/fin $2026 'a' \"b\"")
+        self.assertEqual(ctx["SSS_UPLOAD_TABELAS_NGIN_DIR"], "/mnt/shared/ngin")
+        self.assertEqual(ctx["SSS_UPLOAD_DIRS"], "CARGA_FISCAL,TABELAS_NGIN")
         formatted = env_builder.format_context(ctx)
         self.assertTrue(formatted.endswith("\n"))
         parsed = {}
@@ -320,7 +301,8 @@ class TestEnvBuilder(unittest.TestCase):
                    "SSS_PLATAFORMA", "SSS_VERSAO", "SSS_SCRIPT_NOME", "SSS_SCRIPT_ARQUIVO", "SSS_INTERPRETADOR",
                    "SSS_TIPO_EXECUCAO", "SSS_PRIORIDADE", "SSS_DATA_EXECUCAO", "SSS_DATA_AGENDADA", "SSS_TIMEOUT_SEG",
                    "SSS_AGENDAMENTO_ID", "SSS_AGENDAMENTO_NOME", "SSS_RECORRENCIA", "SSS_LOG_ARQUIVO",
-                   "SSS_SAIDA_DIR", "SSS_ENTRADA_DIR")
+                   "SSS_SAIDA_DIR", "SSS_ENTRADA_DIR", "SSS_INPUT_DIR",
+                   "SSS_FILES_INPUTS_DIR", "SSS_FILES_OUTPUTS_DIR")
         ticket = {"id": 41, "environment": "PRODUCAO", "parent_ticket_id": 7, "schedule_id": 3, "priority": 2,
                   "started_at": datetime.datetime(2026, 10, 20, 3, 0, 5),
                   "scheduled_at": datetime.datetime(2026, 10, 20, 3, 0)}
@@ -332,10 +314,14 @@ class TestEnvBuilder(unittest.TestCase):
                           "path_file": "/opt/automacoes/atual/carga.sh"},
                 schedule={"name": "N", "recurrence_type": "CRON"},
                 log_path="/srv/sss/logs/x/ticket_41.log.parcial", timeout_sec=60,
-                hostname="h", version="1.0", output_dir="/srv/s", input_dir="/srv/e",
+                hostname="h", version="1.0", output_dir="/srv/s",
+                upload_dirs={"CARGA": "/srv/u"},
             )
         self.assertEqual([k for k in old if k in env or k in ctx], [])
-        self.assertTrue(set(("SSS_ENVIRONMENT", "SSS_OUTPUT_DIR", "SSS_INPUT_DIR", "SSS_SCHEDULE_NAME")) <= set(ctx))
+        self.assertTrue(
+            set(("SSS_ENVIRONMENT", "SSS_OUTPUT_DIR", "SSS_WORK_DIR",
+                 "SSS_UPLOAD_DIRS", "SSS_UPLOAD_CARGA_DIR", "SSS_SCHEDULE_NAME")) <= set(ctx)
+        )
 
     def test_entradas_invalidas(self):
         with self.assertRaises(ValueError):

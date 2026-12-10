@@ -22,16 +22,14 @@ FEATURE_CATALOG = (
     ("OPERATION", "VIEW_LOGS", "Consultar Tickets", "Acompanhar os tickets e ler o log em tempo quase real"),
     ("OPERATION", "CANCEL_TICKET", "Cancelar Tickets", "Cancelar tickets de terceiros nos ambientes consultados (com Consultar Tickets)"),
     ("OPERATION", "DOWNLOAD_OUTPUT", "Baixar Saídas", "Navegar pelas saídas dos tickets nos ambientes do perfil e baixar o zip ou um arquivo"),
-    ("OPERATION", "UPLOAD_INPUT", "Enviar Arquivos", "Enviar arquivos para a pasta de entrada dos scripts do perfil, nos ambientes do perfil"),
-    # CR-037 (D3): pasta de arquivos so em disco (var/<agente>/files/<ambiente>/<script>/inputs e outputs)
-    ("OPERATION", "FILES_UPLOAD", "Enviar para Pasta de Arquivos", "Enviar arquivos para a pasta inputs dos scripts do perfil, sem gravar no banco"),
-    ("OPERATION", "FILES_DOWNLOAD", "Baixar da Pasta de Arquivos", "Navegar e baixar a pasta outputs dos scripts do perfil, sem gravar no banco"),
+    ("OPERATION", "UPLOAD_ACCESS", "Upload de Arquivos", "Acessar o explorador de diretórios de Upload em disco (enviar, baixar, criar pastas e excluir conforme cadastro)"),
     ("ADMIN", "MANAGE_USERS", "Gestão de Usuários", "Gerenciar operadores e credenciais"),
     ("ADMIN", "MANAGE_PROFILES", "Gestão de Perfis", "Gerenciar perfis e matrizes de permissão"),
     ("ADMIN", "MANAGE_ENVIRONMENTS", "Gestão de Ambientes", "Gerenciar ambientes e DSNs"),
     ("ADMIN", "MANAGE_SCRIPTS", "Gestão de Scripts", "Cadastrar rotinas e homologação por ambiente"),
     ("ADMIN", "MANAGE_PARAMETERS", "Gestão de Parâmetros", "Gerenciar perguntas e flags reutilizáveis"),
     ("ADMIN", "MANAGE_SCHEDULES", "Regras de Agendamento", "Criar e gerenciar recorrências"),
+    ("ADMIN", "MANAGE_UPLOAD_DIRS", "Diretórios de Upload", "Cadastrar e gerenciar diretórios físicos de Upload em disco"),
     ("ADMIN", "VIEW_AUDIT", "Auditoria", "Consultar a trilha de auditoria e os agentes"),
 )
 
@@ -48,12 +46,12 @@ DEFAULT_ENVIRONMENTS = (
 # Catalogo padrao de perfis operacionais e administrativos (nome, descricao, is_admin, funcionalidades, ambientes)
 DEFAULT_PROFILES = (
     ("ADMINISTRADOR", "Acesso irrestrito a todas as funcionalidades e ambientes", "Y", (
-        "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT", "UPLOAD_INPUT", "FILES_UPLOAD", "FILES_DOWNLOAD",
-        "MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_SCRIPTS", "MANAGE_PARAMETERS", "MANAGE_SCHEDULES",
-        "VIEW_AUDIT"
+        "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT", "UPLOAD_ACCESS",
+        "MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_SCRIPTS", "MANAGE_PARAMETERS",
+        "MANAGE_SCHEDULES", "MANAGE_UPLOAD_DIRS", "VIEW_AUDIT"
     ), ("CLONE2", "CLONE1", "CLONE6", "CLONE7", "GFPREPROD")),
     ("OPERADOR", "Operador Geral de Ambientes", "N", (
-        "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT", "UPLOAD_INPUT", "FILES_UPLOAD", "FILES_DOWNLOAD"
+        "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT"
     ), ("CLONE2", "CLONE1", "CLONE6", "CLONE7", "GFPREPROD")),
     ("CONSULTA", "Perfil de Apenas Leitura e Consulta", "N", (
         "VIEW_LOGS",
@@ -212,9 +210,7 @@ TABLE_COMMENTS = {
     "audit": "Trilha de auditoria imutavel para conformidade e rastreabilidade",
     "control": "Linha unica de controle global com a versao do esquema instalada",
     "ticket_output": "Zip da pasta de saida de cada ticket, gravado pelo agente (CR-012)",
-    "input_upload": "Arquivos enviados pela tela para a pasta de entrada dos scripts (CR-020)",
-    "input_delivery": "Entrega de cada envio a cada agente que atende o ambiente (CR-020)",
-    "input_listing": "Retrato das pastas de entrada gerado por cada agente (CR-020)",
+    "upload_dirs": "Diretorios fisicos de Upload em disco gerenciados pela interface Web e injetados no sss_context.env (Fase 2)",
 }
 
 COLUMN_COMMENTS = {
@@ -405,36 +401,15 @@ COLUMN_COMMENTS = {
         "size_bytes": "Tamanho do zip em bytes",
         "content": "Zip da pasta de saida do script (BLOB)",
     },
-    "input_upload": {
-        "id": "Identificador unico sequencial do envio (chave primaria)",
-        "environment": "Ambiente de destino (FK para tbsss_environments)",
-        "script_id": "Script dono da pasta de entrada de destino (FK para tbsss_scripts)",
-        "relative_dir": "Subpasta dentro da pasta do script; nulo e a propria pasta",
-        "file_name": "Nome do arquivo na pasta de entrada",
-        "size_bytes": "Tamanho do arquivo em bytes",
-        "sha256": "Hash SHA-256 do conteudo, conferido pelo agente na entrega",
-        "replace_existing": "Se pode substituir um arquivo com o mesmo nome (Y ou N)",
-        "source_ip": "Endereco IP de quem enviou",
-        "content": "Conteudo do arquivo (BLOB), mantido ate a limpeza manual (README 11.3)",
-    },
-    "input_delivery": {
-        "id": "Identificador unico sequencial da entrega (chave primaria)",
-        "upload_id": "Envio entregue (FK para tbsss_input_upload, removida em cascata)",
-        "agent_id": "Agente que deve gravar o arquivo na sua pasta de entrada",
-        "state": "Situacao da entrega (PENDING, DELIVERED, FAILED)",
-        "reason": "Motivo da falha (EXISTS, NAME, SPACE, HASH, ERROR)",
-        "delivered_at": "Data e hora em que o agente concluiu a entrega",
-    },
-    "input_listing": {
-        "id": "Identificador unico sequencial do retrato (chave primaria)",
-        "agent_id": "Agente que gerou o retrato da sua pasta de entrada",
-        "environment": "Ambiente da pasta (FK para tbsss_environments)",
-        "script_id": "Script dono da pasta (FK para tbsss_scripts)",
-        "listing": "Arquivos da pasta em JSON (caminho, tamanho e data), com teto de itens",
-        "file_count": "Quantidade de arquivos na pasta",
-        "truncated": "Se a lista passou do teto de itens (Y ou N)",
-        "listed_at": "Data e hora do retrato",
-        "refresh_requested_at": "Data e hora em que a tela pediu um retrato novo",
+    "upload_dirs": {
+        "id": "Identificador unico sequencial do diretorio de Upload (chave primaria)",
+        "code": "Codigo POSIX unico em maiusculas (ex.: CARGA_FISCAL), usado em SSS_UPLOAD_<CODE>_DIR",
+        "name": "Nome de exibicao do diretorio na interface Web",
+        "path": "Caminho fisico em disco (ou relativo a shared_base_dir resolvido no cadastro)",
+        "allow_upload": "Permite enviar arquivos e criar subpastas no explorador (Y/N)",
+        "allow_download": "Permite baixar arquivos e subpastas compactadas em zip (Y/N)",
+        "allow_delete": "Permite excluir arquivos e subpastas no explorador (Y/N)",
+        "active": "Indicador de vigencia do diretorio (Y=Ativo, N=Inativo)",
     },
 }
 
@@ -766,7 +741,7 @@ def build_grants_by_role(owner, prefix, user_roles):
     if usr_web:
         registries_and_schedules = (
             "environments", "profiles", "features", "scripts",
-            "users", "parameters", "schedules"
+            "users", "parameters", "schedules", "upload_dirs"
         )
         for ent in registries_and_schedules:
             commands.append("GRANT SELECT, INSERT, UPDATE ON {}.{} TO {};".format(
@@ -801,16 +776,6 @@ def build_grants_by_role(owner, prefix, user_roles):
             owner, schema["ticket_output"]["tabela"], usr_web
         ))
 
-        # Entrada (CR-020b): a web grava o envio e as entregas e pede um retrato novo da pasta (criando a
-        # linha do agente que ainda nao tem retrato; so refresh_requested_at e alterado)
-        for ent in ("input_upload", "input_delivery"):
-            commands.append("GRANT SELECT, INSERT ON {}.{} TO {};".format(
-                owner, schema[ent]["tabela"], usr_web
-            ))
-        commands.append("GRANT SELECT, INSERT, UPDATE (refresh_requested_at) ON {}.{} TO {};".format(
-            owner, schema["input_listing"]["tabela"], usr_web
-        ))
-
         # Sequences para web (todas exceto as das tabelas que a web nao insere)
         for ent, t in schema.items():
             if ent not in ("agents", "control", "ticket_output"):
@@ -823,7 +788,8 @@ def build_grants_by_role(owner, prefix, user_roles):
     if usr_agt:
         registries_and_assoc = (
             "environments", "profiles", "features", "profile_feature", "profile_env",
-            "scripts", "profile_script", "script_env", "users", "parameters", "script_param"
+            "scripts", "profile_script", "script_env", "users", "parameters", "script_param",
+            "upload_dirs",
         )
         for ent in registries_and_assoc:
             commands.append("GRANT SELECT ON {}.{} TO {};".format(
@@ -852,19 +818,8 @@ def build_grants_by_role(owner, prefix, user_roles):
             owner, schema["ticket_output"]["tabela"], usr_agt
         ))
 
-        # Entrada (CR-020b): o agente le o envio, marca a propria entrega e publica o retrato da pasta
-        commands.append("GRANT SELECT ON {}.{} TO {};".format(
-            owner, schema["input_upload"]["tabela"], usr_agt
-        ))
-        commands.append("GRANT SELECT, UPDATE ON {}.{} TO {};".format(
-            owner, schema["input_delivery"]["tabela"], usr_agt
-        ))
-        commands.append("GRANT SELECT, INSERT, UPDATE ON {}.{} TO {};".format(
-            owner, schema["input_listing"]["tabela"], usr_agt
-        ))
-
-        # Sequences do agente: tickets, respostas, agentes, auditoria, saida (CR-012) e retrato (CR-020b)
-        for ent in ("tickets", "ticket_answer", "agents", "audit", "ticket_output", "input_listing"):
+        # Sequences do agente: tickets, respostas, agentes, auditoria e saida (CR-012)
+        for ent in ("tickets", "ticket_answer", "agents", "audit", "ticket_output"):
             commands.append("GRANT SELECT ON {}.{} TO {};".format(
                 owner, schema[ent]["sequence"], usr_agt
             ))
@@ -1365,9 +1320,7 @@ def build_seed_script(owner, prefix, admin_login=None, admin_name=None, admin_pa
 
 
 ROLLBACK_ENTITY_ORDER = (
-    "input_delivery",
-    "input_listing",
-    "input_upload",
+    "upload_dirs",
     "ticket_output",
     "ticket_answer",
     "tickets",
@@ -1735,4 +1688,133 @@ def build_full_deploy_script(owner, prefix, lob_storage="SECUREFILE",
     ])
 
     return "\n".join(parts)
+
+
+def build_phase2_cleanup_script(owner, prefix):
+    """Script SQL idempotente (ASCII) de corte limpo da Fase 2 sobre esquema existente.
+
+    Executa:
+      1. DROP TABLE ... CASCADE CONSTRAINTS PURGE e DROP SEQUENCE das 3 estruturas legadas de Entrada
+         (input_delivery, input_listing, input_upload);
+      2. Remocao das funcionalidades obsoletas (UPLOAD_INPUT, FILES_UPLOAD, FILES_DOWNLOAD) em
+         profile_feature e features;
+      3. Criacao da tabela upload_dirs, sequence, trigger BI, PK/UK/CK/indice e comentarios;
+      4. MERGE das novas funcionalidades (UPLOAD_ACCESS, MANAGE_UPLOAD_DIRS) e vinculo ao ADMINISTRADOR.
+    """
+    sql_ident.validate_owner(owner)
+    sql_ident.validate_prefix(prefix)
+    owner_u = owner.upper()
+    schema = sql_ident.names(prefix)
+    upl = schema["upload_dirs"]
+    fea_tbl = "%s.%s" % (owner_u, schema["features"]["tabela"])
+    pfea_tbl = "%s.%s" % (owner_u, schema["profile_feature"]["tabela"])
+    prf_tbl = "%s.%s" % (owner_u, schema["profiles"]["tabela"])
+    seq_fea = "%s.%s" % (owner_u, schema["features"]["sequence"])
+    seq_pfea = "%s.%s" % (owner_u, schema["profile_feature"]["sequence"])
+
+    legacy_tables = ("input_delivery", "input_listing", "input_upload")
+    lines = [
+        "SET DEFINE OFF;",
+        "SET SERVEROUTPUT ON;",
+        "WHENEVER SQLERROR EXIT FAILURE ROLLBACK;",
+        "WHENEVER OSERROR EXIT FAILURE ROLLBACK;",
+        "",
+        "-- ==============================================================================",
+        "-- FASE 2 (CORTE LIMPO): REMOCAO DE ENTRADAS LEGADAS E CRIACAO DE UPLOAD_DIRS",
+        "-- Owner: %s | Prefixo: %s" % (owner_u, prefix),
+        "-- ==============================================================================",
+        "",
+        "PROMPT 1/4 Removendo tabelas e sequences legadas de Entradas...",
+    ]
+    for ent in legacy_tables:
+        tname = "%s.%s%s" % (owner_u, prefix, ent)
+        sname = "%s.sq_%s%s" % (owner_u, prefix, ent)
+        lines.extend([
+            "BEGIN",
+            "    EXECUTE IMMEDIATE 'DROP TABLE %s CASCADE CONSTRAINTS PURGE';" % tname,
+            "EXCEPTION WHEN OTHERS THEN",
+            "    IF SQLCODE != -942 THEN RAISE; END IF;",
+            "END;",
+            "/",
+            "BEGIN",
+            "    EXECUTE IMMEDIATE 'DROP SEQUENCE %s';" % sname,
+            "EXCEPTION WHEN OTHERS THEN",
+            "    IF SQLCODE != -2289 THEN RAISE; END IF;",
+            "END;",
+            "/",
+        ])
+
+    lines.extend([
+        "",
+        "PROMPT 2/4 Removendo permissoes legadas (UPLOAD_INPUT, FILES_UPLOAD, FILES_DOWNLOAD)...",
+        "DELETE FROM %s WHERE feature_id IN (" % pfea_tbl,
+        "    SELECT id FROM %s WHERE code IN ('UPLOAD_INPUT', 'FILES_UPLOAD', 'FILES_DOWNLOAD')" % fea_tbl,
+        ");",
+        "DELETE FROM %s WHERE code IN ('UPLOAD_INPUT', 'FILES_UPLOAD', 'FILES_DOWNLOAD');" % fea_tbl,
+        "",
+        "PROMPT 3/4 Criando tabela, sequence, constraints e comentarios de upload_dirs...",
+    ])
+
+    for item in build_ddl_statements(owner_u, prefix, lob_storage="SECUREFILE"):
+        if item.entity == "upload_dirs":
+            sql_stmt = item.sql.rstrip()
+            if item.kind in ("TRIGGER_BI", "TRIGGER_BU"):
+                lines.append(sql_stmt)
+                lines.append("/")
+            else:
+                if not sql_stmt.endswith(";"):
+                    sql_stmt += ";"
+                lines.append(sql_stmt)
+            lines.append("")
+    upl_ref = "%s.%s" % (owner_u, upl["tabela"])
+    for comment_sql in build_comment_statements(owner_u, prefix):
+        if upl_ref in comment_sql:
+            cstmt = comment_sql.rstrip()
+            if not cstmt.endswith(";"):
+                cstmt += ";"
+            lines.append(cstmt)
+    lines.append("")
+
+    lines.extend([
+        "PROMPT 4/4 Cadastrando funcionalidades UPLOAD_ACCESS e MANAGE_UPLOAD_DIRS...",
+    ])
+    for mod, code, name, desc in FEATURE_CATALOG:
+        if code not in ("UPLOAD_ACCESS", "MANAGE_UPLOAD_DIRS"):
+            continue
+        lines.extend([
+            "MERGE INTO %s tgt" % fea_tbl,
+            "USING (SELECT '%s' AS code FROM DUAL) src" % code,
+            "ON (tgt.code = src.code)",
+            "WHEN MATCHED THEN UPDATE SET",
+            "    tgt.name = '%s'," % _escape_sql(name),
+            "    tgt.module = '%s'," % _escape_sql(mod),
+            "    tgt.description = '%s'," % _escape_sql(desc),
+            "    tgt.active = 'Y',",
+            "    tgt.updated_at = SYSDATE,",
+            "    tgt.updated_by = 'SYSTEM:seed'",
+            "WHEN NOT MATCHED THEN INSERT",
+            "    (id, code, name, module, description, active, created_at, created_by)",
+            "VALUES",
+            "    (%s.NEXTVAL, '%s', '%s', '%s', '%s', 'Y', SYSDATE, 'SYSTEM:seed');" % (
+                seq_fea, _escape_sql(code), _escape_sql(name), _escape_sql(mod), _escape_sql(desc),
+            ),
+            "",
+            "INSERT INTO %s (id, profile_id, feature_id, created_at, created_by)" % pfea_tbl,
+            "SELECT %s.NEXTVAL, p.id, f.id, SYSDATE, 'SYSTEM:seed'" % seq_pfea,
+            "FROM %s p, %s f" % (prf_tbl, fea_tbl),
+            "WHERE p.name = 'ADMINISTRADOR' AND f.code = '%s'" % code,
+            "  AND NOT EXISTS (",
+            "      SELECT 1 FROM %s pf WHERE pf.profile_id = p.id AND pf.feature_id = f.id" % pfea_tbl,
+            "  );",
+            "",
+        ])
+
+    lines.extend([
+        "COMMIT;",
+        "PROMPT Corte limpo da Fase 2 (%s) concluido com sucesso!" % upl["tabela"],
+        "EXIT;",
+        "",
+    ])
+    return ascii_sql("\n".join(lines))
+
 

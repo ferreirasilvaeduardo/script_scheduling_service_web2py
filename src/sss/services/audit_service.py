@@ -28,8 +28,8 @@ ACTIONS = (
     "TICKET_CREATE", "TICKET_CANCEL", "TICKET_RERUN",
     "CREATE", "UPDATE", "DEACTIVATE", "PERM_UPDATE",
     "SCHEDULE_PAUSE", "AGENT_START", "AGENT_STOP", "PURGE",
-    "AUDIT_EXPORT", "SCHEMA_MIGRATE", "OUTPUT_DOWNLOAD", "INPUT_UPLOAD", "INPUT_DELIVERY",
-    "FILES_UPLOAD", "FILES_DOWNLOAD",  # CR-037: pasta de arquivos so em disco
+    "AUDIT_EXPORT", "SCHEMA_MIGRATE", "OUTPUT_DOWNLOAD",
+    "UPLOAD_FILE", "UPLOAD_MKDIR", "UPLOAD_DOWNLOAD", "UPLOAD_DELETE",
 )
 # Nomes simples das acoes e entidades na tela (CR-018b); o CSV e o banco continuam com os codigos.
 ACTION_LABELS = {
@@ -39,16 +39,17 @@ ACTION_LABELS = {
     "DEACTIVATE": u"Desativação", "PERM_UPDATE": u"Permissões do perfil", "SCHEDULE_PAUSE": u"Regra pausada",
     "AGENT_START": u"Agente iniciado", "AGENT_STOP": u"Agente parado", "PURGE": u"Limpeza por retenção",
     "AUDIT_EXPORT": u"Exportação da auditoria", "SCHEMA_MIGRATE": u"Atualização do esquema",
-    "OUTPUT_DOWNLOAD": u"Download de saída", "INPUT_UPLOAD": u"Envio para a entrada",
-    "INPUT_DELIVERY": u"Entrega na entrada",
-    "FILES_UPLOAD": u"Envio para a pasta de arquivos", "FILES_DOWNLOAD": u"Download da pasta de arquivos",
+    "OUTPUT_DOWNLOAD": u"Download de saída",
+    "UPLOAD_FILE": u"Envio de arquivo (Upload)",
+    "UPLOAD_MKDIR": u"Criação de pasta (Upload)",
+    "UPLOAD_DOWNLOAD": u"Download (Upload)",
+    "UPLOAD_DELETE": u"Exclusão (Upload)",
 }
 ENTITY_LABELS = {
     "tbsss_schedules": u"Regras de agendamento", "tbsss_agents": u"Agentes", "tbsss_environments": u"Ambientes",
     "tbsss_audit": u"Auditoria", "tbsss_control": u"Controle do esquema", "tbsss_parameters": u"Parâmetros",
     "tbsss_profiles": u"Perfis", "tbsss_scripts": u"Scripts", "tbsss_tickets": u"Tickets",
-    "tbsss_users": u"Usuários", "tbsss_input_upload": u"Envios para a entrada",
-    "files": u"Pasta de arquivos",
+    "tbsss_users": u"Usuários", "tbsss_upload_dirs": u"Diretórios de Upload",
 }
 
 
@@ -67,8 +68,8 @@ AUDIT_ENTITY = "tbsss_audit"
 
 ENTITIES = (
     "tbsss_schedules", "tbsss_agents", "tbsss_environments", "tbsss_audit", "tbsss_control",
-    "tbsss_parameters", "tbsss_profiles", "tbsss_scripts", "tbsss_tickets", "tbsss_users", "tbsss_input_upload",
-    "files",  # CR-037: Pasta de Arquivos (so em disco, sem tabela e sem entity_id)
+    "tbsss_parameters", "tbsss_profiles", "tbsss_scripts", "tbsss_tickets", "tbsss_users",
+    "tbsss_upload_dirs",
 )
 
 # Rota da tela de cada entidade e funcionalidade exigida para exibir o link (decisao D6 do F6.1).
@@ -81,6 +82,7 @@ ENTITY_SCREENS = {
     "tbsss_environments": ("admin_environments", "form", "MANAGE_ENVIRONMENTS"),
     "tbsss_scripts": ("admin_scripts", "form", "MANAGE_SCRIPTS"),
     "tbsss_parameters": ("admin_parameters", "form", "MANAGE_PARAMETERS"),
+    "tbsss_upload_dirs": ("admin_upload_dirs", "form", "MANAGE_UPLOAD_DIRS"),
 }
 
 MAX_LENGTH = 100

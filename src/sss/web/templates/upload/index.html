@@ -1,0 +1,215 @@
+{{extend 'layout.html'}}
+{{
+_icons = URL('static', 'img/icons.svg')
+_dirs = view['directories'] if view else []
+_sel = view['selected'] if view else None
+_sub = view['subpath'] if view else ''
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">Upload</h1>
+    <p class="sss-page-sub">Explorador de arquivos em disco (sem gravação em banco). Todos os diretórios ativos ficam disponíveis nos scripts via <code>SSS_UPLOAD_DIRS</code> e <code>SSS_UPLOAD_&lt;CÓDIGO&gt;_DIR</code> no <code>sss_context.env</code>.</p>
+  </div>
+</div>
+
+{{if error:}}
+<div class="alert alert-danger sss-alert" role="alert">
+  <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=_icons}}#icon-alert"></use></svg>
+  <span>{{=error}}</span>
+</div>
+{{pass}}
+
+{{if view and not _dirs:}}
+<section class="sss-card">
+  <div class="sss-card-body">
+    <p class="mb-0">Nenhum diretório de Upload ativo está cadastrado. Peça a um administrador para cadastrar os diretórios em <strong>Administração → Diretórios de Upload</strong>.</p>
+  </div>
+</section>
+{{elif view and _sel:}}
+<div data-component="uploadExplorer">
+  <section class="sss-card mb-3" aria-label="Seleção de diretório">
+    <div class="sss-card-body">
+      <form method="get" action="{{=URL(c='upload', f='index')}}" class="d-flex flex-wrap align-items-end gap-2">
+        <div>
+          <label class="form-label mb-1" for="upload-dir-select">Diretório ativo</label>
+          <select id="upload-dir-select" name="dir_id" class="form-select form-select-sm">
+            {{for _d in _dirs:}}
+            <option value="{{=_d['id']}}"{{if _d['id'] == _sel['id']:}} selected{{pass}}>{{=_d['name']}} ({{=_d['code']}})</option>
+            {{pass}}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-sm btn-outline-primary">Abrir diretório</button>
+        <div class="ms-auto small text-muted">
+          Variável no contexto: <code>SSS_UPLOAD_{{=_sel['code']}}_DIR</code> · Caminho: <code>{{=_sel['path']}}</code>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  {{if view.get('dir_error'):}}
+  <div class="alert alert-warning sss-alert" role="alert">
+    <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=_icons}}#icon-alert"></use></svg>
+    <span>{{=view['dir_error']}}</span>
+  </div>
+  {{pass}}
+
+  <section class="sss-card mb-3" aria-label="Navegação e ações">
+    <div class="sss-card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <nav aria-label="Caminho atual (Breadcrumb)">
+        <ol class="breadcrumb mb-0">
+          {{for _idx, _bc in enumerate(view['breadcrumbs']):}}
+          {{_is_last = (_idx == len(view['breadcrumbs']) - 1)}}
+          <li class="breadcrumb-item{{if _is_last:}} active{{pass}}"{{if _is_last:}} aria-current="page"{{pass}}>
+            {{if _is_last:}}
+            <span>{{=_bc['label']}}</span>
+            {{else:}}
+            <a href="{{=URL(c='upload', f='index', vars=dict(dir_id=_sel['id'], subpath=_bc['subpath']))}}">{{=_bc['label']}}</a>
+            {{pass}}
+          </li>
+          {{pass}}
+        </ol>
+      </nav>
+      <div class="d-flex flex-wrap gap-2">
+        {{if view.get('parent_subpath') is not None:}}
+        <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='upload', f='index', vars=dict(dir_id=_sel['id'], subpath=view['parent_subpath']))}}">Subir um nível</a>
+        {{pass}}
+        {{if view['can_upload']:}}
+        <button type="button" class="btn btn-sm btn-outline-primary" data-ref="mkdirTrigger" data-action="open-mkdir">Nova Pasta</button>
+        {{pass}}
+        {{if view['can_download']:}}
+        <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='upload', f='download_zip', vars=dict(dir_id=_sel['id'], subpath=_sub))}}">Baixar pasta (.zip)</a>
+        {{pass}}
+      </div>
+    </div>
+  </section>
+
+  {{if view['can_upload']:}}
+  <section class="sss-card mb-3" aria-label="Enviar arquivo">
+    <div class="sss-card-body">
+      <form method="post" action="{{=URL(c='upload', f='send')}}" enctype="multipart/form-data" data-ref="uploadForm" class="d-flex flex-wrap align-items-end gap-3">
+        {{=csrf_field()}}
+        <input type="hidden" name="dir_id" value="{{=_sel['id']}}">
+        <input type="hidden" name="subpath" value="{{=_sub}}">
+        <div>
+          <label class="form-label mb-1" for="upload-file-input">Enviar arquivo para esta pasta (limite: {{=view['max_size_mb']}} MiB)</label>
+          <input id="upload-file-input" type="file" name="file" class="form-control form-control-sm" required>
+        </div>
+        <div class="form-check mb-1">
+          <input class="form-check-input" type="checkbox" id="upload-replace" name="replace" value="Y" data-ref="replace">
+          <label class="form-check-label" for="upload-replace">Substituir se já existir</label>
+        </div>
+        <button type="submit" class="btn btn-sm btn-primary" data-ref="uploadSubmit">Enviar arquivo</button>
+      </form>
+    </div>
+  </section>
+  {{pass}}
+
+  <section class="sss-card" aria-label="Conteúdo da pasta">
+    <div class="sss-card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+          <thead>
+            <tr>
+              <th>Nome</th>
+              <th>Tipo</th>
+              <th>Tamanho</th>
+              <th>Modificado em</th>
+              <th class="text-end">Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{if not view['folders'] and not view['files']:}}
+            <tr>
+              <td colspan="5" class="text-center text-muted py-3">Esta pasta está vazia.</td>
+            </tr>
+            {{pass}}
+            {{for _f in view['folders']:}}
+            <tr>
+              <td>
+                <svg class="sss-icon me-1" aria-hidden="true" focusable="false"><use href="{{=_icons}}#icon-folder"></use></svg>
+                <a href="{{=URL(c='upload', f='index', vars=dict(dir_id=_sel['id'], subpath=_f['subpath']))}}">{{=_f['name']}}</a>
+              </td>
+              <td>Pasta</td>
+              <td>—</td>
+              <td class="sss-mono">{{=_f['mtime']}}</td>
+              <td class="text-end">
+                {{if view['can_download']:}}
+                <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='upload', f='download_zip', vars=dict(dir_id=_sel['id'], subpath=_f['subpath']))}}">Baixar .zip</a>
+                {{pass}}
+                {{if view['can_delete']:}}
+                <button type="button" class="btn btn-sm btn-outline-danger" data-action="open-delete" data-name="{{=_f['name']}}" data-kind="pasta">Excluir</button>
+                {{pass}}
+              </td>
+            </tr>
+            {{pass}}
+            {{for _ar in view['files']:}}
+            <tr>
+              <td>
+                <svg class="sss-icon me-1" aria-hidden="true" focusable="false"><use href="{{=_icons}}#icon-file-code"></use></svg>
+                <span class="sss-mono">{{=_ar['name']}}</span>
+              </td>
+              <td>Arquivo</td>
+              <td class="sss-mono">{{=_ar['size_label']}}</td>
+              <td class="sss-mono">{{=_ar['mtime']}}</td>
+              <td class="text-end">
+                {{if view['can_download']:}}
+                <a class="btn btn-sm btn-outline-primary" href="{{=URL(c='upload', f='download', vars=dict(dir_id=_sel['id'], subpath=_sub, name=_ar['name']))}}">Baixar</a>
+                {{pass}}
+                {{if view['can_delete']:}}
+                <button type="button" class="btn btn-sm btn-outline-danger" data-action="open-delete" data-name="{{=_ar['name']}}" data-kind="arquivo">Excluir</button>
+                {{pass}}
+              </td>
+            </tr>
+            {{pass}}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <div class="sss-modal-backdrop" data-ref="replaceBackdrop" hidden></div>
+  <div class="sss-modal" role="dialog" aria-modal="true" aria-labelledby="upload-replace-title" data-ref="replaceModal" hidden>
+    <h2 class="sss-modal-title" id="upload-replace-title">Confirmar sobrescrita</h2>
+    <p>Se já existir um arquivo com o mesmo nome nesta pasta, ele será substituído atomicamente pelo novo conteúdo.</p>
+    <div class="sss-modal-actions">
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-ref="replaceCancel" data-action="close-replace">Cancelar</button>
+      <button type="button" class="btn btn-sm btn-danger" data-action="confirm-replace">Sim, substituir arquivo</button>
+    </div>
+  </div>
+
+  <div class="sss-modal-backdrop" data-ref="mkdirBackdrop" hidden></div>
+  <div class="sss-modal" role="dialog" aria-modal="true" aria-labelledby="upload-mkdir-title" data-ref="mkdirModal" hidden>
+    <h2 class="sss-modal-title" id="upload-mkdir-title">Criar nova pasta</h2>
+    <form method="post" action="{{=URL(c='upload', f='mkdir')}}" autocomplete="off">
+      {{=csrf_field()}}
+      <input type="hidden" name="dir_id" value="{{=_sel['id']}}">
+      <input type="hidden" name="subpath" value="{{=_sub}}">
+      <div class="mb-3">
+        <label class="form-label" for="mkdir-name">Nome da pasta</label>
+        <input id="mkdir-name" type="text" name="folder_name" class="form-control" maxlength="255" required data-ref="mkdirInput">
+        <div class="form-text">Não use barras (/ ou \) nem pontos isolados (. ou ..).</div>
+      </div>
+      <div class="sss-modal-actions">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-action="close-mkdir">Cancelar</button>
+        <button type="submit" class="btn btn-sm btn-primary">Criar pasta</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="sss-modal-backdrop" data-ref="deleteBackdrop" hidden></div>
+  <div class="sss-modal" role="dialog" aria-modal="true" aria-labelledby="upload-delete-title" data-ref="deleteModal" hidden>
+    <h2 class="sss-modal-title" id="upload-delete-title">Confirmar exclusão</h2>
+    <p data-ref="deleteMessage"></p>
+    <form method="post" action="{{=URL(c='upload', f='delete')}}">
+      {{=csrf_field()}}
+      <input type="hidden" name="dir_id" value="{{=_sel['id']}}">
+      <input type="hidden" name="subpath" value="{{=_sub}}">
+      <input type="hidden" name="name" value="" data-ref="deleteName">
+      <div class="sss-modal-actions">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-ref="deleteCancel" data-action="close-delete">Cancelar</button>
+        <button type="submit" class="btn btn-sm btn-danger">Sim, excluir definitivamente</button>
+      </div>
+    </form>
+  </div>
+</div>
+{{pass}}

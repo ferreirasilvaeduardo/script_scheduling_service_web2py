@@ -1,0 +1,76 @@
+{{extend 'layout.html'}}
+{{
+_opt_active = [('', 'Todos'), ('Y', 'Ativos'), ('N', 'Inativos')]
+filters = {
+    'id': 'filter-upload-dirs',
+    'url_base': ('admin_upload_dirs', 'index'),
+    'keep': {'size': size},
+    'fields': [
+        {'name': 'code', 'label': u'Código', 'kind': 'text', 'value': active_filters.get('code')},
+        {'name': 'name', 'label': 'Nome', 'kind': 'text', 'value': active_filters.get('name')},
+        {'name': 'active', 'label': u'Situação', 'kind': 'select', 'value': active_filters.get('active'), 'options': _opt_active},
+    ],
+}
+_rows = []
+for _d in result['items']:
+    _perms = []
+    if _d.get('allow_upload') == 'Y':
+        _perms.append('Upload')
+    pass
+    if _d.get('allow_download') == 'Y':
+        _perms.append('Download')
+    pass
+    if _d.get('allow_delete') == 'Y':
+        _perms.append(u'Exclusão')
+    pass
+    _rows.append({
+        'code': _d['code'],
+        'name': _d['name'],
+        'path': _d['path'],
+        'perms': ', '.join(_perms) if _perms else u'Somente leitura',
+        'active': _d['active'],
+        'action': {
+            'href': URL(c='admin_upload_dirs', f='form', args=[_d['id']]),
+            'label': 'Editar',
+            'description': u'Editar diretório %s' % _d['code'],
+        },
+    })
+pass
+table = {
+    'caption': u'Diretórios de Upload cadastrados',
+    'error': error,
+    'rows': _rows,
+    'empty_message': u'Nenhum diretório de Upload cadastrado.',
+    'columns': [
+        {'key': 'code', 'label': u'Código', 'kind': 'mono'},
+        {'key': 'name', 'label': 'Nome'},
+        {'key': 'path', 'label': 'Caminho em disco', 'kind': 'mono'},
+        {'key': 'perms', 'label': u'Operações'},
+        {'key': 'active', 'label': u'Situação', 'kind': 'active'},
+        {'key': 'action', 'label': u'Ações', 'kind': 'action'},
+    ],
+}
+page = result['page']
+total = result['total']
+total_capped = result.get('total_capped', False)
+page_count = len(result['items'])
+url_base = ('admin_upload_dirs', 'index')
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">Diretórios de Upload</h1>
+    <p class="sss-page-sub">Pastas físicas no servidor disponíveis no explorador <strong>Upload</strong> e injetadas em <code>sss_context.env</code> como <code>SSS_UPLOAD_DIRS</code> e <code>SSS_UPLOAD_&lt;CÓDIGO&gt;_DIR</code>.</p>
+  </div>
+  <div class="sss-actions">
+    <a class="btn btn-sm btn-primary" href="{{=URL(c='admin_upload_dirs', f='form')}}">Novo diretório</a>
+  </div>
+</div>
+
+<section class="sss-card" aria-label="Filtros">
+  {{include 'components/filters.html'}}
+</section>
+
+<section class="sss-card" aria-label="Diretórios de Upload">
+  {{include 'components/table.html'}}
+  {{include 'components/pagination.html'}}
+</section>

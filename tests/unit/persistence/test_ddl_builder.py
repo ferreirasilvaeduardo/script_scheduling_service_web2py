@@ -68,10 +68,10 @@ class TestDdlBuilder(unittest.TestCase):
     def test_triggers_bi_e_bu_literais(self):
         """Valida que toda trigger _bi segue o template do AGENTS §4.2 e _bu aplica imutabilidade."""
         triggers = [item for item in self.statements if item.kind == "TRIGGER"]
-        self.assertEqual(len(triggers), 23, "Devem existir 21 triggers _bi e 2 _bu")
+        self.assertEqual(len(triggers), 21, "Devem existir 19 triggers _bi e 2 _bu")
 
         bi_triggers = [t for t in triggers if t.name.endswith("_bi")]
-        self.assertEqual(len(bi_triggers), 21)
+        self.assertEqual(len(bi_triggers), 19)
 
         template_expected = (
             "BEGIN\n"
@@ -595,17 +595,17 @@ class TestDdlSeedAndRollback(unittest.TestCase):
         self.assertIn("COMMIT;", sql_seed)
 
     def test_gerar_script_rollback(self):
-        """Script de rollback contem drop de 23 triggers, 21 tabelas CASCADE PURGE e 21 sequences."""
+        """Script de rollback contem drop de 21 triggers, 19 tabelas CASCADE PURGE e 19 sequences."""
         sql_rb = ddl_builder.build_rollback_script(self.owner, self.prefixo)
 
-        # 23 triggers
-        self.assertEqual(sql_rb.count("DROP TRIGGER openrisow.tr_"), 23)
+        # 21 triggers
+        self.assertEqual(sql_rb.count("DROP TRIGGER openrisow.tr_"), 21)
 
-        # 21 tabelas
-        self.assertEqual(sql_rb.count("CASCADE CONSTRAINTS PURGE;"), 21)
+        # 19 tabelas
+        self.assertEqual(sql_rb.count("CASCADE CONSTRAINTS PURGE;"), 19)
 
-        # 21 sequences
-        self.assertEqual(sql_rb.count("DROP SEQUENCE openrisow.sq_"), 21)
+        # 19 sequences
+        self.assertEqual(sql_rb.count("DROP SEQUENCE openrisow.sq_"), 19)
 
         # Ordem de remocao: ticket_answer e tickets antes de ambientes e perfis
         pos_tck = sql_rb.index("DROP TABLE openrisow.tbsss_tickets")

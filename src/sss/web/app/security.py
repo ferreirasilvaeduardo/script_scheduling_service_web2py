@@ -27,8 +27,9 @@ from . import context
 from .context import URL, request, response, session
 
 LOGIN = ("default", "login")
-# CR-020d: folga do formulario multipart sobre o maior envio da tela de Entrada.
+# Folga do formulario multipart sobre o maior envio HTTP e limite padrao de POSTs comuns.
 POST_MARGIN_BYTES = 65536
+DEFAULT_POST_MAX_BYTES = 10 * 1024 * 1024
 _SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
@@ -54,20 +55,20 @@ def log() -> logging.Logger:
 
 
 def max_body_bytes() -> int:
-    """Maior corpo de POST aceito pelo nucleo: o maior envio (Entrada ou pasta de arquivos) mais a
-    folga do multipart. O limite de cada rota fica em body_limit (o _check_size recusa antes de ler
-    o corpo)."""
-    web = app_context.require_config().web
-    return max(web.input_upload_max_bytes, web.files_upload_max_bytes) + POST_MARGIN_BYTES
+    """Maior corpo de POST aceito pelo nucleo: teto do modulo Upload ([storage] upload_max_size_mb)
+    mais a folga do multipart. O limite de cada rota fica em body_limit (_check_size recusa com 413
+    antes de ler o corpo)."""
+    cfg = app_context.require_config()
+    return max(DEFAULT_POST_MAX_BYTES, sss_config.upload_max_size_bytes(cfg)) + POST_MARGIN_BYTES
 
 
 def body_limit(controller: str, function: str, logged: bool = True) -> int:
-    """CR-037 (D6): so o envio a pasta de arquivos tem o limite grande, e so com sessao logada (sem
-    login, o corpo grande nao chega a ser gravado no temporario); o resto, o da Entrada."""
-    web = app_context.require_config().web
-    if logged and (controller, function) == ("files", "upload"):
-        return web.files_upload_max_bytes + POST_MARGIN_BYTES
-    return web.input_upload_max_bytes + POST_MARGIN_BYTES
+    """So o envio no modulo Upload (upload/send) com sessao logada usa upload_max_size_mb;
+    as demais rotas usam DEFAULT_POST_MAX_BYTES."""
+    cfg = app_context.require_config()
+    if logged and (controller, function) == ("upload", "send"):
+        return sss_config.upload_max_size_bytes(cfg) + POST_MARGIN_BYTES
+    return DEFAULT_POST_MAX_BYTES + POST_MARGIN_BYTES
 
 
 def upload_dir(cfg: Any) -> str:

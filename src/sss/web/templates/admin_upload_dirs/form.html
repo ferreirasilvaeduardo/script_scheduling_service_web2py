@@ -1,0 +1,101 @@
+{{extend 'layout.html'}}
+{{
+from sss.ui import ui_helpers
+_new = not item.get('id')
+_state = ui_helpers.active_info(item.get('active'))
+_fields = [
+    {
+        'name': 'code',
+        'label': u'Código (POSIX)',
+        'value': item.get('code'),
+        'error': errors.get('code'),
+        'required': True,
+        'maxlength': 30,
+        'help': u'De 2 a 30 caracteres: inicie com letra maiúscula e use A-Z, 0-9 ou _ (ex.: CARGA_FISCAL). Gera SSS_UPLOAD_<CÓDIGO>_DIR no sss_context.env.',
+    },
+    {
+        'name': 'name',
+        'label': u'Nome de exibição',
+        'value': item.get('name'),
+        'error': errors.get('name'),
+        'required': True,
+        'maxlength': 80,
+        'help': u'Nome amigável mostrado no seletor da tela Upload (ex.: Carga Fiscal).',
+    },
+    {
+        'name': 'path',
+        'label': u'Caminho físico no servidor',
+        'value': item.get('path'),
+        'error': errors.get('path'),
+        'required': True,
+        'maxlength': 500,
+        'help': u'Caminho absoluto no servidor ou subpasta relativa à raiz configurada (%s). A pasta precisa já existir fisicamente no disco.' % (item.get('shared_base_dir') or 'var/shared'),
+    },
+]
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">
+      {{if _new:}}Novo diretório de Upload{{else:}}Diretório <span class="sss-mono">{{=item['code']}}</span>
+      <span class="sss-status {{=_state['css_class']}}">
+        <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=URL('static', 'img/icons.svg')}}#{{=_state['icon']}}"></use></svg>
+        <span>{{=_state['label']}}</span>
+      </span>{{pass}}
+    </h1>
+  </div>
+  <div class="sss-actions">
+    <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_upload_dirs', f='index')}}">Voltar à lista</a>
+  </div>
+</div>
+
+<section class="sss-card" aria-labelledby="title-upload-dir-form">
+  <h2 class="sss-card-title" id="title-upload-dir-form">Dados do diretório</h2>
+  <form class="sss-card-body" method="post" action="{{=URL(c='admin_upload_dirs', f='save')}}" autocomplete="off">
+    {{=csrf_field()}}
+    {{if not _new:}}
+    <input type="hidden" name="id" value="{{=item['id']}}">
+    <input type="hidden" name="version" value="{{=item['version']}}">
+    {{pass}}
+    {{if general_error:}}
+    <div class="alert alert-danger sss-alert" role="alert">
+      <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=URL('static', 'img/icons.svg')}}#icon-alert"></use></svg>
+      <span>{{=general_error}}</span>
+    </div>
+    {{pass}}
+    {{for field in _fields:}}
+    {{include 'components/form_field.html'}}
+    {{pass}}
+
+    <fieldset class="mb-3">
+      <legend class="form-label">Operações permitidas no explorador</legend>
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="field-allow_upload" name="allow_upload" value="Y"{{if item.get('allow_upload') == 'Y':}} checked{{pass}}>
+        <label class="form-check-label" for="field-allow_upload">Permitir envio de arquivos e criação de pastas (Upload)</label>
+      </div>
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="field-allow_download" name="allow_download" value="Y"{{if item.get('allow_download') == 'Y':}} checked{{pass}}>
+        <label class="form-check-label" for="field-allow_download">Permitir download de arquivos e pastas em .zip (Download)</label>
+      </div>
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="field-allow_delete" name="allow_delete" value="Y"{{if item.get('allow_delete') == 'Y':}} checked{{pass}}>
+        <label class="form-check-label" for="field-allow_delete">Permitir exclusão de arquivos e subpastas (Exclusão)</label>
+      </div>
+      {{if not _new:}}
+      <div class="form-check mt-2">
+        <input class="form-check-input" type="checkbox" id="field-active" name="active" value="Y"{{if item.get('active') == 'Y':}} checked{{pass}}>
+        <label class="form-check-label" for="field-active">Diretório ativo (visível no explorador e injetado em SSS_UPLOAD_DIRS)</label>
+      </div>
+      {{pass}}
+    </fieldset>
+
+    <div class="sss-form-actions">
+      <button type="submit" class="btn btn-primary">{{='Incluir diretório' if _new else u'Salvar alterações'}}</button>
+      <a class="btn btn-outline-secondary" href="{{=URL(c='admin_upload_dirs', f='index')}}">Cancelar</a>
+    </div>
+  </form>
+</section>
+
+{{if not _new and item.get('record'):}}
+{{record = item['record']}}
+{{include 'components/record.html'}}
+{{pass}}

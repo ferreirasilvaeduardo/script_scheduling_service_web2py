@@ -17,7 +17,7 @@ from sss.scheduler import output_phase
 from tests.support._output_memory import RepoOutputMemory
 from sss.persistence.oracle import scheduler_output
 
-AGENT = "srv-t"
+AGENT = "agente_t"
 
 
 class _Conn(object):
@@ -131,11 +131,11 @@ class TestStateMachine(unittest.TestCase):
                 self.assertEqual(self.repo.rows[7]["state"], expected[0])
                 self.assertFalse(output_phase.should_remove_dir(self.output), "a pasta fica no disco")
         self.assertEqual(output_phase.log_line(self.output, AGENT, 10, 1048576),
-                         "saida nao empacotada: falha (agente srv-t)")
+                         "saida nao empacotada: falha (agente agente_t)")
         s = output_phase.Output(7, "/s", "c/2026/10/20/14/05/ticket_7", self.work)
         s.result, s.reason = output_phase.EXCEEDED, "BYTES"
         self.assertEqual(output_phase.log_line(s, AGENT, 1000, 20 * 1024 * 1024),
-                         "saida nao empacotada: excede o limite de 20 MiB (agente srv-t)")
+                         "saida nao empacotada: excede o limite de 20 MiB (agente agente_t)")
         s.reason = "FILES"
         self.assertIn("1000 arquivos", output_phase.log_line(s, AGENT, 1000, 20 * 1024 * 1024))
 
@@ -249,7 +249,8 @@ class TestLoopWithOutput(tsc._Base):
         self.assertEqual(sorted(z.namelist()), ["r.txt", "sub/y.csv"])
         self.assertIsNone(self._ticket_dir(tid), "pasta removida depois do zip gravado")
         self.assertNotIn("saida nao empacotada", self.db.tickets[tid]["log"])
-        self.assertFalse(os.path.exists(os.path.join(self.work, "ticket_%d" % tid)), "work_dir limpo no fim")
+        self.assertTrue(os.path.isdir(os.path.join(self.work, "ticket_%d" % tid)),
+                        "Fase 2: work_dir preservado apos o fim do ticket")
 
     def test_sem_arquivos_nada_e_gravado(self):
         tid = self.db.ticket(self.db.script(self._WITH_CTX + "echo \"[$SSS_OUTPUT_DIR]\"\n"))
@@ -269,7 +270,7 @@ class TestLoopWithOutput(tsc._Base):
         self.assertEqual(self.final(tid), ("FAILED", "EXIT_ERROR", 3), "o resultado do script prevalece")
         self.assertEqual((self.repo_output.rows[tid]["state"], self.repo_output.rows[tid]["reason"]),
                          ("EXCEEDED", "FILES"))
-        self.assertIn("[SSS] saida nao empacotada: excede o limite de 5 arquivos (agente srv-t)\n",
+        self.assertIn("[SSS] saida nao empacotada: excede o limite de 5 arquivos (agente agente_t)\n",
                       self.db.tickets[tid]["log"])
         dir_value = self._ticket_dir(tid)
         self.assertEqual(len(os.listdir(dir_value)), 6, "a pasta fica no disco do agente")
@@ -300,7 +301,7 @@ class TestLoopWithOutput(tsc._Base):
             self.ag.stop_all("TERMINATE")
         self.assertEqual(self.ag.outputs, {})
         self.assertIsNotNone(self._ticket_dir(tid), "pasta fica no disco")
-        self.assertEqual(self.repo_output.fail_agent_writing(None, "srv-t"), 1)
+        self.assertEqual(self.repo_output.fail_agent_writing(None, "agente_t"), 1)
         self.assertEqual(self.repo_output.rows[tid]["state"], "FAILED")
 
 

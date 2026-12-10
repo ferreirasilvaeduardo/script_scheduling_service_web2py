@@ -26,12 +26,12 @@ SSS_CONNECTION_VAR = "SSS_ENVIRONMENT_CONNECTION"
 CONTEXT_FILE_VAR = "SSS_CONTEXT_FILE"
 CONTEXT_FILENAME = "sss_context.env"
 PARAM_ENV_PREFIX = "SSS_PARAM_"
-SHARED_ENV_PREFIX = "SSS_SHARED_"
-SHARED_DIRS_VAR = "SSS_SHARED_DIRS"
+UPLOAD_ENV_PREFIX = "SSS_UPLOAD_"
+UPLOAD_DIRS_VAR = "SSS_UPLOAD_DIRS"
 _DATE_FMT = "%Y-%m-%d %H:%M:%S"
 PLATFORMS = ("LINUX", "UNIX")
 _RE_ENV_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_RE_SHARED_CODE = re.compile(r"[^A-Za-z0-9_]+")
+_RE_UPLOAD_CODE = re.compile(r"[A-Z][A-Z0-9_]{1,29}")
 _FORBIDDEN_TEXT_CHARS = ("\x00", "\n", "\r")
 
 
@@ -134,29 +134,37 @@ def _inject_sensitive_params(env, snap):
             env[param_env_name(code)] = value
 
 
-def _add_shared_dirs(context_vars, shared_dirs):
-    if not shared_dirs:
+def _add_upload_dirs(context_vars, upload_dirs):
+    """Adiciona SSS_UPLOAD_DIRS e SSS_UPLOAD_<CODE>_DIR ordenados por CODE (Fase 2)."""
+    if not upload_dirs:
         return
-    added_codes = []
-    for raw_code in sorted(shared_dirs):
-        raw_path = shared_dirs[raw_code]
+    if isinstance(upload_dirs, dict):
+        items = [(k, v) for k, v in upload_dirs.items()]
+    else:
+        items = [(d["code"], d["path"]) for d in upload_dirs]
+    normalized = []
+    seen = set()
+    for raw_code, raw_path in items:
         if raw_path is None:
             continue
-        path_text = str(raw_path)
-        if not path_text.strip():
+        path_text = str(raw_path).strip()
+        if not path_text:
             continue
         if _has_forbidden_chars(path_text):
-            raise ValueError("Caractere de controle nao permitido em shared_dirs")
-        clean_code = _RE_SHARED_CODE.sub("_", str(raw_code).strip()).strip("_").upper()
-        key = "%s%s_DIR" % (SHARED_ENV_PREFIX, clean_code)
-        if not clean_code or not _RE_ENV_KEY.fullmatch(key):
-            raise ValueError("Codigo de diretorio compartilhado invalido: %r" % raw_code)
-        if key in context_vars:
-            raise ValueError("Codigo de diretorio compartilhado duplicado: %s" % clean_code)
-        context_vars[key] = path_text
-        added_codes.append(clean_code)
-    if added_codes:
-        context_vars[SHARED_DIRS_VAR] = ",".join(added_codes)
+            raise ValueError("Caractere de controle nao permitido em upload_dirs")
+        clean_code = str(raw_code or "").strip().upper()
+        if not _RE_UPLOAD_CODE.fullmatch(clean_code):
+            raise ValueError("Codigo de diretorio de Upload invalido: %r" % raw_code)
+        if clean_code in seen:
+            raise ValueError("Codigo de diretorio de Upload duplicado: %s" % clean_code)
+        seen.add(clean_code)
+        normalized.append((clean_code, path_text))
+    if not normalized:
+        return
+    normalized.sort(key=lambda pair: pair[0])
+    context_vars[UPLOAD_DIRS_VAR] = ",".join(code for code, _p in normalized)
+    for code, path_text in normalized:
+        context_vars["%s%s_DIR" % (UPLOAD_ENV_PREFIX, code)] = path_text
 
 
 def format_context(context_vars):
@@ -175,8 +183,7 @@ def format_context(context_vars):
 
 def build(cfg, secrets, ticket, environment, script_real, work_dir_ticket, environ_daemon,
           platform_name, snapshot=None, schedule=None, log_path=None, timeout_sec=None,
-          hostname=None, version=None, output_dir=None, input_dir=None, work_folder=None,
-          files_inputs=None, files_outputs=None, shared_dirs=None):
+          hostname=None, version=None, output_dir=None, upload_dirs=None):
     """Monta (child_env, context_vars) do ticket (README §8.6; CR-010; Corte Limpo).
 
     child_env: dicionario minimo para o ambiente do filho (SO/runtime, env_passthrough,
@@ -251,12 +258,8 @@ def build(cfg, secrets, ticket, environment, script_real, work_dir_ticket, envir
             _set(context_vars, "SSS_SCRIPT_LINK", typed)
 
     _set(context_vars, "SSS_OUTPUT_DIR", output_dir)
-    _set(context_vars, "SSS_INPUT_DIR", input_dir)
-    _set(context_vars, "SSS_WORK_DIR", work_folder)
-    # CR-037 (D5): pasta de arquivos so em disco, permanente por ambiente e script
-    _set(context_vars, "SSS_FILES_INPUTS_DIR", files_inputs)
-    _set(context_vars, "SSS_FILES_OUTPUTS_DIR", files_outputs)
-    _add_shared_dirs(context_vars, shared_dirs)
+    _set(context_vars, "SSS_WORK_DIR", work_dir_ticket)
+    _add_upload_dirs(context_vars, upload_dirs)
     if log_path:
         _set(context_vars, "SSS_LOG_DIR", os.path.dirname(log_path))
         _set(context_vars, "SSS_LOG_FILE", os.path.basename(log_path))

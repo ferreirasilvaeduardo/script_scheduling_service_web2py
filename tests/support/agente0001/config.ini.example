@@ -13,6 +13,4 @@ environments = PRODUCAO,HOMOLOGACAO
 max_parallel_jobs = 4
 script_base_dir =                 ; vazio: so caminho absoluto
 output_dir =                      ; vazio desliga
-input_dir =                       ; vazio desliga
-script_work_dir =                 ; vazio desliga
 env_passthrough = ORACLE_HOME,TNS_ADMIN,NLS_LANG,LD_LIBRARY_PATH

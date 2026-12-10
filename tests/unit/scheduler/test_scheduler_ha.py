@@ -20,7 +20,7 @@ from sss.core import sql_ident
 from sss.persistence.oracle.scheduler_schedules import DuplicateOccurrence
 from tests.unit.persistence.test_scheduler_queue import _Error
 
-AGENT = "srv-ha"
+AGENT = "agente_ha"
 NOW = datetime.datetime(2026, 10, 20, 10, 0, 0)
 LOGIN = "ana"
 
@@ -605,7 +605,7 @@ class TestNodeOffline(tsc._Base):
         with self.assertLogs("sss_scheduler", "INFO") as logs:
             self.run_loop(lambda: self.db.tickets[tid]["status"] == "FAILED", limit=10)
         self.assertEqual((self.db.tickets[tid]["status_reason"], self.db.tickets[tid]["updated_by"]),
-                         ("NODE_OFFLINE", "SYSTEM:srv-t"))
+                         ("NODE_OFFLINE", "SYSTEM:agente_t"))
         self.assertTrue(any("NODE_OFFLINE: ticket(s) %d marcado(s)" % tid in l for l in logs.output))
 
     def test_heartbeat_proprio_velho_nao_detecta(self):
@@ -657,7 +657,7 @@ class TestShutdown(tsc._Base):
     PARADO, AGENT_STOP (stop_agent), .stop removido e saida 0."""
 
     def _stop(self):
-        path = _os.path.join(self.work, "sss-srv-t.stop")
+        path = _os.path.join(self.work, "sss-agente_t.stop")
         open(path, "w").close()
         return path
 

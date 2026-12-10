@@ -184,7 +184,12 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(cfg.web.login_lockout_s, 900)
         self.assertEqual(cfg.web.log_poll_interval_s, 3)
         self.assertEqual(cfg.web.trusted_proxies, ())
-        self.assertEqual(cfg.web.input_upload_max_bytes, 52428800)
+        self.assertFalse(hasattr(cfg.web, "input_upload_max_bytes"))
+        self.assertFalse(hasattr(cfg.web, "files_upload_max_bytes"))
+        self.assertEqual(cfg.storage.work_dir_retention_days, 365)
+        self.assertEqual(cfg.storage.shared_base_dir,
+                         os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "shared")))
+        self.assertEqual(cfg.storage.upload_max_size_mb, 15360)
         web = sss_config.load(self.example_web)
         self.assertEqual((web.app.role, web.web.allowed_origins, web.agent.agent_id),
                          ("web", ("http://127.0.0.1:18000",), None))
@@ -458,8 +463,23 @@ class TestConfig(unittest.TestCase):
             with self.assertRaises(sss_config.ConfigError) as ctx_res:
                 sss_config.load(self._copy_and_edit_ini(changes={"app": {"name": reserved}}))
             self.assertEqual(ctx_res.exception.key, "name")
-        ini_ok = self._copy_and_edit_ini(changes={"app": {"name": "seed01"}})
-        self.assertEqual(sss_config.load(ini_ok).agent.agent_id, "seed01")
+        # Fase 2: agente deve comecar com 'agente' e web com 'web'.
+        for invalid in ("seed01", "srv-01", "web0001"):
+            with self.assertRaises(sss_config.ConfigError) as ctx_inv:
+                sss_config.load(self._copy_and_edit_ini(changes={"app": {"name": invalid}}))
+            self.assertEqual(ctx_inv.exception.key, "name")
+        ini_ok = self._copy_and_edit_ini(changes={"app": {"name": "agente_fiscal"}})
+        self.assertEqual(sss_config.load(ini_ok).agent.agent_id, "agente_fiscal")
+        for invalid_web in ("agente0001", "app_web", "portal01"):
+            with self.assertRaises(sss_config.ConfigError) as ctx_inv:
+                sss_config.load(self._copy_and_edit_ini(changes={
+                    "app": {"name": invalid_web}, "web": {"allowed_origins": "http://127.0.0.1:18000"},
+                }))
+            self.assertEqual(ctx_inv.exception.key, "name")
+        ini_web_ok = self._copy_and_edit_ini(changes={
+            "app": {"name": "web_portal"}, "web": {"allowed_origins": "http://127.0.0.1:18000"},
+        })
+        self.assertEqual(sss_config.load(ini_web_ok).app.name, "web_portal")
 
     def test_env_passthrough_com_ld_preload(self):
         """Verifica rejeicao de variaveis perigosas bloqueadas no passthrough."""
@@ -700,7 +720,8 @@ class TestConfigCR007(unittest.TestCase):
 
     def test_agent_id_purge_reservado(self):
         self._refusal("name", app={"name": "purge"})
-        self.assertEqual(self._load(app={"name": "purge01"}).agent.agent_id, "purge01")
+        self._refusal("name", app={"name": "purge01"})
+        self.assertEqual(self._load(app={"name": "agente_purge01"}).agent.agent_id, "agente_purge01")
 
     def test_faixas_novas(self):
         # CR-008, R-32: minimo de 1461 dias (cobre o 29/02).
@@ -755,11 +776,9 @@ class TestConfigCR007(unittest.TestCase):
             "[agent]\nenvironments = PRODUCAO\nmax_parallel_jobs = 2\noutput_dir =\n"))
         base = os.path.join(var, "agente0001")
         self.assertEqual((agent.app.role, agent.agent.agent_id, agent.agent.work_dir, agent.logging.log_dir,
-                          agent.agent.input_dir, agent.agent.script_work_dir,
                           agent.agent.script_base_dir, agent.agent.output_dir),
                          ("agent", "agente0001", os.path.join(base, "works"), os.path.join(base, "logs"),
-                          os.path.join(base, "inputs"),
-                          os.path.join(base, "script_works"), sss_config.SCRIPTS_DIR, None),
+                          sss_config.SCRIPTS_DIR, None),
                          "output_dir escrito vazio desliga a funcao")
         self.assertEqual(agent.secrets.secrets_file, os.path.join(self.tmp_dir, "secrets.cfg"))
 
@@ -799,7 +818,7 @@ class TestConfigCR007(unittest.TestCase):
 
     def test_cr028_name_igual_a_pasta(self):
         """Revisao do CR-028 (A2): em instance/<pasta>/, o name diferente da pasta e recusado."""
-        folder = os.path.join(sss_config.APP_DIR, "instance", "teste_a2")
+        folder = os.path.join(sss_config.APP_DIR, "instance", "agente_a2")
         os.makedirs(folder)
         self.addCleanup(shutil.rmtree, folder, True)
         text = ("[app]\nsss_env = DEV\nname = %s\n" + self._ORACLE +
@@ -811,8 +830,8 @@ class TestConfigCR007(unittest.TestCase):
             sss_config.load(path)
         self.assertEqual(ctx.exception.key, "name")
         with open(path, "w", encoding="utf-8") as f:
-            f.write(text % "teste_a2")
-        self.assertEqual(sss_config.load(path).agent.agent_id, "teste_a2")
+            f.write(text % "agente_a2")
+        self.assertEqual(sss_config.load(path).agent.agent_id, "agente_a2")
 
     def test_cr028_env_label(self):
         """CR-028 (D12), CR-032 (D11): a tela e a linha de subida mostram o nome da pasta <TIPO> acima da raiz."""
@@ -900,16 +919,23 @@ class TestConfigCR007(unittest.TestCase):
             sss_config.load(self._ini_text(agent))
         self.assertEqual(ctx.exception.section, "oracle", "sem common.ini nem [oracle]")
         with open(common, "w", encoding="utf-8") as f:
-            f.write("[oracle]\nuser = conta_unica\ndsn = banco:1521/svc\nowner = own\ntable_prefix = tbsss_\n")
+            f.write("[oracle]\nuser = conta_unica\ndsn = banco:1521/svc\nowner = own\n"
+                    "[storage]\nwork_dir_retention_days = 180\nshared_base_dir = var/compartilhado\n"
+                    "upload_max_size_mb = 2048\n")
         for text, role in ((agent, "agent"), (web, "web")):
             cfg = sss_config.load(self._ini_text(text))
             self.assertEqual((cfg.app.role, cfg.oracle.user, cfg.oracle.dsn, cfg.app.common_path),
                              (role, "conta_unica", "banco:1521/svc", common))
-        cfg = sss_config.load(self._ini_text(agent + "[oracle]\nuser = outra_conta\n"))
-        self.assertEqual((cfg.oracle.user, cfg.oracle.dsn), ("outra_conta", "banco:1521/svc"), "chave do processo vence")
+            self.assertEqual((cfg.storage.work_dir_retention_days, cfg.storage.shared_base_dir,
+                              cfg.storage.upload_max_size_mb),
+                             (180, os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "compartilhado")), 2048))
+        cfg = sss_config.load(self._ini_text(
+            agent + "[oracle]\nuser = outra_conta\n[storage]\nwork_dir_retention_days = 90\n"))
+        self.assertEqual((cfg.oracle.user, cfg.oracle.dsn, cfg.storage.work_dir_retention_days),
+                         ("outra_conta", "banco:1521/svc", 90), "chave do processo vence")
         sss_config.pending_warnings()
-        with open(common, "a", encoding="utf-8") as f:
-            f.write("pool_min = 2\n")
+        with open(common, "w", encoding="utf-8") as f:
+            f.write("[oracle]\nuser = conta_unica\ndsn = banco:1521/svc\nowner = own\npool_min = 2\n")
         sss_config.load(self._ini_text(agent))
         self.assertTrue(any(w.startswith("common.ini: chave [oracle] pool_min ignorada")
                             for w in sss_config.pending_warnings()), "aviso cita o common.ini")
@@ -923,7 +949,7 @@ class TestConfigCR007(unittest.TestCase):
             f.write("[web]\nallowed_origins = http://y\n")
         with self.assertRaises(sss_config.ConfigError) as ctx:
             sss_config.load(self._ini_text(agent))
-        self.assertIn("common.ini so aceita [oracle]", str(ctx.exception))
+        self.assertIn("common.ini so aceita [oracle], [storage]", str(ctx.exception))
         os.remove(common)
         self.assertIsNone(sss_config.load(self._ini_text(agent + self._ORACLE)).app.common_path)
 
@@ -971,7 +997,10 @@ class TestConfigCR007(unittest.TestCase):
                     ("logging", "max_log_size_bytes"): 5242880,
                     ("logging", "max_local_log_size_bytes"): 52428800,
                     ("web", "session_idle_timeout_s"): 1800, ("web", "login_max_attempts"): 5,
-                    ("web", "login_lockout_s"): 900, ("web", "log_poll_interval_s"): 3}
+                    ("web", "login_lockout_s"): 900, ("web", "log_poll_interval_s"): 3,
+                    ("storage", "work_dir_retention_days"): 365,
+                    ("storage", "shared_base_dir"): os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "shared")),
+                    ("storage", "upload_max_size_mb"): 15360}
         for (sec, key), value in expected.items():
             self.assertEqual(getattr(getattr(cfg, sec), key), value, key)
         # Os obrigatorios: name, oracle (user, dsn, owner; prefixo e fixo por ambiente), environments,
@@ -995,28 +1024,24 @@ class TestConfigCR007(unittest.TestCase):
         self._refusal("output_dir", agent={"output_dir": os.path.join(cfg.agent.work_dir, "output")})
         self._refusal("output_dir", agent={"output_dir": os.path.join(cfg.logging.log_dir, "output")})
         self._refusal("output_dir", agent={"output_dir": os.path.dirname(cfg.logging.log_dir)})
-        # CR-014 (README §8.14): input_dir opcional, sem sobrepor as pastas do SSS nem a de saida.
-        self.assertIsNone(cfg.agent.input_dir)
-        ok = self._load(agent={"input_dir": os.path.join(base, "entrada_teste")})
-        self.assertEqual(ok.agent.input_dir, os.path.join(base, "entrada_teste"))
-        self._refusal("input_dir", agent={"input_dir": "relativa/input"})
-        self._refusal("input_dir", agent={"input_dir": os.path.join(cfg.agent.work_dir, "input")})
-        self._refusal("input_dir", agent={"input_dir": os.path.join(cfg.logging.log_dir, "input")})
-        self._refusal("input_dir", agent={"input_dir": os.path.dirname(cfg.logging.log_dir)})
-        self._refusal("input_dir", agent={"input_dir": os.path.join(base, "s", "input"),
-                                           "output_dir": os.path.join(base, "s")})
-        # CR-019 (README §8.15): script_work_dir opcional, sem sobrepor as pastas do SSS, a de saida nem a de entrada.
-        self.assertIsNone(cfg.agent.script_work_dir)
-        ok = self._load(agent={"script_work_dir": os.path.join(base, "trabalho_teste")})
-        self.assertEqual(ok.agent.script_work_dir, os.path.join(base, "trabalho_teste"))
-        self._refusal("script_work_dir", agent={"script_work_dir": "relativa/work"})
-        self._refusal("script_work_dir", agent={"script_work_dir": os.path.join(cfg.agent.work_dir, "sw")})
-        self._refusal("script_work_dir", agent={"script_work_dir": os.path.join(cfg.logging.log_dir, "sw")})
-        self._refusal("script_work_dir", agent={"script_work_dir": os.path.dirname(cfg.logging.log_dir)})
-        self._refusal("script_work_dir", agent={"script_work_dir": os.path.join(base, "s", "sw"),
-                                                 "output_dir": os.path.join(base, "s")})
-        self._refusal("script_work_dir", agent={"script_work_dir": os.path.join(base, "s"),
-                                                 "input_dir": os.path.join(base, "s", "input")})
+        # Fase 2: input_dir, script_work_dir, input_upload_max_bytes e files_upload_max_bytes sao ignoradas com aviso.
+        for sec, key, val in (("agent", "input_dir", "/tmp/in"), ("agent", "script_work_dir", "/tmp/sw"),
+                              ("web", "input_upload_max_bytes", "1048576"),
+                              ("web", "files_upload_max_bytes", "1048576")):
+            sss_config.pending_warnings()
+            cfg_ign = self._load(**{sec: {key: val}})
+            self.assertFalse(hasattr(getattr(cfg_ign, sec), key), key)
+            self.assertTrue(any(key in m for m in sss_config.pending_warnings()), key)
+        # Fase 2: [storage] limites e resolucao de shared_base_dir.
+        self._refusal("work_dir_retention_days", storage={"work_dir_retention_days": "0"})
+        self._refusal("upload_max_size_mb", storage={"upload_max_size_mb": "0"})
+        ok_st = self._load(storage={"work_dir_retention_days": "30", "upload_max_size_mb": "512",
+                                    "shared_base_dir": "var/uploads"})
+        self.assertEqual(sss_config.upload_max_size_bytes(ok_st), 512 * 1024 * 1024)
+        self.assertEqual(ok_st.storage.shared_base_dir,
+                         os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "uploads")))
+        self.assertEqual(sss_config.resolve_shared_base_dir("var/uploads"),
+                         os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "uploads")))
         # CR-023 (README §8.5): script_base_dir opcional; a pasta pode nao existir (so aviso na subida).
         self.assertIsNone(cfg.agent.script_base_dir)
         ok = self._load(agent={"script_base_dir": "/opt/sss_teste/base_inexistente"})
@@ -1030,10 +1055,6 @@ class TestConfigCR007(unittest.TestCase):
                       os.path.join(cfg.agent.work_dir, "s"), os.path.join(cfg.logging.log_dir, "s"),
                       os.path.join(path_guard.APP_DIR, "src")):
             self._refusal("script_base_dir", agent={"script_base_dir": value})
-        # CR-020d: limite do envio pela tela de Entrada.
-        for v in ("1048575", "209715201"):
-            self._refusal("input_upload_max_bytes", web={"input_upload_max_bytes": v})
-        self.assertEqual(self._load(web={"input_upload_max_bytes": "1048576"}).web.input_upload_max_bytes, 1048576)
         # CR-021e (D5): servidor web proprio.
         web_cfg = self._load().web
         self.assertEqual((web_cfg.max_threads, web_cfg.socket_timeout_s), (16, 30), "CR-032: fixos")
