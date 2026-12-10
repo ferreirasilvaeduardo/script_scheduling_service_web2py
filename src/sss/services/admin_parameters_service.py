@@ -55,7 +55,11 @@ MSG_TYPE_WITH_REGEX = (u"Este parâmetro tem expressão regular; somente adminis
                       u"(a regex seria removida).")
 MSG_DEFAULT_LENGTH = u"O valor padrão deve ter no máximo %d caracteres." % DEFAULT_MAX_LENGTH
 MSG_REGEX_TEST_ADMIN = u"Somente administradores podem testar valores contra expressões regulares."
-SENSITIVE_WARNING = u"Não use parâmetros para senhas ou credenciais. Elas ficam visíveis no processo do servidor."
+SENSITIVE_WARNING = (
+    u"Parâmetros sigilosos são entregues no ambiente em memória (SSS_PARAM_<CÓDIGO>), nunca "
+    u"em argumentos, mas ficam visíveis no banco. Não cadastre credenciais de ambiente "
+    u"(use secrets.cfg)."
+)
 
 _FIELD_BY_CONSTRAINT = {
     "uk_tbsss_prm_code": ("code", MSG_CODE_DUPLICATE),
@@ -346,8 +350,13 @@ class AdminParametersService(object):
             return
         if reg["component_type"] is not None and reg["component_type"] != current_value["component_type"]:
             errors["component_type"] = msg_linked_type(scripts)
+        effective_sensitive = reg.get("sensitive", current_value.get("sensitive"))
         named = [s for s in scripts if s["param_type"] == "NAMED"]
-        if named and admin_crud.normalize(reg["param_flag"]) != admin_crud.normalize(current_value.get("param_flag")):
+        flag_changed = (
+            admin_crud.normalize(reg["param_flag"])
+            != admin_crud.normalize(current_value.get("param_flag"))
+        )
+        if effective_sensitive != "Y" and named and flag_changed:
             errors["param_flag"] = msg_named_flag(named)
 
     def _violation(self, ctx, exc, errors, parameter_id=None):

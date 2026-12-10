@@ -1275,7 +1275,7 @@ CTS['CT-15'] = async () => {
     saveState();
     await go(`/admin_parameters/form/${pid}`);
     await expectText('Parâmetro sigiloso com o aviso de credenciais',
-        'Não use parâmetros para senhas ou credenciais. Elas ficam visíveis no processo do servidor.');
+        'Parâmetros sigilosos são entregues no ambiente em memória (SSS_PARAM_<CÓDIGO>), nunca em argumentos');
     await fill('#field-test_value', '12345678901');
     await clickText('button', 'Testar', { wait: 1500 });
     const okValido = await text();

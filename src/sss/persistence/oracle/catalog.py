@@ -149,7 +149,9 @@ _SQL_PRM_LINKS = (
     "ORDER BY NLSSORT(s.name, 'NLS_SORT=BINARY'), s.id"
 )
 # Ordem de locks: o script dono ja esta travado; os parametros vem depois (scripts -> parametros).
-_SQL_PRM_LOCK_FLAG = "SELECT id, param_flag FROM {prm} WHERE id = :id FOR UPDATE WAIT 5"
+_SQL_PRM_LOCK_FLAG = (
+    "SELECT id, param_flag, sensitive FROM {prm} WHERE id = :id FOR UPDATE WAIT 5"
+)
 
 _SQL_SPRM_OF_SCRIPT = (
     "SELECT " + _column_list(_COLS_SPRM) + " FROM {sprm} WHERE script_id = :script_id ORDER BY sort_order, id"
@@ -587,7 +589,7 @@ class RepoCatalogOracle(BaseRepoOracle, RepoCatalog):
                                            constraint=self.constraint_name("uk", "scripts", "name"))
 
     def _flags_dos_parametros(self, conn, parameter_ids):
-        """Trava os parametros (scripts -> parametros) e devolve {id: param_nomeado}; ausente = FK."""
+        """Trava os parametros (scripts -> parametros) e devolve {id: (param_flag, sensitive)}; ausente = FK."""
         flags = {}
         for pid in parameter_ids:
             cur = conn.cursor()
@@ -599,18 +601,25 @@ class RepoCatalogOracle(BaseRepoOracle, RepoCatalog):
             if row is None:
                 raise repo_errors.RepoViolation("Parametro ID %s nao existe" % pid,
                                                constraint=self.constraint_name("fk", "script_param", "prm"))
-            flags[pid] = row[1]
+            flags[pid] = (row[1], (row[2] or "").strip())
         return flags
 
     def _regras_tipo_param(self, param_type, flags):
-        # README §6.3: NENHUM nao aceita vinculos; NOMEADO exige flag em todo parametro vinculado.
-        if param_type == "NONE" and flags:
-            raise repo_errors.RepoViolation("Script NENHUM com vinculos", constraint="sss_scr_nenhum_vinculado")
+        # README §6.3: NENHUM so aceita sensivel; NOMEADO exige flag em todo nao sensivel.
+        if param_type == "NONE":
+            for pid in flags:
+                if flags[pid][1] != "Y":
+                    raise repo_errors.RepoViolation(
+                        "Script NENHUM com vinculos nao sensiveis",
+                        constraint="sss_scr_nenhum_vinculado",
+                    )
         if param_type == "NAMED":
             for pid in flags:
-                if not flags[pid]:
-                    raise repo_errors.RepoViolation("Parametro sem flag em script NOMEADO",
-                                                   constraint="sss_scr_nomeado_sem_flag")
+                if flags[pid][1] != "Y" and not flags[pid][0]:
+                    raise repo_errors.RepoViolation(
+                        "Parametro sem flag em script NOMEADO",
+                        constraint="sss_scr_nomeado_sem_flag",
+                    )
 
     def _binds_script(self, reg, actor):
         tmout = reg.get("timeout_s")
@@ -847,7 +856,9 @@ class RepoCatalogOracle(BaseRepoOracle, RepoCatalog):
                 cur.close()
             if scripts and changes.get("component_type", current["component_type"]) != current["component_type"]:
                 raise repo_errors.RepoViolation("Tipo de componente com vinculos", constraint="sss_prm_tipo_vinculado")
-            if "param_flag" in changes and changes["param_flag"] != current["param_flag"] \
+            effective_sensitive = changes.get("sensitive", current["sensitive"])
+            if effective_sensitive != "Y" and "param_flag" in changes \
+                    and changes["param_flag"] != current["param_flag"] \
                     and any(s["param_type"] == "NAMED" for s in scripts):
                 raise repo_errors.RepoViolation("Flag com vinculo NOMEADO", constraint="sss_prm_flag_nomeado")
             if changes.get("active") == "N" and current["active"] == "Y" and any(s["active"] == "Y" for s in scripts):

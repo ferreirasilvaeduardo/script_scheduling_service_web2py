@@ -66,7 +66,7 @@ _names = {'inputs': 'inputs (enviar para o script)', 'outputs': 'outputs (o que 
       {{if _v['area'] == 'outputs' and (_v['subfolders'] or _v['files']):}}<a class="btn btn-sm btn-outline-primary" href="{{=URL(c='files', f='download_zip', vars=dict(_base, dir=_v['folder']))}}">Baixar a pasta em zip</a>{{pass}}
     </div>
   </div>
-  <p class="sss-card-body mb-0 sss-text-muted">Servidor <span class="sss-mono">{{=_v['agent']}}</span>{{if len(_v['agents']) > 1:}} (<a href="{{=URL(c='files', f='index', vars=dict(environment=environment, script_id=_v['script']['id'], area=_v['area']))}}">trocar</a>){{pass}}. O script recebe esta pasta na variável <span class="sss-mono">{{='SSS_FILES_INPUTS_DIR' if _v['area'] == 'inputs' else 'SSS_FILES_OUTPUTS_DIR'}}</span>.</p>
+  <p class="sss-card-body mb-0 sss-text-muted">Servidor <span class="sss-mono">{{=_v['agent']}}</span>{{if len(_v['agents']) > 1:}} (<a href="{{=URL(c='files', f='index', vars=dict(environment=environment, script_id=_v['script']['id'], area=_v['area']))}}">trocar</a>){{pass}}. O script recebe esta pasta em <span class="sss-mono">{{='SSS_FILES_INPUTS_DIR' if _v['area'] == 'inputs' else 'SSS_FILES_OUTPUTS_DIR'}}</span> no arquivo de contexto (<span class="sss-mono">SSS_CONTEXT_FILE</span>).</p>
   {{if _v['subfolders'] or _v['files']:}}
   <div class="table-responsive">
     <table class="table table-sm sss-table mb-0">

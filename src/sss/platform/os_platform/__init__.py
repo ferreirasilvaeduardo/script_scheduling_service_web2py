@@ -30,6 +30,7 @@ from sss.platform.os_platform.posix import (  # noqa: E402,F401
                                             create_files_dirs,
                                             stop_ticket,
                                             free_space_mb,
+                                            write_text_restricted,
                                             write_state,
                                             group_alive,
                                             process_identity,

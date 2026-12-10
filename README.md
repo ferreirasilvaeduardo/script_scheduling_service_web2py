@@ -465,7 +465,7 @@ password = ...
   A seção do outro papel não é validada, mas os valores dela entram no `masking` (revisão do CR-032): o script roda com a conta do agente e pode ler o arquivo, e o `cookie_key` ou a senha de outro ambiente nunca podem sair num log. `[purge]` e `[monitor]` (CR-032, D8) só geram aviso, e o valor nunca é lido. Ambiente atendido sem `[environment:X]` recusa a subida do agente (CR-032, D11: igual em DEV e PROD).
 * **Uma senha de `[oracle]` por servidor:** o `secrets.cfg` único tem um `[oracle] password`, usado por todos os processos do servidor. Web e agentes do mesmo servidor usam a mesma conta Oracle, ou contas com a mesma senha.
 * **Contas Oracle por papel (D1b):** dono do esquema (só DDL, usado pelo `init_db.py` com senha digitada, §11.1), **web** e **agente** (o monitor saiu no CR-032, D8: o `health.py` usa a conta do processo do `--name`). Os GRANTs de cada papel estão no §11.1. Nenhuma conta de aplicação (web, agente) altera ou apaga `tbsss_audit`; só a limpeza manual apaga (§11.3). Com uma conta só (CR-030), ela é a dona do esquema, faz os dois papéis e não precisa de GRANT; a conta igual ao owner é aceita (CR-032, D11). A seção `[purge]` antiga é ignorada com aviso.
-* **Conta do agente (CR-032, D7):** o script roda com a mesma conta do agente, que é a dona do `secrets.cfg` (`0600`). A credencial do ambiente chega ao script só pelas variáveis `SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD` (§8.6, CR-010); o ambiente do filho não leva nenhuma variável do agente além das da lista (§8.6). Risco aceito: um script que leia arquivos do disco consegue ler o `secrets.cfg`, porque a conta é a mesma.
+* **Conta do agente (CR-032, D7):** o script roda com a mesma conta do agente, que é a dona do `secrets.cfg` (`0600`). Metadados e diretórios não sensíveis chegam via arquivo `sss_context.env` (`SSS_CONTEXT_FILE`, §8.6); a credencial do ambiente (`SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD`) e parâmetros `sensitive = 'Y'` (`SSS_PARAM_<CODE_UPPER>`) chegam exclusivamente em memória no `os.environ` do filho (`child_env`, §8.6), nunca em `argv` nem no `sss_context.env`. Risco aceito: um script que leia arquivos do disco consegue ler o `secrets.cfg`, porque a conta é a mesma.
 
 * `tbsss_environments.connection` armazena **somente o DSN** (Easy Connect `host[:porta]/servico` ou alias TNS), nunca credenciais. A CK `ck_tbsss_env_connection` rejeita qualquer valor contendo `@`.
 * Valores de segredo carregados são registrados no módulo `masking.py`. Eles são substituídos por `****` em todo log do daemon, do web e no `log_output`.
@@ -1187,23 +1187,23 @@ Para todos os tipos, **nesta ordem**:
 * **Textos livres** (`label` e `description`) seguem a regra global de texto dos cadastros (§10): sem caracteres de controle e sem truncamento silencioso.
 * **Regras de dependência**, verificadas antes (a mensagem lista os scripts) e garantidas na **mesma operação** do repositório (`RepoViolation` com constraint de aplicação):
   * trocar `component_type` com qualquer vínculo: `sss_prm_tipo_vinculado`;
-  * alterar ou remover `param_flag` com vínculo a script `NAMED`, ativo ou não: `sss_prm_flag_nomeado`;
+  * alterar ou remover `param_flag` com vínculo a script `NAMED`, ativo ou não (exceto se o parâmetro for `sensitive = 'Y'`, pois parâmetros sensíveis vão em `SSS_PARAM_<CODE_UPPER>` no ambiente e não usam flag): `sss_prm_flag_nomeado`;
   * desativar com vínculo a script **ativo**: `sss_prm_vinculo_ativo`.
 * **"Usado por N scripts"** conta todos os vínculos e vem de `parameters_list` (`script_count`, uma subconsulta `COUNT` no Oracle).
 * **Risco aceito:** alterar `options_json` ou a regex de um parâmetro vinculado pode invalidar um `default_value_override` já gravado. Isso é detectado na compilação do ticket (§6.1); a revalidação dos vínculos ao salvar fica com o cadastro de scripts (F4.5).
 
 ### 6.3 Estratégias de montagem (`param_type`)
 
-* **`NAMED`**: todo parâmetro vinculado exige `param_flag`, validado no vínculo. Por parâmetro, em ordem de `sort_order`:
+* **`NAMED`**: todo parâmetro **não sensível** (`sensitive = 'N'`) vinculado exige `param_flag`, validado no vínculo. Parâmetros com `sensitive = 'Y'` não exigem `param_flag`, ficam fora do `argv` e são entregues exclusivamente no ambiente do filho via `SSS_PARAM_<CODE_UPPER>` (§8.6). Por parâmetro não sensível, em ordem de `sort_order`:
   * `CHECKBOX` verdadeiro emite apenas `flag`. Falso é omitido.
   * Opcional sem valor é omitido.
   * Flag longa (`--x`) emite dois tokens, `--x` e `valor`. Se o valor começar com `-`, emite um token único `--x=valor`.
   * Flag curta (`-x`) emite dois tokens, `-x` e `valor`. Valor iniciado em `-` é **rejeitado** na validação, porque não há forma segura universal.
-* **`POSITIONAL`**: argumentos posicionais ordenados por `sort_order`, ignorando `param_flag`.
+* **`POSITIONAL`**: argumentos posicionais apenas dos parâmetros **não sensíveis** (`sensitive = 'N'`) ordenados por `sort_order`, ignorando `param_flag`. Parâmetros com `sensitive = 'Y'` ficam fora do `argv` (não ocupam posição em `$1, $2...`) e chegam ao script via `SSS_PARAM_<CODE_UPPER>` no ambiente (§8.6).
   * Opcional sem valor emite `""`, preservando a posição. Isso vale para todos os tipos, inclusive `CHECKBOX` opcional sem resposta (emite `""`, não `"0"`).
   * `CHECKBOX` com resposta emite `"1"` ou `"0"`.
   * Valor iniciado em `-` é **rejeitado**, exceto `NUMBER` negativo.
-* **`NONE`**: nenhum argumento. Vincular parâmetros a esse script é rejeitado no cadastro.
+* **`NONE`**: nenhum argumento em linha de comando (`argv`). Aceita vínculo **somente** de parâmetros com `sensitive = 'Y'` (entregues exclusivamente no ambiente do filho via `SSS_PARAM_<CODE_UPPER>`, §8.6); tentar vincular parâmetro não sensível é rejeitado no cadastro (`sss_scr_nenhum_vinculado`).
 
 ### 6.4 Montagem do `argv`
 
@@ -1224,7 +1224,7 @@ O catálogo guarda o **nome do interpretador** (`python`, `python3`, `sh` ou `ba
 * **Python:** reconhecido pelo nome do executável (`python`, `python3`, `python3.13`...; no `#!` com `env`, pelo argumento). Só o `python3` achado pelo cadastro roda com `-I` (inclusive quando o cadastro diz `python` e o agente usa o `python3`, CR-027); os demais (o `python`, que pode ser o Python 2, inclusive quando o cadastro diz `python3`; o do `#!`; o digitado, de versão desconhecida) rodam com `-E -s`, que também isolam das variáveis `PYTHON*` e do site do usuário e existem no Python 2 e no 3.
 * O executável usado vai para `tbsss_tickets.interpreter_used` e para a linha `[SSS] interpretador usado: ...` do log do ticket (depois das linhas das tentativas puladas, se houver). Com `#!/usr/bin/env python3`, o registrado é `/usr/bin/env` (o argumento do `#!` está no comando), e o `env` procura o `python3` no `PATH` do filho (§8.6: `/usr/bin:/bin` e a pasta do Python do agente). Regras e riscos no §8.5.
 * `<script_real>` é o `realpath` de `path_file`: o caminho absoluto cadastrado (CR-005, D2) ou o relativo junto da `[agent] script_base_dir` do agente (CR-023), conferido pelo `path_guard` do agente (§8.5).
-* A UI mostra o `argv` **lógico**, por exemplo `python3 -I /opt/automacoes/scripts/carga.py --data 2026-10-13`, com o caminho cadastrado para todos (CR-005, D8). Com caminho relativo, aparece o relativo (`python3 -I faturamento/carga.py ...`); com interpretador digitado, aparece o digitado (`python3.13 -E -s ...`, CR-025). O `#!` e a troca `python` ↔ `python3` só o agente decide, no servidor: o comando mostrado antes da execução não os considera. O caminho real executado fica em "Caminho executado" e o interpretador em "Interpretador usado", no detalhe do ticket.
+* A UI mostra o `argv` **lógico**, por exemplo `python3 -I /opt/automacoes/scripts/carga.py --data 2026-10-13`, com o caminho cadastrado para todos (CR-005, D8). Com caminho relativo, aparece o relativo (`python3 -I faturamento/carga.py ...`); com interpretador digitado, aparece o digitado (`python3.13 -E -s ...`, CR-025). Parâmetros `sensitive = 'Y'` não entram nos argumentos (`args`) nem no `argv` exibido, chegando ao script exclusivamente em memória via `SSS_PARAM_<CODE_UPPER>` (§8.6). O `#!` e a troca `python` ↔ `python3` só o agente decide, no servidor: o comando mostrado antes da execução não os considera. O caminho real executado fica em "Caminho executado" e o interpretador em "Interpretador usado", no detalhe do ticket.
 * O `argv` é executado com a conta do agente, sem `sudo` (§8.0, §8.4; CR-032, D7).
 
 ### 6.5 Snapshot imutável (`tbsss_tickets.submitted_params`)
@@ -1269,7 +1269,7 @@ JSON serializado com `json.dumps(obj, ensure_ascii=False, sort_keys=True)`:
 * **Conteúdo do arquivo (CR-011):** o SSS não guarda nem confere hash do arquivo; o ambiente controla o conteúdo e a versão do script (§8.5).
 * **Vínculo de parâmetros pela UI** (`admin_scripts/parameters`, F4.5):
   * a lista inteira vai num único POST, e a ordem é renumerada pelo servidor (1..n, pela posição);
-  * a lista é revalidada inteira: ID inexistente ou duplicado, `default_value_override` por `validate_value` (com até 100 caracteres), `NONE` sem vínculos e `NAMED` com flag em todos os parâmetros;
+  * a lista é revalidada inteira: ID inexistente ou duplicado, `default_value_override` por `validate_value` (com até 100 caracteres), `NONE` apenas com parâmetros `sensitive = 'Y'` e `NAMED` com `param_flag` em todo parâmetro não sensível (`sensitive = 'N'`);
   * as regras de `NONE`/`NAMED` também são garantidas pelo repositório na mesma operação (`sss_scr_nenhum_vinculado` e `sss_scr_nomeado_sem_flag`), inclusive ao trocar `param_type`;
   * só parâmetros ativos podem ser adicionados; vínculos existentes a parâmetros inativos aparecem com o selo "inativo" e podem ser removidos, mas nunca readicionados enquanto o parâmetro estiver inativo (D9);
   * o `default_value_override` de parâmetro sensível é só de escrita (em branco mantém o gravado) e aparece como `****` na auditoria e na prévia. Há uma opção explícita "remover valor" por vínculo, que apaga o valor gravado sem remover o vínculo;
@@ -1282,9 +1282,10 @@ JSON serializado com `json.dumps(obj, ensure_ascii=False, sort_keys=True)`:
 * `tbsss_ticket_answer` é a cópia normalizada das respostas resolvidas, usada em relatórios, auditoria e reexecução. O executor não a utiliza.
 * **Parâmetros sensíveis** (`sensitive = 'Y'`):
   * Os valores são listados em `"sensitive"` (por `code`).
-  * Ficam mascarados na UI, nos logs do daemon e no `log_output`, pelo mascarador do próprio ticket (§8.10).
-  * No `argv` exibido, todo token igual a um valor sensível do ticket vira `****`, mesmo que apareça em outro parâmetro. Na dúvida, o sistema prefere mascarar a mais.
-  * **Continuam visíveis em `ps` no servidor e no banco.** Por isso, é **proibido** cadastrar parâmetro destinado a senha ou credencial, que deve vir do ambiente (§8.6).
+  * **Não entram em `argv` (linha de comando / `ps`), nem no `sss_context.env`:** quando respondidos (não vazios/`None`), são injetados **exclusivamente em memória** no `os.environ` do processo filho como `SSS_PARAM_<CODE_UPPER>` (§8.6; `CHECKBOX` como `"1"`/`"0"`).
+  * Ficam mascarados nos logs do daemon, no `log_output` e nos resumos exibidos na UI, pelo mascarador do próprio ticket (§8.10).
+  * Se um valor sensível aparecer também no `argv` (por exemplo, repetido em parâmetro não sensível), o token segue mascarado como `****` no `argv` exibido. Na dúvida, o sistema prefere mascarar a mais.
+  * **Continuam visíveis no banco (snapshot / `tbsss_ticket_answer`) e legíveis via `/proc/<pid>/environ` pela mesma conta de SO do agente (§4.1, CR-032).** Por isso, continua **proibido** cadastrar parâmetro destinado a credencial de acesso de ambiente, que deve vir de `secrets.cfg` (§8.6).
 
 ---
 
@@ -1768,7 +1769,7 @@ Não há filtro por pasta (CR-005) nem por pasta base (CR-023): o claim não olh
 
    Uma exceção inesperada nesta fase também finaliza o ticket com `PRECHECK_FAILED` (R-03). **Erro de banco antes do spawn (CR-008, R-07):** só erro de rede ou de prazo (`db_conn.is_network_error` ou `is_timeout`, §2.3) é "banco indisponível": o ticket é **devolvido à fila** (§5.1), ou finalizado `CANCELLED` se `cancel_requested = 'Y'` (R-02). Qualquer outro erro de banco (ex.: ORA-01031 por GRANT faltando, ORA-00942, ORA-30006 de lock persistente) finaliza `PRECHECK_FAILED` com a linha `[SSS] DB_ERROR: ORA-nnnnn` no log, sem a mensagem do Oracle. Se a própria devolução ou finalização falhar, o ticket fica como "devolução pendente" no mapa local (§8.7, R-08).
 2. **Diretórios de trabalho:**
-   * `work_dir/ticket_<id>/`, do agente, com `0700`, guarda o estado local (`.sss_spawn`, `.sss_proc` e `.sss_result`, §8.7);
+   * `work_dir/ticket_<id>/`, do agente, com `0700`, guarda o arquivo de contexto não sensível `sss_context.env` (`0600`, §8.6) e o estado local (`.sss_spawn`, `.sss_proc` e `.sss_result`, §8.7), todos removidos juntos na limpeza da pasta do ticket;
    * o diretório de trabalho do **script** (`cwd`, `HOME` e, com `tmp/`, `TMPDIR`) é `work_dir/ticket_<id>/exec/`, com `tmp/`, criado pelo agente com `0700` (§8.0; CR-032, D7: o mesmo em DEV e PROD);
    * **pasta de entrada (CR-014):** com `[agent] input_dir`, `input_dir/<ambiente>/<pasta do script>/`, criada se não existir (§8.14).
    * **pasta de saída (CR-012):** com `[agent] output_dir`, `output_dir/<ambiente>/<pasta do script>/AAAA/MM/DD/HH/MI/ticket_<id>/`, com as mesmas partes do passo 3. Criada pelo agente com `0700` (§8.13).
@@ -1785,7 +1786,7 @@ Não há filtro por pasta (CR-005) nem por pasta base (CR-023): o claim não olh
 
    **Releitura do cancelamento (CR-007, R-28):** logo depois da pré-validação (passo 1), antes de criar as pastas, o log e o ambiente do filho, o agente lê `cancel_requested` pela PK, sem lock. Se for `Y`, finaliza `CANCELLED`/`CANCEL_USER`/`-1` sem iniciar o script. Um cancelamento pedido depois dessa leitura é tratado pela varredura (§8.7), com o script já iniciado.
 
-   **Marcador de spawn (CR-008, R-01):** depois das pastas, do log e do ambiente, **imediatamente antes** do `Popen`, o agente grava `work_dir/ticket_<id>/.sss_spawn` (JSON com `ticket_id` e o instante monotônico e de parede; arquivo temporário + `rename`, `0600`). A partir daí, o ticket é "talvez iniciado" até o `.sss_proc` existir: nunca volta à fila. Se a gravação do marcador falhar, o ticket é finalizado `SPAWN_ERROR` sem spawn.
+   **Marcador de spawn (CR-008, R-01):** depois das pastas, do log, do arquivo `sss_context.env` (`0600` em `work_dir/ticket_<id>/sss_context.env`, formato POSIX `chave='valor'` com `shlex.quote`, que não entra nos marcadores de estado) e do ambiente do filho, **imediatamente antes** do `Popen`, o agente grava `work_dir/ticket_<id>/.sss_spawn` (JSON com `ticket_id` e o instante monotônico e de parede; arquivo temporário + `rename`, `0600`). A partir daí, o ticket é "talvez iniciado" até o `.sss_proc` existir: nunca volta à fila. Se a gravação de `sss_context.env` ou de `.sss_spawn` falhar, o ticket é finalizado `SPAWN_ERROR` sem spawn.
 
    O spawn, igual em DEV e PROD, com a conta do agente (CR-032, D7):
 
@@ -1874,28 +1875,41 @@ Não há filtro por pasta (CR-005) nem por pasta base (CR-023): o claim não olh
   * a unicidade do `name` **diferencia maiúsculas de minúsculas**, como a UK `uk_tbsss_scr_name` no Oracle: `Carga` e `carga` são nomes distintos (e dividem a pasta de log `carga`, o que é aceito, porque o arquivo leva o número do ticket). O FAKE segue a mesma regra;
   * depois de salvar com sucesso, a tela **volta ao formulário do script**, e não à lista, para mostrar os atalhos de homologação e de vínculo de parâmetros. É uma exceção documentada ao `ADMIN_CRUD_PATTERN.md`.
 
-### 8.6 Ambiente do processo filho (`env_builder.py`)
+### 8.6 Ambiente do processo filho e contexto em arquivo (`env_builder.py`)
 
-**Nomes em inglês (CR-015a):** todas as variáveis `SSS_*` passadas ao script têm nome em inglês (por exemplo, `SSS_ENVIRONMENT`, `SSS_OUTPUT_DIR`, `SSS_INPUT_DIR`, `SSS_WORK_DIR`); os nomes antigos em português (`SSS_AMBIENTE`, `SSS_SAIDA_DIR`…) **não** são mais definidos. Os valores continuam iguais. O de-para está em `docs/architecture/CR-015a-english-names.md`.
+**Modelo em dois canais (Corte Limpo `sss_context.env` + CR-015a):** as variáveis `SSS_*` usam nomes em inglês; nomes antigos em português (`SSS_AMBIENTE`, `SSS_SAIDA_DIR`…) nunca são definidos. Para manter o `os.environ` do filho mínimo, o agente separa **metadados e diretórios não sensíveis** (gravados no arquivo `sss_context.env`, referenciado por `SSS_CONTEXT_FILE`) de **segredos e variáveis essenciais de SO** (mantidos apenas em memória no `os.environ` do filho).
+
+#### 1. Variáveis no `os.environ` do processo filho (`child_env`)
 
 | Variável | Valor |
 |---|---|
 | `PATH` | `/usr/bin:/bin` e, no fim, a pasta do Python que roda o agente (`env_builder.child_path`, decisão 13 A de 2026-10-30): onde existe `/usr/bin/python3` ele continua vencendo; num servidor sem ele (ex.: CentOS 6 com o Python em `/portaloptrib/TESHUVA/sparta/python3.8/bin`), o `#!/usr/bin/env python3` acha o Python do agente. Um programa ausente de `/usr/bin` e `/bin` pode ser achado nessa pasta (risco baixo, aceito) |
-| `HOME` | diretório de trabalho do script (§8.4, passo 2) |
-| `TMPDIR` | `tmp/` dentro dele |
+| `HOME` | diretório de trabalho descartável do script (`work_dir/ticket_<id>/exec/`, §8.4, passo 2) |
+| `TMPDIR` | `tmp/` dentro de `HOME` |
 | `LANG`, `LC_ALL` | `child_locale` (`C.UTF-8`, fixo); num servidor sem ele, o substituto escolhido na subida (§8.12, passo 2) |
 | `TZ` | herdado do daemon (definido pelo launcher) |
-| `PYTHONDONTWRITEBYTECODE` | `1` (só tem efeito em scripts shell que chamem `python` sem `-I` nem `-E`; o `python3` achado pelo cadastro (inclusive na troca, CR-027) roda com `-I`, e os demais Python (o `python` achado pelo cadastro, o do `#!` e o digitado) com `-E -s`; `-I` e `-E` ignoram as variáveis `PYTHON*`; o UTF-8 deles vem do `LC_ALL`; CR-007, R-17; CR-026) |
+| `PYTHONDONTWRITEBYTECODE` | `1` (só tem efeito em scripts shell que chamem `python` sem `-I` nem `-E`; o `python3` achado pelo cadastro (inclusive na troca, CR-027) roda com `-I`, e os demais Python com `-E -s`; `-I` e `-E` ignoram as variáveis `PYTHON*`; o UTF-8 deles vem do `LC_ALL`; CR-007, R-17; CR-026) |
 | `PYTHONIOENCODING` | `utf-8` (mesma observação) |
+| `env_passthrough` | copiadas do ambiente do daemon (por exemplo, `ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG`, `LD_LIBRARY_PATH`) |
+| `SSS_CONTEXT_FILE` | caminho absoluto do arquivo `work_dir/ticket_<id>/sss_context.env` (`0600`) |
+| `SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD` | o mesmo valor `user/password@dsn`, com credenciais de `secrets.cfg [environment:<NOME>]` e DSN de `tbsss_environments.connection`; mantidas **exclusivamente em memória** no `child_env` (nunca em `sss_context.env`). Omitidas se o ambiente não tiver DSN ou credencial. Mascaradas em todo log |
+| `SSS_PARAM_<CODE_UPPER>` | valor de cada parâmetro do ticket marcado com `sensitive = 'Y'` (ex.: código `token_api` → `SSS_PARAM_TOKEN_API`), injetado **exclusivamente em memória** no `child_env` (nunca em `argv` nem em `sss_context.env`). Parâmetro opcional sem resposta (`None`/vazio) é omitido; `CHECKBOX` é `'1'` ou `'0'`. Mascarado em todo log |
+
+#### 2. Metadados e diretórios no arquivo `sss_context.env` (`0600`)
+
+Gravado atomicamente pelo executor em `work_dir/ticket_<id>/sss_context.env` (`0600`) antes do `.sss_spawn` e removido junto com `work_dir/ticket_<id>/` no fim do ticket. Cada linha presente usa o formato POSIX `CHAVE='valor'` gerado via `shlex.quote(str(valor))` (rejeitando `\n`, `\r` e `\x00` no formatador; chaves sem valor são omitidas):
+
+| Variável no `sss_context.env` | Valor |
+|---|---|
 | `SSS_TICKET_ID`, `SSS_PARENT_TICKET_ID` | id da execução e, na reexecução, o do ticket original (CR-010) |
 | `SSS_EXECUTION_TYPE` | `MANUAL` ou `AGENDADA` (ticket com `schedule_id`; CR-010) |
 | `SSS_RECURRENCE`, `SSS_SCHEDULE_ID`, `SSS_SCHEDULE_NAME` | só na execução agendada: `ONCE`, `DAILY`, `WEEKLY`, `MONTHLY` ou `CRON`, o id e o nome da regra (CR-010) |
+| `SSS_REQUESTED_BY` | login solicitante do ticket (`ticket["requested_by"]`) |
 | `SSS_STARTED_AT`, `SSS_SCHEDULED_AT` | `started_at` (relógio do banco, devolvido pelo claim) e `scheduled_at`, no formato `AAAA-MM-DD HH:MI:SS` (CR-010) |
 | `SSS_PRIORITY`, `SSS_TIMEOUT_SECONDS` | prioridade do ticket e prazo efetivo (`timeout_s` do script ou `script_timeout_s`) (CR-010) |
 | `SSS_ENVIRONMENT`, `SSS_ENVIRONMENT_DESCRIPTION` | nome e descrição do ambiente do ticket |
 | `SSS_ENVIRONMENT_DSN`, `SSS_ENVIRONMENT_USER` | DSN de `tbsss_environments.connection` (sem credencial) e o usuário de `secrets.cfg [environment:<NOME>]` (CR-010) |
-| `SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD` | o mesmo valor `user/password@dsn`, com credenciais de `secrets.cfg [environment:<NOME>]` e DSN de `tbsss_environments.connection`; a segunda é o nome antigo, mantido para os scripts existentes (CR-010). Omitidas se o ambiente não tiver DSN ou credencial. Mascaradas em todo log |
-| `SSS_SCRIPT_ID`, `SSS_SCRIPT_NAME`, `SSS_INTERPRETER` | do snapshot (o nome da época da criação do ticket, §6.5) (CR-010). `SSS_INTERPRETER` é o nome do cadastro (`python3`, `bash`...; desde o CR-026, em minúsculas: antes era a chave lógica, como `PYTHON3`), não o interpretador usado |
+| `SSS_SCRIPT_ID`, `SSS_SCRIPT_NAME`, `SSS_INTERPRETER` | do snapshot (o nome da época da criação do ticket, §6.5) (CR-010). `SSS_INTERPRETER` é o nome do cadastro (`python3`, `bash`...; desde o CR-026, em minúsculas) |
 | `SSS_SCRIPT_FILE`, `SSS_SCRIPT_DIR` | `script_real` (o arquivo real, que é o executado) e `os.path.dirname(script_real)` |
 | `SSS_SCRIPT_LINK` | o `path_file` cadastrado, já junto da pasta base quando é relativo (CR-023), só quando ele difere do real (há link simbólico no caminho; CR-011) |
 | `SSS_OUTPUT_DIR` | pasta de saída do ticket (§8.13, CR-012), só quando o agente tem `output_dir` |
@@ -1904,15 +1918,18 @@ Não há filtro por pasta (CR-005) nem por pasta base (CR-023): o claim não olh
 | `SSS_WORK_DIR` | pasta de trabalho do ticket (§8.15, CR-019), mantida depois do ticket até a limpeza manual (§11.3), só quando o agente tem `script_work_dir`. Não é o `HOME` nem o `cwd`, que continuam na pasta descartável do passo 2 do §8.4 |
 | `SSS_LOG_DIR`, `SSS_LOG_FILE` | pasta do log da execução (§8.4, passo 3) e o nome do arquivo no início (`ticket_<id>.log.parcial`, renomeado para `ticket_<id>_<PID>.log` logo depois do spawn). Informativas: a saída do script já é o log (CR-010) |
 | `SSS_AGENT_ID`, `SSS_AGENT_HOST`, `SSS_PLATFORM`, `SSS_VERSION` | agente que executa, hostname, `LINUX` ou `UNIX` e versão do SSS (CR-010) |
-| `env_passthrough` | copiadas do ambiente do daemon (por exemplo, `ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG`, `LD_LIBRARY_PATH`) |
+| `SSS_SHARED_<CODE_UPPER>_DIR`, `SSS_SHARED_DIRS` | opcionais (preparados para diretórios compartilhados da Fase 2 quando `shared_dirs` não for vazio) |
 
+* **Leitura pelos scripts:**
+  * Em **Shell POSIX (`sh`/`bash`)**: `if [ -n "$SSS_CONTEXT_FILE" ] && [ -f "$SSS_CONTEXT_FILE" ]; then set -a; . "$SSS_CONTEXT_FILE"; set +a; fi`.
+  * Em **Python 3.6+**: importar `load_sss_context()` de `scripts_ambiente/utilitarios/sss_context.py` (quando o módulo estiver acessível) ou incorporar o snippet autossuficiente (stdlib `os` + `shlex`), recomendado para execução sob `python3 -I` (em que o isolamento não inclui diretórios locais em `sys.path`).
 * **Bloqueadas** mesmo se listadas em `env_passthrough` (a configuração que as contiver é rejeitada na inicialização):
   * `LD_PRELOAD`, `LD_AUDIT` e qualquer `LD_*` exceto `LD_LIBRARY_PATH`; `BASH_FUNC_*`; `GCONV_PATH`, `LOCPATH`, `NLSPATH`, `HOSTALIASES`, `GLIBC_TUNABLES`, `MALLOC_*`;
   * `PYTHONPATH`, `PYTHONHOME`, `PYTHONSTARTUP`, `PYTHONINSPECT`, `PERL5LIB`, `PERL5OPT`;
   * `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `IFS`, `PS4`, `PROMPT_COMMAND`, `CDPATH`, `GLOBIGNORE`.
-* **CR-010:** o prefixo `SSS_` é reservado aos dados que o agente passa ao script. Variável sem valor não é definida (por exemplo, `SSS_RECURRENCE` numa execução manual). O solicitante e os parâmetros **não** vão para o ambiente: os parâmetros chegam pelos argumentos (§6.4).
+* **Separação dos dados:** o prefixo `SSS_` é reservado ao SSS. Variável sem valor é omitida (tanto no `sss_context.env` quanto em `SSS_PARAM_*` no `child_env`). Parâmetros **não sensíveis** (`sensitive = 'N'`) chegam exclusivamente via `argv` (§6.4); parâmetros **sensíveis** (`sensitive = 'Y'`) e credenciais chegam exclusivamente via `os.environ` (`child_env`), nunca em `argv` nem em `sss_context.env`.
 * **Chaves fixas** também são recusadas no `env_passthrough`, porque o agente as define (CR-007, R-32): `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_*`, `TZ`, `SSS_*`, `PADRAO_VALOR_RUN_CONEXAO_BD` e `PYTHON*`.
-* **Isolamento (CR-032, D7):** o script roda com a conta do agente e recebe só o ambiente montado aqui. O `/proc/<pid>/environ` de um script fica legível pela mesma conta (o agente e os outros scripts, de qualquer ambiente) e pelo root, aceito no §14.
+* **Isolamento (CR-032, D7):** o script roda com a conta do agente e recebe só o `child_env` e o `sss_context.env` (`0600`) montados aqui. O `/proc/<pid>/environ` de um script fica legível pela mesma conta (o agente e os outros scripts, de qualquer ambiente) e pelo root, aceito no §14.
 
 ### 8.7 Varredura própria, heartbeat, timeout e finalização
 
@@ -2139,7 +2156,7 @@ O daemon aborta com código diferente de zero e log CRITICAL ao falhar em qualqu
 
 Canal opcional para o script devolver arquivos ao usuário. O zip vai para o banco, e o download sai do banco (a Pasta de Arquivos, §8.16, é o canal só em disco): web e agentes podem estar em servidores diferentes, e o `output_dir` de cada agente não precisa ser igual ao dos outros.
 
-* **Ligado por agente:** `[agent] output_dir` escrito vazio desliga o recurso naquele agente (sem `SSS_OUTPUT_DIR`, sem zip). Ausente do `config.ini`, vale `var/<agente>/outputs`.
+* **Ligado por agente:** `[agent] output_dir` escrito vazio desliga o recurso naquele agente (sem `SSS_OUTPUT_DIR` no `sss_context.env`, sem zip). Ausente do `config.ini`, vale `var/<agente>/outputs`.
 * **Pasta do ticket:** `output_dir/<ambiente>/<pasta do script>/AAAA/MM/DD/HH/MI/ticket_<id>/`, com as partes do caminho do log (§8.4, passo 3). Usa o número do ticket, e não o PID.
 * **Dono:** a conta do agente (CR-032, D7). O agente cria o caminho nível a nível com `os.mkdir(..., 0o700)` (`os_platform.create_output_dir`), recusando link ou item que não seja diretório dele. Uma falha aqui é `SPAWN_ERROR`, antes de executar o script. O agente não lê o conteúdo.
 * **Fase de saída**, máquina de estados do laço (`src/sss/scheduler/output_phase.py`), sem espera, em todo fim de ticket (sucesso, erro, timeout, cancelamento), em duas etapas: **empacotar** depois do grupo encerrado e antes do flush final (§8.7, passo 1a: o ticket segue `RUNNING`, e a linha `[SSS]` entra no log) e **gravar** depois da finalização (§8.7, passo 6):
@@ -2171,9 +2188,9 @@ Canal opcional para o script devolver arquivos ao usuário. O zip vai para o ban
 
 Pasta permanente onde o script encontra os arquivos de que precisa (lotes, planilhas, arquivos recebidos) e onde pode gravar e apagar o que quiser entre uma execução e outra.
 
-* **Ligada por agente:** `[agent] input_dir` escrito vazio desliga o recurso naquele agente (sem `SSS_INPUT_DIR`). Ausente do `config.ini`, vale `var/<agente>/inputs`.
+* **Ligada por agente:** `[agent] input_dir` escrito vazio desliga o recurso naquele agente (sem `SSS_INPUT_DIR` no `sss_context.env`). Ausente do `config.ini`, vale `var/<agente>/inputs`.
 * **Pasta do script:** `input_dir/<ambiente>/<pasta do script>/`, sem data nem ticket. O ambiente e o nome do script seguem a regra das pastas de log (minúsculo, sem acento, espaço e especiais viram `_`; §8.4, passo 3), com o nome do script do snapshot (o da época do disparo). Exemplo: o script "Carga Diária" no ambiente `PRODUCAO` usa `input_dir/producao/carga_diaria/`.
-* **Variável:** `SSS_INPUT_DIR`, com o caminho absoluto da pasta (§8.6).
+* **Variável:** `SSS_INPUT_DIR` no `sss_context.env` (`SSS_CONTEXT_FILE`), com o caminho absoluto da pasta (§8.6).
 * **Criação sob demanda:** antes de cada execução, se a pasta não existir, ela é criada com `0700`, sem seguir link simbólico. Pelo agente (`os_platform.create_input_dir`). Uma pasta existente fica como está (modo e conteúdo).
 * **Dono:** a conta do agente; `input_dir` é criada na subida se faltar (§8.12, passo 4; CR-032, D12). Cada ambiente tem a sua pasta: o mesmo script em `PRODUCAO` e `HOMOLOGACAO` não vê os arquivos do outro.
 * **Permanente:** o SSS não limpa, não compacta, não purga e não lê nada nessa pasta. O conteúdo é responsabilidade do script e da operação (quem deposita os arquivos).
@@ -2194,9 +2211,9 @@ Pasta permanente onde o script encontra os arquivos de que precisa (lotes, plani
 
 Pasta de cada ticket onde o script grava o que precisa durante a execução e que fica no disco depois dele, para consulta no servidor do agente.
 
-* **Ligada por agente:** `[agent] script_work_dir` escrito vazio desliga o recurso naquele agente (sem `SSS_WORK_DIR`). Ausente do `config.ini`, vale `var/<agente>/script_works`.
+* **Ligada por agente:** `[agent] script_work_dir` escrito vazio desliga o recurso naquele agente (sem `SSS_WORK_DIR` no `sss_context.env`). Ausente do `config.ini`, vale `var/<agente>/script_works`.
 * **Pasta do ticket:** `script_work_dir/<ambiente>/<pasta do script>/AAAA/MM/DD/HH/MI/ticket_<id>/`, com as partes da pasta de saída (§8.13) e do log (§8.4, passo 3), pelo `log_paths.script_work_dir`.
-* **Variável:** `SSS_WORK_DIR`, com o caminho absoluto da pasta (§8.6). O `HOME`, o `cwd` e o `TMPDIR` não mudam: continuam na pasta descartável do §8.4, passo 2, apagada no fim do ticket.
+* **Variável:** `SSS_WORK_DIR` no `sss_context.env` (`SSS_CONTEXT_FILE`), com o caminho absoluto da pasta (§8.6). O `HOME`, o `cwd` e o `TMPDIR` não mudam: continuam na pasta descartável do §8.4, passo 2, apagada no fim do ticket.
 * **Criação:** antes de cada execução, nível a nível com `0700`, sem seguir link simbólico. Pelo agente (`os_platform.create_script_work_dir`). Uma falha impede a execução, como na pasta de saída.
 * **Dono:** a conta do agente; `script_work_dir` é criada na subida se faltar (§8.12, passo 4; CR-032, D12).
 * **Depois do ticket:** o SSS não lê, não compacta e não limpa a pasta no fim do ticket. O conteúdo não passa pelo mascarador e não vai para o banco nem para a tela.
@@ -2212,7 +2229,7 @@ Pasta permanente por ambiente e script, independente de ticket, para trocar arqu
 
 * **Local (D2):** `var/<agente>/files/<ambiente>/<pasta do script>/`, com `inputs/` (as pessoas enviam pela tela, o script lê) e `outputs/` (o script grava, as pessoas baixam pela tela). `files_dir` sai sempre do nome do agente (`sss_config`, sem chave no `config.ini`); `<ambiente>` e `<pasta do script>` seguem a regra da pasta do log (`log_paths.files_dirs`).
 * **Criação:** `var/<agente>/files` na subida, se faltar (`0755`, linha `pasta criada: files_dir`, §8.12 passo 4); a pasta do script e as duas subpastas antes de cada execução, com `0700`, sem seguir link e recusando item que não seja diretório do agente (`os_platform.create_files_dirs`). Uma falha impede a execução (`SPAWN_ERROR`).
-* **Variáveis (D5):** `SSS_FILES_INPUTS_DIR` e `SSS_FILES_OUTPUTS_DIR`, em todo ticket (§8.6).
+* **Variáveis (D5):** `SSS_FILES_INPUTS_DIR` e `SSS_FILES_OUTPUTS_DIR` no `sss_context.env` (`SSS_CONTEXT_FILE`), em todo ticket (§8.6).
 * **Permanente:** o agente não lê, não compacta, não envia ao banco e não apaga nada aqui; a pasta cresce até alguém limpar à mão (D8; risco no §14). Nenhum script pode ficar dentro de `files_dir` (`SSS_DIR`, §8.5).
 * **Permissões (D3, D4):** `FILES_UPLOAD` e `FILES_DOWNLOAD` (§4.3), nos ambientes e scripts do perfil.
 
@@ -2504,7 +2521,7 @@ END;
 * **Colunas:**
   * `id`
   * `code VARCHAR2(30 CHAR) NOT NULL`
-  * `param_flag VARCHAR2(30 CHAR)` (obrigatória para vínculo com script `NAMED`)
+  * `param_flag VARCHAR2(30 CHAR)` (obrigatória para vínculo não sensível com script `NAMED`; ignorada quando `sensitive = 'Y'`)
   * `label VARCHAR2(60 CHAR) NOT NULL`
   * `description VARCHAR2(150 CHAR)`
   * `component_type VARCHAR2(20 CHAR) NOT NULL`
@@ -3158,7 +3175,7 @@ O `sss-scheduler.sh` aceita só a linha do daemon: o nome do processo, `--config
 |---|---|
 | Tela exposta na rede por HTTP (CR-032, D19, aceito pelo responsável em 2026-10-28): com `<nome>:0.0.0.0:<porta>` no keepalive, os usuários entram direto pela porta do servidor, sem HTTPS; a senha e o cookie de sessão trafegam sem criptografia na rede interna | Rede interna da empresa; senha com política e bloqueio por tentativas (§4.2); `allowed_origins`, CSRF e checagem de origem continuam; o padrão do keepalive segue `127.0.0.1` |
 | Uma conta só de sistema operacional (CR-032, D7, aceito pelo responsável em 2026-10-27): o script roda com a conta do agente e consegue ler o `secrets.cfg`, os logs e o `/proc/<pid>/environ` do agente e dos outros scripts, de qualquer ambiente | Servidor restrito, sem login interativo nessa conta; scripts homologados no catálogo, com conteúdo e versão controlados pelo ambiente; o ambiente do filho é montado do zero (§8.6) e as pastas do SSS são `0700`/`0750`. O usuário de execução por ambiente (CR-007, D1) saiu porque o ambiente não tem root para criar usuários nem regras de `sudo` |
-| Argumentos visíveis em `ps`/lista de processos | Proibição de parâmetro de senha; parâmetros sensíveis apenas mascarados na UI e nos logs |
+| Argumentos visíveis em `ps`/lista de processos | Parâmetros `sensitive = 'Y'` não entram em `argv`; vão exclusivamente em memória via `SSS_PARAM_<CODE_UPPER>` em `child_env` (§8.6). Proibição de cadastrar credencial de ambiente em parâmetro; restante da proteção via conta do agente (risco `/proc/<pid>/environ` já aceito acima) |
 | Script que faça `setsid`/double-fork escapa do `killpg` | Homologação do script no catálogo; política de revisão de código; o processo fugido fica com a conta do agente (CR-032), e os netos que ficam no grupo são encerrados sempre (§8.7, R-02) |
 | Conteúdo e versão do script sob controle do ambiente (CR-011): sem hash nem conferência de dono, um arquivo alterado no disco, ou um link simbólico trocado por quem grava na pasta dele, executa o novo conteúdo sem aviso | O arquivo real não pode ser gravável por grupo nem por outros, nem ficar nas pastas do sistema ou do SSS (§8.5); o script roda com a conta do agente, nunca como root (CR-032); a gestão de versões e de permissões dos scripts é do ambiente |
 | Interpretador escolhido no disparo e `#!` (CR-025, CR-026 e CR-027, aceitos em 2026-10-26 e 2026-10-27): quem tem `EXEC_SCRIPT` escolhe o executável que roda o script (o digitado vence o `#!`, CR-027), inclusive um que não seja interpretador; o script pode rodar numa versão errada; quem edita a primeira linha troca o interpretador sem passar pelo cadastro; um servidor sem nenhum interpretador possível pega o ticket e falha; no cadastro, `python` e `python3` servem um ao outro, e um script feito para o Python 2 pode rodar no 3 (ou o contrário) (§8.5) | O digitado no snapshot, em `interpreter_path` e na auditoria do disparo, o usado em `interpreter_used` e no log; conferência mínima (existe e é executável); Python isolado (`-I` ou `-E -s`); execução com a conta do agente, nunca como root (CR-032, D7); o perfil decide quem tem `EXEC_SCRIPT` |

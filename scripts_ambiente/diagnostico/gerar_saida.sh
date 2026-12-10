@@ -1,6 +1,12 @@
 #!/bin/sh
-# Diagnostico SSS (CR-020a): grava arquivos na pasta de saida do ticket (SSS_OUTPUT_DIR) para a tela de Saidas.
+# Diagnostico SSS (CR-020a): grava arquivos na pasta de saida do ticket (SSS_OUTPUT_DIR via sss_context.env).
 set -e
+
+if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then
+    set -a
+    . "$SSS_CONTEXT_FILE"
+    set +a
+fi
 
 if [ -z "${SSS_OUTPUT_DIR:-}" ]; then
     echo "ERRO: SSS_OUTPUT_DIR nao definida (agente sem [agent] output_dir)" >&2

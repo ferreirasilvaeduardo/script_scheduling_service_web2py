@@ -431,53 +431,155 @@ class TestSnapshotV4(_Base):
         os.makedirs(os.path.join(self.base, "faturamento"))
         self.script = os.path.join(self.base, "faturamento", "carga.py")
         with open(self.script, "w") as f:
-            f.write("import json, os, sys\n"
-                    "json.dump([os.getcwd(), os.environ.get('SSS_SCRIPT_DIR'), os.environ.get('HOME'),\n"
-                    "           sys.flags.isolated, sys.argv[1:],\n"
-                    "           dict((k, v) for k, v in os.environ.items() if k.startswith('SSS_'))],\n"
-                    "          open('saida.json', 'w'))\n")
+            f.write(
+                "import json, os, shlex, sys\n"
+                "def load_sss_context():\n"
+                "    cf = os.environ.get('SSS_CONTEXT_FILE')\n"
+                "    if not cf or not os.path.isfile(cf):\n"
+                "        return {}\n"
+                "    ctx = {}\n"
+                "    with open(cf, 'r', encoding='utf-8') as fh:\n"
+                "        for line in fh:\n"
+                "            line = line.strip()\n"
+                "            if not line or line.startswith('#') or '=' not in line:\n"
+                "                continue\n"
+                "            k, v = line.split('=', 1)\n"
+                "            t = shlex.split(v)\n"
+                "            ctx[k.strip()] = t[0] if t else ''\n"
+                "    return ctx\n"
+                "ctx = load_sss_context()\n"
+                "json.dump([os.getcwd(), ctx.get('SSS_SCRIPT_DIR'), os.environ.get('HOME'),\n"
+                "           sys.flags.isolated, sys.argv[1:],\n"
+                "           dict((k, v) for k, v in os.environ.items() if k.startswith('SSS_')),\n"
+                "           ctx],\n"
+                "          open('saida.json', 'w'))\n"
+            )
         os.chmod(self.script, 0o444)
         os.chmod(os.path.join(self.base, "faturamento"), 0o555)
         os.chmod(self.base, 0o555)
 
-    def test_argv_do_snapshot_e_sss_script_dir(self):
-        snap_js = json.dumps({"version": 5, "script_id": 12, "script_name": "Carga Faturas", "interpreter": "PYTHON3",
-                              "path_file": self.script, "param_type": "NAMED", "args": ["--data", "2026-10-13"],
-                              "answers": {}, "sensitive": [], "compiled_at": "2026-10-13 10:47:00"},
-                             ensure_ascii=False, sort_keys=True)
-        # Snapshot v5 com a chave anterior ao CR-026: PYTHON3 vira o python3 do PATH do agente, com -I.
+    def test_argv_do_snapshot_e_sss_context_env(self):
+        snap_js = json.dumps({
+            "version": 5, "script_id": 12, "script_name": "Carga Faturas",
+            "interpreter": "PYTHON3", "path_file": self.script, "param_type": "NAMED",
+            "args": ["--data", "2026-10-13"],
+            "answers": {"data": "2026-10-13", "token_api": "segredo-super-123"},
+            "sensitive": ["token_api"], "compiled_at": "2026-10-13 10:47:00",
+        }, ensure_ascii=False, sort_keys=True)
+        # Snapshot v5: PYTHON3 vira python3 do PATH do agente com -I; sensitive vai em SSS_PARAM_*.
         python3 = os.path.join(os.path.dirname(sys.executable), "python3")
-        snap, argv, script_real = pc.validate_snapshot(snap_js, _CfgSnap(os.path.dirname(sys.executable)))
+        snap, argv, script_real = pc.validate_snapshot(
+            snap_js, _CfgSnap(os.path.dirname(sys.executable))
+        )
         self.assertEqual(argv, [python3, "-I", script_real, "--data", "2026-10-13"])
         wd = executor.prepare_directory(self.work, 21)
         cfg = _Cfg(_AgentStub("srv-01", "C.UTF-8", ()))
-        fd, partial = executor.open_log(self.logs, "DEV", snap["script_name"], STARTED_AT, 21, snap["script_id"])
-        ticket = {"id": 21, "environment": "DEV", "schedule_id": 5, "parent_ticket_id": None, "priority": 3,
-                  "started_at": STARTED_AT, "scheduled_at": STARTED_AT}
+        fd, partial = executor.open_log(
+            self.logs, "DEV", snap["script_name"], STARTED_AT, 21, snap["script_id"]
+        )
+        ticket = {
+            "id": 21, "environment": "DEV", "schedule_id": 5, "parent_ticket_id": None,
+            "priority": 3, "requested_by": "op.prod",
+            "started_at": STARTED_AT, "scheduled_at": STARTED_AT,
+        }
         with self.assertLogs("sss_scheduler", "WARNING"):
-            env = env_builder.build(cfg, Secrets("x" * 8, None, {}), ticket,
-                                        {"name": "DEV", "connection": None, "description": "Desenvolvimento"},
-                                        script_real, wd, {}, os_platform.NAME, snapshot=snap,
-                                        schedule={"name": "Diario DEV", "recurrence_type": "DAILY"},
-                                        log_path=partial, timeout_sec=60, hostname="host-dev", version="t")
-        ex = executor.start(21, argv, fd, env, wd, os_platform.DEFAULT_RLIMITS, "SSS-srv-01-21")
+            env, ctx_vars = env_builder.build(
+                cfg, Secrets("x" * 8, None, {}), ticket,
+                {"name": "DEV", "connection": None, "description": "Desenvolvimento"},
+                script_real, wd, {}, os_platform.NAME, snapshot=snap,
+                schedule={"name": "Diario DEV", "recurrence_type": "DAILY"},
+                log_path=partial, timeout_sec=60, hostname="host-dev", version="t",
+            )
+        ctx_text = env_builder.format_context(ctx_vars)
+        ex = executor.start(
+            21, argv, fd, env, wd, os_platform.DEFAULT_RLIMITS, "SSS-srv-01-21",
+            context_content=ctx_text,
+        )
         self.execs.append(ex)
+        ctx_path = os.path.join(wd, "sss_context.env")
+        self.assertTrue(os.path.isfile(ctx_path))
+        self.assertEqual(os.stat(ctx_path).st_mode & 0o777, 0o600)
         self.assertEqual(self.until_exit(ex), 0, _read(ex.log_path))
         cwd = os.path.join(wd, "exec")
         with open(os.path.join(cwd, "saida.json")) as f:
             output = json.load(f)
         self.assertEqual(output[:5], [cwd, os.path.dirname(script_real), cwd, 1, ["--data", "2026-10-13"]])
-        # CR-010: o filho le os dados da execucao em SSS_*.
-        sss = output[5]
-        self.assertEqual((sss["SSS_TICKET_ID"], sss["SSS_EXECUTION_TYPE"], sss["SSS_RECURRENCE"]),
+        # os.environ do filho leva apenas SSS_CONTEXT_FILE e SSS_PARAM_* (sem antigos SSS_*).
+        sss_env = output[5]
+        self.assertEqual(sss_env, {
+            "SSS_CONTEXT_FILE": ctx_path,
+            "SSS_PARAM_TOKEN_API": "segredo-super-123",
+        })
+        # sss_context.env traz metadados e nao contem segredos nem parametros comuns.
+        sss_ctx = output[6]
+        self.assertEqual((sss_ctx["SSS_TICKET_ID"], sss_ctx["SSS_EXECUTION_TYPE"], sss_ctx["SSS_RECURRENCE"]),
                          ("21", "AGENDADA", "DAILY"))
-        self.assertEqual((sss["SSS_ENVIRONMENT"], sss["SSS_ENVIRONMENT_DESCRIPTION"]), ("DEV", "Desenvolvimento"))
-        self.assertEqual(sss["SSS_STARTED_AT"], "2026-10-16 14:05:33")
-        self.assertEqual(sss["SSS_SCRIPT_FILE"], script_real)
-        self.assertEqual(os.path.join(sss["SSS_LOG_DIR"], sss["SSS_LOG_FILE"]), partial)
-        self.assertEqual(os.path.dirname(ex.log_path), sss["SSS_LOG_DIR"])
+        self.assertEqual(sss_ctx["SSS_REQUESTED_BY"], "op.prod")
+        self.assertEqual((sss_ctx["SSS_ENVIRONMENT"], sss_ctx["SSS_ENVIRONMENT_DESCRIPTION"]),
+                         ("DEV", "Desenvolvimento"))
+        self.assertEqual(sss_ctx["SSS_STARTED_AT"], "2026-10-16 14:05:33")
+        self.assertEqual(sss_ctx["SSS_SCRIPT_FILE"], script_real)
+        self.assertEqual(os.path.join(sss_ctx["SSS_LOG_DIR"], sss_ctx["SSS_LOG_FILE"]), partial)
+        self.assertEqual(os.path.dirname(ex.log_path), sss_ctx["SSS_LOG_DIR"])
         self.assertTrue(ex.log_path.startswith(os.path.join(self.logs, "dev", "carga_faturas", "2026")))
+        self.assertNotIn("SSS_PARAM_TOKEN_API", _read(ctx_path))
+        self.assertNotIn("segredo-super-123", _read(ctx_path))
         self.stop(ex)
+        executor.clean(ex)
+        self.assertFalse(os.path.exists(ctx_path), "sss_context.env removido na limpeza do ticket")
+
+    def test_shell_source_sss_context_com_shlex_quote_seguro(self):
+        snap = {
+            "version": 7, "script_id": 15, "script_name": "Shell Seguro",
+            "interpreter": "sh", "path_file": self.script, "param_type": "NONE",
+            "args": [], "answers": {"tok": "sec-abc"}, "sensitive": ["tok"],
+        }
+        wd = executor.prepare_directory(self.work, 22)
+        cfg = _Cfg(_AgentStub("srv-01", "C.UTF-8", ()))
+        fd, partial = executor.open_log(self.logs, "DEV", "Shell Seguro", STARTED_AT, 22, 15)
+        ticket = {
+            "id": 22, "environment": "DEV", "schedule_id": 9, "priority": 2,
+            "requested_by": "op.prod", "started_at": STARTED_AT, "scheduled_at": STARTED_AT,
+        }
+        tricky_desc = "Obs $HOME `id` 'aspas' \"duplas\""
+        with self.assertLogs("sss_scheduler", "WARNING"):
+            env, ctx_vars = env_builder.build(
+                cfg, Secrets("x" * 8, None, {}), ticket,
+                {"name": "DEV", "connection": None, "description": tricky_desc},
+                self.script, wd, {}, os_platform.NAME, snapshot=snap,
+                schedule={"name": "Regra $USER `echo x`", "recurrence_type": "DAILY"},
+                log_path=partial,
+            )
+        shell_cmd = (
+            'if [ -n "${SSS_TICKET_ID:-}" ]; then echo VAZOU; fi\n'
+            'if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then '
+            'set -a; . "$SSS_CONTEXT_FILE"; set +a; fi\n'
+            'printf "DESC=%s|SCHED=%s|REQ=%s|TOK=%s\\n" '
+            '"$SSS_ENVIRONMENT_DESCRIPTION" "$SSS_SCHEDULE_NAME" "$SSS_REQUESTED_BY" "$SSS_PARAM_TOK"\n'
+        )
+        ex = executor.start(
+            22, [SH, "-c", shell_cmd], fd, env, wd, os_platform.DEFAULT_RLIMITS, "SSS-srv-01-22",
+            context_content=env_builder.format_context(ctx_vars),
+        )
+        self.execs.append(ex)
+        self.assertEqual(self.until_exit(ex), 0)
+        log_text = _read(ex.log_path)
+        self.assertNotIn("VAZOU", log_text)
+        self.assertIn("DESC=%s|SCHED=Regra $USER `echo x`|REQ=op.prod|TOK=sec-abc\n" % tricky_desc,
+                      log_text)
+        self.stop(ex)
+
+    def test_falha_gravar_context_antes_do_spawn_nao_grava_marcador(self):
+        wd = executor.prepare_directory(self.work, 23)
+        fd, _ = executor.open_log(self.logs, "DEV", "Teste", STARTED_AT, 23)
+        with mock.patch.object(os_platform, "write_text_restricted", side_effect=OSError("disk full")):
+            ex = executor.start(
+                23, [SH, "-c", "echo nao_roda"], fd, {"PATH": "/usr/bin:/bin"}, wd,
+                os_platform.DEFAULT_RLIMITS, "SSS-srv-01-23", context_content="SSS_TICKET_ID='23'\n",
+            )
+        self.assertTrue(ex.spawn_error)
+        self.assertFalse(ex.failed_after_spawn)
+        self.assertFalse(os.path.exists(os.path.join(wd, executor.SPAWN)))
 
 
 class TestSource(unittest.TestCase):

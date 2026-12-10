@@ -376,13 +376,17 @@ def _build(param_type, links, resolved, errors):
     """Monta args acumulando erros; erros estruturais vao em GENERAL_KEY."""
     args = []
     if param_type == 'NONE':
-        if links:
-            errors[GENERAL_KEY] = 'Scripts sem parâmetros (NENHUM) não podem ter parâmetros vinculados.'
+        if any(not _sensitive(v) for v in links):
+            errors[GENERAL_KEY] = (
+                'Scripts sem parâmetros (NENHUM) só aceitam parâmetros sigilosos.'
+            )
         return args
     if param_type not in ('NAMED', 'POSITIONAL'):
         errors[GENERAL_KEY] = 'Estratégia de parâmetros do script é desconhecida.'
         return args
     for v in _sorted_links(links):
+        if _sensitive(v):
+            continue
         code = v['code']
         if code in errors:
             continue
@@ -475,9 +479,18 @@ def validate_snapshot(json_str, cfg, notes=None):
     args = snap['args']
     if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
         raise SnapshotError('INVALID_ARGS')
-    # Defesa em profundidade (CR-007, R-32): o snapshot vem do banco; NUL ou controle nunca chegam ao argv.
+    # Defesa em profundidade (CR-007, R-32): o snapshot vem do banco; NUL ou controle nunca chegam ao argv ou ambiente.
     if any(_RE_CONTROL.search(a) for a in args):
         raise SnapshotError('INVALID_ARGS')
+    sensitive_codes = snap.get('sensitive') or []
+    answers_map = snap.get('answers')
+    if sensitive_codes:
+        if not isinstance(answers_map, dict) or not isinstance(sensitive_codes, list):
+            raise SnapshotError('INVALID_STRUCTURE')
+        for code in sensitive_codes:
+            val = answers_map.get(code)
+            if isinstance(val, str) and _RE_CONTROL.search(val):
+                raise SnapshotError('INVALID_ARGS')
 
     try:
         # CR-023: caminho relativo junto da pasta base do agente; script na pasta da aplicacao so em dev/.

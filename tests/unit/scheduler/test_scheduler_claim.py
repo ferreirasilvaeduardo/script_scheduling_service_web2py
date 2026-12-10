@@ -325,6 +325,8 @@ class _Connection(object):
 @unittest.skipIf(os.geteuid() == 0, "o agente nunca roda como root")
 class _Base(unittest.TestCase):
 
+    _WITH_CTX = 'if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then set -a; . "$SSS_CONTEXT_FILE"; set +a; fi\n'
+
     def setUp(self):
         self.root = os.path.realpath(tempfile.mkdtemp(prefix="sss_laco_"))
         self.work = os.path.join(self.root, "work")
@@ -398,12 +400,17 @@ class _Base(unittest.TestCase):
 class TestExecution(_Base):
 
     def test_sucesso_com_log_mascarado_e_limpeza(self):
-        sid = self.db.script("echo inicio\necho \"connection=$PADRAO_VALOR_RUN_CONEXAO_BD\"\necho \"$SSS_TICKET_ID\"\n")
+        sid = self.db.script(
+            'if [ -n "${SSS_TICKET_ID:-}" ]; then echo vazou_os_environ; fi\n'
+            + self._WITH_CTX
+            + 'echo inicio\necho "connection=$PADRAO_VALOR_RUN_CONEXAO_BD"\necho "$SSS_TICKET_ID"\n'
+        )
         tid = self.db.ticket(sid)
         self.start_agent()
         self.run_loop(self.finished(tid))
         self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
         t = self.db.tickets[tid]
+        self.assertNotIn("vazou_os_environ", t["log"])
         self.assertNotIn("sha256", t["log"], "CR-011: sem hash")
         self.assertIn("inicio\n", t["log"])
         self.assertIn("connection=****\n", t["log"], "a connect string inteira e segredo do ticket (README §8.10)")
@@ -415,7 +422,7 @@ class TestExecution(_Base):
 
     def test_script_cadastrado_por_link_executa_o_real(self):
         # CR-011: o caminho cadastrado e um link; o agente executa o arquivo real e informa os dois.
-        sid = self.db.script("echo \"$SSS_SCRIPT_FILE|$SSS_SCRIPT_LINK\"\n")
+        sid = self.db.script(self._WITH_CTX + "echo \"$SSS_SCRIPT_FILE|$SSS_SCRIPT_LINK\"\n")
         real = self.db.scripts[sid]["path_file"]
         os.chmod(self.db.base, 0o755)
         link = os.path.join(self.db.base, "atalho.sh")
@@ -430,7 +437,7 @@ class TestExecution(_Base):
 
     def test_cr023_relativo_junto_da_base_e_caminho_gravado(self):
         # CR-023: o relativo vira base/<relativo>; o real vai para script_path junto com o PID.
-        sid = self.db.script("echo \"$SSS_SCRIPT_FILE|$SSS_SCRIPT_LINK\"\n")
+        sid = self.db.script(self._WITH_CTX + "echo \"$SSS_SCRIPT_FILE|$SSS_SCRIPT_LINK\"\n")
         real = self.db.scripts[sid]["path_file"]
         relative = os.path.basename(real)
         self.db.scripts[sid]["path_file"] = relative
@@ -498,9 +505,10 @@ class TestExecution(_Base):
         # CR-014 (README §8.14): SSS_INPUT_DIR = input_dir/<ambiente>/<script>, criada sob demanda e mantida.
         input_value = os.path.join(self.root, "input")
         os.mkdir(input_value, 0o700)
-        sid = self.db.script('n=$(ls "$SSS_INPUT_DIR" | wc -l)\n'
-                                'echo "dir=$SSS_INPUT_DIR n=$n"\n'
-                                'echo ok > "$SSS_INPUT_DIR/lote_$SSS_TICKET_ID.txt"\n')
+        sid = self.db.script(self._WITH_CTX
+                             + 'n=$(ls "$SSS_INPUT_DIR" | wc -l)\n'
+                             + 'echo "dir=$SSS_INPUT_DIR n=$n"\n'
+                             + 'echo ok > "$SSS_INPUT_DIR/lote_$SSS_TICKET_ID.txt"\n')
         first = self.db.ticket(sid)
         self.start_agent(input_dir=input_value)
         self.run_loop(self.finished(first))
@@ -518,8 +526,9 @@ class TestExecution(_Base):
         # CR-037 (D5): o script le de SSS_FILES_INPUTS_DIR e grava em SSS_FILES_OUTPUTS_DIR; nada e apagado.
         files = os.path.join(self.root, "files")
         os.mkdir(files, 0o700)
-        sid = self.db.script('echo "in=$SSS_FILES_INPUTS_DIR out=$SSS_FILES_OUTPUTS_DIR"\n'
-                             'echo "t$SSS_TICKET_ID" > "$SSS_FILES_OUTPUTS_DIR/resultado_$SSS_TICKET_ID.txt"\n')
+        sid = self.db.script(self._WITH_CTX
+                             + 'echo "in=$SSS_FILES_INPUTS_DIR out=$SSS_FILES_OUTPUTS_DIR"\n'
+                             + 'echo "t$SSS_TICKET_ID" > "$SSS_FILES_OUTPUTS_DIR/resultado_$SSS_TICKET_ID.txt"\n')
         first = self.db.ticket(sid)
         self.start_agent(files_dir=files)
         self.run_loop(self.finished(first))
@@ -534,7 +543,7 @@ class TestExecution(_Base):
         self.assertEqual(os.listdir(os.path.join(folder, "inputs")), [])
 
     def test_cr014_sem_entrada_dir_sem_variavel(self):
-        tid = self.db.ticket(self.db.script('echo "entrada=[${SSS_INPUT_DIR:-}]"\n'))
+        tid = self.db.ticket(self.db.script(self._WITH_CTX + 'echo "entrada=[${SSS_INPUT_DIR:-}]"\n'))
         self.start_agent()
         self.run_loop(self.finished(tid))
         self.assertIn("entrada=[]", self.db.tickets[tid]["log"])
@@ -818,8 +827,9 @@ class TestCycles(_Base):
         self.assertEqual(len([x for x in logs.output if "DISCO_LOG" in x]), 1, "uma vez por minuto")
 
     def test_pump_com_tres_tickets_verbosos(self):
-        sid = self.db.script("i=0\nwhile [ $i -lt 400 ]; do echo \"linha $i $SSS_TICKET_ID xxxxxxxxxxxxxxxxxxxxxxxxxx\"; "
-                                "i=$((i+1)); done\n", max_par=5)
+        sid = self.db.script(self._WITH_CTX
+                             + "i=0\nwhile [ $i -lt 400 ]; do echo \"linha $i $SSS_TICKET_ID xxxxxxxxxxxxxxxxxxxxxxxxxx\"; "
+                             + "i=$((i+1)); done\n", max_par=5)
         tids = [self.db.ticket(sid) for _ in range(3)]
         self.start_agent()
         self.run_loop(lambda: all(self.finished(t)() for t in tids), limit=30)

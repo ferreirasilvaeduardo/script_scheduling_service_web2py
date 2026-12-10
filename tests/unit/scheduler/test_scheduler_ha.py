@@ -664,7 +664,10 @@ class TestShutdown(tsc._Base):
     def test_drain_pelo_stop_termina_os_filhos_e_mantem_heartbeat_e_saida(self):
         output_dir = _os.path.join(self.root, "output")
         _os.mkdir(output_dir, 0o755)
-        tid = self.db.ticket(self.db.script("echo r > \"$SSS_OUTPUT_DIR/r.txt\"\nsleep 1\necho fim\n"))
+        tid = self.db.ticket(self.db.script(
+            'if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then set -a; . "$SSS_CONTEXT_FILE"; set +a; fi\n'
+            'echo r > "$SSS_OUTPUT_DIR/r.txt"\nsleep 1\necho fim\n'
+        ))
         self.start_agent(shutdown_mode="DRAIN", shutdown_grace_s=30, output_dir=output_dir, output_max_bytes=1048576,
                    output_max_files=10)
         self.run_loop(lambda: self.db.tickets[tid]["status"] == "RUNNING" and self.db.tickets[tid]["process_id"])

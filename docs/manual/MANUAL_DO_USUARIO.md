@@ -18,6 +18,8 @@
   4. [Acompanhando Execuções e Lendo Logs](#4-acompanhando-execuções-e-lendo-logs)
   5. [Gestão de Arquivos (Entrada, Saídas e Pasta de Arquivos)](#5-gestão-de-arquivos-entrada-saídas-e-pasta-de-arquivos)
   6. [Agendamentos Recorrentes e Agenda](#6-agendamentos-recorrentes-e-agenda)
+* **PARTE 3 — Guia Técnico para Desenvolvedores de Scripts**
+  7. [Contexto em Arquivo (`SSS_CONTEXT_FILE`) e Parâmetros Sigilosos (`SSS_PARAM_*`)](#7-contexto-em-arquivo-sss_context_file-e-parâmetros-sigilosos-sss_param_)
 * [Glossário Rápido e Dicas do Dia a Dia](#glossário-rápido-e-dicas-do-dia-a-dia)
 
 ---
@@ -240,7 +242,7 @@ Localizar tickets na fila, acompanhar execuções em tempo real pelo visualizado
 Na tela **`Ticket #<id>`**, as informações aparecem organizadas em blocos claros:
 1. **Explicação e linha do tempo:** mostra o selo da situação, duas frases diretas (**`O que aconteceu`** e **`O que fazer agora`**) e as etapas do pedido (criado, na fila, rodando, finalizado) com data e hora.
 2. **Resumo e Registro:** mostra o detalhe técnico, código de retorno (`0` quando deu certo), prioridade, origem (`Manual` ou `Agendamento #<id>`), agente executor, PID, duração e último sinal do servidor (enquanto está rodando).
-3. **Comando executado e Respostas:** exibe o comando completo com botão **`Copiar`** (sempre com valores sigilosos mascarados) e a tabela com todas as respostas enviadas no disparo.
+3. **Comando executado e Respostas:** exibe o comando lógico montado com botão **`Copiar`** (apenas argumentos não sigilosos; parâmetros sigilosos são entregues em memória via `SSS_PARAM_<CÓDIGO>`, sem aparecer na linha de comando) e a tabela com todas as respostas enviadas no disparo (valores sigilosos mascarados como `****`).
 4. **Log de execução (streaming):**
    * Enquanto o ticket está **`Rodando`** (Figura 23), novas linhas chegam automaticamente a cada poucos segundos sem recarregar a página.
    * **`Seguir o final`** (marcado por padrão): mantém a rolagem presa na última linha recebida.
@@ -382,6 +384,102 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 * Na criação/edição (Figura 55), qualquer erro de horário, data de fim anterior ao início ou sintaxe CRON inválida aparece imediatamente no quadro **`Próximas execuções`** e ao salvar.
 * Regras pausadas (Figura 57) deixam de gerar novos tickets, mas permanecem visíveis no histórico e podem ser reativadas a qualquer momento sem perder o questionário preenchido.
 * Na **`Agenda`** (Figura 58), regras pausadas não aparecem como execuções futuras, dando uma visão fiel do que realmente vai rodar nos próximos 7 dias.
+
+---
+
+# PARTE 3: Guia Técnico para Desenvolvedores de Scripts
+
+## 7. Contexto em Arquivo (`SSS_CONTEXT_FILE`) e Parâmetros Sigilosos (`SSS_PARAM_*`)
+
+O SSS adota o **modelo em dois canais** no processo filho executado pelo agente:
+
+1. **Arquivo de contexto (`sss_context.env`, apontado pela variável `SSS_CONTEXT_FILE`):** gravado com permissão restrita `0600` na pasta de trabalho do ticket e removido automaticamente ao término da execução. Contém **apenas metadados e diretórios não sensíveis** no formato POSIX `CHAVE='valor'` (`SSS_TICKET_ID`, `SSS_REQUESTED_BY`, `SSS_ENVIRONMENT`, `SSS_AGENT_ID`, `SSS_SCRIPT_ID`, `SSS_SCRIPT_NAME`, `SSS_SCRIPT_FILE`, `SSS_INPUT_DIR`, `SSS_OUTPUT_DIR`, `SSS_WORK_DIR`, `SSS_FILES_INPUTS_DIR`, `SSS_FILES_OUTPUTS_DIR`, `SSS_LOG_DIR`, `SSS_LOG_FILE`, etc.). **Nunca leia essas variáveis diretamente de `os.environ`**: elas não são mais injetadas no ambiente do processo filho.
+2. **Ambiente em memória (`os.environ` do filho / `$VAR` no Shell):** além das variáveis básicas de sistema (`PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`) e do `env_passthrough` (`ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG`, `LD_LIBRARY_PATH`), recebe apenas:
+   * `SSS_CONTEXT_FILE` — caminho absoluto do `sss_context.env`;
+   * `SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD` — string `usuario/senha@dsn` do ambiente (somente em memória);
+   * `SSS_PARAM_<CODIGO_MAIUSCULO>` — valor de cada parâmetro marcado como **`Valor sigiloso` (`sensitive = 'Y'`)** (ex.: parâmetro `token_api` → `SSS_PARAM_TOKEN_API`).
+
+> [!IMPORTANT]
+> Parâmetros marcados como **`Valor sigiloso`** **nunca** são passados na linha de comando (`argv`), **não** aparecem em `ps -ef` e **não** vão para o arquivo `sss_context.env`. Em scripts configurados como **`Sem argumentos (NONE)`** ou **`Por flag (NAMED)`** sem flag, parâmetros sigilosos podem ser vinculados normalmente para chegar apenas via ambiente em memória.
+
+### Como ler `SSS_CONTEXT_FILE` em Shell Script (`sh` / `bash`)
+
+Carregue o arquivo no início do script usando `set -a` e `. "$SSS_CONTEXT_FILE"`:
+
+```sh
+#!/bin/sh
+set -e
+
+if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then
+    set -a
+    . "$SSS_CONTEXT_FILE"
+    set +a
+fi
+
+echo "Ticket: ${SSS_TICKET_ID:-} | Solicitante: ${SSS_REQUESTED_BY:-}"
+echo "Pasta de arquivos outputs: ${SSS_FILES_OUTPUTS_DIR:-}"
+```
+
+### Como ler `SSS_CONTEXT_FILE` em Python 3.6+ (compatível com `python3 -I`)
+
+O agente executa scripts `python3` do cadastro com `-I` (modo isolado), no qual o `PYTHONPATH` e o diretório local do script ficam fora de `sys.path`. Por isso, incorpore a função autossuficiente `load_sss_context()` abaixo diretamente no seu script Python (zero dependências externas, 100% compatível com Python 3.6.0+):
+
+```python
+import os
+import shlex
+
+
+def load_sss_context():
+    context_file = os.environ.get("SSS_CONTEXT_FILE")
+    if not context_file or not os.path.isfile(context_file):
+        return {}
+    ctx = {}
+    with open(context_file, "r", encoding="utf-8") as f:
+        for raw_line in f:
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            tokens = shlex.split(val)
+            ctx[key.strip()] = tokens[0] if tokens else ""
+    return ctx
+
+
+ctx = load_sss_context()
+ticket_id = ctx.get("SSS_TICKET_ID")
+work_dir = ctx.get("SSS_WORK_DIR")
+```
+
+*(Observação: o mesmo helper também é distribuído em `scripts_ambiente/utilitarios/sss_context.py` como referência para scripts em ambientes onde `utilitarios/` esteja acessível no `sys.path`.)*
+
+### Como cadastrar e consumir parâmetros sigilosos (`SENSITIVE = 'Y'`) e credenciais Oracle
+
+1. **Cadastro no portal:** em **Gestão de Parâmetros**, marque **`Valor sigiloso`** (a flag `--...` é opcional, mesmo que o script use montagem `NAMED` ou `NONE`). Vincule o parâmetro ao script desejado; campos não sigilosos continuam chegando pelos argumentos (`argv`), enquanto os sigilosos vão apenas para `SSS_PARAM_<CODIGO_MAIUSCULO>`.
+2. **Consumo em Python 3.6+:**
+   ```python
+   import os
+
+   token_api = os.environ.get("SSS_PARAM_TOKEN_API")
+   conexao_bd = os.environ.get("SSS_ENVIRONMENT_CONNECTION")
+   ```
+3. **Consumo seguro com `sqlplus` em Shell Script (sem expor credenciais no `ps -ef`):** nunca passe `user/senha@dsn` nos argumentos de linha de comando do `sqlplus`. Use `/nolog` e envie o `CONNECT` via `stdin` (heredoc):
+   ```sh
+   #!/bin/sh
+   set -e
+
+   if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then
+       set -a
+       . "$SSS_CONTEXT_FILE"
+       set +a
+   fi
+
+   sqlplus -s /nolog <<EOF
+   WHENEVER SQLERROR EXIT SQL.SQLCODE
+   CONNECT ${SSS_ENVIRONMENT_CONNECTION}
+   PROMPT Conectado ao ambiente ${SSS_ENVIRONMENT} no ticket ${SSS_TICKET_ID}
+   EXIT 0
+   EOF
+   ```
 
 ---
 

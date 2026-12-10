@@ -234,9 +234,11 @@ class TestLoopWithOutput(tsc._Base):
     def completed(self, tid):
         return lambda: self.finished(tid)() and tid not in self.ag.outputs
 
+    _WITH_CTX = 'if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then set -a; . "$SSS_CONTEXT_FILE"; set +a; fi\n'
+
     def test_saida_disponivel_e_pasta_removida(self):
-        sid = self.db.script("echo resultado > \"$SSS_OUTPUT_DIR/r.txt\"\nmkdir \"$SSS_OUTPUT_DIR/sub\"\n"
-                                "echo x > \"$SSS_OUTPUT_DIR/sub/y.csv\"\necho fim\n")
+        sid = self.db.script(self._WITH_CTX + "echo resultado > \"$SSS_OUTPUT_DIR/r.txt\"\nmkdir \"$SSS_OUTPUT_DIR/sub\"\n"
+                             "echo x > \"$SSS_OUTPUT_DIR/sub/y.csv\"\necho fim\n")
         tid = self.db.ticket(sid)
         self.start_agent()
         self.run_loop(self.completed(tid))
@@ -250,7 +252,7 @@ class TestLoopWithOutput(tsc._Base):
         self.assertFalse(os.path.exists(os.path.join(self.work, "ticket_%d" % tid)), "work_dir limpo no fim")
 
     def test_sem_arquivos_nada_e_gravado(self):
-        tid = self.db.ticket(self.db.script("echo \"[$SSS_OUTPUT_DIR]\"\n"))
+        tid = self.db.ticket(self.db.script(self._WITH_CTX + "echo \"[$SSS_OUTPUT_DIR]\"\n"))
         self.start_agent()
         self.run_loop(self.completed(tid))
         self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
@@ -259,7 +261,7 @@ class TestLoopWithOutput(tsc._Base):
         self.assertIn("[%s/" % self.output_dir, self.db.tickets[tid]["log"])
 
     def test_excesso_nao_muda_o_resultado_e_mantem_a_pasta(self):
-        sid = self.db.script("for i in 1 2 3 4 5 6; do echo $i > \"$SSS_OUTPUT_DIR/f$i\"; done\nexit 3\n")
+        sid = self.db.script(self._WITH_CTX + "for i in 1 2 3 4 5 6; do echo $i > \"$SSS_OUTPUT_DIR/f$i\"; done\nexit 3\n")
         tid = self.db.ticket(sid)
         self.start_agent()
         with self.assertLogs("sss_scheduler", "WARNING"):
@@ -273,14 +275,14 @@ class TestLoopWithOutput(tsc._Base):
         self.assertEqual(len(os.listdir(dir_value)), 6, "a pasta fica no disco do agente")
 
     def test_sem_saida_dir_sem_variavel(self):
-        tid = self.db.ticket(self.db.script("echo \"[${SSS_OUTPUT_DIR:-ausente}]\"\n"))
+        tid = self.db.ticket(self.db.script(self._WITH_CTX + "echo \"[${SSS_OUTPUT_DIR:-ausente}]\"\n"))
         self.start_agent(output_dir=None)
         self.run_loop(self.finished(tid))
         self.assertIn("[ausente]", self.db.tickets[tid]["log"])
         self.assertEqual(self.repo_output.rows, {})
 
     def test_erro_de_banco_na_gravacao_e_refeito(self):
-        tid = self.db.ticket(self.db.script("echo r > \"$SSS_OUTPUT_DIR/r.txt\"\n"))
+        tid = self.db.ticket(self.db.script(self._WITH_CTX + "echo r > \"$SSS_OUTPUT_DIR/r.txt\"\n"))
         self.repo_output.failures = [("start", RuntimeError("ORA-03113"))]
         self.start_agent()
         with self.assertLogs("sss_scheduler", "WARNING") as logs:
@@ -289,7 +291,7 @@ class TestLoopWithOutput(tsc._Base):
         self.assertEqual(self.repo_output.rows[tid]["state"], "AVAILABLE")
 
     def test_parada_abandona_e_startup_marca_falhou(self):
-        tid = self.db.ticket(self.db.script("echo r > \"$SSS_OUTPUT_DIR/r.txt\"\n"))
+        tid = self.db.ticket(self.db.script(self._WITH_CTX + "echo r > \"$SSS_OUTPUT_DIR/r.txt\"\n"))
         self.repo_output.failures = [("append_chunk", RuntimeError("ORA-03113"))] * 50
         self.start_agent()
         with self.assertLogs("sss_scheduler", "WARNING"):

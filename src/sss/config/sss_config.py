@@ -28,6 +28,7 @@ _BLOCKED_PREFIXES = ("LD_", "BASH_FUNC_", "MALLOC_")
 _ALLOWED_LD = "LD_LIBRARY_PATH"
 # Chaves que o agente define e que o env_passthrough nao pode sobrescrever (README §8.6).
 _FIXED_KEYS = frozenset(["PATH", "HOME", "TMPDIR", "LANG", "TZ", "PADRAO_VALOR_RUN_CONEXAO_BD"])
+# O prefixo SSS_ bloqueia tambem SSS_CONTEXT_FILE e SSS_PARAM_* (Corte Limpo).
 _FIXED_PREFIXES = ("LC_", "SSS_", "PYTHON")
 
 # Versao do SSS: unico lugar (tbsss_agentes.versao e SSS_VERSION do script, CR-010). Trocada a cada release.

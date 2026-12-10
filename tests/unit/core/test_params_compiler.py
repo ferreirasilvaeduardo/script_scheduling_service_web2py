@@ -324,6 +324,28 @@ class TestBuildArgs(unittest.TestCase):
         self.assertEqual(pc.build_args("NONE", [], collections.OrderedDict()), [])
         e = self._error("NONE", [prm("a", order=1)], {"a": "x"})
         self.assertIsNone(e.param_code)
+        # Parametro sensivel vai em SSS_PARAM_* no ambiente, nunca no argv: aceito em NONE.
+        args = self._args("NONE", [prm("tok", order=1, sensitive_flag="Y")], {"tok": "sec-1234"})
+        self.assertEqual(args, [])
+
+    def test_sensiveis_fora_do_argv_em_todas_as_estrategias(self):
+        self.assertEqual(
+            self._args(
+                "NAMED",
+                [prm("tok", order=1, flag=None, sensitive_flag="Y"),
+                 prm("d", order=2, flag="--d")],
+                {"tok": "segredo1", "d": "val"},
+            ),
+            ["--d", "val"],
+        )
+        self.assertEqual(
+            self._args(
+                "POSITIONAL",
+                [prm("tok", order=1, sensitive_flag="Y"), prm("a", order=2), prm("b", order=3)],
+                {"tok": "segredo1", "a": "um", "b": "dois"},
+            ),
+            ["um", "dois"],
+        )
 
     def test_tipo_param_desconhecido(self):
         e = self._error("OUTRO", [prm("a", order=1)], {"a": "x"})
@@ -360,7 +382,8 @@ class TestCompileSnapshot(unittest.TestCase):
         self.assertIsNotNone(js1)
         self.assertEqual(js1, js2)
         snap = json.loads(js1)
-        self.assertEqual(snap["args"], ["--data", "2026-10-13", "--token", "abc123", "--modo", "B"])
+        self.assertEqual(snap["args"], ["--data", "2026-10-13", "--modo", "B"])
+        self.assertEqual(snap["answers"]["token"], "abc123")
         self.assertEqual(snap["sensitive"], ["token"])
 
     def test_utf8_sem_escape(self):
@@ -384,6 +407,11 @@ class TestCompileSnapshot(unittest.TestCase):
         js, _, errors = pc.compile_snapshot(script("NONE"), [prm("a", order=1)], {"a": "x"}, NOW)
         self.assertIsNone(js)
         self.assertIn(pc.GENERAL_KEY, errors)
+        js_none_sens, _, err_sens = pc.compile_snapshot(
+            script("NONE"), [prm("tok", order=1, sensitive_flag="Y")], {"tok": "abc123"}, NOW)
+        self.assertEqual(err_sens, {})
+        self.assertEqual(json.loads(js_none_sens)["args"], [])
+        self.assertEqual(json.loads(js_none_sens)["answers"], {"tok": "abc123"})
         for interp in ("/usr/bin/python3", "PERL", "CMD", "PYTHON3", "python3.13"):
             js, _, errors = pc.compile_snapshot(script(interpreter=interp), [], {}, NOW)
             self.assertIsNone(js, interp)
@@ -395,15 +423,20 @@ class TestCompileSnapshot(unittest.TestCase):
         self.assertEqual((snap["interpreter"], snap["args"]), ("bash", []))
 
     def test_argv_para_exibicao(self):
-        v = self._links() + [prm("seq", order=4, flag="-s", sensitive_flag="Y")]
+        v = self._links() + [prm("seq", order=4, flag=None, sensitive_flag="Y"),
+                             prm("eco", order=5, flag="--eco")]
         snap = json.loads(pc.compile_snapshot(
-            script(), v, {"data_ref": "2026-10-13", "token": "-segredo", "seq": "outro_segredo"}, NOW)[0])
+            script(), v,
+            {"data_ref": "2026-10-13", "token": "-segredo",
+             "seq": "outro_segredo", "eco": "outro_segredo"}, NOW)[0])
         disp = pc.display_argv(snap)
-        # CR-005 D8: caminho completo para todos.
+        # Sensiveis ficam fora do argv (vao via SSS_PARAM_*); se repetido em nao sensivel, segue mascarado.
         self.assertEqual(disp, ["python3", "-I", REAL, "--data", "2026-10-13",
-                                "--token=****", "--modo", "A", "-s", "****"])
+                                "--modo", "A", "--eco", "****"])
         self.assertNotIn("segredo", " ".join(disp))
-        self.assertIn("-segredo", snap["args"][2])
+        self.assertEqual(snap["args"], ["--data", "2026-10-13", "--modo", "A", "--eco", "outro_segredo"])
+        self.assertEqual(snap["answers"]["token"], "-segredo")
+        self.assertEqual(snap["answers"]["seq"], "outro_segredo")
 
     def test_argv_para_exibicao_sem_sensiveis(self):
         snap = json.loads(pc.compile_snapshot(script("POSITIONAL", "sh"), [prm("a", order=1)], {"a": "x"}, NOW)[0])
@@ -535,11 +568,11 @@ class TestSeedFake(unittest.TestCase):
         snap = json.loads(js)
         self.assertEqual(set(snap.keys()), KEYS_6_5)
         self.assertEqual(js, json.dumps(snap, ensure_ascii=False, sort_keys=True))
-        self.assertEqual(snap["args"], ["--data-ref", "2026-10-14", "-n", "5000", "--modo", "REAL", "--verbose",
-                                        "--documento", "00011122233"])
+        self.assertEqual(snap["args"], ["--data-ref", "2026-10-14", "-n", "5000", "--modo", "REAL", "--verbose"])
+        self.assertEqual(snap["answers"]["documento_cliente"], "00011122233")
         self.assertEqual(snap["sensitive"], ["documento_cliente"])
         self.assertEqual(snap["answers"]["verbose"], True)
-        self.assertNotIn("00011122233", pc.display_argv(snap))
+        self.assertNotIn("00011122233", " ".join(pc.display_argv(snap)))
 
     def test_todos_os_scripts_do_seed_compilam(self):
         for sid in (1, 2, 3, 4, 6):

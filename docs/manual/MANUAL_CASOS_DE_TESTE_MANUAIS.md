@@ -757,7 +757,7 @@ Validar a listagem do Dicionário de Parâmetros (`/admin_parameters/`), a cria�
      * **Rótulo:** `Documento do Cliente (Homolog)`
      * **Tipo de componente:** `TEXT` (Texto)
      * **Expressão regular de validação:** `^[0-9]{11}$`
-     * Marque a caixa **Valor sigiloso** (observe o aviso sobre credenciais e irreversibilidade).
+     * Marque a caixa **Valor sigiloso** (observe o aviso explicando que parâmetros sigilosos vão exclusivamente em memória via `SSS_PARAM_<CÓDIGO>`, ficam visíveis no banco e não devem guardar credenciais de ambiente — use `secrets.cfg` — além da irreversibilidade).
    * Clique em **Salvar**.
 3. **Testar a regex na tela de edição:**
    * Reabra **Editar** em `documento_cliente_hml`.
@@ -1401,13 +1401,13 @@ Validar o fluxo completo da tela **OPERAÇÃO** → **Entrada** (`/inputs/index`
 
 ---
 
-## Caso 32 — `CT-30` — CR-019: Pasta de Trabalho do Script (`SSS_WORK_DIR`)
+## Caso 32 — `CT-30` — CR-019: Pasta de Trabalho do Script (`SSS_WORK_DIR` via `sss_context.env`)
 
 ### 1. Identificador e Título
-`CT-30 — CR-019: pasta de trabalho do script (SSS_WORK_DIR)`
+`CT-30 — CR-019: pasta de trabalho do script (SSS_WORK_DIR via SSS_CONTEXT_FILE)`
 
 ### 2. Objetivo
-Validar que o agente cria e injeta a pasta de trabalho dedicada do ticket (`SSS_WORK_DIR` em `var/agente0001/script_works/gfpreprod/<script>/AAAA/MM/DD/HH/MI/ticket_<id>`, modo `0700`) separada da pasta descartável `HOME` (`works/ticket_<id>`), e que os arquivos gravados nela permanecem em disco após o término do ticket.
+Validar que o agente cria e injeta a pasta de trabalho dedicada do ticket (`SSS_WORK_DIR` no `sss_context.env` em `var/agente0001/script_works/gfpreprod/<script>/AAAA/MM/DD/HH/MI/ticket_<id>`, modo `0700`, carregada via `. "$SSS_CONTEXT_FILE"`) separada da pasta descartável `HOME` (`works/ticket_<id>`), e que os arquivos gravados nela permanecem em disco após o término do ticket.
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
@@ -1531,7 +1531,7 @@ Validar os 4 nomes de interpretador do cadastro (`python3`, `python`, `bash`, `s
 `CT-33 — CR-037: Pasta de Arquivos — envio para inputs, uso pelo script e download de outputs, sem banco`
 
 ### 2. Objetivo
-Validar o ciclo completo da **Pasta de Arquivos** (`/files/index`), que trafega arquivos diretamente em disco (até 1 GiB) sem gravar conteúdo no banco: envio para `inputs`, proteção contra sobrescrita acidental, confirmação modal para substituir, consumo das variáveis `SSS_FILES_INPUTS_DIR` e `SSS_FILES_OUTPUTS_DIR` por um script real, download individual e em `.zip` da área `outputs`, recusa `404` para caminhos com `..`, bloqueio `403` para `consulta` e registro na Auditoria (SHA-256).
+Validar o ciclo completo da **Pasta de Arquivos** (`/files/index`), que trafega arquivos diretamente em disco (até 1 GiB) sem gravar conteúdo no banco: envio para `inputs`, proteção contra sobrescrita acidental, confirmação modal para substituir, consumo de `SSS_FILES_INPUTS_DIR` e `SSS_FILES_OUTPUTS_DIR` via `sss_context.env` (`SSS_CONTEXT_FILE`) por um script real, download individual e em `.zip` da área `outputs`, recusa `404` para caminhos com `..`, bloqueio `403` para `consulta` e registro na Auditoria (SHA-256).
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/files/index`
@@ -1550,7 +1550,7 @@ Validar o ciclo completo da **Pasta de Arquivos** (`/files/index`), que trafega 
    * Tente enviar novamente o **mesmo arquivo sem marcar substituição** → observe a recusa preservando o arquivo original.
    * Envie novamente **marcando `Substituir se já existir`** → leia a modal **`Substituir o arquivo?`** → clique em **Confirmar**.
 3. **Executar o script e baixar de `outputs` (`op.prod`):**
-   * Dispare `diag_pasta_arquivos` em `GFPREPROD` (via **Rodar um script**) e aguarde **`Deu certo`**. Confira no log que o script recebeu `SSS_FILES_INPUTS_DIR` e `SSS_FILES_OUTPUTS_DIR` e copiou o arquivo enviado para `outputs/ticket_<id>/`.
+   * Dispare `diag_pasta_arquivos` em `GFPREPROD` (via **Rodar um script**) e aguarde **`Deu certo`**. Confira no log que o script carregou `SSS_FILES_INPUTS_DIR` e `SSS_FILES_OUTPUTS_DIR` via `SSS_CONTEXT_FILE` e copiou o arquivo enviado para `outputs/ticket_<id>/`.
    * Volte em **OPERAÇÃO** → **Pasta de Arquivos** → `GFPREPROD` → `diag_pasta_arquivos` → clique em **`Abrir outputs (o que o script gravou)`**.
    * Abra a subpasta `ticket_<id>/`, clique em **`Baixar`** em `resumo.txt` e depois clique em **`Baixar a pasta em zip`**.
    * Teste URL com path traversal (`/files/download?...&path=../segredo`) → confirme **HTTP 404**. Clique em **Sair**.
@@ -1619,3 +1619,34 @@ Deixar o ambiente DEV do servidor 3067 limpo, seguro e pronto para operação no
 
 ### 7. Referência à Evidência Oficial (07/12/2026)
 * **Figura 112** (`ENCERRAMENTO_1.png`) — Regras da homologação pausadas ao final.
+
+---
+
+## Anexo — Roteiro Complementar: Validação Manual do `sss_context.env` e `SSS_PARAM_*` (Corte Limpo — Fase 1)
+
+Use este roteiro em **DEV** (`http://127.0.0.1:18000/`) para validar em tela e no servidor `brtlvlty3067sl` a refatoração do contexto de execução em arquivo (`sss_context.env`) e parâmetros sigilosos em memória:
+
+### 1. Pré-requisitos
+* Usuário **`admin`** logado no portal.
+* Parâmetro **`documento_cliente_hml`** (`sensitive = 'Y'`, `TEXT`, sem `param_flag` obrigatória) criado em **Gestão de Parâmetros**.
+* Parâmetro não sigiloso **`caminho_arquivo`** (ou outro `sensitive = 'N'`) disponível no catálogo.
+
+### 2. Procedimento Passo a Passo
+1. **Validar vínculo em script `NONE` (Sem argumentos) e `NAMED` sem flag:**
+   * Em **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Novo script**, crie `diag_context_none` com **Interpretador:** `python3`, **Arquivo do script:** `operacional/teste_conexao_parametros/teste_conexao_parametros.py` e **Montagem:** `Sem argumentos (NENHUM)` → clique em **Salvar**.
+   * Acesse **Parâmetros** do script `diag_context_none`:
+     * Confirme que a busca oferece parâmetros sigilosos (`documento_cliente_hml`) e **não** exibe parâmetros comuns na sugestão; tente vincular um parâmetro comum via POST inválido se quiser testar a recusa (`Scripts "Sem argumentos" aceitam apenas parâmetros sigilosos.`).
+     * Vincule **`documento_cliente_hml`** e salve normalmente.
+2. **Validar ausência do valor sigiloso no comando (`argv` / modal / detalhe):**
+   * Em **OPERAÇÃO** → **Rodar um script**, selecione `diag_context_none` no ambiente `GFPREPROD`.
+   * Informe **`documento_cliente_hml`** = `12345678901` e clique em **Criar ticket**.
+   * Na modal **`Confirmar disparo`**, confirme que **`Comando que será executado`** mostra apenas `python3 -I operacional/teste_conexao_parametros/teste_conexao_parametros.py` (sem `--flag` nem valor sigiloso), enquanto o resumo de respostas exibe **`****`**. Confirme o disparo.
+3. **Conferir o log do ticket e o isolamento do `os.environ` vs `sss_context.env`:**
+   * Aguarde o ticket concluir em **`Deu certo`** e abra o **Log de execução**:
+     * Em **`--- Variaveis do ambiente (os.environ) ---`**: confira que constam **`SSS_CONTEXT_FILE`** (apontando para `.../work_dir/ticket_<id>/sss_context.env`), **`SSS_ENVIRONMENT_CONNECTION`**, **`PADRAO_VALOR_RUN_CONEXAO_BD`**, **`SSS_PARAM_DOCUMENTO_CLIENTE_HML`** (mascarado como `****` no log), variáveis base do SO (`PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`) e `env_passthrough`, **sem** as antigas `SSS_TICKET_ID`, `SSS_WORK_DIR`, `SSS_INPUT_DIR`, `SSS_FILES_INPUTS_DIR`, etc. no `os.environ`.
+     * Em **`--- Contexto SSS (SSS_CONTEXT_FILE) ---`**: confira todas as chaves não sensíveis carregadas por `load_sss_context()` sob `python3 -I` (`SSS_TICKET_ID`, `SSS_REQUESTED_BY=admin`, `SSS_ENVIRONMENT=GFPREPROD`, `SSS_AGENT_ID=agente0001`, `SSS_SCRIPT_NAME=diag_context_none`, `SSS_INPUT_DIR`, `SSS_OUTPUT_DIR`, `SSS_WORK_DIR`, `SSS_FILES_INPUTS_DIR`, `SSS_FILES_OUTPUTS_DIR`, etc.), **sem** `SSS_ENVIRONMENT_CONNECTION`, `PADRAO_VALOR_RUN_CONEXAO_BD` nem `SSS_PARAM_DOCUMENTO_CLIENTE_HML`.
+4. **Conferir permissão `0600` em andamento e limpeza automática pós-término:**
+   * Durante um ticket demorado (ex.: `infra/longo.py`), confira no servidor do agente:
+     `stat -c '%a %U' <RAIZ>/var/agente0001/works/ticket_<id>/sss_context.env` → deve retornar `600` com o dono do agente.
+   * Após a conclusão do ticket, confirme que a pasta `<RAIZ>/var/agente0001/works/ticket_<id>/` (e o `sss_context.env`) foi removida automaticamente.
+5. **Limpeza:** desative o script temporário `diag_context_none` em **Gestão de Scripts**.

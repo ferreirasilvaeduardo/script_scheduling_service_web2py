@@ -1,12 +1,12 @@
-Analyzed env_builder.py:L1-174
-Analyzed config.ini.example:L1-19
-Analyzed sss_config.py:L15-55
+Referência de [env_builder.py](file:///portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/src/sss/scheduler/env_builder.py) e [README.md §8.6](file:///portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/README.md)
 
-As variáveis de ambiente repassadas aos scripts executados pelos agentes são montadas de forma limpa e isolada em [env_builder.py](file:///portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/src/sss/scheduler/env_builder.py#L85-L174) (o processo filho **não** herda o ambiente inteiro do servidor). Variáveis sem valor ficam ausentes.
+Desde o **Corte Limpo (`sss_context.env` — Fase 1)**, o ambiente entregue pelo agente ao processo filho usa **dois canais separados** (o processo filho **não** herda o ambiente completo do daemon, e variáveis sem valor ficam ausentes):
 
 ---
 
-### 1. Sistema, Runtime e Codificação (sempre definidas)
+### 1. Variáveis no `os.environ` do processo filho (`child_env`)
+
+Apenas variáveis essenciais de SO/runtime, `env_passthrough`, o ponteiro para o arquivo de contexto e valores sigilosos em memória:
 
 | Variável | Valor repassado |
 |---|---|
@@ -18,56 +18,61 @@ As variáveis de ambiente repassadas aos scripts executados pelos agentes são m
 | `TZ` | Herdado do daemon se definido (ex.: `America/Sao_Paulo`) |
 | `PYTHONDONTWRITEBYTECODE` | `1` |
 | `PYTHONIOENCODING` | `utf-8` |
+| `SSS_CONTEXT_FILE` | Caminho absoluto de `work_dir/ticket_<id>/sss_context.env` (permissão `0600`, apagado após o ticket) |
+| `SSS_ENVIRONMENT_CONNECTION` | Connect string completa `usuario/senha@dsn` em memória *(quando há DSN e credencial; mascarada em logs)* |
+| `PADRAO_VALOR_RUN_CONEXAO_BD` | Mesmo valor de `SSS_ENVIRONMENT_CONNECTION` *(compatibilidade com scripts legados; mascarada em logs)* |
+| `SSS_PARAM_<CODIGO_MAIUSCULO>` | Valor de cada parâmetro marcado com `sensitive = 'Y'` *(exclusivo em memória; omitido se opcional vazio/`None`; `CHECKBOX` como `1`/`0`; nunca em `argv` ou `sss_context.env`)* |
+
+#### Repassadas do Servidor via `[agent] env_passthrough`
+
+Somente variáveis explicitamente listadas em `env_passthrough` no `instance/<agente>/config.ini` (quando existem no ambiente do daemon), como `ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG` e `LD_LIBRARY_PATH`.
+
+> **Bloqueadas por segurança ([sss_config.py](file:///portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/src/sss/config/sss_config.py#L19-L32)):** `LD_*` (exceto `LD_LIBRARY_PATH`), `BASH_FUNC_*`, `MALLOC_*`, `PYTHONPATH`, `PYTHONHOME`, `BASH_ENV`, `ENV`, `IFS`, etc., além dos prefixos fixos `SSS_*` (inclui `SSS_CONTEXT_FILE` e `SSS_PARAM_*`), `LC_*` e `PYTHON*`.
 
 ---
 
-### 2. Repassadas do Servidor via `[agent] env_passthrough`
+### 2. Metadados e Diretórios em `sss_context.env` (`SSS_CONTEXT_FILE`)
 
-Somente variáveis explicitamente listadas em `env_passthrough` no `instance/<agente>/config.ini` (quando existem no ambiente do daemon). Nos agentes do 3067 e no modelo [config.ini.example](file:///portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/instance/exemplos/agente0001/config.ini.example#L18):
+Gravado pelo executor antes de `.sss_spawn` com modo `0600` e escape seguro via `shlex.quote(str(valor))` (`CHAVE='valor'`), removido automaticamente com `work_dir/ticket_<id>/`. **Não** contém segredos, credenciais nem parâmetros.
 
-* `ORACLE_HOME`
-* `TNS_ADMIN`
-* `NLS_LANG`
-* `LD_LIBRARY_PATH`
+#### 2.1 Dados da Execução e do Ticket
 
-> **Bloqueadas por segurança ([sss_config.py](file:///portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/src/sss/config/sss_config.py#L19-L31)):** `LD_*` (exceto `LD_LIBRARY_PATH`), `BASH_FUNC_*`, `MALLOC_*`, `PYTHONPATH`, `PYTHONHOME`, `BASH_ENV`, `ENV`, `IFS`, etc., além dos prefixos fixos `SSS_*`, `LC_*` e `PYTHON*`.
-
----
-
-### 3. Dados da Execução e do Ticket (`SSS_*`)
-
-| Variável | Quando aparece | Conteúdo |
+| Variável no `sss_context.env` | Quando aparece | Conteúdo |
 |---|---|---|
 | `SSS_TICKET_ID` | Sempre | ID numérico do ticket |
+| `SSS_PARENT_TICKET_ID` | Em reexecuções | ID do ticket original reexecutado |
 | `SSS_EXECUTION_TYPE` | Sempre | `MANUAL` ou `AGENDADA` |
+| `SSS_REQUESTED_BY` | Quando definido | Login solicitante do ticket |
 | `SSS_PRIORITY` | Quando definido | Prioridade do ticket (`1` a `4`) |
 | `SSS_STARTED_AT` | Quando definido | Data/hora de início no relógio do banco (`AAAA-MM-DD HH:MM:SS`) |
 | `SSS_SCHEDULED_AT` | Quando definido | Data/hora agendada (`AAAA-MM-DD HH:MM:SS`) |
 | `SSS_TIMEOUT_SECONDS` | Quando definido | Tempo limite efetivo da execução em segundos |
-| `SSS_PARENT_TICKET_ID` | Em reexecuções | ID do ticket original reexecutado |
 | `SSS_SCHEDULE_ID` | Em `AGENDADA` | ID da regra de agendamento |
 | `SSS_SCHEDULE_NAME` | Em `AGENDADA` | Nome da regra de agendamento |
 | `SSS_RECURRENCE` | Em `AGENDADA` | Tipo de recorrência (`ONCE`, `DAILY`, `WEEKLY`, `MONTHLY`, `CRON`) |
 
----
+#### 2.2 Ambiente, Script, Pastas, Log e Agente
 
-### 4. Script, Pastas, Log e Agente (`SSS_*`)
-
-| Variável | Quando aparece | Conteúdo |
+| Variável no `sss_context.env` | Quando aparece | Conteúdo |
 |---|---|---|
+| `SSS_ENVIRONMENT` | Sempre | Nome do ambiente do ticket (ex.: `GFPREPROD`, `CLONE2`) |
+| `SSS_ENVIRONMENT_DESCRIPTION` | Se preenchida | Descrição do ambiente no cadastro |
+| `SSS_ENVIRONMENT_DSN` | Se preenchido | DSN do ambiente (sem credencial) |
+| `SSS_ENVIRONMENT_USER` | Se há `[environment:<NOME>]` | Usuário de banco configurado em `instance/secrets.cfg` |
 | `SSS_SCRIPT_ID` | Quando no snapshot | ID do script no cadastro |
 | `SSS_SCRIPT_NAME` | Quando no snapshot | Nome do script no cadastro |
+| `SSS_INTERPRETER` | Quando no snapshot | Nome do interpretador cadastrado (`python3`, `python`, `bash`, `sh`) |
 | `SSS_SCRIPT_FILE` | Sempre | Caminho real absoluto do arquivo do script |
 | `SSS_SCRIPT_DIR` | Sempre | Diretório real do arquivo do script |
-| `SSS_SCRIPT_LINK` | Se houver symlink | Caminho cadastrado (já resolvido na pasta base) quando difere do real |
-| `SSS_INTERPRETER` | Quando no snapshot | Nome do interpretador cadastrado (`python3`, `python`, `bash`, `sh`) |
-| `SSS_LOG_DIR` | Quando aberto | Pasta do arquivo de log local do ticket |
-| `SSS_LOG_FILE` | Quando aberto | Nome do arquivo de log local (`ticket_<id>_<PID>.log.parcial`) |
-| `SSS_INPUT_DIR` | Se `input_dir` ativo | Pasta permanente de entrada do script (`var/<agente>/inputs/<amb>/<script>`) |
+| `SSS_SCRIPT_LINK` | Se houver symlink/relativo | Caminho cadastrado (já resolvido na pasta base) quando difere do real |
 | `SSS_OUTPUT_DIR` | Se `output_dir` ativo | Pasta de saída do ticket empacotada em `.zip` no fim da execução |
+| `SSS_INPUT_DIR` | Se `input_dir` ativo | Pasta permanente de entrada do script (`var/<agente>/inputs/<amb>/<script>`) |
 | `SSS_WORK_DIR` | Se `script_work_dir` ativo | Pasta de trabalho dedicada do ticket (`var/<agente>/script_works/.../ticket_<id>`) |
 | `SSS_FILES_INPUTS_DIR` | Sempre (CR-037) | Pasta de Arquivos em disco — `inputs` (`var/<agente>/files/<amb>/<script>/inputs`) |
 | `SSS_FILES_OUTPUTS_DIR` | Sempre (CR-037) | Pasta de Arquivos em disco — `outputs` (`var/<agente>/files/<amb>/<script>/outputs`) |
+| `SSS_SHARED_<CODE>_DIR` / `SSS_SHARED_DIRS` | Se `shared_dirs` (Fase 2) | Diretórios compartilhados opcionais por código |
+| `SSS_LOG_DIR` | Quando aberto | Pasta do arquivo de log local do ticket |
+| `SSS_LOG_FILE` | Quando aberto | Nome do arquivo de log local (`ticket_<id>_<PID>.log.parcial`) |
 | `SSS_AGENT_ID` | Sempre | Nome/ID do agente executor (ex.: `agente0001`) |
 | `SSS_AGENT_HOST` | Quando informado | Hostname do servidor do agente |
 | `SSS_PLATFORM` | Sempre | `LINUX` ou `UNIX` |
@@ -75,13 +80,15 @@ Somente variáveis explicitamente listadas em `env_passthrough` no `instance/<ag
 
 ---
 
-### 5. Ambiente e Conexão de Banco do Ambiente Alvo
+### 3. Padrões de Leitura nos Scripts
 
-| Variável | Quando aparece | Conteúdo |
-|---|---|---|
-| `SSS_ENVIRONMENT` | Sempre | Nome do ambiente do ticket (ex.: `GFPREPROD`, `CLONE2`) |
-| `SSS_ENVIRONMENT_DESCRIPTION` | Se preenchida | Descrição do ambiente no cadastro |
-| `SSS_ENVIRONMENT_DSN` | Se preenchido | DSN do ambiente (sem credencial) |
-| `SSS_ENVIRONMENT_USER` | Se há `[environment:<NOME>]` | Usuário de banco configurado em `instance/secrets.cfg` |
-| `SSS_ENVIRONMENT_CONNECTION` | Se há DSN **e** credencial | Connect string completa `usuario/senha@dsn` *(mascarada automaticamente em logs)* |
-| `PADRAO_VALOR_RUN_CONEXAO_BD` | Se há DSN **e** credencial | Mesmo valor de `SSS_ENVIRONMENT_CONNECTION` (compatibilidade com scripts legados; também mascarada em logs) |
+* **Shell (`sh` / `bash`):**
+  ```sh
+  if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then
+      set -a
+      . "$SSS_CONTEXT_FILE"
+      set +a
+  fi
+  ```
+* **Python 3.6+ (autossuficiente sob `python3 -I`):** incorporar `load_sss_context()` usando `os` + `shlex` (também disponível em `scripts_ambiente/utilitarios/sss_context.py`).
+* **Oracle SQL*Plus:** passar `CONNECT` via `stdin` (`sqlplus -s /nolog <<EOF`) para não expor `SSS_ENVIRONMENT_CONNECTION` no `ps -ef`.

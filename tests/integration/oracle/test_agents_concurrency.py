@@ -95,10 +95,13 @@ class _TwoAgentsBase(unittest.TestCase):
         scripts_dir = os.path.join(self.root, "scripts")
         os.mkdir(scripts_dir, 0o755)
         self.execucoes = os.path.join(self.root, "execucoes.txt")
-        short = self._file(scripts_dir, "curto.sh",
-                              "echo \"$SSS_TICKET_ID $SSS_AGENT_ID\" >> %s\n"
-                              "echo \"ticket $SSS_TICKET_ID\" > \"$SSS_OUTPUT_DIR/resultado.txt\"\n"
-                              "sleep 2\necho fim\n" % self.execucoes)
+        short = self._file(
+            scripts_dir, "curto.sh",
+            'if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then set -a; . "$SSS_CONTEXT_FILE"; set +a; fi\n'
+            'echo "$SSS_TICKET_ID $SSS_AGENT_ID" >> %s\n'
+            'echo "ticket $SSS_TICKET_ID" > "$SSS_OUTPUT_DIR/resultado.txt"\n'
+            'sleep 2\necho fim\n' % self.execucoes,
+        )
         long = self._file(scripts_dir, "longo.sh", "echo inicio\nsleep %d\n" % LONG_MARK)
         self.scr = m.script("curto", path_file=short, max_parallel_env=CAP)
         self.scr_longo = m.script("longo", path_file=long, max_parallel_env=1)

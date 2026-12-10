@@ -548,41 +548,37 @@ from typing import List, Optional
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 #=========================================================================================
-### 4. Script, Pastas, Log e Agente (SSS_*) 
-### | Variável                  | Quando aparece                | Conteúdo |
-### | ---                       | ---                           | --- |
-### | `SSS_SCRIPT_ID`           | Quando no snapshot            | ID do script no cadastro |
-### | `SSS_SCRIPT_NAME`         | Quando no snapshot            | Nome do script no cadastro |
-### | `SSS_SCRIPT_FILE`         | Sempre                        | Caminho real absoluto do arquivo do script |
-### | `SSS_SCRIPT_DIR`          | Sempre                        | Diretório real do arquivo do script |
-### | `SSS_SCRIPT_LINK`         | Se houver symlink             | Caminho cadastrado (já resolvido na pasta base) quando difere do real |
-### | `SSS_INTERPRETER`         | Quando no snapshot            | Nome do interpretador cadastrado (`python3`, `python`, `bash`, `sh`) |
-### | `SSS_LOG_DIR`             | Quando aberto                 | Pasta do arquivo de log local do ticket |
-### | `SSS_LOG_FILE`            | Quando aberto                 | Nome do arquivo de log local (`ticket_<id>_<PID>.log.parcial`) |
-### | `SSS_INPUT_DIR`           | Se `input_dir` ativo          | Pasta permanente de entrada do script (`var/<agente>/inputs/<amb>/<script>`) |
-### | `SSS_OUTPUT_DIR`          | Se `output_dir` ativo         | Pasta de saída do ticket empacotada em `.zip` no fim da execução |
-### | `SSS_WORK_DIR`            | Se `script_work_dir` ativo    | Pasta de trabalho dedicada do ticket (`var/<agente>/script_works/.../ticket_<id>`) |
-### | `SSS_FILES_INPUTS_DIR`    | Sempre (CR-037)               | Pasta de Arquivos em disco — `inputs` (`var/<agente>/files/<amb>/<script>/inputs`) |
-### | `SSS_FILES_OUTPUTS_DIR`   | Sempre (CR-037)               | Pasta de Arquivos em disco — `outputs` (`var/<agente>/files/<amb>/<script>/outputs`) |
-### | `SSS_AGENT_ID`            | Sempre                        | Nome/ID do agente executor (ex.: `agente0001`) |
-### | `SSS_AGENT_HOST`          | Quando informado              | Hostname do servidor do agente |
-### | `SSS_PLATFORM`            | Sempre                        | `LINUX` ou `UNIX` |
-### | `SSS_VERSION`             | Quando informado              | Versão do SSS (ex.: `1.0.0-dev+2612071022`) |
-SSS_LOG_DIR=os.getenv('SSS_LOG_DIR')
-SSS_INPUT_DIR=os.getenv('SSS_INPUT_DIR')
-SSS_WORK_DIR=os.getenv('SSS_WORK_DIR')
-### 
-### 5. Ambiente e Conexão de Banco do Ambiente Alvo
-### | Variável | Quando aparece | Conteúdo |
-### | --- | --- | --- |
-### | `SSS_ENVIRONMENT` | Sempre | Nome do ambiente do ticket (ex.: `GFPREPROD`, `CLONE2`) |
-### | `SSS_ENVIRONMENT_DESCRIPTION` | Se preenchida | Descrição do ambiente no cadastro |
-### | `SSS_ENVIRONMENT_DSN` | Se preenchido | DSN do ambiente (sem credencial) |
-### | `SSS_ENVIRONMENT_USER` | Se há `[environment:<NOME>]` | Usuário de banco configurado em `instance/secrets.cfg` |
-### | `SSS_ENVIRONMENT_CONNECTION` | Se há DSN e credencial | Connect string completa `usuario/senha@dsn` (mascarada automaticamente em logs) |
-### | `PADRAO_VALOR_RUN_CONEXAO_BD` | Se há DSN e credencial | Mesmo valor de `SSS_ENVIRONMENT_CONNECTION` (compatibilidade com scripts legados; também mascarada em logs) |
-PADRAO_VALOR_RUN_CONEXAO_BD=os.getenv('PADRAO_VALOR_RUN_CONEXAO_BD')
+### Leitura de Contexto SSS (`SSS_CONTEXT_FILE`) e Segredos em Memoria (`os.environ`)
 ###
+### 1. Contexto nao sensivel em arquivo (`sss_context.env`, apontado por `SSS_CONTEXT_FILE`):
+###    Metadados e diretorios (`SSS_TICKET_ID`, `SSS_REQUESTED_BY`, `SSS_ENVIRONMENT`,
+###    `SSS_SCRIPT_FILE`, `SSS_LOG_DIR`, `SSS_INPUT_DIR`, `SSS_OUTPUT_DIR`, `SSS_WORK_DIR`,
+###    `SSS_FILES_INPUTS_DIR`, `SSS_FILES_OUTPUTS_DIR`, `SSS_AGENT_ID`, etc.) sao carregados
+###    via `load_sss_context()`, compativel com `python3 -I` sem depender de `PYTHONPATH`.
+### 2. Segredos e credenciais exclusivamente em memoria (`os.environ`):
+###    - `PADRAO_VALOR_RUN_CONEXAO_BD` / `SSS_ENVIRONMENT_CONNECTION` (mascaradas em logs)
+###    - `SSS_PARAM_<CODIGO_MAIUSCULO>` para parametros marcados como `SENSITIVE = 'Y'`.
+def _load_sss_context():
+    context_file = os.environ.get('SSS_CONTEXT_FILE')
+    if not context_file or not os.path.isfile(context_file):
+        return {}
+    ctx = {}
+    with open(context_file, 'r', encoding='utf-8') as f:
+        for raw_line in f:
+            line = raw_line.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            key, val = line.split('=', 1)
+            tokens = shlex.split(val)
+            ctx[key.strip()] = tokens[0] if tokens else ''
+    return ctx
+
+
+_SSS_CTX = _load_sss_context()
+SSS_LOG_DIR = _SSS_CTX.get('SSS_LOG_DIR')
+SSS_INPUT_DIR = _SSS_CTX.get('SSS_INPUT_DIR')
+SSS_WORK_DIR = _SSS_CTX.get('SSS_WORK_DIR')
+PADRAO_VALOR_RUN_CONEXAO_BD = os.getenv('PADRAO_VALOR_RUN_CONEXAO_BD')
 #=========================================================================================
 
 

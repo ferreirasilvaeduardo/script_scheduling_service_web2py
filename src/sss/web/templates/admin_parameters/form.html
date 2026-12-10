@@ -45,7 +45,7 @@ pass
       <span class="sss-status {{=_state['css_class']}}"><svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=_icons}}#{{=_state['icon']}}"></use></svg><span>{{=_state['label']}}</span></span>{{pass}}
     </h1>
     {{if not _new:}}
-    <p class="sss-page-sub">{{if _p['links']:}}Usado por: {{for _i, _s in enumerate(_p['links']):}}{{=', ' if _i else ''}}<span class="sss-mono">{{=_s['name']}}</span> ({{=_s['param_type']}}{{=', inativo' if _s['active'] != 'Y' else ''}}){{pass}}. Tipo e flag ficam bloqueados enquanto houver vínculos.{{else:}}Nenhum script usa este parâmetro.{{pass}}</p>
+    <p class="sss-page-sub">{{if _p['links']:}}Usado por: {{for _i, _s in enumerate(_p['links']):}}{{=', ' if _i else ''}}<span class="sss-mono">{{=_s['name']}}</span> ({{=_s['param_type']}}{{=', inativo' if _s['active'] != 'Y' else ''}}){{pass}}. Tipo (e a flag, quando não sigiloso em script NOMEADO) ficam bloqueados enquanto houver vínculos.{{else:}}Nenhum script usa este parâmetro.{{pass}}</p>
     {{pass}}
   </div>
   <div class="sss-actions">
@@ -97,7 +97,7 @@ pass
       <div class="sss-form-field mb-3">
         <label class="form-label" for="field-param_flag">Flag (opcional)</label>
         <input type="text" class="{{=_classe('param_flag')}} sss-mono" id="field-param_flag" name="param_flag" value="{{=_p['param_flag']}}" maxlength="30" aria-describedby="{{=_desc('param_flag')}}"{{if focus_field == 'param_flag':}} autofocus{{pass}}>
-        <div class="form-text" id="field-param_flag-help">Ex.: --data-ref ou -n. Obrigatória para scripts que montam o comando por flag (NOMEADO).</div>
+        <div class="form-text" id="field-param_flag-help">Ex.: --data-ref ou -n. Obrigatória para parâmetros não sigilosos em scripts NOMEADO (sigilosos vão em SSS_PARAM_&lt;CÓDIGO&gt;).</div>
         {{if errors.get('param_flag'):}}<div class="invalid-feedback" id="field-param_flag-error">{{=errors['param_flag']}}</div>{{pass}}
       </div>
     </div>
@@ -148,7 +148,7 @@ pass
 
     <div class="form-check mb-2">
       <input class="form-check-input" type="checkbox" id="field-sensitive" name="sensitive" value="Y" data-ref="sensitive" data-action="switchSensitive"{{if _sensitive:}} checked{{pass}}>
-      <label class="form-check-label" for="field-sensitive">Valor sigiloso (mascarado na tela e nos logs)</label>
+      <label class="form-check-label" for="field-sensitive">Valor sigiloso (somente em memória em SSS_PARAM_&lt;CÓDIGO&gt;, mascarado na tela e nos logs)</label>
       {{if errors.get('sensitive'):}}<div class="invalid-feedback d-block" id="field-sensitive-error">{{=errors['sensitive']}}</div>{{pass}}
     </div>
     <div class="alert alert-warning sss-alert" role="note" data-ref="sensitiveWarning"{{if not _sensitive:}} hidden{{pass}}>

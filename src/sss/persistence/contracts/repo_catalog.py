@@ -54,9 +54,9 @@ class RepoCatalog(object):
     def scripts_update(self, id, data, expected=None, audit=None, actor=None):
         """Atualiza o script e retorna o registro; esperado divergente lanca RepoConflict.
 
-        Trocar param_type revalida os vinculos na mesma operacao: NENHUM com vinculo lanca
-        RepoViolation('sss_scr_nenhum_vinculado'); NOMEADO com parametro sem flag lanca
-        RepoViolation('sss_scr_nomeado_sem_flag'). audit: opcional, na mesma transacao.
+        Trocar param_type revalida os vinculos na mesma operacao: NENHUM com vinculo nao sensivel
+        lanca RepoViolation('sss_scr_nenhum_vinculado'); NOMEADO com parametro nao sensivel sem flag
+        lanca RepoViolation('sss_scr_nomeado_sem_flag'). audit: opcional, na mesma transacao.
         """
         raise NotImplementedError
 
@@ -97,7 +97,8 @@ class RepoCatalog(object):
 
         Lanca RepoViolation com constraint de aplicacao, sem alterar nada, quando:
         sss_prm_tipo_vinculado (component_type muda e ha qualquer vinculo), sss_prm_flag_nomeado
-        (param_nomeado muda e ha vinculo com script NOMEADO) ou sss_prm_vinculo_ativo (desativacao com
+        (param_nomeado muda em parametro nao sensivel e ha vinculo com script NAMED) ou
+        sss_prm_vinculo_ativo (desativacao com vinculo a script ativo).
         vinculo a script ativo). expected: opcional, divergencia lanca RepoConflict.
         audit: opcional, na mesma transacao.
         """
@@ -114,8 +115,9 @@ class RepoCatalog(object):
     def script_params_save(self, script_id, links, expected=None, audit=None, actor=None):
         """Substitui os vinculos do script ({parameter_id, sort_order, required, default_value_override}).
 
-        Regras na mesma operacao: script NENHUM nao aceita vinculo ('sss_scr_nenhum_vinculado');
-        script NOMEADO exige param_nomeado em todo parametro ('sss_scr_nomeado_sem_flag').
+        Regras na mesma operacao: script NENHUM aceita apenas parametros sensitive='Y'
+        ('sss_scr_nenhum_vinculado'); script NAMED exige param_nomeado em todo parametro nao
+        sensivel ('sss_scr_nomeado_sem_flag').
         expected: opcional, lista lida de (parameter_id, sort_order, required, default_value_override);
         divergencia lanca RepoConflict. audit: opcional (entidade tbsss_scripts).
         """

@@ -163,13 +163,22 @@ class RepoCatalogFake(RepoCatalog):
         return items
 
     def _regras_tipo_param(self, param_type, parameter_ids):
-        # README §6.3: NENHUM nao aceita vinculos; NOMEADO exige flag em todo parametro vinculado.
-        if param_type == "NONE" and parameter_ids:
-            raise RepoViolation("Script NENHUM com vinculos", constraint="sss_scr_nenhum_vinculado")
+        # README §6.3: NENHUM so aceita sensivel; NOMEADO exige flag em todo nao sensivel.
+        if param_type == "NONE":
+            for pid in parameter_ids:
+                if self._store.parameters[pid].get("sensitive") != "Y":
+                    raise RepoViolation(
+                        "Script NENHUM com vinculos nao sensiveis",
+                        constraint="sss_scr_nenhum_vinculado",
+                    )
         if param_type == "NAMED":
             for pid in parameter_ids:
-                if not self._store.parameters[pid].get("param_flag"):
-                    raise RepoViolation("Parametro sem flag em script NOMEADO", constraint="sss_scr_nomeado_sem_flag")
+                prm = self._store.parameters[pid]
+                if prm.get("sensitive") != "Y" and not prm.get("param_flag"):
+                    raise RepoViolation(
+                        "Parametro sem flag em script NOMEADO",
+                        constraint="sss_scr_nomeado_sem_flag",
+                    )
 
     def scripts_list(self, filters=None, page=1, size=20):
         """Lista scripts com paginacao deterministica por nome ASC, id ASC, homologacoes e qtd de parametros."""
@@ -489,7 +498,9 @@ class RepoCatalogFake(RepoCatalog):
                        if sp["parameter_id"] == id and sp["script_id"] in self._store.scripts]
             if scripts and changes.get("component_type", current["component_type"]) != current["component_type"]:
                 raise RepoViolation("Tipo de componente com vinculos", constraint="sss_prm_tipo_vinculado")
-            if "param_flag" in changes and changes["param_flag"] != current["param_flag"] \
+            effective_sensitive = changes.get("sensitive", current.get("sensitive"))
+            if effective_sensitive != "Y" and "param_flag" in changes \
+                    and changes["param_flag"] != current["param_flag"] \
                     and any(s.get("param_type") == "NAMED" for s in scripts):
                 raise RepoViolation("Flag com vinculo NOMEADO", constraint="sss_prm_flag_nomeado")
             if changes.get("active") == "N" and current["active"] == "Y" and any(s.get("active") == "Y" for s in scripts):

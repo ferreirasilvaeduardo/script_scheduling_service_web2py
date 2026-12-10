@@ -396,6 +396,26 @@ class BaseRepoContractTest(object):
                                      actor="teste")
         self.assertEqual(ctx.exception.constraint, "sss_scr_nomeado_sem_flag")
 
+        # Parametro sensitive='Y': sem flag aceito em NAMED e em NONE; troca de flag em NAMED aceita.
+        sens_noflag = self.m.parameter("sensnf", param_flag=None, sensitive="Y")
+        scr_none = cat.scripts_insert({"name": "tst_%s_none" % self.m.suf, "interpreter": "sh",
+                                       "path_file": "/opt/tst/%s_none.sh" % self.m.suf,
+                                       "param_type": "NONE"}, actor="teste")
+        self.m.note("scripts", scr_none["id"])
+        cat.script_params_save(scr_none["id"], [{"parameter_id": sens_noflag["id"], "sort_order": 1, "required": "N"}],
+                               actor="teste")
+        with self.assertRaises(RepoViolation) as ctx:
+            cat.script_params_save(scr_none["id"], [{"parameter_id": without_flag["id"], "sort_order": 1, "required": "N"}],
+                                   actor="teste")
+        self.assertEqual(ctx.exception.constraint, "sss_scr_nenhum_vinculado")
+        cat.script_params_save(scr["id"], [{"parameter_id": sens_noflag["id"], "sort_order": 1, "required": "N"}],
+                               actor="teste")
+        updated_sens = cat.parameters_update(sens_noflag["id"], {"param_flag": "--alt"}, actor="teste")
+        self.assertEqual(updated_sens["param_flag"], "--alt")
+        # Restaura vinculos originais de scr para os checks finais abaixo.
+        cat.script_params_save(scr["id"], [{"parameter_id": c["prm_a"]["id"], "sort_order": 1, "required": "Y"}],
+                               actor="teste")
+
         homolog = cat.homologation_get(scr["id"])
         with self.assertRaises(RepoConflict):
             cat.homologation_save(scr["id"], [], expected=homolog + [999], actor="teste")

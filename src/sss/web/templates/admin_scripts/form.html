@@ -101,10 +101,10 @@ pass
       <div class="form-text mb-2">A ordem da lista é a ordem dos argumentos na linha de comando. Use Subir e Descer para ordenar.</div>
 
       <div class="alert alert-info sss-alert" role="note" data-ref="noneAlert"{{if _s.get('param_type') != 'NONE':}} hidden{{pass}}>
-        <span>Este script não recebe argumentos (NENHUM): não é possível vincular parâmetros.</span>
+        <span>Este script não recebe argumentos (NENHUM): apenas parâmetros sigilosos (entregues em <span class="sss-mono">SSS_PARAM_&lt;CÓDIGO&gt;</span> no ambiente) podem ser vinculados.</span>
       </div>
 
-      <div data-ref="linksBody"{{if _s.get('param_type') == 'NONE':}} hidden{{pass}}>
+      <div data-ref="linksBody">
         <p class="sss-text-muted" data-ref="noLinks" hidden>Nenhum parâmetro vinculado.</p>
         <template data-ref="rowTemplate">
           <li class="sss-link">

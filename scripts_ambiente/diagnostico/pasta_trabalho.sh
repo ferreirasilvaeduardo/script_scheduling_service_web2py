@@ -1,6 +1,12 @@
 #!/bin/sh
-# Diagnostico SSS (CR-019): confere a pasta de trabalho do ticket (SSS_WORK_DIR) e grava nela.
+# Diagnostico SSS (CR-019): confere a pasta de trabalho do ticket (SSS_WORK_DIR via sss_context.env) e grava nela.
 set -e
+
+if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then
+    set -a
+    . "$SSS_CONTEXT_FILE"
+    set +a
+fi
 
 if [ -z "${SSS_WORK_DIR:-}" ]; then
     echo "ERRO: SSS_WORK_DIR nao definida (agente sem [agent] script_work_dir)" >&2

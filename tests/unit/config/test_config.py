@@ -1087,7 +1087,8 @@ class TestConfigCR007(unittest.TestCase):
 
     def test_env_passthrough_lista_de_bloqueio_e_chaves_fixas(self):
         for var in ("BASH_FUNC_x%%", "LD_DEBUG", "MALLOC_ARENA_MAX", "GLIBC_TUNABLES", "PS4", "PATH", "LC_ALL",
-                    "SSS_TICKET_ID", "PYTHONIOENCODING", "PADRAO_VALOR_RUN_CONEXAO_BD", "lang"):
+                    "SSS_TICKET_ID", "SSS_CONTEXT_FILE", "SSS_PARAM_TOKEN", "PYTHONIOENCODING",
+                    "PADRAO_VALOR_RUN_CONEXAO_BD", "lang"):
             self._refusal("env_passthrough", agent={"env_passthrough": "ORACLE_HOME," + var})
         cfg = self._load(agent={"env_passthrough": "ORACLE_HOME,LD_LIBRARY_PATH,NLS_LANG,TNS_ADMIN"})
         self.assertIn("LD_LIBRARY_PATH", cfg.agent.env_passthrough)

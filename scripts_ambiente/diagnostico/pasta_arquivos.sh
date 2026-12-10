@@ -1,6 +1,12 @@
 #!/bin/sh
-# Diagnostico SSS (CR-037): le a pasta inputs da pasta de arquivos e grava na outputs.
+# Diagnostico SSS (CR-037): le a pasta inputs da pasta de arquivos e grava na outputs (via sss_context.env).
 set -e
+
+if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then
+    set -a
+    . "$SSS_CONTEXT_FILE"
+    set +a
+fi
 
 for var in SSS_FILES_INPUTS_DIR SSS_FILES_OUTPUTS_DIR; do
     eval "dir=\${$var:-}"

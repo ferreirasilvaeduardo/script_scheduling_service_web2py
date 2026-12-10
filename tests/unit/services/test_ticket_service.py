@@ -135,7 +135,7 @@ class TestTicketService(_BaseTicket):
         self.assertIn(self.base, raw)
         self.assertEqual(snap["args"], [
             "--data-ref", "2026-10-20", "-n", "5000", "--modo", "SIMULACAO",
-            "--verbose", "--documento", SECRET,
+            "--verbose",
         ])
         self.assertEqual(snap["answers"], {"data_ref": "2026-10-20", "limite_linhas": "5000",
                                              "modo_exec": "SIMULACAO", "verbose": True,
@@ -282,7 +282,8 @@ class TestTicketService(_BaseTicket):
         self.assertEqual(r["errors"], {})
         argv = r["argv"]
         self.assertNotIn(SECRET, " ".join(argv))
-        self.assertEqual(argv[argv.index("--documento") + 1], params_compiler.MASK)
+        self.assertNotIn("--documento", argv)
+        self.assertIn("****", r["summary"]["phrase"])
         r = self.svc.trigger_summary(self.ctx["op.prod"], "1", "HOMOLOGACAO", {"modo_exec": "X"})
         self.assertIsNone(r["argv"])
         self.assertIn("modo_exec", r["errors"])
@@ -617,7 +618,7 @@ class TestTicketQuery(_BaseTicket):
                 self.assertEqual(answers["documento_cliente"]["value"], params_compiler.MASK)
                 self.assertTrue(answers["documento_cliente"]["sensitive"])
                 self.assertEqual(answers["data_ref"]["value"], "2026-10-14")
-                self.assertIn(params_compiler.MASK, det["display_argv"])
+                self.assertNotIn("--documento", det["display_argv"])
             serial = json.dumps(det, default=str)
             self.assertNotIn(SECRET, serial)
             self.assertNotIn("00011122233", serial)

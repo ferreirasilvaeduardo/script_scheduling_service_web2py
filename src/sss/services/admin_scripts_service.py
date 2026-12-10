@@ -78,13 +78,16 @@ MSG_NAME_RESERVED = u"Este nome é reservado pelo sistema. Escolha outro."
 MSG_PARAM_TYPE = u"Selecione como os argumentos são montados."
 MSG_PARALLEL = u"Informe um número de 1 a 999."
 MSG_TIMEOUT = u"Informe um número de segundos entre 1 e %d, ou deixe em branco." % MAX_TIMEOUT
-MSG_NONE_LINKED = u"Este script tem parâmetros vinculados: remova-os antes de usar \"Sem argumentos\"."
+MSG_NONE_LINKED = (
+    u"Este script tem parâmetros não sigilosos vinculados: remova-os antes de usar "
+    u"\"Sem argumentos\"."
+)
 MSG_LINKS_INVALID = u"A lista de parâmetros enviada é inválida. Recarregue a página e tente novamente."
 MSG_SENSITIVE_INVALID = (u"O valor sigiloso gravado não vale mais para este parâmetro. "
                          u"Informe um novo valor ou use \"Remover valor\".")
 MSG_LINK_DUPLICATE = u"O parâmetro \"%s\" aparece mais de uma vez."
 MSG_LINK_INACTIVE = u"O parâmetro \"%s\" está inativo e não pode ser vinculado."
-MSG_LINK_NONE = u"Scripts \"Sem argumentos\" não aceitam parâmetros."
+MSG_LINK_NONE = u"Scripts \"Sem argumentos\" aceitam apenas parâmetros sigilosos."
 MSG_HOMOLOG_INVALID = u"A seleção de ambientes é inválida. Recarregue a página e tente novamente."
 MSG_HOMOLOG_INACTIVE = u"Ambientes inativos não podem ser liberados."
 DEACTIVATION_WARNING = u"Agendamentos que usam este script serão pausados no próximo ciclo."
@@ -108,9 +111,11 @@ def _id(value):
 
 
 def msg_named_without_flag(codes):
-    """Mensagem do bloqueio NOMEADO com os parametros sem flag."""
-    return (u"Montagem por flag exige flag em todo parâmetro: cadastre a flag de %s no dicionário de parâmetros."
-            % u", ".join(codes))
+    """Mensagem do bloqueio NOMEADO com os parametros nao sensiveis sem flag."""
+    return (
+        u"Montagem por flag exige flag em todo parâmetro não sigiloso: cadastre a flag de "
+        u"%s no dicionário de parâmetros." % u", ".join(codes)
+    )
 
 
 def normalize_filters(input_value):
@@ -356,17 +361,24 @@ class AdminScriptsService(object):
 
     def _param_type_precheck(self, script_id, kind, errors):
         links = self._catalog.script_params_get(script_id)
-        if kind == "NONE" and links:
+        if kind == "NONE" and any(v.get("sensitive") != "Y" for v in links):
             errors["param_type"] = MSG_NONE_LINKED
         elif kind == "NAMED":
-            without_flag = [v["code"] for v in links if not v.get("param_flag")]
+            without_flag = [
+                v["code"] for v in links
+                if v.get("sensitive") != "Y" and not v.get("param_flag")
+            ]
             if without_flag:
                 errors["param_type"] = msg_named_without_flag(without_flag)
 
     def _violation(self, ctx, exc, errors, script_id=None):
         if exc.constraint == "sss_scr_nomeado_sem_flag" and script_id:
             errors["param_type"] = msg_named_without_flag(
-                [v["code"] for v in self._catalog.script_params_get(script_id) if not v.get("param_flag")])
+                [
+                    v["code"] for v in self._catalog.script_params_get(script_id)
+                    if v.get("sensitive") != "Y" and not v.get("param_flag")
+                ]
+            )
         else:
             field, message = _FIELD_BY_CONSTRAINT.get(exc.constraint, (GENERAL_FIELD, admin_crud.MSG_FAILURE))
             errors[field] = message
@@ -548,7 +560,11 @@ class AdminScriptsService(object):
                     "vinculos rejeitados pelo repositorio (login=%s script=%s constraint=%s)",
                     ctx.get("login"), current["name"], exc.constraint, extra={"action": FEATURE})
                 if exc.constraint == "sss_scr_nomeado_sem_flag":
-                    return current["id"], {GENERAL_FIELD: msg_named_without_flag([v["code"] for v in final_links if not v.get("param_flag")])}, None
+                    without_flag = [
+                        v["code"] for v in final_links
+                        if v.get("sensitive") != "Y" and not v.get("param_flag")
+                    ]
+                    return current["id"], {GENERAL_FIELD: msg_named_without_flag(without_flag)}, None
                 if exc.constraint == "sss_scr_nenhum_vinculado":
                     return current["id"], {GENERAL_FIELD: MSG_LINK_NONE}, None
                 return current["id"], {GENERAL_FIELD: admin_crud.MSG_FAILURE}, None
@@ -747,10 +763,13 @@ class AdminScriptsService(object):
             v = dict(p, parameter_id=pid, sort_order=position, required="Y" if item.get("required") is True else "N",
                      default_value_override=sub)
             final.append(v)
-        if script["param_type"] == "NONE" and final:
+        if script["param_type"] == "NONE" and any(v.get("sensitive") != "Y" for v in final):
             errors[GENERAL_FIELD] = MSG_LINK_NONE
         elif script["param_type"] == "NAMED":
-            without_flag = [v["code"] for v in final if not v.get("param_flag")]
+            without_flag = [
+                v["code"] for v in final
+                if v.get("sensitive") != "Y" and not v.get("param_flag")
+            ]
             if without_flag:
                 errors[GENERAL_FIELD] = msg_named_without_flag(without_flag)
         return final
@@ -794,7 +813,11 @@ class AdminScriptsService(object):
             self._log.warning("vinculos rejeitados pelo repositorio (login=%s script=%s constraint=%s)",
                               ctx.get("login"), script["name"], exc.constraint, extra={"action": FEATURE})
             if exc.constraint == "sss_scr_nomeado_sem_flag":
-                return None, {GENERAL_FIELD: msg_named_without_flag([v["code"] for v in final if not v.get("param_flag")])}
+                without_flag = [
+                    v["code"] for v in final
+                    if v.get("sensitive") != "Y" and not v.get("param_flag")
+                ]
+                return None, {GENERAL_FIELD: msg_named_without_flag(without_flag)}
             if exc.constraint == "sss_scr_nenhum_vinculado":
                 return None, {GENERAL_FIELD: MSG_LINK_NONE}
             return None, {GENERAL_FIELD: admin_crud.MSG_FAILURE}

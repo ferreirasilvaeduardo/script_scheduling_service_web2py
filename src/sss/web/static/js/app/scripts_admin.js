@@ -160,12 +160,24 @@
       renderResults();
     }
 
+    function currentParamType() {
+      var paramTypeSelect = root.querySelector('select[name="param_type"]') || form.querySelector('select[name="param_type"]');
+      if (paramTypeSelect && paramTypeSelect.value) {
+        return paramTypeSelect.value;
+      }
+      return root.getAttribute('data-param-type') || '';
+    }
+
     function results() {
       var term = el.search ? el.search.value.trim().toLowerCase() : '';
+      var isNone = currentParamType() === 'NONE';
       var used = {};
       rows.forEach(function (l) { used[l.id] = true; });
       return available.filter(function (p) {
         var flag = p.param_flag || '';
+        if (isNone && !p.sensitive) {
+          return false;
+        }
         return !used[p.id] && (!term || (p.code + ' ' + p.label + ' ' + flag).toLowerCase().indexOf(term) !== -1);
       }).slice(0, MAX_RESULTS);
     }
@@ -173,7 +185,6 @@
     function renderResults() {
       var fragment = document.createDocumentFragment();
       var found;
-      // Script sem argumentos (NONE) nao tem a busca.
       if (!el.results) {
         return;
       }
@@ -247,19 +258,12 @@
       }
     });
     function updateParamTypeState() {
-      var paramTypeSelect = root.querySelector('select[name="param_type"]') || form.querySelector('select[name="param_type"]');
-      if (!paramTypeSelect) {
-        return;
-      }
-      var isNone = paramTypeSelect.value === 'NONE';
+      var isNone = currentParamType() === 'NONE';
       var noneAlert = dom.ref(root, 'noneAlert');
-      var linksBody = dom.ref(root, 'linksBody');
       if (noneAlert) {
         dom.show(noneAlert, isNone);
       }
-      if (linksBody) {
-        dom.show(linksBody, !isNone);
-      }
+      renderResults();
     }
     dom.on(form, 'change', 'paramType', updateParamTypeState);
 

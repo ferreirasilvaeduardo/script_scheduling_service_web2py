@@ -227,6 +227,11 @@ class TestDependencies(_Base):
             with self.assertRaises(RepoViolation) as cm:
                 self.catalog.parameters_update(P_DATA_REF, data, actor="teste")
             self.assertEqual(cm.exception.constraint, constraint)
+        # Parametro sensitive='Y' vinculado a NAMED pode alterar/remover param_flag.
+        _pid, errors = self._edit(P_CHAVE_API, param_flag="--nova-flag")
+        self.assertEqual(errors, {})
+        _pid, errors = self._edit(P_CHAVE_API, param_flag="")
+        self.assertEqual(errors, {})
 
     def test_conflito_de_edicao(self):
         f = self.svc.form(self.ctx["admin"], str(P_DESCRICAO_LOTE))

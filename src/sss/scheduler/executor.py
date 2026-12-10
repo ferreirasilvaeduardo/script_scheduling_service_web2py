@@ -174,18 +174,22 @@ def failure_before_spawn(log_fd, ticket_id, error, label, work_dir_ticket=None):
 
 
 def start(ticket_id, argv, log_fd, env, work_dir_ticket, rlimits, label,
-          output=None, input_value=None, work=None, files=None):
+          output=None, input_value=None, work=None, files=None,
+          context_content=None, context_file=None):
     """Inicia o script e devolve a Execucao (README §8.4 passos 3 a 5; CR-008 R-01).
 
-    Ordem: .sss_spawn -> os_platform.start_process -> rename do log para ticket_<id>_<PID>.log ->
-    identidade -> .sss_proc -> os.close(log_fd). Qualquer excecao antes do processo: SPAWN_ERROR com o log
-    ticket_<id>_0.log. Qualquer falha depois dele: failed_after_spawn e SIGTERM ao grupo (sem esperar); o
-    chamador acompanha a execucao ate o grupo acabar e so entao finaliza SPAWN_ERROR.
+    Ordem: pastas + sss_context.env (0600) -> .sss_spawn -> os_platform.start_process -> rename
+    do log para ticket_<id>_<PID>.log -> identidade -> .sss_proc -> os.close(log_fd).
+    Qualquer excecao antes do processo: SPAWN_ERROR com o log ticket_<id>_0.log.
+    Qualquer falha depois dele: failed_after_spawn e SIGTERM ao grupo (sem esperar); o chamador
+    acompanha a execucao ate o grupo acabar e so entao finaliza SPAWN_ERROR.
 
-    saida: (base, relativo) da pasta de saida (CR-012), criada pela plataforma antes do script.
-    entrada: (base, relativo) da pasta de entrada (CR-014), permanente: idem, so se nao existir.
-    work: (base, relativo) da pasta de trabalho (CR-019): como a saida, mas fica no disco depois do ticket.
-    files: (base, relativo) da pasta de arquivos (CR-037): inputs e outputs permanentes, so se nao existirem.
+    output: (base, relativo) da pasta de saida (CR-012), criada pela plataforma antes do script.
+    input_value: (base, relativo) da pasta de entrada (CR-014), permanente: idem, so se faltar.
+    work: (base, relativo) da pasta de trabalho (CR-019): como a saida, mas fica no disco.
+    files: (base, relativo) da pasta de arquivos (CR-037): inputs e outputs permanentes.
+    context_content: texto POSIX de sss_context.env (gravado com 0600 antes de .sss_spawn).
+    context_file: caminho explicito opcional para o arquivo de contexto.
     """
     agent = _agent_from_label(label)
     execution = Execution(int(ticket_id), work_dir_ticket, _open_logs.pop(log_fd, None))
@@ -204,6 +208,9 @@ def start(ticket_id, argv, log_fd, env, work_dir_ticket, rlimits, label,
             os_platform.create_script_work_dir(work[0], work[1])
         if files is not None:
             os_platform.create_files_dirs(files[0], files[1])
+        if context_content is not None:
+            ctx_target = context_file or os.path.join(work_dir_ticket, "sss_context.env")
+            os_platform.write_text_restricted(ctx_target, context_content)
         os_platform.write_state(os.path.join(work_dir_ticket, SPAWN), {
             "ticket_id": int(ticket_id),
             "monotonic": time.monotonic(), "wall": time.time()})

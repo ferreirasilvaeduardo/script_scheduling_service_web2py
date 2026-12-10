@@ -1388,22 +1388,29 @@ class Agent(object):
                 work = log_paths.script_work_dir(agent.script_work_dir, ticket["environment"], snap["script_name"],
                                                  item.started_at, item.tid, snap.get("script_id"))
             ticket_env = dict(ticket, started_at=item.started_at)
-            env = env_builder.build(self.cfg, self.secrets, ticket_env, context["environment"], script_real,
-                                        work_dir_ticket, dict(os.environ), self.plat.NAME, snapshot=snap,
-                                        schedule=context["schedule"], log_path=path,
-                                        timeout_sec=timeout, hostname=self.hostname, version=sss_config.SSS_VERSION,
-                                        output_dir=output.folder if output else None,
-                                        input_dir=os.path.join(*input_value) if input_value else None,
-                                        work_folder=os.path.join(*work) if work else None,
-                                        files_inputs=files[2] if files else None,
-                                        files_outputs=files[3] if files else None)
+            env, context_vars = env_builder.build(
+                self.cfg, self.secrets, ticket_env, context["environment"], script_real,
+                work_dir_ticket, dict(os.environ), self.plat.NAME, snapshot=snap,
+                schedule=context["schedule"], log_path=path,
+                timeout_sec=timeout, hostname=self.hostname, version=sss_config.SSS_VERSION,
+                output_dir=output.folder if output else None,
+                input_dir=os.path.join(*input_value) if input_value else None,
+                work_folder=os.path.join(*work) if work else None,
+                files_inputs=files[2] if files else None,
+                files_outputs=files[3] if files else None,
+            )
+            context_content = env_builder.format_context(context_vars)
+            context_file = env.get(env_builder.CONTEXT_FILE_VAR)
             connection = env.get(env_builder.CONNECTION_VAR)
         except Exception as exc:  # noqa: BLE001 - CR-007 R-17: SPAWN_ERROR
             ex = executor.failure_before_spawn(fd, item.tid, exc, label, work_dir_ticket)
             return self._after_start(item, ex, snap, connection)
-        ex = executor.start(item.tid, argv, fd, env, work_dir_ticket, dict(self.plat.DEFAULT_RLIMITS), label,
-                              output=(output.base, output.relative) if output else None, input_value=input_value,
-                              work=work, files=files[:2] if files else None)
+        ex = executor.start(
+            item.tid, argv, fd, env, work_dir_ticket, dict(self.plat.DEFAULT_RLIMITS), label,
+            output=(output.base, output.relative) if output else None,
+            input_value=input_value, work=work, files=files[:2] if files else None,
+            context_content=context_content, context_file=context_file,
+        )
         if not ex.spawn_error:
             item.output = output
         item.timeout_s = timeout

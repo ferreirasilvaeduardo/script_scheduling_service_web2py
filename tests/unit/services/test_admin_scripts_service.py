@@ -401,6 +401,34 @@ class TestLinks(_Base):
         _d, errors = self.svc.save_parameters(self.ctx["admin"], IP, str(S_CLEANUP),
                                                json.dumps([{"parameter_id": 1}]), screen["version"])
         self.assertEqual(errors, {GENERAL_FIELD: scr_mod.MSG_LINK_NONE})
+        # Parametro sensivel sem flag e aceito em script NONE e NAMED.
+        sens_id = self.catalog.parameters_insert(
+            {"code": "tok_api", "label": "Token", "component_type": "TEXT", "sensitive": "Y"},
+            actor="teste",
+        )["id"]
+        desc, errors = self.svc.save_parameters(
+            self.ctx["admin"], IP, str(S_CLEANUP),
+            json.dumps([{"parameter_id": sens_id}]), screen["version"],
+        )
+        self.assertEqual(errors, {})
+        self.assertEqual(desc, "tok_api")
+        r = self.svc.preview(self.ctx["admin"], str(S_CLEANUP))
+        self.assertEqual(
+            r["argv"],
+            [self.catalog.scripts_get(S_CLEANUP)["interpreter"], self.catalog.scripts_get(S_CLEANUP)["path_file"]],
+        )
+
+    def test_nomeado_aceita_sensivel_sem_flag(self):
+        sens_id = self.catalog.parameters_insert(
+            {"code": "tok_nomeado", "label": "Token", "component_type": "TEXT", "sensitive": "Y"},
+            actor="teste",
+        )["id"]
+        screen, items = self._links_json(S_CARGA)
+        _d, errors = self.svc.save_parameters(
+            self.ctx["admin"], IP, str(S_CARGA),
+            json.dumps(items + [{"parameter_id": sens_id}]), screen["version"],
+        )
+        self.assertEqual(errors, {})
 
     def test_valor_padrao_sub_validado_e_inativo_rejeitado(self):
         screen, items = self._links_json(S_CARGA)
@@ -429,7 +457,7 @@ class TestPreview(_Base):
         real = "carga_diaria.py"  # CR-023: relativo, como foi cadastrado
         self.assertEqual((r["errors"], r["warning"]), ({}, None))
         self.assertEqual(r["argv"], ["python3", "-I", real, "--data-ref", "2026-10-14", "-n", "5000",
-                                     "--modo", "REAL", "--verbose", "--documento", "****"])
+                                     "--modo", "REAL", "--verbose"])
 
     def test_previa_no_cadastro_mostra_o_caminho_e_reflete_edicao(self):
         # CR-005 R-f: no cadastro (MANAGE_SCRIPTS) o caminho aparece inteiro, porque e o que o usuario cadastra.

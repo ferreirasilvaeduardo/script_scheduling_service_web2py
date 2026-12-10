@@ -11,7 +11,7 @@ _kind_label = {'NAMED': u'por flag (NOMEADO)', 'POSITIONAL': u'posicional (SEQUE
 <div class="sss-page-header sss-detail-header">
   <div>
     <h1 class="sss-page-title">Parâmetros de <span class="sss-mono">{{=_sc['name']}}</span></h1>
-    <p class="sss-page-sub">Montagem {{=_kind_label.get(_sc['param_type'], _sc['param_type'])}}. A ordem da lista é a ordem dos argumentos.</p>
+    <p class="sss-page-sub">Montagem {{=_kind_label.get(_sc['param_type'], _sc['param_type'])}}. A ordem da lista é a ordem dos argumentos (parâmetros sigilosos vão apenas em memória em <span class="sss-mono">SSS_PARAM_&lt;CÓDIGO&gt;</span>).</p>
   </div>
   <div class="sss-actions">
     <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_scripts', f='form', args=[_sc['id']])}}">Dados do script</a>
@@ -21,6 +21,7 @@ _kind_label = {'NAMED': u'por flag (NOMEADO)', 'POSITIONAL': u'posicional (SEQUE
 
 <form class="sss-card" method="post" action="{{=URL(c='admin_scripts', f='save_parameters')}}" autocomplete="off"
       data-component="scriptLinks" data-url-preview="{{=URL(c='admin_scripts', f='preview')}}"
+      data-param-type="{{=_sc['param_type']}}"
       data-links="{{=json.dumps(_v['links'])}}" data-available="{{=json.dumps(_v['available'])}}">
   {{=csrf_field()}}
   <input type="hidden" name="id" value="{{=_sc['id']}}">
@@ -28,7 +29,7 @@ _kind_label = {'NAMED': u'por flag (NOMEADO)', 'POSITIONAL': u'posicional (SEQUE
   <input type="hidden" name="links_json" data-ref="linksJson">
   <div class="sss-card-body">
     {{if _sc['param_type'] == 'NONE':}}
-    <div class="alert alert-info sss-alert" role="note"><span>Este script não recebe argumentos: não é possível vincular parâmetros.</span></div>
+    <div class="alert alert-info sss-alert" role="note"><span>Este script não recebe argumentos (NENHUM): apenas parâmetros sigilosos (entregues em <span class="sss-mono">SSS_PARAM_&lt;CÓDIGO&gt;</span> no ambiente) podem ser vinculados.</span></div>
     {{pass}}
     <p class="sss-text-muted" data-ref="noLinks" hidden>Nenhum parâmetro vinculado.</p>
     <template data-ref="rowTemplate">
@@ -56,7 +57,6 @@ _kind_label = {'NAMED': u'por flag (NOMEADO)', 'POSITIONAL': u'posicional (SEQUE
     </template>
     <ol class="sss-links" data-ref="rows"></ol>
 
-    {{if _sc['param_type'] != 'NONE':}}
     <fieldset class="sss-test mb-3">
       <legend class="form-label fs-6">Adicionar parâmetro do dicionário</legend>
       <input type="search" class="form-control form-control-sm mb-2" id="search-parameter" maxlength="60" placeholder="Código ou rótulo" aria-label="Buscar parâmetro" data-ref="search" data-action="search">
@@ -68,7 +68,6 @@ _kind_label = {'NAMED': u'por flag (NOMEADO)', 'POSITIONAL': u'posicional (SEQUE
       </template>
       <ul class="sss-search-parameters" data-ref="results"></ul>
     </fieldset>
-    {{pass}}
 
     <fieldset class="sss-test mb-3">
       <legend class="form-label fs-6">Prévia do comando (valores padrão, sem salvar)</legend>
