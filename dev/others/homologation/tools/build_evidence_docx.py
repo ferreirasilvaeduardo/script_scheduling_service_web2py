@@ -982,12 +982,71 @@ RODADAS["20261207"] = dict(RODADAS["20261030_r4"], **{
         u"(SSS_ADMIN_RESET=seed, decisao 15).",
     ],
 })
+
+RODADAS["20261210"] = dict(RODADAS["20261207"], **{
+    "commit": u"64f0899 + correcao CT-29 (Fase 1 sss_context.env 0600 + Fase 2: Modulo Upload "
+              u"100% em disco, tbsss_upload_dirs, retencao SSS_WORK_DIR 365d, governanca "
+              u"agente*/web*, 19 tabelas e 13 funcionalidades RBAC)",
+    "instalacao": u"DEV do servidor brtlvlty3067sl (CentOS 6), prefixo fixo tbsdev_ (Fase 1+2)",
+    "massa_propria": True,
+    "fase2": True,
+    "defeitos": [
+        (u"Colisao da variavel de template 'item' com o menu de layout.html em Diretorios "
+         u"de Upload",
+         u"src/sss/web/controllers/admin_upload_dirs.py e "
+         u"src/sss/web/templates/admin_upload_dirs/form.html (CT-29)",
+         u"O laco {{for item in section['items']:}} de layout.html sobrescrevia a variavel "
+         u"'item' do formulario com o ultimo item do menu (VIEW_AUDIT), ocultando #field-active "
+         u"e o quadro Registro na edicao.",
+         u"Corrigido renomeando para 'upload_dir'; pacote atualizado no DEV do 3067 via "
+         u"bin/sss-update.sh e CT-29 repetido com 100% de aprovacao."),
+    ],
+    "observacoes": [
+        u"Homologacao completa do DEV no servidor brtlvlty3067sl (10.129.164.55) apos "
+        u"instalacao limpa da Fase 1 (sss_context.env 0600 e parametros sensiveis em memoria) "
+        u"e Fase 2 (Modulo Upload 100%% em disco com File Explorer, tbsss_upload_dirs, retencao "
+        u"de SSS_WORK_DIR por 365 dias, remocao de Entradas/Pasta de Arquivos e governanca "
+        u"obrigatoria agente*/web*). Marca %s." % STAMP,
+        u"Esquema Oracle 11gR2+ com 19 tabelas (tbsdev_*) e 13 funcionalidades RBAC "
+        u"(UPLOAD_ACCESS e MANAGE_UPLOAD_DIRS), seed em portugues (ADMINISTRADOR, OPERADOR, "
+        u"CONSULTA) e massa propria (PREPARO: HOMOLOG_RESTRITO e homolog.restrito com as 5 "
+        u"funcionalidades operacionais).",
+        u"Especificidades validadas no 3067 (CentOS 6 / Python 3.8.5 Sparta / Oracle Client "
+        u"12.2): driver_mode=cx_oracle em instance/common.ini (com secao [storage]), "
+        u"instance/env.sh (0600) com en_US.utf8, crontab atualizado e acesso web via tunel SSH "
+        u"em duas pernas pelo bastion Clone 7.",
+        u"Massa de teste de 2 GB gerada em DEV/var/shared/homolog_massa/.",
+        u"O admin comecou na senha inicial do seed, trocou no CT-01 e voltou a ela no "
+        u"encerramento (SSS_ADMIN_RESET=seed).",
+    ],
+})
 # Massa propria do roteiro (decisao 3.a, depois do 11966d7): o seed so tem ADMINISTRADOR, OPERADOR e CONSULTA
 # (admin, op.prod e consulta); o caso PREPARO do capture_evidence.js cria ou reaproveita, pela tela, o perfil
 # HOMOLOG_RESTRITO e o usuario homolog.restrito. As rodadas com "massa_propria": True recebem estes textos por
 # cima da adaptacao herdada (os textos das rodadas anteriores ficam como historico).
 PRF_RESTRITO = u"HOMOLOG_RESTRITO"
 USR_RESTRITO = u"homolog.restrito"
+ADAPTACAO_FASE2 = {
+    "PREPARO": u"Perfil restrito %s e usuário %s criados pela tela com as 5 funcionalidades "
+               u"de operação da Fase 2 (EXEC_SCRIPT, VIEW_LOGS, CANCEL_TICKET, "
+               u"DOWNLOAD_OUTPUT e UPLOAD_ACCESS), ambientes CLONE6, CLONE7 e GFPREPROD e "
+               u"os 14 utilitários do seed." % (PRF_RESTRITO, USR_RESTRITO),
+    "CT-29": u"Cadastro administrativo de Diretórios de Upload (ADMINISTRAÇÃO → Diretórios "
+             u"de Upload, MANAGE_UPLOAD_DIRS): validações de CODE POSIX e existência física "
+             u"em disco, cadastro/edição de CARGA_FISCAL -> var/shared/carga_fiscal, bloqueio "
+             u"de duplicidade, quadro Registro, RBAC 403 para op.prod/consulta e auditoria.",
+    "CT-30": u"Persistência de SSS_WORK_DIR (var/<agent_id>/works/ticket_<id>/) e "
+             u"sss_context.env (0600) via SSS_CONTEXT_FILE, validados pelo diagnóstico "
+             u"diagnostico/pasta_trabalho.sh e conferidos no disco após conclusão do ticket "
+             u"(sem variáveis legadas).",
+    "CT-33": u"Módulo Upload estilo File Explorer (OPERAÇÃO → Upload, UPLOAD_ACCESS): criação "
+             u"de pasta via modal Nova Pasta, navegação por Breadcrumb e Subir um nível, "
+             u"upload atômico (.sss_upload_tmp.*) com proteção contra sobrescrita e "
+             u"substituição confirmada, download individual e .zip, bloqueio de path "
+             u"traversal, consumo de SSS_UPLOAD_DIRS/SSS_UPLOAD_CARGA_FISCAL_DIR pelo script "
+             u"diagnostico/upload_dirs.sh, exclusão com modal, 403 para consulta e trilha "
+             u"completa na Auditoria.",
+}
 ADAPTACAO_MASSA_PROPRIA = {
     "PREPARO": u"Caso novo da massa própria do roteiro: o seed não tem mais perfil nem usuário de escopo restrito, "
                u"então o admin cria (ou reaproveita, de rodada anterior) pela tela o perfil %s, com as 7 "
@@ -1038,6 +1097,8 @@ MASSA_PROPRIA = bool(RODADA.get("massa_propria"))
 ADAPTACAO.update(RODADA["adaptacao"])
 if MASSA_PROPRIA:
     ADAPTACAO.update(ADAPTACAO_MASSA_PROPRIA)
+if RODADA.get("fase2"):
+    ADAPTACAO.update(ADAPTACAO_FASE2)
 RESSALVA = RODADA["ressalva"]
 DEFEITOS = RODADA["defeitos"]
 OBSERVACOES = RODADA["observacoes"]

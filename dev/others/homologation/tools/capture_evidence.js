@@ -124,13 +124,13 @@ for (const dir of dfs.readdirSync(path.join(APP, 'instance'))) {
     if (envs && name) envs.split(',').map((e) => e.trim()).forEach((e) => { if (e) AGENT_BY_ENV[e] = name; });
 }
 const agentOf = (env) => AGENT_BY_ENV[env] || AGENT_ID;
-const INPUT = AGENT_CFG.input_dir !== undefined ? AGENT_CFG.input_dir : path.join(AGENT_VAR, 'inputs');
-const SCRIPT_WORK = AGENT_CFG.script_work_dir !== undefined ? AGENT_CFG.script_work_dir
-    : path.join(AGENT_VAR, 'script_works');
+const SHARED_BASE = path.join(APP, 'var', 'shared');
+const MASSA_DIR = path.join(SHARED_BASE, 'homolog_massa');
+const WORKS_DIR = path.join(AGENT_VAR, 'works');
 // Pasta base dos scripts (CR-023): a chave do config ou, sem ela, scripts_ambiente/ da raiz (DEPLOYMENT §1.3).
 const SCRIPT_BASE = AGENT_CFG.script_base_dir || path.join(APP, 'scripts_ambiente');
-if (!AGENT_ID || !INPUT || !SCRIPT_WORK) {
-    throw new Error(`instance/${AGENT_NAME}/config.ini sem name (ou agent_id), input_dir ou script_work_dir`);
+if (!AGENT_ID) {
+    throw new Error(`instance/${AGENT_NAME}/config.ini sem name (ou agent_id)`);
 }
 const STAMP = `HOMOLOG_${RUN_DATE}${ROUND ? 'R' + ROUND : ''}`;
 const ADMIN_STARTS_NEW = process.env.SSS_ADMIN_START === 'new';
@@ -400,28 +400,23 @@ async function waitStatus(id, labels, timeoutS) {
 
 // ---------------------------------------------------------------------------------------------
 // Massa: tickets reais criados pelas telas e executados pelo agente do DEV (AGENT_ID). Arquivos de entrada:
-// tools/gerar_massa.py, no input_dir do config.ini.
+// tools/gerar_massa.py, em var/shared/homolog_massa (Fase 2).
 // ---------------------------------------------------------------------------------------------
-const FILE_CLIENTES = path.join(INPUT, 'gfpreprod', 'contar_linhas_arquivo', 'clientes_20261022.txt');
-const FILE_NOTAS = path.join(INPUT, 'clone6', 'contar_linhas_arquivo', 'notas_20261022.txt');
-const FILE_EXTRATO = path.join(INPUT, 'clone2', 'gerar_hash_arquivo', 'extrato_20261022.csv');
-const DIR_LOTE = path.join(INPUT, 'gfpreprod', 'zipar_arquivos', 'lote_20261022');
-const FILE_INEXISTENTE = path.join(INPUT, 'gfpreprod', 'contar_linhas_arquivo', 'arquivo_que_nao_existe.txt');
+const FILE_CLIENTES = path.join(MASSA_DIR, 'gfpreprod', 'contar_linhas_arquivo', 'clientes_20261022.txt');
+const FILE_NOTAS = path.join(MASSA_DIR, 'clone6', 'contar_linhas_arquivo', 'notas_20261022.txt');
+const FILE_EXTRATO = path.join(MASSA_DIR, 'clone2', 'gerar_hash_arquivo', 'extrato_20261022.csv');
+const DIR_LOTE = path.join(MASSA_DIR, 'gfpreprod', 'zipar_arquivos', 'lote_20261022');
+const FILE_INEXISTENTE = path.join(MASSA_DIR, 'gfpreprod', 'contar_linhas_arquivo', 'arquivo_que_nao_existe.txt');
 
 // ---------------------------------------------------------------------------------------------
-// Massa propria do roteiro (decisao 3.a, depois do 11966d7): o seed so tem os perfis ADMINISTRADOR, OPERADOR e
+// Massa propria do roteiro (decisao 3.a + Fase 2): o seed so tem os perfis ADMINISTRADOR, OPERADOR e
 // CONSULTA (usuarios admin, op.prod e consulta). Os casos de escopo restrito usam um perfil e um usuario criados
-// pela tela, pelo admin, no caso PREPARO, com o escopo que o antigo perfil de homologacao do seed tinha: as 7
-// funcionalidades de operacao, os ambientes CLONE6, CLONE7 e GFPREPROD (CLONE1 e CLONE2 fora) e os scripts do
-// seed (os mesmos do OPERADOR). Nomes fixos com a marca HOMOLOG: a rodada seguinte reaproveita o cadastro
-// (reativa, devolve a matriz e o perfil, redefine a senha); o seed fica intacto. Senha do usuario: a senha
-// inicial documentada (SEED_PASS, lida do DEPLOYMENT.md), nunca uma senha no codigo. O ENCERRAMENTO desativa o
-// usuario.
+// pela tela, pelo admin, no caso PREPARO, com as 5 funcionalidades de operacao da Fase 2, os ambientes CLONE6,
+// CLONE7 e GFPREPROD (CLONE1 e CLONE2 fora) e os scripts do seed (os mesmos do OPERADOR).
 // ---------------------------------------------------------------------------------------------
 const PRF_RESTRITO = 'HOMOLOG_RESTRITO';
 const USR_RESTRITO = 'homolog.restrito';
-const RESTRITO_FUNCS = ['EXEC_SCRIPT', 'VIEW_LOGS', 'CANCEL_TICKET', 'DOWNLOAD_OUTPUT', 'UPLOAD_INPUT', 'FILES_UPLOAD',
-    'FILES_DOWNLOAD'];
+const RESTRITO_FUNCS = ['EXEC_SCRIPT', 'VIEW_LOGS', 'CANCEL_TICKET', 'DOWNLOAD_OUTPUT', 'UPLOAD_ACCESS'];
 const RESTRITO_ENVS = ['CLONE6', 'CLONE7', 'GFPREPROD'];
 
 // Id do perfil restrito (do state.json ou da lista filtrada, para repetir um caso sem o PREPARO na mesma pasta).
@@ -497,7 +492,7 @@ CTS['PREPARO'] = async () => {
     await go(`/admin_profiles/form/${prf}`);
     check(`${PRF_RESTRITO} ativo e não administrativo`, (await hasButton('Desativar')) &&
         await page.$eval('#field-is_admin', (e) => !e.checked));
-    // Escopo: 7 funcionalidades de operação, CLONE6, CLONE7 e GFPREPROD e os scripts do seed (os do OPERADOR)
+    // Escopo: 5 funcionalidades de operação (Fase 2), CLONE6, CLONE7 e GFPREPROD e os scripts do seed (os do OPERADOR)
     const opPrf = await idFromList('/admin_profiles/index?name=OPERADOR', 'OPERADOR', '/admin_profiles/form/');
     const scripts = opPrf ? await matrixChecked(opPrf, 'scrs') : [];
     check('Scripts do seed lidos da matriz do OPERADOR (os 14 utilitários)', scripts.length === 14, scripts.join(', '));
@@ -506,7 +501,7 @@ CTS['PREPARO'] = async () => {
     const funcs = await matrixChecked(prf, 'funcs');
     const ambs = await matrixChecked(prf, 'ambs');
     const scrs = await matrixChecked(prf, 'scrs');
-    check(`${PRF_RESTRITO}: as 7 funcionalidades de operação, sem as de administração`, sameSet(funcs, RESTRITO_FUNCS), funcs.join(', '));
+    check(`${PRF_RESTRITO}: as 5 funcionalidades de operação (Fase 2), sem as de administração`, sameSet(funcs, RESTRITO_FUNCS), funcs.join(', '));
     check(`${PRF_RESTRITO}: ambientes CLONE6, CLONE7 e GFPREPROD (CLONE1 e CLONE2 fora)`, sameSet(ambs, RESTRITO_ENVS), ambs.join(', '));
     check(`${PRF_RESTRITO}: os mesmos scripts do OPERADOR`, scripts.length > 0 && sameSet(scrs, scripts), scrs.length + ' script(s)');
     await go(`/admin_profiles/matrix/${prf}`);
@@ -747,7 +742,7 @@ function localIso(offsetMin) {
 // Ticket longo (compactacao de 3 GB de texto, nivel 9: cerca de 4 minutos) para as telas de "Rodando" e o cancelamento em execucao.
 async function startLongTicket(key) {
     await login('admin');
-    const destino = path.join(INPUT, 'gfpreprod', 'zipar_arquivos', 'saida', `lote_${RUN_DATE}_${key}.zip`);
+    const destino = path.join(MASSA_DIR, 'gfpreprod', 'zipar_arquivos', 'saida', `lote_${RUN_DATE}_${key}.zip`);
     const id = await createTicket('zipar_arquivos', 'GFPREPROD',
         { arq_origem: DIR_LOTE, arq_destino: destino, nivel_compressao: '9' });
     state.tickets[key] = id;
@@ -859,7 +854,7 @@ CTS['CT-07'] = async () => {
     note('Os scripts PYTHON3 rodam com -I e saída em buffer: o log de um script Python aparece quando o buffer descarrega (no fim); scripts SH/BASH escrevem na hora.');
     // Exibicao segura: o caminho com marcacao HTML volta no log como texto
     await login(USR_RESTRITO);
-    const xss = path.join(INPUT, 'gfpreprod', 'contar_linhas_arquivo', '<script>alert(1)</script> <b>negrito</b>.txt');
+    const xss = path.join(MASSA_DIR, 'gfpreprod', 'contar_linhas_arquivo', '<script>alert(1)</script> <b>negrito</b>.txt');
     const idx = await createTicket('contar_linhas_arquivo', 'GFPREPROD', { caminho_arquivo: xss });
     state.tickets.xss = idx;
     saveState();
@@ -2005,102 +2000,80 @@ CTS['CT-28'] = async () => {
 };
 
 CTS['CT-29'] = async () => {
-    begin('CT-29', 'CR-020b a 020d: Entrada — envio pela tela, entrega pelo agente e uso pelo script');
-    const folder = `tela_r${ROUND || '1'}`;
-    const local = path.join(os.tmpdir(), `remessa_${STAMP.toLowerCase()}.csv`);
-    fs.writeFileSync(local, 'conta;valor\n' + '1;10\n'.repeat(2000));
-    const name = path.basename(local);
-    const sendForm = async (sub, replace) => {
-        const input = await page.$('#field-file');
-        await input.uploadFile(local);
-        await fill('#field-relative_dir', sub);
-        await page.$eval('#field-replace', (e, v) => { e.checked = v; }, replace);
-        if (!replace) {
-            await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
-                page.click('form[action*="/inputs/upload"] button[type="submit"]')]);
-            return;
-        }
-        await page.click('form[action*="/inputs/upload"] button[type="submit"]');
-        await sleep(600);
-        await expectText('Substituir: a janela explica o efeito antes do envio', 'Substituir o arquivo?');
-        await snap('Entrada: confirmação antes de substituir');
-        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.evaluate(() =>
-            Array.from(document.querySelectorAll('button')).find((b) => b.innerText.includes('Substituir e enviar')).click())]);
-    };
-    const lastUpload = async () => {
-        for (let i = 0; i < 40; i++) {
-            await page.reload({ waitUntil: 'networkidle0' });
-            const rows = await page.$$eval('section[aria-labelledby="title-uploads"] table tbody tr', (trs) => trs.map((r) => r.innerText));
-            if (rows.length && !rows[0].includes('Aguardando')) return rows[0].replace(/\s+/g, ' ');
-            await sleep(1000);
-        }
-        return '';
-    };
-    await login(USR_RESTRITO);
-    await go('/default/index');
-    await expectTextCI(`Item Entrada no menu do ${USR_RESTRITO} (Enviar Arquivos)`, 'Entrada');
-    await go('/inputs/index');
-    await clickText('a', 'GFPREPROD', { navigate: true });
-    await expectText('Scripts do perfil liberados no ambiente', 'contar_linhas_arquivo');
-    await clickText('a', 'contar_linhas_arquivo', { navigate: true });
-    await snap('Entrada: pasta do script', { full: true });
-    await sendForm(folder, false);
-    await expectText('Envio aceito para o servidor no ar', `Arquivo enviado para 1 servidor(es): ${AGENT_ID}`);
-    let row = await lastUpload();
-    check(`Últimos envios: Entregue no ${AGENT_ID}`, row.includes('Entregue') && row.includes(`${folder}/${name}`), row);
-    const disk = path.join(INPUT, 'gfpreprod', 'contar_linhas_arquivo', folder, name);
-    check('Arquivo na pasta de entrada do agente, igual ao enviado e com 0600', dfs.existsSync(disk) &&
-        dfs.readFileSync(disk).equals(fs.readFileSync(local)) && (dfs.statSync(disk).mode & 0o777) === 0o600, disk.replace(APP, ''));
-    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.click('form[action*="/inputs/refresh"] button')]);
-    await expectText('Atualizar retrato: pedido ao servidor', 'Pedimos um retrato novo a 1 servidor(es)');
-    let seen = false;
-    for (let i = 0; i < 20 && !seen; i++) {
-        await sleep(1500);
-        await page.reload({ waitUntil: 'networkidle0' });
-        seen = await has(folder + '/');
-    }
-    check('O retrato mostra a subpasta nova', seen);
-    await clickText('a', folder + '/', { navigate: true });
-    await expectText('Na subpasta: o arquivo e o servidor em que está', name, AGENT_ID);
-    await snap('Entrada: subpasta pelo retrato do agente', { full: true });
-    await sendForm(folder, false);
-    row = await lastUpload();
-    check('Repetido sem substituir: Falhou — já existia', row.includes('Falhou') && row.includes('já existia'), row);
-    await sendForm(folder, true);
-    row = await lastUpload();
-    check('Com Substituir e a confirmação: Entregue', row.includes('Entregue') && row.includes('(substituir)'), row);
-    await sendForm('../fora', false);
-    await expectText('Subpasta com .. recusada com explicação', "sem '..'");
-    await snap('Entrada: últimos envios e a subpasta recusada', { full: true });
-    const big = await page.evaluate(async (u) => {
-        const fd = new FormData();
-        fd.append('file', new Blob([new Uint8Array(51 * 1024 * 1024)]), 'grande.bin');
-        const r = await fetch(u, { method: 'POST', body: fd, credentials: 'same-origin' });
-        return r.status;
-    }, BASE_URL + '/inputs/upload');
-    check('Envio acima de 50 MiB: 413 antes de ler o corpo', big === 413, 'status ' + big);
-    // uso de ponta a ponta: o script le o arquivo enviado pela tela
-    const tid = await createTicket('contar_linhas_arquivo', 'GFPREPROD', { caminho_arquivo: disk });
-    state.tickets.ct29 = tid;
-    saveState();
-    const fim = await waitStatus(tid, ['Deu certo', 'Deu erro'], 120);
-    await sleep(3000);
-    await go(`/tickets/detail/${tid}`);
-    check(`Ticket #${tid} do contar_linhas_arquivo sobre o arquivo enviado: Deu certo, 2001 linhas`,
-        fim.includes('Deu certo') && /Total de linhas:\s+2001\b/.test(await text()));
-    await snap('Ticket que leu o arquivo enviado pela tela', { full: true });
-    await login('consulta');
-    check('consulta sem Enviar Arquivos: 403', (await go('/inputs/index')) === 403);
+    begin('CT-29', 'Fase 2: Diretórios de Upload — cadastro administrativo, validações físicas e RBAC');
     await login('admin');
-    await go('/audit/index?action=INPUT_DELIVERY');
-    await expectText('Auditoria: "Entrega na entrada" pelo agente', 'Entrega na entrada', `SYSTEM:${AGENT_ID}`);
-    fs.unlinkSync(local);
+    await go('/default/index');
+    await expectTextCI('Item Diretórios de Upload no menu Administração', 'Diretórios de Upload');
+    await go('/admin_upload_dirs/index');
+    await expectText('Tela Diretórios de Upload', 'Diretórios de Upload', 'Novo diretório');
+    await snap('Diretórios de Upload: lista inicial', { full: true });
+    // (1) Validacoes: codigo invalido e caminho inexistente no servidor
+    await go('/admin_upload_dirs/form');
+    await fill('#field-code', '1_invalido');
+    await fill('#field-name', 'Pasta Invalida');
+    await fill('#field-path', '/caminho/que/nao/existe/sss_fase2');
+    await submit('/admin_upload_dirs/save');
+    await expectText('Validações de CODE POSIX e existência física em disco',
+        'O diretório não existe no servidor');
+    await snap('Diretórios de Upload: validação de campos e existência física', { full: true });
+    // (2) Cadastro (ou reuso em rodada repetida) de CARGA_FISCAL -> carga_fiscal (relativo a var/shared)
+    let dirId = await idFromList('/admin_upload_dirs/index?code=CARGA_FISCAL', 'CARGA_FISCAL', '/admin_upload_dirs/form/');
+    if (!dirId) {
+        await go('/admin_upload_dirs/form');
+        await fill('#field-code', 'CARGA_FISCAL');
+        await fill('#field-name', 'Carga Fiscal');
+        await fill('#field-path', 'carga_fiscal');
+        for (const fid of ['#field-allow_upload', '#field-allow_download', '#field-allow_delete']) {
+            await page.$eval(fid, (e) => { e.checked = true; });
+        }
+        await submit('/admin_upload_dirs/save');
+        await expectText('Cadastro salvo com sucesso', 'Diretório de Upload salvo com sucesso.');
+        dirId = await idFromList('/admin_upload_dirs/index?code=CARGA_FISCAL', 'CARGA_FISCAL', '/admin_upload_dirs/form/');
+    } else {
+        await go(`/admin_upload_dirs/form/${dirId}`);
+        await fill('#field-name', 'Carga Fiscal');
+        await fill('#field-path', 'carga_fiscal');
+        for (const fid of ['#field-allow_upload', '#field-allow_download', '#field-allow_delete', '#field-active']) {
+            await page.$eval(fid, (e) => { if (e) e.checked = true; });
+        }
+        await submit('/admin_upload_dirs/save');
+        await expectText('Alteração salva com sucesso', 'Diretório de Upload salvo com sucesso.');
+    }
+    state.uploadDirId = dirId;
+    saveState();
+    check('Diretório CARGA_FISCAL cadastrado/ativo com ID', !!dirId, dirId ? '#' + dirId : 'não encontrado');
+    await go('/admin_upload_dirs/index');
+    await expectText('Lista exibe CARGA_FISCAL, caminho resolvido em var/shared/carga_fiscal e operações',
+        'CARGA_FISCAL', 'Carga Fiscal', 'var/shared/carga_fiscal', 'Upload, Download, Exclusão', 'Ativo');
+    await snap('Diretórios de Upload: CARGA_FISCAL cadastrado', { full: true });
+    // (3) Duplicidade de CODE bloqueada
+    await go('/admin_upload_dirs/form');
+    await fill('#field-code', 'CARGA_FISCAL');
+    await fill('#field-name', 'Duplicado');
+    await fill('#field-path', 'carga_fiscal');
+    await submit('/admin_upload_dirs/save');
+    await expectText('Código duplicado recusado com mensagem clara',
+        'Já existe um diretório de Upload cadastrado com este código.');
+    // (4) Edicao e quadro Registro
+    await go(`/admin_upload_dirs/form/${dirId}`);
+    await expectText('Formulário de edição exibe código e quadro Registro', 'CARGA_FISCAL', 'Registro', 'Criado em');
+    await snap('Diretórios de Upload: edição e quadro Registro', { full: true });
+    // (5) RBAC: op.prod e consulta sem MANAGE_UPLOAD_DIRS recebem 403
+    await login('op.prod');
+    check('op.prod sem MANAGE_UPLOAD_DIRS: 403', (await go('/admin_upload_dirs/index')) === 403);
+    await login('consulta');
+    check('consulta sem MANAGE_UPLOAD_DIRS: 403', (await go('/admin_upload_dirs/index')) === 403);
+    // (6) Auditoria
+    await login('admin');
+    await go('/audit/index');
+    await expectText('Auditoria registra inclusão/alteração em Diretórios de Upload', 'CARGA_FISCAL');
+    note('O cadastro administrativo valida CODE POSIX (^[A-Z][A-Z0-9_]{1,29}$), resolve caminhos relativos contra [storage] shared_base_dir (var/shared) e exige existência física e permissões de SO antes de salvar.');
 };
 
 CTS['CT-30'] = async () => {
-    begin('CT-30', 'CR-019: pasta de trabalho do script (SSS_WORK_DIR)');
+    begin('CT-30', 'Fase 1/2: pasta de trabalho persistente (SSS_WORK_DIR) e sss_context.env (0600)');
     const sid = await diagScript('diag_pasta_trabalho', path.join(DIAG, 'pasta_trabalho.sh'),
-        'Diagnostico do CR-019: grava na pasta de trabalho (SSS_WORK_DIR)');
+        'Diagnostico Fase 2: valida SSS_WORK_DIR persistente e sss_context.env (0600)');
     const tid = await runDirect(sid, 'GFPREPROD', {});
     state.tickets.ct30 = tid;
     saveState();
@@ -2108,21 +2081,24 @@ CTS['CT-30'] = async () => {
     await sleep(3000);
     await go(`/tickets/detail/${tid}`);
     check(`Ticket #${tid} (diag_pasta_trabalho) deu certo`, fim.includes('Deu certo'));
-    await expectText('Log: SSS_WORK_DIR na estrutura da saída e HOME na pasta descartável',
-        'Pasta de trabalho:', `${path.basename(SCRIPT_WORK)}/gfpreprod/diag_pasta_trabalho/`, `ticket_${tid}`, 'HOME:', `works/ticket_${tid}/exec`);
-    await snap('Log do ticket com a pasta de trabalho', { full: true });
-    const d = new Date();
-    const p2 = (n) => String(n).padStart(2, '0');
-    const base = path.join(SCRIPT_WORK, 'gfpreprod', 'diag_pasta_trabalho', String(d.getFullYear()), p2(d.getMonth() + 1), p2(d.getDate()));
-    const found = [];
-    const walk = (dir) => { if (!dfs.existsSync(dir)) return; for (const e of dfs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, e.name); if (e.isDirectory()) { if (e.name === `ticket_${tid}`) found.push(full); else walk(full); } } };
-    walk(base);
-    check('A pasta de trabalho ficou no disco depois do ticket, com 0700 e o diagnostico.txt', found.length === 1 &&
-        (dfs.statSync(found[0]).mode & 0o777) === 0o700 && dfs.existsSync(path.join(found[0], 'diagnostico.txt')),
-        found[0] ? found[0].replace(APP, '') : 'nao encontrada');
+    await expectText('Log: SSS_WORK_DIR unificado em works/ticket_<id> e HOME em exec/',
+        'Pasta de trabalho:', `works/ticket_${tid}`, 'HOME:', `works/ticket_${tid}/exec`);
+    await snap('Log do ticket com SSS_WORK_DIR persistente', { full: true });
+    const ticketWork = path.join(WORKS_DIR, `ticket_${tid}`);
+    const ctxFile = path.join(ticketWork, 'sss_context.env');
+    const ctxText = dfs.existsSync(ctxFile) ? dfs.readFileSync(ctxFile, 'utf8') : '';
+    check('SSS_WORK_DIR preservado no disco após conclusão com diagnostico.txt e sub/arquivo.txt',
+        dfs.existsSync(ticketWork) && dfs.existsSync(path.join(ticketWork, 'diagnostico.txt')) &&
+        dfs.existsSync(path.join(ticketWork, 'sub', 'arquivo.txt')),
+        ticketWork.replace(APP, ''));
+    check('sss_context.env preservado com permissão 0600, SSS_TICKET_ID/SSS_WORK_DIR e sem variáveis legadas',
+        dfs.existsSync(ctxFile) && (dfs.statSync(ctxFile).mode & 0o777) === 0o600 &&
+        (ctxText.includes(`SSS_TICKET_ID=${tid}\n`) || ctxText.includes(`SSS_TICKET_ID='${tid}'`)) &&
+        ctxText.includes('SSS_WORK_DIR=') &&
+        !ctxText.includes('SSS_INPUT_DIR=') && !ctxText.includes('SSS_FILES_INPUTS_DIR='),
+        ctxFile.replace(APP, ''));
     check('Script de diagnóstico desativado ao final', await deactivateScript(sid));
-    note('A pasta de trabalho dos scripts sai do nome do agente (var/<nome>/script_works) e é criada pelo próprio agente, em DEV e PROD (CR-032, D12).');
+    note('Na Fase 2, SSS_WORK_DIR (var/<agent_id>/works/ticket_<id>/, incluindo exec/ e sss_context.env 0600) é preservado após a conclusão do ticket e expurgado automaticamente após [storage] work_dir_retention_days (padrão 365 dias).');
 };
 
 CTS['CT-31'] = async () => {
@@ -2278,102 +2254,148 @@ CTS['CT-32'] = async () => {
     note(`Risco aceito pelo responsável (README §8.5): quem dispara escolhe o executável, e o digitado vence o #! (CR-027). A troca python <-> python3 do cadastro não é reproduzível aqui (o servidor tem os dois); está coberta pelos testes automatizados. O agente herda o PATH de quem o subiu (terminal ou crontab); os casos usam os interpretadores deste servidor (#!: ${HOM.shebang}; digitado: ${HOM.typed}; nome: ${HOM.name}).`);
 };
 
-// CR-037: Pasta de Arquivos (inputs e outputs so em disco, var/<agente>/files/<ambiente>/<script>/).
+// Fase 2: Modulo Upload (100% em disco, File Explorer com breadcrumb, Nova Pasta, streaming atomico e SSS_UPLOAD_*).
 CTS['CT-33'] = async () => {
-    begin('CT-33', 'CR-037: Pasta de Arquivos — envio para inputs, uso pelo script e download de outputs, sem banco');
-    const sid = await diagScript('diag_pasta_arquivos', path.join(DIAG, 'pasta_arquivos.sh'),
-        'Diagnostico do CR-037: le a pasta inputs e grava na outputs');
-    const folderDisk = path.join(AGENT_VAR, 'files', 'gfpreprod', 'diag_pasta_arquivos');
-    const local = path.join(os.tmpdir(), `arquivos_${STAMP.toLowerCase()}.csv`);
+    begin('CT-33', 'Fase 2: Módulo Upload — File Explorer em disco, RBAC/flags, auditoria e SSS_UPLOAD_* no script');
+    const folder = `homolog_${STAMP.toLowerCase()}`;
+    const local = path.join(os.tmpdir(), `remessa_${STAMP.toLowerCase()}.csv`);
     fs.writeFileSync(local, 'conta;valor\n' + '7;70\n'.repeat(500));
     const name = path.basename(local);
-    // Rodada repetida no mesmo dia: o arquivo da passada anterior sai, para o primeiro envio ser novo.
-    dfs.rmSync(path.join(folderDisk, 'inputs', name), { force: true });
-    const base = `/files/index?environment=GFPREPROD&script_id=${sid}`;
-    const send = async (replace) => {
-        const input = await page.$('#field-file');
+    const dirDisk = path.join(SHARED_BASE, 'carga_fiscal');
+
+    // Garante dir_id de CARGA_FISCAL (do CT-29 ou da lista)
+    await login('admin');
+    const dirId = state.uploadDirId ||
+        await idFromList('/admin_upload_dirs/index?code=CARGA_FISCAL', 'CARGA_FISCAL', '/admin_upload_dirs/form/');
+    check('Diretório CARGA_FISCAL disponível para o Explorer', !!dirId, dirId ? '#' + dirId : 'ausente');
+
+    // (1) Acesso operacional com homolog.restrito (possui UPLOAD_ACCESS)
+    await login(USR_RESTRITO);
+    await go('/default/index');
+    await expectTextCI(`Item Upload no menu do ${USR_RESTRITO} (UPLOAD_ACCESS)`, 'Upload');
+    await go(`/upload/index?dir_id=${dirId}`);
+    await expectText('File Explorer exibe CARGA_FISCAL, SSS_UPLOAD_CARGA_FISCAL_DIR, Nova Pasta e Enviar arquivo',
+        'Upload', 'CARGA_FISCAL', 'SSS_UPLOAD_CARGA_FISCAL_DIR', 'Nova Pasta', 'Enviar arquivo');
+    await snap('Upload: visão inicial do File Explorer (CARGA_FISCAL)', { full: true });
+
+    // (2) Criar subpasta via modal Nova Pasta e entrar nela (Breadcrumb + Subir um nível)
+    if (!dfs.existsSync(path.join(dirDisk, folder))) {
+        await page.click('[data-action="open-mkdir"]');
+        await sleep(400);
+        await expectText('Modal Criar nova pasta aberto', 'Criar nova pasta');
+        await fill('#mkdir-name', folder);
+        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+            page.click('form[action*="/upload/mkdir"] button[type="submit"]')]);
+        await expectText('Subpasta criada com sucesso', `Pasta '${folder}' criada com sucesso.`);
+    }
+    await go(`/upload/index?dir_id=${dirId}`);
+    await clickText('table a', folder, { navigate: true });
+    await expectText('Dentro da subpasta: Breadcrumb e botão Subir um nível', folder, 'Subir um nível');
+    await snap('Upload: navegação em subpasta com Breadcrumb e Subir um nível', { full: true });
+
+    // (3) Upload atomico em disco + protecao contra sobrescrita + substituicao confirmada
+    const sendUpload = async (replace) => {
+        const input = await page.$('#upload-file-input');
         await input.uploadFile(local);
-        await fill('#field-relative_dir', '');
-        await page.$eval('#field-replace', (e, v) => { e.checked = v; }, replace);
+        await page.$eval('#upload-replace', (e, v) => { e.checked = v; }, replace);
         if (!replace) {
             await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
-                page.click('form[action*="/files/upload"] button[type="submit"]')]);
+                page.click('form[action*="/upload/send"] button[type="submit"]')]);
             return;
         }
-        await page.click('form[action*="/files/upload"] button[type="submit"]');
-        await sleep(600);
-        await expectText('Substituir: a janela explica o efeito antes do envio', 'Substituir o arquivo?');
-        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.evaluate(() =>
-            Array.from(document.querySelectorAll('button')).find((b) => b.innerText.includes('Substituir e enviar')).click())]);
+        await page.click('form[action*="/upload/send"] button[type="submit"]');
+        await sleep(500);
+        await expectText('Modal Confirmar sobrescrita exibido antes de substituir', 'Confirmar sobrescrita');
+        await snap('Upload: confirmação modal antes de substituir arquivo');
+        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+            page.click('[data-action="confirm-replace"]')]);
     };
-    await login('op.prod');
-    await go('/default/index');
-    await expectTextCI('Item Pasta de Arquivos no menu do op.prod (FILES_UPLOAD e FILES_DOWNLOAD)', 'Pasta de Arquivos');
+    const diskFile = path.join(dirDisk, folder, name);
+    if (dfs.existsSync(diskFile)) dfs.rmSync(diskFile);
+    await sendUpload(false);
+    await expectText('Arquivo enviado com sucesso', `Arquivo '${name}' enviado com sucesso`);
+    check('Arquivo gravado atomicamente no disco sem .sss_upload_tmp.*',
+        dfs.existsSync(diskFile) && dfs.readFileSync(diskFile).equals(fs.readFileSync(local)) &&
+        dfs.readdirSync(path.dirname(diskFile)).every((n) => !n.startsWith('.sss_upload_tmp.')),
+        diskFile.replace(APP, ''));
+    await snap('Upload: arquivo listado na subpasta', { full: true });
+
+    await sendUpload(false);
+    await expectText('Mesmo nome sem marcar substituir: recusado com explicação', 'já existe nesta pasta');
+    await snap('Upload: proteção contra sobrescrita acidental');
+
+    fs.writeFileSync(local, 'conta;valor;v2\n' + '8;80;ok\n'.repeat(500));
+    await sendUpload(true);
+    await expectText('Arquivo substituído atomicamente após confirmação modal', `Arquivo '${name}' substituído com sucesso`);
+    check('Conteúdo no disco atualizado atomicamente após substituição',
+        dfs.readFileSync(diskFile).equals(fs.readFileSync(local)));
+
+    // (4) Download individual, download .zip da subpasta e bloqueio de path traversal
+    const f = await fetchInfo(`/upload/download?dir_id=${dirId}&subpath=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}`);
+    check('Download individual: 200, conteúdo atualizado e nosniff',
+        f.status === 200 && f.text.startsWith('conta;valor;v2\n') && f.len === fs.statSync(local).size &&
+        f.nosniff === 'nosniff', `${f.status} ${f.len} bytes ${f.cd}`);
+    const z = await fetchInfo(`/upload/download_zip?dir_id=${dirId}&subpath=${encodeURIComponent(folder)}`);
+    check('Download .zip da subpasta: 200, application/zip, começa com PK',
+        z.status === 200 && z.ct === 'application/zip' && z.head[0] === 0x50 && z.head[1] === 0x4b,
+        `${z.status} ${z.len} bytes`);
+    const trav = await fetchInfo(`/upload/download?dir_id=${dirId}&subpath=${encodeURIComponent('../etc')}&name=passwd`);
+    check('Path traversal bloqueado (400/404)', trav.status === 400 || trav.status === 404, 'status ' + trav.status);
+
+    // (5) Consumo real no script: SSS_UPLOAD_DIRS e SSS_UPLOAD_CARGA_FISCAL_DIR via sss_context.env
     await login('admin');
-    await go('/files/index');
-    await expectText('Tela Pasta de Arquivos: ambientes do perfil', 'Pasta de Arquivos', 'GFPREPROD');
-    await snap('Pasta de Arquivos: ambientes');
-    await go(`${base}&area=inputs`);
-    await expectText('Pasta inputs do script, com a variável do script e o envio', 'diag_pasta_arquivos/inputs',
-        'SSS_FILES_INPUTS_DIR', 'Enviar arquivo');
-    await snap('Pasta de Arquivos: inputs do script', { full: true });
-    await send(false);
-    await expectText('Envio gravado direto na pasta inputs', `Arquivo gravado em inputs/${name}`);
-    const disk = path.join(folderDisk, 'inputs', name);
-    check('Arquivo no disco do agente, igual ao enviado, sem temporário', dfs.existsSync(disk) &&
-        dfs.readFileSync(disk).equals(fs.readFileSync(local)) &&
-        dfs.readdirSync(path.dirname(disk)).every((n) => !n.startsWith('.sss_files_')), disk.replace(APP, ''));
-    await snap('Pasta de Arquivos: arquivo enviado', { full: true });
-    await send(false);
-    await expectText('Mesmo nome sem substituir: recusado com explicação', 'Já existe um arquivo com esse nome');
-    await snap('Pasta de Arquivos: já existe');
-    fs.appendFileSync(local, '8;80\n');
-    await snap('Pasta de Arquivos: antes de substituir');
-    await send(true);
-    check('Substituído: o arquivo no disco é o novo', dfs.readFileSync(disk).equals(fs.readFileSync(local)));
-    // A pasta inputs e permanente (CR-037, D8): o script copia tudo o que houver, inclusive de rodadas anteriores.
-    const inputsNow = dfs.readdirSync(path.join(folderDisk, 'inputs')).filter((n) => !n.startsWith('.')).length;
+    const sid = await diagScript('diag_upload_dirs', path.join(DIAG, 'upload_dirs.sh'),
+        'Diagnostico Fase 2: valida SSS_UPLOAD_DIRS e SSS_UPLOAD_<CODE>_DIR via sss_context.env');
     const tid = await runDirect(sid, 'GFPREPROD', {});
     state.tickets.ct33 = tid;
     saveState();
     const fim = await waitStatus(tid, ['Deu certo', 'Deu erro'], 120);
     await sleep(3000);
     await go(`/tickets/detail/${tid}`);
-    check(`Ticket #${tid} (diag_pasta_arquivos) deu certo`, fim.includes('Deu certo'));
-    await expectText(`Log: o script recebeu as duas pastas e copiou os ${inputsNow} arquivo(s) de inputs`, 'inputs: ',
-        'outputs: ', 'diag_pasta_arquivos/inputs', `arquivos copiados de inputs para outputs: ${inputsNow}`);
-    check('O arquivo enviado nesta rodada está entre as cópias em outputs', dfs.existsSync(
-        path.join(folderDisk, 'outputs', `ticket_${tid}`, 'copias', name)));
-    await snap('Log do ticket com as pastas de arquivos', { full: true });
-    await go(`${base}&area=outputs`);
-    await expectText('Pasta outputs: o que o script gravou, com o botão do zip', `ticket_${tid}`, 'Baixar a pasta em zip');
-    await clickText('table a', `ticket_${tid}/`, { navigate: true });
-    await expectText('Subpasta do ticket com o resumo e as cópias', 'resumo.txt', 'copias/');
-    await snap('Pasta de Arquivos: outputs do ticket', { full: true });
-    const f = await fetchInfo(`/files/download?environment=GFPREPROD&script_id=${sid}&area=outputs&path=` +
-        encodeURIComponent(`ticket_${tid}/resumo.txt`));
-    check('Baixar um arquivo: conteúdo do resumo, nosniff', f.status === 200 && f.text.startsWith(`ticket=${tid}`) &&
-        f.nosniff === 'nosniff', `${f.status} ${f.cd}`);
-    const z = await fetchInfo(`/files/download_zip?environment=GFPREPROD&script_id=${sid}&area=outputs&dir=` +
-        encodeURIComponent(`ticket_${tid}`));
-    check('Baixar a pasta em zip: application/zip, começa com PK', z.status === 200 && z.ct === 'application/zip' &&
-        z.head[0] === 0x50 && z.head[1] === 0x4b, `${z.status} ${z.len} bytes`);
-    check('Caminho com .. : 404', (await fetchInfo(`/files/download?environment=GFPREPROD&script_id=${sid}&path=` +
-        encodeURIComponent('../inputs/' + name))).status === 404);
+    check(`Ticket #${tid} (diag_upload_dirs) deu certo`, fim.includes('Deu certo'));
+    await expectText('Log do script exibe SSS_UPLOAD_DIRS e SSS_UPLOAD_CARGA_FISCAL_DIR com a subpasta criada',
+        'Diretorios de Upload ativos:', 'CARGA_FISCAL', '[CARGA_FISCAL] SSS_UPLOAD_CARGA_FISCAL_DIR=',
+        'var/shared/carga_fiscal', folder);
+    await snap('Log do ticket lendo SSS_UPLOAD_DIRS e SSS_UPLOAD_CARGA_FISCAL_DIR', { full: true });
+
+    // (6) Exclusao do arquivo e da subpasta pela tela (com modal)
+    await login(USR_RESTRITO);
+    await go(`/upload/index?dir_id=${dirId}&subpath=${encodeURIComponent(folder)}`);
+    await page.click(`button[data-action="open-delete"][data-name="${name}"]`);
+    await sleep(400);
+    await expectText('Modal Confirmar exclusão aberto para o arquivo', 'Confirmar exclusão', name);
+    await snap('Upload: confirmação modal de exclusão');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+        page.click('form[action*="/upload/delete"] button[type="submit"]')]);
+    check('Arquivo excluído do disco pela tela', !dfs.existsSync(diskFile));
+    await go(`/upload/index?dir_id=${dirId}`);
+    await page.click(`button[data-action="open-delete"][data-name="${folder}"]`);
+    await sleep(400);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+        page.click('form[action*="/upload/delete"] button[type="submit"]')]);
+    check('Subpasta excluída do disco pela tela', !dfs.existsSync(path.join(dirDisk, folder)));
+
+    // (7) Camada 1 RBAC: consulta sem UPLOAD_ACCESS recebe 403
     await login('consulta');
-    check('consulta sem as funcionalidades da pasta: 403', (await go('/files/index')) === 403);
+    check('consulta sem UPLOAD_ACCESS: 403 em /upload/index', (await go('/upload/index')) === 403);
+
+    // (8) Auditoria completa (UPLOAD_MKDIR, UPLOAD_FILE, UPLOAD_DOWNLOAD, UPLOAD_DELETE)
     await login('admin');
-    await go('/audit/index?action=FILES_UPLOAD');
-    // A lista mostra 80 caracteres; o sha256 fica no "ver mais" (abre-se cada detalhe antes de conferir).
+    for (const [act, lbl] of [
+        ['UPLOAD_MKDIR', 'Criação de pasta (Upload)'],
+        ['UPLOAD_FILE', 'Envio de arquivo (Upload)'],
+        ['UPLOAD_DOWNLOAD', 'Download (Upload)'],
+        ['UPLOAD_DELETE', 'Exclusão (Upload)'],
+    ]) {
+        await go(`/audit/index?action=${act}`);
+        await expectText(`Auditoria registra ${act} (${lbl})`, lbl, 'CARGA_FISCAL');
+    }
+    await go('/audit/index?action=UPLOAD_FILE');
     await page.$$eval('td.sss-audit-detail details', (ds) => ds.forEach((d) => { d.open = true; }));
-    await expectText('Auditoria: envio com sha256 e substituição', 'Envio para a pasta de arquivos', name, 'sha256',
-        'substituído:');
-    await snap('Auditoria dos envios para a pasta de arquivos', { full: true });
-    await go('/audit/index?action=FILES_DOWNLOAD');
-    await expectText('Auditoria: download do arquivo e do zip', 'Download da pasta de arquivos', 'resumo.txt',
-        'zip da pasta');
+    await snap('Auditoria dos envios do módulo Upload', { full: true });
     check('Script de diagnóstico desativado ao final', await deactivateScript(sid));
-    note('A pasta de arquivos fica em var/<agente>/files/<ambiente>/<script>/ e nunca é apagada pelo sistema; o conteúdo não vai ao banco (só a auditoria).');
+    fs.unlinkSync(local);
+    note('O módulo Upload opera 100% em disco (zero BLOB no banco, sem vínculo por script), com controle em 2 camadas (RBAC UPLOAD_ACCESS + flags ALLOW_*), gravação atômica (.sss_upload_tmp.<uuid> + os.replace) até upload_max_size_mb (15 GB) e injeção automática de SSS_UPLOAD_DIRS / SSS_UPLOAD_<CODE>_DIR em sss_context.env.');
 };
 
 CTS['ENCERRAMENTO'] = async () => {

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Massa de teste da homologacao real (capture_evidence.js), no input_dir do agente do DEV.
+"""Massa de teste da homologacao real (capture_evidence.js), sob var/shared/homolog_massa (Fase 2).
 
-Uso: python3 gerar_massa.py [--config <config.ini>] [--lote-mb 4608]
-(padrao: instance/agente0001/config.ini, CR-028; sem input_dir no arquivo, var/<nome>/inputs)
+Uso: python3 gerar_massa.py [--config <config.ini>] [--out-dir <pasta>] [--lote-mb 4608]
+(padrao: APP/var/shared/homolog_massa)
 
 Cria (o conteudo nao e conferido pelo roteiro, so o resultado da execucao):
   gfpreprod/contar_linhas_arquivo/clientes_20261022.txt   texto, 5.000 linhas
@@ -29,19 +29,24 @@ WORDS = ("cliente", "nota", "fiscal", "valor", "saldo", "conta", "pedido", "item
 BLOCK_LINES = 20000
 
 
-def input_dir(config):
-    cp = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";", "#"))
-    cp.read(config, encoding="utf-8")
-    value = cp.get("agent", "input_dir", fallback=None)
-    name = cp.get("app", "name", fallback="").strip()
-    if value is None and name:
-        # CR-028, CR-032 (032e): sem a chave, a pasta sai do nome do processo (var/<nome>/inputs).
-        value = os.path.join(APP, "var", name, "inputs")
-    value = (value or "").strip()
-    if not value:
-        raise SystemExit("input_dir vazio no %s: a homologacao precisa da pasta de entrada"
-                         % config)
-    return value
+def massa_dir(config=None, out_dir=None):
+    if out_dir:
+        return os.path.abspath(out_dir)
+    shared = None
+    common = os.path.join(APP, "instance", "common.ini")
+    for cfg in (config, common):
+        if cfg and os.path.isfile(cfg):
+            cp = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";", "#"))
+            cp.read(cfg, encoding="utf-8")
+            val = cp.get("storage", "shared_base_dir", fallback=None)
+            if val and val.strip():
+                shared = val.strip()
+                break
+    if not shared:
+        shared = os.path.join(APP, "var", "shared")
+    elif not os.path.isabs(shared):
+        shared = os.path.join(APP, shared)
+    return os.path.join(shared, "homolog_massa")
 
 
 def _line(rnd, n):
@@ -95,11 +100,13 @@ def main():
     parser = argparse.ArgumentParser(description="Massa de teste da homologacao real")
     parser.add_argument("--config",
                         default=os.path.join(APP, "instance", "agente0001", "config.ini"))
+    parser.add_argument("--out-dir", default=None,
+                        help="pasta de destino da massa (padrao: <shared_base_dir>/homolog_massa)")
     parser.add_argument("--lote-mb", type=int, default=4608,
                         help="tamanho do lote do zipar_arquivos (MB)")
     args = parser.parse_args()
-    base = input_dir(args.config)
-    print("input_dir:", base)
+    base = massa_dir(args.config, args.out_dir)
+    print("massa_dir:", base)
     count = os.path.join(base, "gfpreprod", "contar_linhas_arquivo", "clientes_20261022.txt")
     print("clientes:", _file(count, 5000))
     notes = os.path.join(base, "clone6", "contar_linhas_arquivo", "notas_20261022.txt")

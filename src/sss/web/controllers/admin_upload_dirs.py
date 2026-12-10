@@ -37,7 +37,7 @@ def _form_page(data: Dict[str, Any], errors: Optional[Dict[str, str]] = None) ->
     errs = errors or {}
     fields = [{"name": n, "error": errs.get(n)} for n in ("code", "name", "path")]
     return dict(
-        item=data,
+        upload_dir=data,
         errors=errs,
         general_error=errs.get(admin_crud.GENERAL_FIELD),
         focus_field=_ui.first_invalid_field(fields),
