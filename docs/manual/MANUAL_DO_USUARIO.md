@@ -1,7 +1,7 @@
 # Script Scheduling Service (SSS) — Manual do Usuário e Guia Prático de Operação
 
 > **Público-alvo:** Novos integrantes da equipe e operadores do dia a dia.
-> **Referência visual:** Todas as figuras citadas neste guia correspondem às **112 telas** e **36 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-07.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-07.md`).
+> **Referência visual:** Todas as figuras citadas neste guia correspondem às **111 telas** e **36 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-10.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-10.md` — **366/366 verificações OK**, build `1.0.0-dev+2612101647`).
 
 ---
 
@@ -286,7 +286,7 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos, al
 
 ---
 
-### 5.1 Tela "Upload" — Explorador de Arquivos em Disco (`OPERAÇÃO → Upload`)
+### 5.1 Tela "Upload" — Explorador de Arquivos em Disco (`OPERAÇÃO → Upload`, Figuras 103 a 110)
 
 * **Objetivo:** navegar, organizar subpastas, enviar arquivos grandes de forma atômica, baixar arquivos individuais ou pastas compactadas em `.zip` e excluir itens diretamente no disco do servidor, com controle de acesso em duas camadas e trilha completa de auditoria.
 * **Caminho no Menu:** **`OPERAÇÃO`** → **`Upload`**
@@ -335,7 +335,7 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos, al
 
 ---
 
-### 5.3 Cadastro Administrativo — "Diretórios de Upload" (`ADMINISTRAÇÃO → Diretórios de Upload`)
+### 5.3 Cadastro Administrativo — "Diretórios de Upload" (`ADMINISTRAÇÃO → Diretórios de Upload`, Figuras 89 a 92)
 
 * **Objetivo:** cadastrar e gerenciar os diretórios físicos disponibilizados para a tela `OPERAÇÃO → Upload` e injetados automaticamente no contexto de execução dos scripts (`SSS_UPLOAD_*`).
 * **Caminho no Menu:** **`ADMINISTRAÇÃO`** → **`Diretórios de Upload`** (exige permissão **`MANAGE_UPLOAD_DIRS`**, concedida por padrão ao perfil `ADMINISTRADOR`).
