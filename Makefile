@@ -109,9 +109,11 @@ package: ## Gera em ./.bkp/pacote_<data> os arquivos para o servidor: sss-<versa
 	git rev-parse HEAD > "$$DEST/COMMIT"; \
 	UTIL_ROOT="$$TMP"; \
 	tar -czf "$$DEST/utilitarios.tar.gz" --exclude=__pycache__ --exclude='*.pyc' -C "$$UTIL_ROOT" scripts_ambiente/utilitarios; \
-	VARS="$${SSS_VARS:-$$HOME/sss_pacote/sss_vars.sh}"; \
+	if [ -n "$$SSS_VARS" ]; then VARS="$$SSS_VARS"; \
+	elif [ -f "./sss_vars.sh" ]; then VARS="./sss_vars.sh"; \
+	else VARS="$$HOME/sss_pacote/sss_vars.sh"; fi; \
 	if [ -f "$$VARS" ]; then cp "$$VARS" "$$DEST/sss_vars.sh"; chmod 0600 "$$DEST/sss_vars.sh"; \
-	else echo "[!] Sem sss_vars.sh ($$VARS): o pacote sai sem ele (defina SSS_VARS=<arquivo>)."; fi; \
+	else echo "[!] Sem sss_vars.sh ($$VARS): o pacote sai sem ele (crie ./sss_vars.sh ou defina SSS_VARS=<arquivo>)."; fi; \
 	(cd "$$DEST" && sha256sum utilitarios.tar.gz $$([ -f sss_vars.sh ] && echo sss_vars.sh) >> SHA256SUMS \
 		&& sha256sum -c --quiet SHA256SUMS); \
 	echo ""; echo "[+] Leve ao servidor os arquivos de $$DEST: $$(cd "$$DEST" && ls | tr '\n' ' ')"; \
@@ -140,9 +142,11 @@ package-local: ## O mesmo a partir dos arquivos locais (sem git; BUILD = AAMMDDH
 	  fi; } > "$$DEST/ORIGEM"; \
 	UTIL_ROOT="$$(pwd)"; \
 	tar -czf "$$DEST/utilitarios.tar.gz" --exclude=__pycache__ --exclude='*.pyc' -C "$$UTIL_ROOT" scripts_ambiente/utilitarios; \
-	VARS="$${SSS_VARS:-$$HOME/sss_pacote/sss_vars.sh}"; \
+	if [ -n "$$SSS_VARS" ]; then VARS="$$SSS_VARS"; \
+	elif [ -f "./sss_vars.sh" ]; then VARS="./sss_vars.sh"; \
+	else VARS="$$HOME/sss_pacote/sss_vars.sh"; fi; \
 	if [ -f "$$VARS" ]; then cp "$$VARS" "$$DEST/sss_vars.sh"; chmod 0600 "$$DEST/sss_vars.sh"; \
-	else echo "[!] Sem sss_vars.sh ($$VARS): o pacote sai sem ele (defina SSS_VARS=<arquivo>)."; fi; \
+	else echo "[!] Sem sss_vars.sh ($$VARS): o pacote sai sem ele (crie ./sss_vars.sh ou defina SSS_VARS=<arquivo>)."; fi; \
 	(cd "$$DEST" && sha256sum utilitarios.tar.gz $$([ -f sss_vars.sh ] && echo sss_vars.sh) >> SHA256SUMS \
 		&& sha256sum -c --quiet SHA256SUMS); \
 	echo ""; echo "[+] Leve ao servidor os arquivos de $$DEST: $$(cd "$$DEST" && ls | tr '\n' ' ')"; \
