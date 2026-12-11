@@ -1037,26 +1037,15 @@ def load_secrets(path, cfg=None, data_backend=None, role="web"):
 
     from sss.platform import os_platform
     try:
-        code, st = os_platform.validate_restricted_file(path)
+        code, _st = os_platform.validate_restricted_file(path)
     except OSError as e:
         raise ConfigError(reason="Erro ao obter informacoes do arquivo de segredos %s: %s" % (path, e))
 
     if code == "NAO_REGULAR":
         raise ConfigError(reason="Arquivo de segredos deve ser um arquivo regular: %s" % path)
 
-    if code == "DONO_INVALIDO":
-        raise ConfigError(
-            reason="Arquivo de segredos deve pertencer ao usuario corrente (UID %d, atual %d)" % (
-                os.geteuid(), st.st_uid
-            )
-        )
-
-    if code == "PERMISSAO_INSEGURA":
-        raise ConfigError(
-            reason="Arquivo de segredos possui permissoes inseguras (mode %o, esperado sem acesso grupo/outros)" % (
-                st.st_mode & 0o777
-            )
-        )
+    if code == "SEM_LEITURA":
+        raise ConfigError(reason="Arquivo de segredos sem permissao de leitura: %s" % path)
 
     backend = data_backend
 

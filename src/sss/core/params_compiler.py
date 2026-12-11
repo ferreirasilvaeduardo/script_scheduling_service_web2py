@@ -36,7 +36,8 @@ MAX_CHOICES = 6
 WIDE_RANGE = 10
 MAX_CHOICES_WITH_UNBOUNDED = 4
 _CHECKBOX = {'true': True, '1': True, 'false': False, '0': False}
-_RE_FLAG = re.compile(r'-{1,2}[A-Za-z0-9][A-Za-z0-9_-]{0,27}')
+FLAG_MAX_LENGTH = 100
+_RE_FLAG = re.compile(r'-{1,2}[A-Za-z0-9][A-Za-z0-9_-]*')
 OPTIONS_MAX_LENGTH = 500
 OPTION_KEY_MAX_LENGTH = 100
 OPTION_LABEL_MAX_LENGTH = 100
@@ -256,8 +257,8 @@ def validate_registry_regex(default_value):
 
 def validate_flag(flag):
     """Valida param_nomeado pela CK ck_tbsss_prm_flag (README §10 tabela 10); lanca ParamError."""
-    if not isinstance(flag, str) or not _RE_FLAG.fullmatch(flag):
-        raise ParamError('param_flag', 'Use uma flag como --data-ref ou -n (até 30 caracteres, '
+    if not isinstance(flag, str) or len(flag) > FLAG_MAX_LENGTH or not _RE_FLAG.fullmatch(flag):
+        raise ParamError('param_flag', 'Use uma flag como --data-ref ou -n (até 100 caracteres, '
                                          'letras, dígitos, _ e -).')
 
 

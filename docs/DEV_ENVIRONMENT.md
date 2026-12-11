@@ -254,11 +254,11 @@ O script fica num **caminho absoluto** em qualquer lugar do servidor ou num cami
   * o relativo é juntado à `script_base_dir` (sem ela, `NO_BASE_DIR`);
   * o caminho pode ser link simbólico, inclusive para fora da pasta base; o agente resolve o caminho real e executa o arquivo real;
   * o caminho, juntado ou real, não fica em pastas do sistema (`/bin`, `/sbin`, `/usr`, `/lib*`, `/etc`, `/boot`, `/proc`, `/sys`, `/dev`, `/root`), nem dentro de `log_dir`, `work_dir` ou `output_dir`, nem na pasta da aplicação (`dev/` é a exceção onde existe, o repositório);
-  * o arquivo real existe, é arquivo regular e não tem escrita para grupo nem para outros (`st_mode & 0o022 == 0`); as pastas do caminho não são conferidas.
+  * o arquivo real existe, é arquivo regular e tem permissão mínima de leitura (`os.R_OK`); permissões adicionais (escrita de grupo/outros) e as pastas do caminho não impedem a execução.
 
 **No DEV:** o seed (Oracle e FAKE) e os diagnósticos da homologação usam caminho relativo (`utilitarios/zipar_arquivos.py`, `carga_diaria.py`, `diagnostico/gerar_saida.sh`). Os `config.ini` dos agentes não escrevem `script_base_dir`: sem a linha, a pasta base é `<RAIZ>/scripts_ambiente` (`sss_config.SCRIPTS_DIR`), a dos scripts do repositório. Escrever a chave troca a pasta; escrita vazia, só vale caminho absoluto (`NO_BASE_DIR` no relativo).
 
-Os arquivos precisam de modo `0644` ou `0755` (`chmod -R go-w scripts_ambiente`). Uma pasta do seu `$HOME` também serve, com caminho absoluto.
+Os arquivos precisam apenas de permissão mínima de leitura (ex.: `0644`, `0755`, `0775`). Uma pasta do seu `$HOME` também serve, com caminho absoluto.
 
 * As chaves `script_owner_uids` e `ambientes_exigem_hash` foram retiradas (CR-011). Se ainda estiverem no seu `config.ini`, a subida segue com o aviso "... ignorada: ...; apague a linha" (CR-036, D6). Apague a linha.
 * As chaves `base_script_dirs` e a antiga `base_script_dir` foram retiradas (CR-005). Se ainda estiverem no seu `config.ini`, a subida aborta com "Chave desconhecida na secao [agent]". Apague a linha.

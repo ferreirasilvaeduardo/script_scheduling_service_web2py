@@ -113,7 +113,13 @@ def _check_safe_target(path: str) -> str:
 def ensure_base_dir(path: str) -> str:
     """Garante a existencia do diretorio base shared_base_dir (0o750)."""
     if not os.path.exists(path):
+        created = missing_dir_chain(os.path.abspath(path))
         os.makedirs(path, 0o750, exist_ok=True)
+        for folder in created:
+            try:
+                os.chmod(folder, 0o750)
+            except OSError:
+                pass
     return path
 
 
@@ -194,7 +200,13 @@ def create_root_dir(path: str) -> str:
     if err is not None:
         raise AreaError("caminho invalido para criacao de diretorio")
     norm = os.path.normpath(path)
+    created = missing_dir_chain(norm)
     os.makedirs(norm, 0o750, exist_ok=True)
+    for folder in created:
+        try:
+            os.chmod(folder, 0o750)
+        except OSError:
+            pass
     return norm
 
 
@@ -285,6 +297,10 @@ def create_folder(root: str, subpath: Optional[str], name: str) -> str:
     if os.path.lexists(dest):
         raise FileExists(clean)
     os.mkdir(dest, 0o750)
+    try:
+        os.chmod(dest, 0o750)
+    except OSError:
+        pass
     return dest
 
 
@@ -345,6 +361,10 @@ def write_file(
                 out.write(chunk)
             out.flush()
             os.fsync(out.fileno())
+        try:
+            os.chmod(tmp_path, 0o640)
+        except OSError:
+            pass
         if not replace and os.path.lexists(final):
             raise FileExists(clean)
         os.replace(tmp_path, final)

@@ -365,17 +365,16 @@ def install_stop_handler(flag):
 # -----------------------------------------------------------------------------
 
 def validate_restricted_file(path):
-    """Segredos (README §4.1): arquivo regular, dono = euid e mode & 0o077 == 0.
+    """Segredos (README §4.1): arquivo regular com permissao minima de leitura (os.R_OK).
 
-    Devolve (codigo, st): codigo None se valido, ou 'NAO_REGULAR', 'DONO_INVALIDO' ou 'PERMISSAO_INSEGURA'.
+    Permissoes adicionais (grupo/outros ou dono diferente) nao bloqueiam.
+    Devolve (codigo, st): codigo None se valido, ou 'NAO_REGULAR' ou 'SEM_LEITURA'.
     """
     st = os.stat(path)
     if not stat.S_ISREG(st.st_mode):
         return "NAO_REGULAR", st
-    if st.st_uid != os.geteuid():
-        return "DONO_INVALIDO", st
-    if st.st_mode & 0o077:
-        return "PERMISSAO_INSEGURA", st
+    if not os.access(path, os.R_OK):
+        return "SEM_LEITURA", st
     return None, st
 
 
@@ -422,8 +421,9 @@ def _stat_code(path):
 
 def validate_script_path(path):
     """Script no servidor do agente (README §8.0, §8.5; CR-011): vale o arquivo real (o caminho pode ter link
-    simbolico), que precisa existir, ser regular e nao ser gravavel por grupo nem por outros. Ciclo de links:
-    NOT_FOUND; EACCES: NO_ACCESS. Devolve o codigo ou None."""
+    simbolico), que precisa existir, ser regular e ter permissao minima de leitura (os.R_OK). Permissoes
+    adicionais (escrita para grupo ou outros) nao impedem. Ciclo de links: NOT_FOUND; EACCES ou sem leitura:
+    NO_ACCESS. Devolve o codigo ou None."""
     real = final_path(path)
     if os.path.islink(real):
         return "NOT_FOUND"  # realpath parou num link: ciclo ou destino inexistente
@@ -432,8 +432,8 @@ def validate_script_path(path):
         return code
     if not stat.S_ISREG(st.st_mode):
         return "NOT_A_FILE"
-    if st.st_mode & 0o022:
-        return "GROUP_OTHER_WRITABLE"
+    if not os.access(real, os.R_OK):
+        return "NO_ACCESS"
     return None
 
 

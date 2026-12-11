@@ -1202,7 +1202,15 @@ class Agent(object):
             raw_path = str(ud.get("path") or "").strip()
             full_path = raw_path if os.path.isabs(raw_path) else os.path.normpath(os.path.join(shared_base, raw_path))
             if not os.path.isdir(full_path):
-                return self._refuse(item, "UPLOAD_DIR_MISSING (%s: %s)" % (ud["code"], full_path))
+                item.log.warning(
+                    "diretorio de upload ativo ausente no disco; omitido de sss_context.env "
+                    "(code=%s path=%s)",
+                    ud["code"], full_path, extra={"action": "PRECHECK"},
+                )
+                item.notes.append(
+                    u"aviso: diretorio de upload ausente no disco (omitido): %s" % ud["code"]
+                )
+                continue
             resolved_upload.append({"code": ud["code"], "path": full_path})
         context = dict(context, upload_dirs=resolved_upload)
         return snap, argv, script_real, context

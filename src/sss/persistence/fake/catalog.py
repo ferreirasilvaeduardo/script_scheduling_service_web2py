@@ -9,8 +9,9 @@ from sss.persistence.repo_errors import RepoConflict, RepoNotFound, RepoViolatio
 from sss.persistence.fake.store import paginate
 
 _RE_ENV_NAME = re.compile(r"^[A-Z0-9_]{1,30}$")
-_RE_PRM_CODE = re.compile(r"^[a-z0-9_]{1,30}$")
-_RE_PRM_FLAG = re.compile(r"^-{1,2}[A-Za-z0-9][A-Za-z0-9_-]{0,27}$")
+_RE_PRM_CODE = re.compile(r"^[a-z0-9_]{1,100}$")
+_RE_PRM_FLAG = re.compile(r"^-{1,2}[A-Za-z0-9][A-Za-z0-9_-]*$")
+_PRM_FLAG_MAX = 100
 
 
 class RepoCatalogFake(RepoCatalog):
@@ -420,7 +421,7 @@ class RepoCatalogFake(RepoCatalog):
             actor = self._store.record_actor(audit, actor)
             code = data.get("code")
             if not code or not _RE_PRM_CODE.fullmatch(code):
-                raise RepoViolation("Codigo de parametro invalido (esperado: 1-30 chars [a-z0-9_])", constraint="ck_tbsss_prm_code")
+                raise RepoViolation("Codigo de parametro invalido (esperado: 1-100 chars [a-z0-9_])", constraint="ck_tbsss_prm_code")
 
             for p in self._store.parameters.values():
                 if p["code"] == code:
@@ -432,7 +433,7 @@ class RepoCatalogFake(RepoCatalog):
 
             flag = data.get("param_flag")
             if flag is not None and flag != "":
-                if not _RE_PRM_FLAG.fullmatch(flag):
+                if len(flag) > _PRM_FLAG_MAX or not _RE_PRM_FLAG.fullmatch(flag):
                     raise RepoViolation("Flag param_nomeado invalida", constraint="ck_tbsss_prm_flag")
             else:
                 flag = None
@@ -480,7 +481,7 @@ class RepoCatalogFake(RepoCatalog):
                                                     "validation_regex") if k in data)
             if "param_flag" in data:
                 flag = data["param_flag"] or None
-                if flag is not None and not _RE_PRM_FLAG.fullmatch(flag):
+                if flag is not None and (len(flag) > _PRM_FLAG_MAX or not _RE_PRM_FLAG.fullmatch(flag)):
                     raise RepoViolation("Flag param_nomeado invalida", constraint="ck_tbsss_prm_flag")
                 changes["param_flag"] = flag
             if "component_type" in data:

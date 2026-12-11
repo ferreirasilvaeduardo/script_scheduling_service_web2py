@@ -298,6 +298,21 @@ class TestUploadArea(unittest.TestCase):
         self.assertEqual(removed_bytes2, 2)
         self.assertEqual(os.listdir(self.area), [])
 
+    def test_modos_0750_e_0640_mesmo_sob_umask_077(self) -> None:
+        old_umask = os.umask(0o077)
+        try:
+            nova_raiz = os.path.join(self.root, "raiz_nova", "sub")
+            upload_area.create_root_dir(nova_raiz)
+            self.assertEqual(os.stat(nova_raiz).st_mode & 0o777, 0o750)
+            sub = upload_area.create_folder(nova_raiz, "", "lote")
+            self.assertEqual(os.stat(sub).st_mode & 0o777, 0o750)
+            upload_area.write_file(
+                nova_raiz, "lote", "arq.txt", io.BytesIO(b"ok"), 1024, replace=False
+            )
+            self.assertEqual(os.stat(os.path.join(sub, "arq.txt")).st_mode & 0o777, 0o640)
+        finally:
+            os.umask(old_umask)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -483,22 +483,31 @@ class TestPathValidations(unittest.TestCase):
         self.assertIsNone(self.validate(self.script))
 
     def test_link_simbolico_vale_o_arquivo_real(self):
-        # CR-011: o link e aceito e as checagens valem para o destino.
+        # CR-011: o link e aceito e a permissao minima (leitura) vale no destino;
+        # permissoes extras (grupo/outros) nao impedem.
         self.assertIsNone(self.validate(os.path.join(self.base, "link.py")))
         os.chmod(self.script, 0o666)
-        self.assertEqual(self.validate(os.path.join(self.base, "link.py")), "GROUP_OTHER_WRITABLE",
-                         "modo conferido no arquivo real")
+        self.assertIsNone(self.validate(os.path.join(self.base, "link.py")),
+                          "escrita para grupo/outros nao impede execucao")
+        if os.geteuid() != 0:
+            os.chmod(self.script, 0o000)
+            self.assertEqual(self.validate(os.path.join(self.base, "link.py")), "NO_ACCESS",
+                             "sem leitura no arquivo real deve recusar")
 
     def test_sem_acesso(self):
         os.chmod(os.path.join(self.base, "sub"), 0o000)
         self.assertEqual(self.validate(self.script), "NO_ACCESS")
 
-    def test_so_o_arquivo_e_conferido(self):
-        # CR-011 (S2): pasta gravavel nao e conferida; o arquivo gravavel por grupo ou outros e recusado.
+    def test_so_exige_permissao_minima_de_leitura(self):
+        # Pasta e arquivo com permissoes extras sao aceitos; arquivo sem leitura e recusado.
         os.chmod(os.path.join(self.base, "sub"), 0o777)
         self.assertIsNone(self.validate(self.script))
-        os.chmod(self.script, 0o464)
-        self.assertEqual(self.validate(self.script), "GROUP_OTHER_WRITABLE")
+        for mode in (0o464, 0o664, 0o775, 0o777):
+            os.chmod(self.script, mode)
+            self.assertIsNone(self.validate(self.script), oct(mode))
+        if os.geteuid() != 0:
+            os.chmod(self.script, 0o000)
+            self.assertEqual(self.validate(self.script), "NO_ACCESS")
 
     def test_ciclo_de_links(self):
         os.chmod(self.base, 0o755)
@@ -518,19 +527,19 @@ class TestRestrictedFile(unittest.TestCase):
         os.close(fd)
 
     def tearDown(self):
-        os.unlink(self.path)
+        if os.path.exists(self.path):
+            os.chmod(self.path, 0o600)
+            os.unlink(self.path)
 
     def test_ok_e_rejeitado(self):
-        os.chmod(self.path, 0o600)
-        self.assertIsNone(os_platform.validate_restricted_file(self.path)[0])
-        os.chmod(self.path, 0o400)
-        self.assertIsNone(os_platform.validate_restricted_file(self.path)[0])
-        for mode in (0o640, 0o604, 0o660):
+        # Permissao minima de leitura (R_OK): modos mais abertos (0640, 0644, 0666) sao aceitos.
+        for mode in (0o600, 0o400, 0o640, 0o604, 0o644, 0o660, 0o666):
             os.chmod(self.path, mode)
-            self.assertEqual(os_platform.validate_restricted_file(self.path)[0], "PERMISSAO_INSEGURA")
+            self.assertIsNone(os_platform.validate_restricted_file(self.path)[0], oct(mode))
+        if os.geteuid() != 0:
+            os.chmod(self.path, 0o000)
+            self.assertEqual(os_platform.validate_restricted_file(self.path)[0], "SEM_LEITURA")
         os.chmod(self.path, 0o600)
-        with mock.patch.object(posix.os, "geteuid", return_value=os.geteuid() + 1):
-            self.assertEqual(os_platform.validate_restricted_file(self.path)[0], "DONO_INVALIDO")
         self.assertEqual(os_platform.validate_restricted_file(os.path.dirname(self.path))[0], "NAO_REGULAR")
 
 

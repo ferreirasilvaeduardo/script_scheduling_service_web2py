@@ -61,6 +61,7 @@ class Code(object):
     NOT_FOUND = 'NOT_FOUND'
     NO_ACCESS = 'NO_ACCESS'
     NOT_A_FILE = 'NOT_A_FILE'
+    # Legado (nao mais disparado: scripts validam apenas permissao minima de leitura R_OK).
     GROUP_OTHER_WRITABLE = 'GROUP_OTHER_WRITABLE'
     INTERPRETER_NOT_ALLOWED = 'INTERPRETER_NOT_ALLOWED'
     # CR-025/CR-026: o interpretador escolhido (o digitado, se informado, senao o do cadastro) nao existe ou
@@ -169,7 +170,8 @@ def resolve(path_file: str, sss_dirs: Iterable[Optional[str]] = (), base_dir: Op
     Formato do caminho cadastrado; o relativo vira base_dir/<relativo> (CR-023; sem base, NO_BASE_DIR) e o
     real pode ficar fora da base; pastas do sistema, do SSS e da aplicacao no caminho e no real; o arquivo
     real existe (NOT_FOUND; ciclo de links tambem), as pastas deixam passar (NO_ACCESS), e arquivo regular
-    (NOT_A_FILE) e nao e gravavel por grupo nem por outros (GROUP_OTHER_WRITABLE).
+    (NOT_A_FILE) e tem permissao minima de leitura pelo agente (NO_ACCESS); permissoes adicionais
+    (escrita para grupo ou outros) nao impedem.
     """
     validate_registration(path_file)
     target = join_base(path_file, base_dir)

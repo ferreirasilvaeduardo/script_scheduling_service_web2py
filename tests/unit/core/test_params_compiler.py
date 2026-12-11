@@ -213,9 +213,10 @@ class TestRegistrationOptionsAndFlag(unittest.TestCase):
             pc.validate_registry_options(large)
 
     def test_flag(self):
-        for ok in ("--data-ref", "-n", "--a_b", "-X1"):
+        for ok in ("--data-ref", "-n", "--a_b", "-X1",
+                   "-MAX_PARALELISMO_PARAMETROS_EXECUCAO", "--" + "a" * 98):
             pc.validate_flag(ok)
-        for bad in ("data", "---x", "--", "-", "--x y", "--" + "a" * 29, "-_x", None):
+        for bad in ("data", "---x", "--", "-", "--x y", "--" + "a" * 99, "-_x", None):
             with self.assertRaises(pc.ParamError, msg=repr(bad)):
                 pc.validate_flag(bad)
 

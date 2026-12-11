@@ -431,13 +431,22 @@ class TestConfig(unittest.TestCase):
         log_dir = os.path.join(self.tmp_dir, "agente0001", "logs")
         os.makedirs(log_dir)
         # CR-032 (D14): o secrets.cfg compartilhado fica na pasta de cima da do config (<tmp>/secrets.cfg).
-        _path, tokens = self._create_temp_secrets(mode=0o644)
+        path_sec, tokens = self._create_temp_secrets(mode=0o600)
         ini = self._copy_and_edit_ini()
         self._get_with_ini(ini)
         sss_config.reset_secrets_cache()
         self.addCleanup(sss_config.reset_secrets_cache)
-        with self.assertRaises(sss_config.ConfigError):
-            sss_config.get_secrets("sss_web")
+        if os.geteuid() != 0:
+            os.chmod(path_sec, 0o000)
+        else:
+            with open(path_sec, "w", encoding="utf-8") as fh:
+                fh.write("[oracle]\npassword = %s\n" % tokens["oracle"])
+        try:
+            with self.assertRaises(sss_config.ConfigError):
+                sss_config.get_secrets("sss_web")
+        finally:
+            if os.path.exists(path_sec):
+                os.chmod(path_sec, 0o600)
         content = self._read_app_log(log_dir, "sss_web")
         self.assertIn(" CRITICAL ", content)
         for value in tokens.values():
@@ -504,17 +513,20 @@ class TestConfig(unittest.TestCase):
         cfg_pypath = sss_config.load(ini_pypath)
         self.assertIn("PYTHONPATH", cfg_pypath.agent.env_passthrough)
 
-    def test_secrets_modo_0644(self):
-        """Verifica que secrets.cfg com permissoes inseguras (ex: 0644) e rejeitado."""
+    def test_secrets_modo_0644_e_sem_leitura(self):
+        """Verifica que secrets.cfg exige apenas permissao minima de leitura (R_OK)."""
         path_sec, _ = self._create_temp_secrets(mode=0o644)
-        with self.assertRaises(sss_config.ConfigError) as ctx:
-            sss_config.load_secrets(path_sec)
-        self.assertIn("permissoes inseguras", str(ctx.exception))
-
-        # Corrige permissao para 0600 e valida sucesso
-        os.chmod(path_sec, 0o600)
         secrets_value = sss_config.load_secrets(path_sec)
         self.assertIsNotNone(secrets_value)
+
+        if os.geteuid() != 0:
+            os.chmod(path_sec, 0o000)
+            try:
+                with self.assertRaises(sss_config.ConfigError) as ctx:
+                    sss_config.load_secrets(path_sec)
+                self.assertIn("sem permissao de leitura", str(ctx.exception))
+            finally:
+                os.chmod(path_sec, 0o600)
 
     def test_repr_segredos_sem_valores(self):
         """Verifica que repr() e str() de Segredos nunca vazam credenciais."""

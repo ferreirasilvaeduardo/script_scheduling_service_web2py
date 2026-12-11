@@ -177,8 +177,8 @@ CREATE TABLE openrisow.tbsdev_users (
 
 CREATE TABLE openrisow.tbsdev_parameters (
     id NUMBER(10) NOT NULL,
-    code VARCHAR2(30 CHAR) NOT NULL,
-    param_flag VARCHAR2(30 CHAR),
+    code VARCHAR2(100 CHAR) NOT NULL,
+    param_flag VARCHAR2(100 CHAR),
     label VARCHAR2(60 CHAR) NOT NULL,
     description VARCHAR2(150 CHAR),
     component_type VARCHAR2(20 CHAR) NOT NULL,
@@ -450,9 +450,9 @@ ALTER TABLE openrisow.tbsdev_parameters ADD CONSTRAINT ck_tbsdev_prm_active CHEC
 
 ALTER TABLE openrisow.tbsdev_parameters ADD CONSTRAINT ck_tbsdev_prm_sens CHECK (sensitive IN ('Y','N'));
 
-ALTER TABLE openrisow.tbsdev_parameters ADD CONSTRAINT ck_tbsdev_prm_code CHECK (REGEXP_LIKE(code, '^[a-z0-9_]{1,30}$'));
+ALTER TABLE openrisow.tbsdev_parameters ADD CONSTRAINT ck_tbsdev_prm_code CHECK (REGEXP_LIKE(code, '^[a-z0-9_]{1,100}$'));
 
-ALTER TABLE openrisow.tbsdev_parameters ADD CONSTRAINT ck_tbsdev_prm_flag CHECK (param_flag IS NULL OR REGEXP_LIKE(param_flag, '^-{1,2}[A-Za-z0-9][A-Za-z0-9_-]{0,27}$'));
+ALTER TABLE openrisow.tbsdev_parameters ADD CONSTRAINT ck_tbsdev_prm_flag CHECK (param_flag IS NULL OR (REGEXP_LIKE(param_flag, '^-{1,2}[A-Za-z0-9][A-Za-z0-9_-]*$') AND LENGTH(param_flag) <= 100));
 
 ALTER TABLE openrisow.tbsdev_parameters ADD CONSTRAINT ck_tbsdev_prm_upd CHECK ((updated_at IS NULL AND updated_by IS NULL) OR (updated_at IS NOT NULL AND updated_by IS NOT NULL));
 

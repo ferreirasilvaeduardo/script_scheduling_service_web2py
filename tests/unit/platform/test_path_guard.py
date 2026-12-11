@@ -75,11 +75,17 @@ class TestResolver(unittest.TestCase):
         self.assertEqual(self._resolver("link_ok.py"), real)
         self.assertEqual(self._resolver("link_sub/ok.py"), real, "link numa pasta do caminho")
 
-    def test_link_para_destino_inseguro_e_recusado(self):
-        # CR-011 (S2): vale o arquivo real; gravavel por grupo ou outros e recusado, mesmo via link.
-        self.assertTrue(self._resolver("link_fora.py"), "destino fora da arvore, mas nao gravavel: aceito")
+    def test_link_para_destino_valido_e_sem_leitura(self):
+        # Permissao minima de leitura no arquivo real; permissoes extras nao bloqueiam.
+        self.assertTrue(self._resolver("link_fora.py"), "destino fora da arvore e aceito")
         os.chmod(self.down, 0o666)
-        self.assertEqual(self._code("link_fora.py"), Code.GROUP_OTHER_WRITABLE)
+        self.assertTrue(self._resolver("link_fora.py"), "escrita de grupo/outros nao bloqueia")
+        if os.geteuid() != 0:
+            os.chmod(self.down, 0o000)
+            try:
+                self.assertEqual(self._code("link_fora.py"), Code.NO_ACCESS)
+            finally:
+                os.chmod(self.down, FILE_MODE)
 
     def test_ciclo_de_links(self):
         self.assertEqual(self._code("ciclo_a"), Code.NOT_FOUND)
@@ -111,13 +117,19 @@ class TestResolver(unittest.TestCase):
         self.assertEqual(self._code("inexistente.py"), Code.NOT_FOUND)
         self.assertEqual(self._code("sub"), Code.NOT_A_FILE)
 
-    def test_gravavel_por_grupo_ou_outros_so_no_arquivo(self):
-        # CR-011 (S2): o ambiente controla o conteudo; o SSS confere so o proprio arquivo, nao as pastas.
+    def test_permissao_minima_aceita_escrita_grupo_outros(self):
+        # Permissao minima de leitura (R_OK): escrita para grupo ou outros nao impede a execucao.
         file = self._p("sub/fundo/ok.sh")
-        for bit in (0o020, 0o002):
+        for bit in (0o020, 0o002, 0o022):
             os.chmod(file, FILE_MODE | bit)
             try:
-                self.assertEqual(self._code("sub/fundo/ok.sh"), Code.GROUP_OTHER_WRITABLE, oct(bit))
+                self.assertTrue(self._resolver("sub/fundo/ok.sh"), oct(bit))
+            finally:
+                os.chmod(file, FILE_MODE)
+        if os.geteuid() != 0:
+            os.chmod(file, 0o000)
+            try:
+                self.assertEqual(self._code("sub/fundo/ok.sh"), Code.NO_ACCESS)
             finally:
                 os.chmod(file, FILE_MODE)
         os.chmod(self._p("sub/fundo"), 0o777)

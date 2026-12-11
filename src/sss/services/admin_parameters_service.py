@@ -33,13 +33,13 @@ TYPE_LABELS = (("TEXT", u"Texto"), ("NUMBER", u"Número"), ("DATE", u"Data"), ("
 MASK = params_compiler.MASK
 
 _RE_ID = re.compile(r"[0-9]{1,10}")
-_RE_CODE = re.compile(r"[a-z0-9_]{1,30}")
-_RE_FILTER = re.compile(r"[A-Za-z0-9_ .-]{1,60}")
+_RE_CODE = re.compile(r"[a-z0-9_]{1,100}")
+_RE_FILTER = re.compile(r"[A-Za-z0-9_ .-]{1,100}")
 
 MSG_RULES_NOTE = (u"Este parâmetro é usado por %d regra(s) de agendamento ativa(s). Mudar as opções, a regex, o tipo "
                   u"ou o padrão pode invalidar as respostas guardadas e pausar essas regras; o sistema avisa ao salvar.")
 MSG_CODE_REQUIRED = u"Informe o código."
-MSG_CODE_INVALID = u"Use de 1 a 30 caracteres: letras minúsculas, dígitos e _ (ex.: data_ref)."
+MSG_CODE_INVALID = u"Use de 1 a 100 caracteres: letras minúsculas, dígitos e _ (ex.: data_ref)."
 MSG_CODE_DUPLICATE = u"Já existe um parâmetro com este código."
 MSG_LABEL_REQUIRED = u"Informe o rótulo exibido ao usuário."
 MSG_SENSITIVE_ONE_WAY = (u"Um parâmetro sigiloso não pode deixar de ser sigiloso: respostas já gravadas "
@@ -100,7 +100,7 @@ def normalize_filters(input_value):
     input_value = input_value or {}
     filters = {}
     for key in ("code", "label"):
-        value = admin_crud.text(input_value.get(key), 60)
+        value = admin_crud.text(input_value.get(key), 100)
         if value and _RE_FILTER.fullmatch(value):
             filters[key] = value
     kind = admin_crud.text(input_value.get("component_type"), 20)

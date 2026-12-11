@@ -540,17 +540,31 @@ class TestExecution(_Base):
         self.assertIn("wd=%s\n" % os.path.join(self.work, "ticket_%d" % tid), log)
         self.assertIn("leg=||\n", log)
 
-    def test_fase2_upload_dir_ausente_falha_precheck(self):
+    def test_fase2_upload_dir_ausente_emite_aviso_e_nao_bloqueia_ticket(self):
+        existing = os.path.join(self.root, "up_ok")
+        os.makedirs(existing)
         missing = os.path.join(self.root, "nao_existe")
-        self.db.upload_dirs = [{"code": "CARGA_FISCAL", "path": missing}]
-        tid = self.db.ticket(self.db.script("echo nunca\n"))
+        self.db.upload_dirs = [
+            {"code": "CARGA_FISCAL", "path": missing},
+            {"code": "TABELAS_NGIN", "path": existing},
+        ]
+        sid = self.db.script(
+            self._WITH_CTX
+            + 'echo "dirs=${SSS_UPLOAD_DIRS:-}"\n'
+            + 'echo "ok=${SSS_UPLOAD_TABELAS_NGIN_DIR:-}"\n'
+            + 'echo "miss=${SSS_UPLOAD_CARGA_FISCAL_DIR:-}"\n'
+        )
+        tid = self.db.ticket(sid)
         self.start_agent()
         with self.assertLogs("sss_scheduler", "WARNING") as logs:
             self.run_loop(self.finished(tid))
-        self.assertEqual(self.final(tid), ("FAILED", "PRECHECK_FAILED", -4))
-        self.assertIn("UPLOAD_DIR_MISSING", self.db.tickets[tid]["log"])
-        self.assertIn("CARGA_FISCAL", self.db.tickets[tid]["log"])
-        self.assertTrue(any("UPLOAD_DIR_MISSING" in m for m in logs.output))
+        self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
+        log = self.db.tickets[tid]["log"]
+        self.assertIn("aviso: diretorio de upload ausente no disco (omitido): CARGA_FISCAL", log)
+        self.assertIn("dirs=TABELAS_NGIN\n", log)
+        self.assertIn("ok=%s\n" % existing, log)
+        self.assertIn("miss=\n", log)
+        self.assertTrue(any("CARGA_FISCAL" in m and "ausente" in m for m in logs.output))
 
     def test_extra_path_entra_no_search_path_do_precheck(self):
         extra_bin = os.path.join(self.root, "extra_bin")

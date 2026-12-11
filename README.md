@@ -435,9 +435,9 @@ A raiz é `/portaloptrib/TESHUVA/SSS/<TIPO>/script_scheduling_service`, com `<TI
 ### 4.1 Gestão de segredos
 
 * **Nenhum segredo** reside no `config.ini`, no repositório ou no banco.
-* Os segredos ficam num **único** `instance/secrets.cfg` por servidor (CR-032, D14), lido por todos os processos: cada um usa só o que precisa (o web, `[oracle]` e `[web]`; o agente, `[oracle]` e os `[environment:*]`), e as seções dos outros são ignoradas sem aviso. Um `secrets.cfg` antigo em `instance/<nome>/` ainda é lido, com aviso para mover. Na inicialização, web e daemon validam o arquivo pela camada de plataforma e **recusam a subida** caso ele:
+* Os segredos ficam num **único** `instance/secrets.cfg` por servidor (CR-032, D14), lido por todos os processos: cada um usa só o que precisa (o web, `[oracle]` e `[web]`; o agente, `[oracle]` e os `[environment:*]`), e as seções dos outros são ignoradas sem aviso. Um `secrets.cfg` antigo em `instance/<nome>/` ainda é lido, com aviso para mover. Recomenda-se modo `0600`, porém na inicialização web e daemon exigem apenas a permissão mínima (arquivo regular legível via `os.R_OK`) e **recusam a subida** caso ele:
   * não seja um arquivo regular;
-  * tenha dono diferente de `os.geteuid()` ou `mode & 0o077 != 0`.
+  * não tenha permissão de leitura (`os.R_OK`) pelo usuário do processo.
 
 ```ini
 ; instance/secrets.cfg, um por servidor (CR-032, D14)
@@ -1635,8 +1635,8 @@ O daemon chama apenas a interface abaixo, implementada em `posix.py` (Linux e de
 | `process_exists(pid)` | `os.kill(pid, 0)`; `EPERM` (processo de outro usuário) conta como existente |
 | `lock_instance(path)` | `fcntl.flock(LOCK_EX \| LOCK_NB)` |
 | `is_privileged_user()` | `os.geteuid() == 0` |
-| `validate_restricted_file(path)` (segredos, §4.1) | Dono = euid e `mode & 0o077 == 0` |
-| `validate_script_path` (§8.5, CR-011) | Arquivo real (o caminho pode ter link simbólico): existe, é regular e não é gravável por grupo nem por outros |
+| `validate_restricted_file(path)` (segredos, §4.1) | Arquivo regular com permissão mínima de leitura (`os.R_OK`; permissões adicionais não impedem) |
+| `validate_script_path` (§8.5, CR-011) | Arquivo real (o caminho pode ter link simbólico): existe, é regular e tem permissão mínima de leitura (`os.R_OK`; escrita de grupo/outros não impede) |
 | `create_work_dir` (§8.4) | cria a pasta pedida com `0700` (estado local); o executor a chama para `work_dir/ticket_<id>/` e para `ticket_<id>/exec/` |
 | `start_pack`, `clean_output` (CR-012, §8.13) | Subcomandos `pack` e `clean-output` do `ticket_files.py`, rodados com `sys.executable -I` e a conta do agente. `start_pack` não espera: devolve o processo para o laço acompanhar. `clean_output` espera o fim por `subprocess.run`, com prazo de 30 s (exceção do §8.1) |
 | `create_output_dir` (CR-012) | Cria a pasta de saída do ticket nível a nível com `0700`, recusando link e item que não seja diretório do agente |
@@ -1767,7 +1767,7 @@ Não há filtro por pasta (CR-005) nem por pasta base (CR-023): o claim não olh
    * o `argv` é montado pelo agente (§6.4) na ordem do CR-027: o digitado no disparo, o `#!` e o nome do cadastro no `PATH` do agente (`python` e `python3` servem um ao outro), pulando quem não existe (`INTERPRETER_NOT_FOUND` se nenhum existir e for executável); o executável usado é gravado em `interpreter_used` junto com o PID (passo 5);
    * o script segue `active = 'Y'` (`SCRIPT_INACTIVE`) e homologado para o ambiente (`NOT_HOMOLOGATED`);
    * o ambiente do ticket segue ativo (`ENVIRONMENT_INACTIVE`) e o **solicitante** ainda tem `rbac.can_execute` para o script e o ambiente, com o mesmo contexto de RBAC do desdobro (`NO_PERMISSION`, CR-007 D2);
-   * todos os diretórios ativos (`active = 'Y'`) de `tbsss_upload_dirs` existem fisicamente no disco do agente (`os.path.isdir`). Se algum estiver ausente, o ticket falha imediatamente com `PRECHECK_FAILED` (`UPLOAD_DIR_MISSING (<CODE>: <path>)`) antes de iniciar o processo filho (Fase 2).
+   * os diretórios ativos (`active = 'Y'`) de `tbsss_upload_dirs` são conferidos fisicamente no disco do agente (`os.path.isdir`). Se algum estiver ausente, o agente registra `WARNING` no log e uma nota `[SSS]` no log do ticket, omitindo apenas o diretório ausente de `SSS_UPLOAD_DIRS` / `SSS_UPLOAD_<CODE>_DIR` sem impedir a execução do ticket.
 
    Uma exceção inesperada nesta fase também finaliza o ticket com `PRECHECK_FAILED` (R-03). **Erro de banco antes do spawn (CR-008, R-07):** só erro de rede ou de prazo (`db_conn.is_network_error` ou `is_timeout`, §2.3) é "banco indisponível": o ticket é **devolvido à fila** (§5.1), ou finalizado `CANCELLED` se `cancel_requested = 'Y'` (R-02). Qualquer outro erro de banco (ex.: ORA-01031 por GRANT faltando, ORA-00942, ORA-30006 de lock persistente) finaliza `PRECHECK_FAILED` com a linha `[SSS] DB_ERROR: ORA-nnnnn` no log, sem a mensagem do Oracle. Se a própria devolução ou finalização falhar, o ticket fica como "devolução pendente" no mapa local (§8.7, R-08).
 2. **Diretórios de trabalho (Fase 2 — unificados):**
@@ -1855,8 +1855,8 @@ Não há filtro por pasta (CR-005) nem por pasta base (CR-023): o claim não olh
   * existe (`NOT_FOUND`; um ciclo de links também dá `NOT_FOUND`);
   * as pastas do caminho deixam o agente passar (`EACCES` é `NO_ACCESS`, diferente de `NOT_FOUND`);
   * é arquivo regular (`NOT_A_FILE`);
-  * não é gravável por grupo nem por outros (`st_mode & 0o022 == 0`; senão `GROUP_OTHER_WRITABLE`). As pastas do caminho não são conferidas.
-* **Códigos de recusa:** `PATH_NOT_NORMALIZED`, `HAS_DOTS`, `INVALID_SEPARATOR`, `INVALID_CHARACTER`, `SYSTEM_DIR`, `SSS_DIR`, `APP_DIR`, `NO_BASE_DIR`, `NOT_FOUND`, `NO_ACCESS`, `NOT_A_FILE`, `GROUP_OTHER_WRITABLE`, `INTERPRETER_NOT_ALLOWED` e, no interpretador (CR-025, CR-026), `INTERPRETER_INVALID` (formato do digitado) e `INTERPRETER_NOT_FOUND` (nem o `#!`, nem o digitado, nem o do cadastro existem no servidor). `INTERPRETER_UNSAFE` e `NO_SHEBANG` só vêm de agente anterior ao CR-026. `RELATIVE_PATH` só vem de agente anterior ao CR-023, que não aceita caminho relativo (DEPLOYMENT §18). A mensagem de erro nunca inclui o caminho.
+  * tem permissão mínima de leitura pelo agente (`os.access(real, os.R_OK)`; senão `NO_ACCESS`). Permissões adicionais (escrita de grupo/outros) e as pastas do caminho não impedem a execução.
+* **Códigos de recusa:** `PATH_NOT_NORMALIZED`, `HAS_DOTS`, `INVALID_SEPARATOR`, `INVALID_CHARACTER`, `SYSTEM_DIR`, `SSS_DIR`, `APP_DIR`, `NO_BASE_DIR`, `NOT_FOUND`, `NO_ACCESS`, `NOT_A_FILE`, `INTERPRETER_NOT_ALLOWED` e, no interpretador (CR-025, CR-026), `INTERPRETER_INVALID` (formato do digitado) e `INTERPRETER_NOT_FOUND` (nem o `#!`, nem o digitado, nem o do cadastro existem no servidor). `GROUP_OTHER_WRITABLE` (legado), `INTERPRETER_UNSAFE` e `NO_SHEBANG` só vêm de agente anterior. `RELATIVE_PATH` só vem de agente anterior ao CR-023, que não aceita caminho relativo (DEPLOYMENT §18). A mensagem de erro nunca inclui o caminho.
 * **Onde cada coisa é conferida (CR-011, S1):**
   * **no nó web** (cadastro, prévia e disparo): só o formato, o interpretador da allowlist e, no caminho absoluto, as pastas do sistema e a da aplicação (o relativo só tem o formato conferido, porque a pasta base é de cada agente). O web pode nem ter o arquivo, e não emite aviso de arquivo ausente;
   * **no agente**, a cada execução (§8.4, passo 1): tudo acima, inclusive o arquivo real. Falha: `PRECHECK_FAILED` com o código na linha `[SSS]` do log.
@@ -2194,7 +2194,7 @@ Na Fase 2, a pasta de trabalho do ticket foi unificada em `var/<agente>/works/ti
 
 Os diretórios cadastrados em `tbsss_upload_dirs` (§5.10, §5.11) são carregados pelo agente antes do spawn de qualquer ticket (independentemente do script).
 
-* **Pré-validação física obrigatória:** o agente consulta todos os registros com `active = 'Y'` (`RepoSchedulerQueue.active_upload_dirs`) e verifica `os.path.isdir(path)` para cada um. Se qualquer diretório ativo estiver ausente ou inacessível no servidor do agente, o ticket falha imediatamente com `FAILED` / `PRECHECK_FAILED` (`UPLOAD_DIR_MISSING (<CODE>: <path>)`) antes de iniciar o processo filho.
+* **Verificação física não bloqueante:** o agente consulta todos os registros com `active = 'Y'` (`RepoSchedulerQueue.active_upload_dirs`) e verifica `os.path.isdir(path)` para cada um. Se algum diretório ativo estiver ausente ou inacessível no servidor do agente, ele é omitido de `sss_context.env` com `WARNING` no log do agente e linha `[SSS]` no log do ticket, sem bloquear a execução de outros scripts.
 * **Injeção no `sss_context.env`:** todos os diretórios ativos entram em `sss_context.env` com `shlex.quote`:
   * `SSS_UPLOAD_DIRS='CARGA_FISCAL,TABELAS_NGIN'` (ordenados por `CODE`);
   * `SSS_UPLOAD_<CODE>_DIR='/caminho/completo/...'` para cada diretório ativo.
@@ -2480,13 +2480,13 @@ END;
   * `ck_tbsss_prm_ctype (component_type IN ('TEXT','NUMBER','DATE','SELECT','CHECKBOX'))`
   * `ck_tbsss_prm_active`
   * `ck_tbsss_prm_sens (sensitive IN ('Y','N'))`
-  * `ck_tbsss_prm_code (REGEXP_LIKE(code, '^[a-z0-9_]{1,30}$'))`
-  * `ck_tbsss_prm_flag (param_flag IS NULL OR REGEXP_LIKE(param_flag, '^-{1,2}[A-Za-z0-9][A-Za-z0-9_-]{0,27}$'))`
+  * `ck_tbsss_prm_code (REGEXP_LIKE(code, '^[a-z0-9_]{1,100}$'))`
+  * `ck_tbsss_prm_flag (param_flag IS NULL OR (REGEXP_LIKE(param_flag, '^-{1,2}[A-Za-z0-9][A-Za-z0-9_-]*$') AND LENGTH(param_flag) <= 100))`
   * `ck_tbsss_prm_upd` (colunas de registro, CR-006)
 * **Colunas:**
   * `id`
-  * `code VARCHAR2(30 CHAR) NOT NULL`
-  * `param_flag VARCHAR2(30 CHAR)` (obrigatória para vínculo não sensível com script `NAMED`; ignorada quando `sensitive = 'Y'`)
+  * `code VARCHAR2(100 CHAR) NOT NULL`
+  * `param_flag VARCHAR2(100 CHAR)` (obrigatória para vínculo não sensível com script `NAMED`; ignorada quando `sensitive = 'Y'`)
   * `label VARCHAR2(60 CHAR) NOT NULL`
   * `description VARCHAR2(150 CHAR)`
   * `component_type VARCHAR2(20 CHAR) NOT NULL`

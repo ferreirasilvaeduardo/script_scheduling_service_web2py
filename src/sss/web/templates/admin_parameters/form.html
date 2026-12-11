@@ -90,13 +90,13 @@ pass
     <div class="sss-form-row">
       <div class="sss-form-field mb-3">
         <label class="form-label" for="field-code">Código{{if _new:}} <span class="sss-required" aria-hidden="true">*</span>{{pass}}</label>
-        <input type="text" class="{{=_classe('code')}}" id="field-code" name="code" value="{{=_p['code']}}" maxlength="30" aria-describedby="{{=_desc('code')}}"{{if _new:}} required{{else:}} readonly aria-readonly="true"{{pass}}{{if focus_field == 'code':}} autofocus{{pass}}>
+        <input type="text" class="{{=_classe('code')}}" id="field-code" name="code" value="{{=_p['code']}}" maxlength="100" aria-describedby="{{=_desc('code')}}"{{if _new:}} required{{else:}} readonly aria-readonly="true"{{pass}}{{if focus_field == 'code':}} autofocus{{pass}}>
         <div class="form-text" id="field-code-help">Minúsculas, dígitos e _ (ex.: data_ref). É a chave das respostas e dos agendamentos: não muda depois de criado.</div>
         {{if errors.get('code'):}}<div class="invalid-feedback" id="field-code-error">{{=errors['code']}}</div>{{pass}}
       </div>
       <div class="sss-form-field mb-3">
         <label class="form-label" for="field-param_flag">Flag (opcional)</label>
-        <input type="text" class="{{=_classe('param_flag')}} sss-mono" id="field-param_flag" name="param_flag" value="{{=_p['param_flag']}}" maxlength="30" aria-describedby="{{=_desc('param_flag')}}"{{if focus_field == 'param_flag':}} autofocus{{pass}}>
+        <input type="text" class="{{=_classe('param_flag')}} sss-mono" id="field-param_flag" name="param_flag" value="{{=_p['param_flag']}}" maxlength="100" aria-describedby="{{=_desc('param_flag')}}"{{if focus_field == 'param_flag':}} autofocus{{pass}}>
         <div class="form-text" id="field-param_flag-help">Ex.: --data-ref ou -n. Obrigatória para parâmetros não sigilosos em scripts NOMEADO (sigilosos vão em SSS_PARAM_&lt;CÓDIGO&gt;).</div>
         {{if errors.get('param_flag'):}}<div class="invalid-feedback" id="field-param_flag-error">{{=errors['param_flag']}}</div>{{pass}}
       </div>

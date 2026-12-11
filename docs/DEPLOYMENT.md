@@ -155,7 +155,7 @@ find scripts_ambiente/utilitarios -type f \( -name '*.py' -o -name '*.sh' \) -ex
 ls scripts_ambiente/utilitarios | wc -l                    # esperado: 15 (14 do seed SQL + sss_context.py)
 ```
 
-**Modos (padrão oficial, o mesmo no DEPLOYMENT-SERVER e no UTILITY_SCRIPTS):** `scripts_ambiente/` com `0755` (o agente a cria assim); dentro de `scripts_ambiente/utilitarios/`, pastas `0555`, arquivos `0444` e `.py`/`.sh` `0555`; o resto da árvore fica com o modo de quem instala (o agente só exige que o arquivo do script não seja gravável por grupo nem por outros, `GROUP_OTHER_WRITABLE`). Para extrair de novo, devolva antes a escrita à conta (`chmod -R u+w scripts_ambiente/utilitarios`).
+**Modos (padrão oficial, o mesmo no DEPLOYMENT-SERVER e no UTILITY_SCRIPTS):** `scripts_ambiente/` com `0755` (o agente a cria assim); dentro de `scripts_ambiente/utilitarios/`, pastas `0555`, arquivos `0444` e `.py`/`.sh` `0555`; o resto da árvore fica com o modo de quem instala (o agente exige apenas a permissão mínima de leitura `R_OK` no arquivo real do script — permissões adicionais não impedem). Para extrair de novo, devolva antes a escrita à conta (`chmod -R u+w scripts_ambiente/utilitarios`).
 
 Nas **atualizações** seguintes, não extraia por cima: use o `bin/sss-update.sh` (§18), que preserva `instance/`, `var/` e `scripts_ambiente/`.
 
@@ -643,7 +643,7 @@ Procure a linha indicada no log da aplicação do processo (§14.2). As mensagen
 | 11 | `configuracao invalida: Arquivo de configuracao nao encontrado: <caminho>` | `config.ini` ausente ou `--config` errado | §7.1 |
 | 11 | `configuracao invalida: [secao] chave: <motivo>` | Chave ausente, desconhecida ou fora da faixa | Compare com o modelo de `instance/exemplos/`; uma chave retirada só gera aviso "apague a linha" (CR-036, D6) |
 | 11 | `child_locale <x> nao consta em locale -a, e nao ha outro locale UTF-8 (CR-007, R-17)` | Nenhum locale UTF-8 instalado | Instale o `C.UTF-8` (ou outro UTF-8, como `en_US.utf8`). Sem o `C.UTF-8` mas com outro UTF-8, o agente sobe com um WARNING e usa o substituto nos scripts (README §8.12, passo 2) |
-| 12 | `secrets.cfg invalido: <reason>` (ex.: `Arquivo de segredos possui permissoes inseguras (mode 644, ...)`, `... deve pertencer ao usuario corrente`, `Ambientes atendidos sem credencial em secrets.cfg: X`) | Modo, dono ou seções do `secrets.cfg` | `chmod 0600` e dono a conta do SSS (§7.2); com a raiz compartilhada, o mesmo UID em todos os servidores (§4.1) |
+| 12 | `secrets.cfg invalido: <reason>` (ex.: `Arquivo de segredos sem permissao de leitura`, `Arquivo de segredos deve ser um arquivo regular`, `Ambientes atendidos sem credencial em secrets.cfg: X`) | Leitura, tipo de arquivo ou seções do `secrets.cfg` | Garanta leitura pela conta do SSS (recomendado `chmod 0600`, §7.2) e confira as seções (§4.1) |
 | 13 | `work_dir <pasta> recusado: <motivo>` (ou `output_dir`) | A pasta existe mas não pode ser usada (arquivo no lugar, sem escrita, pasta do sistema); a que falta é criada na subida (CR-032, D12) | Corrija ou apague o que está no caminho e suba de novo |
 | 13 | `<nome> <caminho> recusado: <código>` (`log_dir`, `work_dir`, `output_dir`) | Pasta sem escrita ou nas pastas do sistema | §4 e §8 |
 | 14 | `Outra instancia do agente ja esta em execucao (<work_dir>/sss-<agent_id>.lock)` | Outro agente com o mesmo `work_dir` e `agent_id` | Pare o outro, ou use `config.ini` próprio (§7.1) |
@@ -688,9 +688,9 @@ Procure a linha indicada no log da aplicação do processo (§14.2). As mensagen
 | `PENDING` que demora | `DISCO_LOG: N MB livres em log_dir (minimo M): sem claim` ou `DISCO_SAIDA: ...` | Disco quase cheio | Libere espaço (limpeza manual, §12) ou aumente a partição |
 | `FAILED` / `PRECHECK_FAILED` | `pre-validacao recusada: <código>` e `[SSS] pre-validacao recusada: <código> (agente X)` | Ver os códigos abaixo | Ver abaixo |
 | ↳ `NOT_FOUND`, `NO_ACCESS`, `NOT_A_FILE` | | O arquivo real não existe, não é legível ou não é arquivo, no servidor do agente | Corrija o arquivo no agente (§9) |
-| ↳ `GROUP_OTHER_WRITABLE` | | Arquivo real com escrita de grupo ou outros | `chmod go-w <arquivo>` |
+| ↳ `GROUP_OTHER_WRITABLE` | | Código legado (versões anteriores que recusavam escrita de grupo/outros) | Atualize os agentes (§18) ou `chmod go-w <arquivo>` |
 | ↳ `SYSTEM_DIR`, `SSS_DIR`, `APP_DIR` | | Script nas pastas do sistema, nas do SSS (`log_dir`, `work_dir`, `output_dir`) ou na pasta da aplicação (CR-023) | Mova o script e corrija o cadastro |
-| ↳ `UPLOAD_DIR_MISSING` | | Um diretório ativo em `tbsss_upload_dirs` não existe fisicamente no disco do agente (Fase 2) | Crie a pasta no servidor ou desative o diretório em `Diretórios de Upload` |
+| ↳ `UPLOAD_DIR_MISSING` | | Código legado (versões anteriores que bloqueavam o ticket; atualmente diretórios de Upload ausentes são omitidos com aviso no log) | Crie a pasta no servidor ou desative o diretório em `Diretórios de Upload` |
 | ↳ `NO_BASE_DIR` | | Script com caminho relativo e **este** agente sem `[agent] script_base_dir` (CR-023) | Configure a pasta base no agente (§9) e suba de novo |
 | ↳ `RELATIVE_PATH` | | Agente de versão anterior ao CR-023 diante de script com caminho relativo | Atualize todos os agentes do ambiente (§18) |
 | ↳ `INTERPRETER_NOT_FOUND` | | Nenhum interpretador existe e é executável neste servidor (CR-027): nem o digitado no disparo, nem o do `#!`, nem o nome do cadastro (`python` e `python3` são tentados um pelo outro). Os nomes são procurados no `PATH` do agente; o log do ticket mostra uma linha `[SSS]` por tentativa pulada, antes da linha de recusa | Instale o interpretador, ajuste o `PATH` do serviço, corrija o `#!` ou dispare de novo com outro interpretador |

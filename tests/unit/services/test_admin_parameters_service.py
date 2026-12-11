@@ -134,9 +134,15 @@ class TestRegistration(_Base):
         self.assertEqual(len(self._audits("CREATE")), 5)
 
     def test_codigo_invalido_ou_duplicado(self):
-        for code in ("Data", "a-b", "x" * 31, ""):
+        for code in ("Data", "a-b", "x" * 101, ""):
             _pid, errors = self._insert(code=code)
             self.assertIn("code", errors, code)
+        pid_long, errors_long = self._insert(
+            code="max_paralelismo_parametros_execucao",
+            param_flag="-MAX_PARALELISMO_PARAMETROS_EXECUCAO",
+        )
+        self.assertEqual(errors_long, {})
+        self.assertIsNotNone(pid_long)
         _pid, errors = self._insert(code="data_ref")
         self.assertEqual(errors, {"code": prm_mod.MSG_CODE_DUPLICATE})
 
