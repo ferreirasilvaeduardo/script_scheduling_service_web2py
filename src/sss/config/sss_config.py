@@ -260,7 +260,7 @@ SCHEMA = collections.OrderedDict([
         ("script_base_dir", FieldDef("path", required=False, default=None)),
         ("env_passthrough", FieldDef("list_csv", required=False, default=())),
         ("python_isolated", FieldDef("bool", required=False, default=False)),
-        ("child_umask", FieldDef("str", required=False, regex=r"^[0-7]{3,4}$", default="0027")),
+        ("child_umask", FieldDef("str", required=False, regex=r"^[0-7]{2,3}[2367]$", default="0027")),
         ("extra_path", FieldDef("str", required=False, default=None)),
     ])),
     ("storage", collections.OrderedDict([

@@ -415,7 +415,7 @@ stat -c '%a %U %n' instance/env.sh            # esperado: 600 <SSS_CONTA> instan
 
 Um esquema por tipo: `tbsdev_` para o DEV e `tbsprd_` para o PROD. O `01_deploy` só cria objetos do seu prefixo. **Nunca rode aqui nada contra os esquemas de `SSS_OUTROS_PREFIXOS`** (aposentados, passo 0).
 
-Os comandos vão num arquivo `.sql`, e o `sqlplus` pede a senha no terminal (`-L`: uma tentativa só). Em cada tipo, primeiro a conferência de que o prefixo está vazio (esperado `0`; com as 19 tabelas já criadas, siga o passo 15.3 ou aplique `docs/sql/03_phase2_upload_dirs_openrisow_<prefixo>.sql` para a atualização da Fase 2):
+Os comandos vão num arquivo `.sql`, e o `sqlplus` pede a senha no terminal (`-L`: uma tentativa só). Em cada tipo, primeiro a conferência de que o prefixo está vazio (esperado `0`; com as 19 tabelas já criadas, siga o passo 15.3 ou regenere o DDL oficial via `make sql` / `scripts/generate_sql.py`):
 
 ```bash
 . ~/sss_pacote/sss_vars.sh; sss_tipo DEV && cd "$R"            # depois, sss_tipo PROD

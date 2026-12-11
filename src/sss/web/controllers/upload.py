@@ -83,7 +83,7 @@ def mkdir() -> None:
     ctx = _require_func(_FUNC)
     dir_id = _text(request.post_vars.get("dir_id"), 11)
     subpath = _text(request.post_vars.get("subpath"), 4000)
-    folder_name = _text(request.post_vars.get("folder_name"), 255) or ""
+    folder_name = _text(request.post_vars.get("folder_name"), 300) or ""
     try:
         explorer.create_folder(ctx, _client_ip(), dir_id, subpath, folder_name)
         session.flash = {
@@ -150,7 +150,7 @@ def download() -> Iterable[bytes]:
     ctx = _require_func(_FUNC)
     dir_id = _text(request.get_vars.get("dir_id"), 11)
     subpath = _text(request.get_vars.get("subpath"), 4000)
-    filename = _text(request.get_vars.get("name"), 255) or ""
+    filename = _text(request.get_vars.get("name"), 300) or ""
     try:
         name, size, parts = explorer.download_file(ctx, _client_ip(), dir_id, subpath, filename)
     except AccessDenied:
@@ -197,7 +197,7 @@ def delete() -> None:
     ctx = _require_func(_FUNC)
     dir_id = _text(request.post_vars.get("dir_id"), 11)
     subpath = _text(request.post_vars.get("subpath"), 4000)
-    name = _text(request.post_vars.get("name"), 255) or ""
+    name = _text(request.post_vars.get("name"), 300) or ""
     try:
         res = explorer.delete_entry(ctx, _client_ip(), dir_id, subpath, name)
         label = u"Pasta" if res["was_dir"] else u"Arquivo"

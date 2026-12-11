@@ -2067,7 +2067,7 @@ CTS['CT-29'] = async () => {
     await login('admin');
     await go('/audit/index');
     await expectText('Auditoria registra inclusão/alteração em Diretórios de Upload', 'CARGA_FISCAL');
-    note('O cadastro administrativo valida CODE POSIX (^[A-Z][A-Z0-9_]{1,29}$), resolve caminhos relativos contra [storage] shared_base_dir (var/shared) e exige existência física e permissões de SO antes de salvar.');
+    note('O cadastro administrativo valida CODE POSIX (^[A-Z][A-Z0-9_]{1,499}$), resolve caminhos relativos contra [storage] shared_base_dir (var/shared), permite confirmar a criação física quando inexistente e exige permissões de SO antes de salvar.');
 };
 
 CTS['CT-30'] = async () => {

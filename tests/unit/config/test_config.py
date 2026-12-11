@@ -1042,6 +1042,8 @@ class TestConfigCR007(unittest.TestCase):
             self.assertTrue(any(key in m for m in sss_config.pending_warnings()), key)
         # Fase 2: [storage] limites e resolucao de shared_base_dir.
         self._refusal("child_umask", agent={"child_umask": "0999"})
+        self._refusal("child_umask", agent={"child_umask": "0000"})
+        self._refusal("child_umask", agent={"child_umask": "0020"})
         self._refusal("extra_path", agent={"extra_path": "relativo/bin"})
         ok_so = self._load(agent={
             "python_isolated": "true",

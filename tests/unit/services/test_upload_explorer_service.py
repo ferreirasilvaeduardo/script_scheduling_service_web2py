@@ -179,7 +179,16 @@ class TestUploadExplorerService(unittest.TestCase):
 
         view = self.svc.browse(ctx, dir_id=did, subpath="")
         self.assertEqual([f["name"] for f in view["folders"]], ["link_pasta"])
+        self.assertEqual([f["is_link"] for f in view["folders"]], [True])
         self.assertEqual([f["name"] for f in view["files"]], ["link_arq.txt"])
+        self.assertEqual([f["is_link"] for f in view["files"]], [True])
+
+        with self.assertRaises(exp_mod.UploadError) as brk_ctx:
+            self.svc.upload_file(
+                ctx, "10.0.0.2", did, "", "link_broken", io.BytesIO(b"dados"), replace=False
+            )
+        self.assertEqual(brk_ctx.exception.http_status, 409)
+        self.assertIn("link simbólico quebrado", brk_ctx.exception.message)
 
         self.svc.create_folder(ctx, "10.0.0.2", did, "link_pasta", "sub_ext")
         self.svc.upload_file(

@@ -12,6 +12,7 @@ from unittest import mock
 from sss.core import rbac
 from sss.core import security
 from sss.persistence import repo_factory
+from sss.persistence.repo_errors import RepoViolation
 from sss.services import admin_crud
 from sss.services import admin_upload_dirs_service as svc_mod
 
@@ -210,6 +211,20 @@ class TestAdminUploadDirsService(unittest.TestCase):
         self.assertIsNone(bad_dup)
         self.assertIn("code", errs_dup)
         self.assertFalse(os.path.exists(orfa))
+
+        # Se o banco recusar na ultima etapa (ex.: race de UK), desfaz a pasta criada no disco
+        rollback_dir = os.path.join(self.shared_base, "rollback_pai", "sub_r")
+        with mock.patch.object(
+            self.repo, "insert", side_effect=RepoViolation("dup", constraint="uk_tbsss_upl_code")
+        ):
+            bad_race, errs_race = self.svc.save(ctx, "127.0.0.1", {
+                "code": "RACE_DUP", "name": "Race", "path": "rollback_pai/sub_r",
+                "allow_upload": "Y", "allow_download": "Y", "allow_delete": "N",
+                "confirm_create": "Y", "confirm_path": rollback_dir,
+            })
+        self.assertIsNone(bad_race)
+        self.assertIn("code", errs_race)
+        self.assertFalse(os.path.exists(os.path.join(self.shared_base, "rollback_pai")))
 
 
 if __name__ == "__main__":

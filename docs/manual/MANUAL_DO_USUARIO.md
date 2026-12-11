@@ -313,8 +313,8 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos, al
 * **O que esperar na tela:**
   * Arquivos enviados aparecem imediatamente na listagem após a conclusão atômica.
   * Tentativas de enviar arquivo com nome já existente **sem** marcar substituição são bloqueadas (`409`), preservando o arquivo original.
-  * Tentativas de manipulação de caminho (`..` ou symlinks apontando para pastas do sistema operacional ou internas do SSS) são bloqueadas pela proteção contra *path traversal*. Symlinks válidos de diretórios e arquivos de negócio são suportados normalmente (ao excluir um symlink pela interface, apenas o link é removido, preservando os dados originais).
-  * Ao cadastrar ou alterar um script, o SSS cria automaticamente um diretório de Upload com o código `SSS_ENTRADA_<NOME_SCRIPT_SEM_EXT>` (bloqueando o cadastro caso já exista entrada com o mesmo código e desativando o diretório automaticamente quando o script for desativado).
+  * **Symlinks e proteção contra *path traversal*:** todo `subpath` recusa `..`, `\` e acessos a pastas do sistema operacional ou internas da aplicação SSS (`instance/`, `src/`, `bin/`, `scripts/`, `scripts_ambiente/`, `docs/`, `var/agente*`, `var/web*`, `var/update/`). Symlinks válidos de diretórios e arquivos de negócio são exibidos com o selo **`Link simbólico`** — ao excluí-los pela interface, a confirmação informa explicitamente que apenas o atalho será removido e os dados originais no destino serão preservados. Links quebrados ficam ocultos na listagem (caso tente enviar um arquivo com o mesmo nome sem marcar **`Substituir se já existir`**, o sistema orienta a marcar a opção para removê-lo).
+  * **Sincronização automática por script (`SSS_ENTRADA_<NOME>`):** ao cadastrar ou alterar um script, o SSS cria automaticamente um diretório de Upload com o código `SSS_ENTRADA_<NOME_SCRIPT_SEM_EXT>` (bloqueando o cadastro se outro script já usar o mesmo código ou se já houver diretório ativo/manual com esse código). Ao desativar ou reativar o script, o diretório acompanha o status; em renomeações (`A → B`), o diretório antigo é desativado e pode ser reativado automaticamente se o script voltar ao nome original (`B → A`).
   * Todas as operações ficam registradas na **Auditoria** (`UPLOAD_FILE`, `UPLOAD_MKDIR`, `UPLOAD_DOWNLOAD`, `UPLOAD_DELETE`) com usuário, `CODE` do diretório, `subpath`, nome do arquivo e tamanho.
 
 ---
@@ -442,9 +442,9 @@ echo "Diretorios de Upload ativos: ${SSS_UPLOAD_DIRS:-}"
 echo "Caminho CARGA_FISCAL: ${SSS_UPLOAD_CARGA_FISCAL_DIR:-}"
 ```
 
-### Como ler `SSS_CONTEXT_FILE` em Python 3.6+ (compatível com `python3 -I`)
+### Como ler `SSS_CONTEXT_FILE` em Python 3.6+ (autossuficiente, compatível também com `python3 -I`)
 
-O agente executa scripts `python3` do cadastro com `-I` (modo isolado), no qual o `PYTHONPATH` e o diretório local do script ficam fora de `sys.path`. Por isso, incorpore a função autossuficiente `load_sss_context()` abaixo diretamente no seu script Python (zero dependências externas, 100% compatível com Python 3.6.0+):
+Por padrão (`[agent] python_isolated = false`), o agente executa scripts `python3` **sem** `-I` (permitindo `import` de módulos locais na pasta do script e bibliotecas do ambiente configurado). Ainda assim, caso um agente seja configurado com `python_isolated = true` (`python3 -I`), o `PYTHONPATH` e a pasta local do script ficam fora de `sys.path` — por isso, é boa prática incorporar a função autossuficiente `load_sss_context()` abaixo diretamente no seu script Python (zero dependências externas, 100% compatível com Python 3.6.0+):
 
 ```python
 import os

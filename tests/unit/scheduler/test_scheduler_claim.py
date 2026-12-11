@@ -42,9 +42,9 @@ _Agent = collections.namedtuple("_Agent", (
     "cancel_poll_interval_s", "orchestrator_interval_s", "max_parallel_jobs",
     "log_dir_min_free_mb", "script_timeout_s", "env_passthrough", "output_dir", "output_max_bytes",
     "output_max_files", "schedule_batch_size", "shutdown_mode", "shutdown_grace_s",
-    "script_base_dir"))
+    "script_base_dir", "extra_path"))
 # CR-012: sem output_dir por padrao; F8.4b: lote do desdobro; F8.4d: parada TERMINATE; CR-023: sem script_base_dir.
-_Agent.__new__.__defaults__ = (None, 20971520, 1000, 50, "TERMINATE", 30, None)
+_Agent.__new__.__defaults__ = (None, 20971520, 1000, 50, "TERMINATE", 30, None, None)
 _Log = collections.namedtuple("_Log", "log_dir max_log_size_bytes max_local_log_size_bytes")
 _Storage = collections.namedtuple("_Storage", "work_dir_retention_days shared_base_dir upload_max_size_mb")
 _Cfg = collections.namedtuple("_Cfg", "agent logging app oracle secrets storage")
@@ -551,6 +551,18 @@ class TestExecution(_Base):
         self.assertIn("UPLOAD_DIR_MISSING", self.db.tickets[tid]["log"])
         self.assertIn("CARGA_FISCAL", self.db.tickets[tid]["log"])
         self.assertTrue(any("UPLOAD_DIR_MISSING" in m for m in logs.output))
+
+    def test_extra_path_entra_no_search_path_do_precheck(self):
+        extra_bin = os.path.join(self.root, "extra_bin")
+        os.mkdir(extra_bin, 0o755)
+        custom_sh = os.path.join(extra_bin, "custom_interp")
+        with open(custom_sh, "w") as handle:
+            handle.write("#!/bin/sh\necho ok\n")
+        os.chmod(custom_sh, 0o755)
+        self.start_agent(extra_path=extra_bin)
+        snap = self.ag._cfg_snapshot()
+        self.assertIn(extra_bin, snap.search_path.split(os.pathsep))
+        self.assertEqual(path_guard.find_executable("custom_interp", snap.search_path), custom_sh)
 
     def test_fase2_expurgo_work_dir_respeita_retencao_e_ativos(self):
         old_dir = executor.prepare_directory(self.work, 501)

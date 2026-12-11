@@ -24,13 +24,18 @@ _RE_ENTRY_NAME = re.compile(r"^[^/\\\x00-\x1f\x7f]{1,255}$")
 APP_DIR = os.path.realpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
 )
-_APP_FORBIDDEN_SUBDIRS = ("instance", "src", "bin", "scripts", ".git")
+_APP_FORBIDDEN_SUBDIRS = (
+    "instance", "src", "bin", "scripts", ".git",
+    "scripts_ambiente", "docs", "tests", "tools",
+)
+_VAR_FORBIDDEN_EXACT = ("update", "crontab_sss")
 
 Entry = NamedTuple("Entry", [
     ("name", str),
     ("is_dir", bool),
     ("size", int),
     ("mtime", float),
+    ("is_link", bool),
 ])
 
 
@@ -52,6 +57,10 @@ class InvalidName(AreaError):
 
 class FileExists(AreaError):
     """Arquivo ou pasta ja existe e substituicao nao foi confirmada."""
+
+    def __init__(self, message: str = "", broken_link: bool = False) -> None:
+        super(FileExists, self).__init__(message)
+        self.broken_link = broken_link
 
 
 class TooLarge(AreaError):
@@ -81,6 +90,14 @@ def is_safe_target(path: str) -> bool:
             return False
     for sub in _APP_FORBIDDEN_SUBDIRS:
         if _inside(target, os.path.join(APP_DIR, sub)):
+            return False
+    var_dir = os.path.join(APP_DIR, "var")
+    if target == var_dir:
+        return False
+    if _inside(target, var_dir):
+        rel_var = os.path.relpath(target, var_dir)
+        top = rel_var.split(os.sep, 1)[0]
+        if top in _VAR_FORBIDDEN_EXACT or top.startswith("agente") or top.startswith("web"):
             return False
     return True
 
@@ -140,6 +157,31 @@ def check_creatable_dir(path: str) -> Optional[str]:
     if not parent or not os.path.isdir(parent) or not os.access(parent, os.W_OK | os.X_OK):
         return "NO_PARENT_WRITE"
     return None
+
+
+def missing_dir_chain(path: str) -> List[str]:
+    """Devolve os diretorios inexistentes do pai mais externo ate path (para eventual rollback)."""
+    if not path or not os.path.isabs(path):
+        return []
+    cur = os.path.normpath(path)
+    missing = []  # type: List[str]
+    while cur and cur != "/" and not os.path.lexists(cur):
+        missing.append(cur)
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    missing.reverse()
+    return missing
+
+
+def remove_empty_dirs(paths: List[str]) -> None:
+    """Remove em ordem inversa apenas pastas vazias recem-criadas no disco."""
+    for folder in reversed(paths):
+        try:
+            os.rmdir(folder)
+        except OSError:
+            pass
 
 
 def create_root_dir(path: str) -> str:
@@ -217,15 +259,17 @@ def list_dir(root: str, subpath: Optional[str] = None) -> Tuple[List[Entry], Lis
             continue
         full = os.path.join(target, name)
         try:
+            lst = os.lstat(full)
             st = os.stat(full)
         except OSError:
             continue
         if not is_safe_target(full):
             continue
+        is_link = stat.S_ISLNK(lst.st_mode)
         if stat.S_ISDIR(st.st_mode):
-            folders.append(Entry(name, True, 0, st.st_mtime))
+            folders.append(Entry(name, True, 0, st.st_mtime, is_link))
         elif stat.S_ISREG(st.st_mode):
-            files.append(Entry(name, False, st.st_size, st.st_mtime))
+            files.append(Entry(name, False, st.st_size, st.st_mtime, is_link))
     return folders, files
 
 
@@ -266,6 +310,7 @@ def write_file(
         raise PermissionDenied("sem permissao de escrita na pasta")
     final = os.path.join(folder, clean)
     existed = os.path.lexists(final)
+    broken_link = False
     if existed:
         lst = os.lstat(final)
         if stat.S_ISLNK(lst.st_mode):
@@ -275,12 +320,13 @@ def write_file(
                 st_target = os.stat(final)
             except OSError:
                 st_target = None
+                broken_link = True
             if st_target is not None and not stat.S_ISREG(st_target.st_mode):
                 raise AreaError("destino existente nao e arquivo regular")
         elif not stat.S_ISREG(lst.st_mode):
             raise AreaError("destino existente nao e arquivo regular")
         if not replace:
-            raise FileExists(clean)
+            raise FileExists(clean, broken_link=broken_link)
     tmp_name = "%s%s" % (TMP_PREFIX, uuid.uuid4().hex)
     tmp_path = os.path.join(folder, tmp_name)
     fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640)
@@ -318,7 +364,14 @@ def open_file(root: str, subpath: Optional[str], name: str) -> Tuple[BinaryIO, i
     target = os.path.join(folder, clean)
     target_real = _check_safe_target(target)
     try:
-        fd = os.open(target_real, os.O_RDONLY | os.O_NOFOLLOW)
+        st_pre = os.lstat(target_real)
+    except OSError:
+        raise PathNotFound("arquivo inexistente ou inacessivel")
+    if not stat.S_ISREG(st_pre.st_mode):
+        raise AreaError("item nao e um arquivo regular")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(target_real, flags)
     except OSError:
         raise PathNotFound("arquivo inexistente ou inacessivel")
     st = os.fstat(fd)
@@ -332,24 +385,28 @@ def tree_files(root: str, subpath: Optional[str] = None) -> Iterator[Tuple[str, 
     """Itera (caminho_real, nome_relativo) de arquivos regulares sob root/subpath.
 
     Segue symlinks seguros de diretorios e arquivos, ignorando links quebrados, destinos
-    restritos e ciclos (controlados por st_dev/st_ino).
+    restritos e ciclos na pilha de ancestrais (ate MAX_SUBPATH_DEPTH niveis).
     """
     folder, _parts = resolve_target(root, subpath)
     if not os.path.isdir(folder):
         raise PathNotFound("pasta nao encontrada")
-    visited: Set[Tuple[int, int]] = set()
     try:
         root_st = os.stat(folder)
-        visited.add((root_st.st_dev, root_st.st_ino))
+        root_ancestors = set([(root_st.st_dev, root_st.st_ino)])
     except OSError:
         return
 
-    def _walk(cur_dir: str, rel_prefix: str) -> Iterator[Tuple[str, str]]:
+    def _walk(
+        cur_dir: str,
+        rel_prefix: str,
+        ancestors: Set[Tuple[int, int]],
+        depth: int,
+    ) -> Iterator[Tuple[str, str]]:
         try:
             names = sorted(os.listdir(cur_dir))
         except OSError:
             return
-        subdirs = []  # type: List[Tuple[str, str]]
+        subdirs = []  # type: List[Tuple[str, str, Tuple[int, int]]]
         for name in names:
             if name.startswith(TMP_PREFIX):
                 continue
@@ -364,16 +421,16 @@ def tree_files(root: str, subpath: Optional[str] = None) -> Iterator[Tuple[str, 
             rel = ("%s/%s" % (rel_prefix, name)) if rel_prefix else name
             if stat.S_ISDIR(st.st_mode):
                 key = (st.st_dev, st.st_ino)
-                if key not in visited:
-                    visited.add(key)
-                    subdirs.append((real, rel))
+                if key not in ancestors and depth < MAX_SUBPATH_DEPTH:
+                    subdirs.append((real, rel, key))
             elif stat.S_ISREG(st.st_mode):
                 yield real, rel
-        for sub_real, sub_rel in subdirs:
-            for item in _walk(sub_real, sub_rel):
+        for sub_real, sub_rel, key in subdirs:
+            next_ancestors = ancestors | set([key])
+            for item in _walk(sub_real, sub_rel, next_ancestors, depth + 1):
                 yield item
 
-    for entry in _walk(folder, ""):
+    for entry in _walk(folder, "", root_ancestors, 0):
         yield entry
 
 

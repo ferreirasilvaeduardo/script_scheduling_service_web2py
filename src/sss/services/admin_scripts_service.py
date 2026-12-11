@@ -56,7 +56,9 @@ _RE_FILTER = re.compile(r"[^\x00-\x1f\x7f<>]{1,60}")
 _RE_SCRIPT_EXT = re.compile(r"\.[A-Za-z][A-Za-z0-9]{0,5}$")
 _RE_NON_UPLOAD_IDENT = re.compile(r"[^A-Z0-9_]+")
 UPLOAD_DIR_PREFIX = "SSS_ENTRADA_"
+UPLOAD_AUTO_NAME_PREFIX = u"Entrada - "
 UPLOAD_NAME_MAX = 80
+UPLOAD_PATH_MAX = 500
 
 PATH_MESSAGES = {
     Code.RELATIVE_PATH: u"Informe o caminho completo do arquivo, começando por / (ex.: /opt/automacoes/scripts/carga.py).",
@@ -81,6 +83,14 @@ MSG_NAME_DUPLICATE = u"Já existe um script com este nome."
 MSG_UPLOAD_DIR_EXISTS = (
     u"Já existe um diretório de Upload cadastrado com o mesmo nome do script (%s). "
     u"Escolha outro nome ou ajuste o diretório existente."
+)
+MSG_UPLOAD_DIR_FS_INVALID = (
+    u"Não foi possível preparar o diretório de Upload automático (%s): "
+    u"verifique o caminho e as permissões em shared_base_dir."
+)
+MSG_UPLOAD_SYNC_WARNING = (
+    u"Atenção: não foi possível sincronizar automaticamente o diretório de Upload (%s). "
+    u"Verifique o cadastro em Diretórios de Upload e as permissões em disco."
 )
 MSG_CONTROL_CHARS = u"O campo contém caracteres de controle não permitidos."
 MSG_PATH_REQUIRED = u"Informe o caminho completo do arquivo do script."
@@ -487,16 +497,53 @@ class AdminScriptsService(object):
                        ctx.get("login"), script_id, u", ".join(diff_parts),
                        extra={"action": "UPDATE"})
 
+    def _is_auto_upload_dir(self, row):
+        return str(row.get("name") or "").startswith(UPLOAD_AUTO_NAME_PREFIX)
+
+    def _other_script_uses_upload_code(self, code, current_id=None):
+        try:
+            items = self._catalog.scripts_list(page=1, size=_CATALOG_MAX)["items"]
+        except Exception:
+            return False
+        for item in items:
+            if current_id is not None and item.get("id") == current_id:
+                continue
+            if script_upload_code(item.get("name")) == code:
+                return True
+        return False
+
+    def _target_upload_folder(self, code):
+        if not self._shared_base_dir:
+            return None
+        return os.path.normpath(os.path.join(self._shared_base_dir, code.lower()))
+
+    def _check_upload_target_fs(self, folder_path, existing=None):
+        if existing is not None:
+            path = str(existing.get("path") or "").strip()
+            if not path:
+                return None
+            if os.path.isdir(path):
+                need_write = existing.get("allow_upload") == "Y" or existing.get("allow_delete") == "Y"
+                return upload_area.validate_dir(path, need_write=need_write)
+            return upload_area.check_creatable_dir(os.path.abspath(path))
+        if not folder_path:
+            return None
+        if len(folder_path) > UPLOAD_PATH_MAX:
+            return "TOO_LONG"
+        if os.path.isdir(folder_path):
+            return upload_area.validate_dir(folder_path, need_write=True)
+        return upload_area.check_creatable_dir(os.path.abspath(folder_path))
+
     def _ensure_upload_folder(self, code):
         """Garante a subpasta fisica em shared_base_dir/<code_lower> para o script."""
         base = upload_area.ensure_base_dir(self._shared_base_dir)
         folder_path = os.path.normpath(os.path.join(base, code.lower()))
-        if not os.path.isdir(folder_path):
-            os.makedirs(folder_path, 0o750, exist_ok=True)
-        return folder_path
+        created = upload_area.missing_dir_chain(os.path.abspath(folder_path))
+        upload_area.create_root_dir(os.path.abspath(folder_path))
+        return folder_path, created
 
-    def _check_upload_dir_conflict(self, script_name, errors, current_name=None):
-        """Bloqueia cadastro ou renomeacao quando ja existe diretorio com mesmo CODE."""
+    def _check_upload_dir_conflict(self, script_name, errors, current_name=None, current_id=None):
+        """Bloqueia conflitos de CODE e valida caminho fisico antes de salvar o script."""
         if self._upload_dirs is None or not script_name or "name" in errors:
             return
         new_code = script_upload_code(script_name)
@@ -505,93 +552,150 @@ class AdminScriptsService(object):
         old_code = script_upload_code(current_name) if current_name else None
         if old_code is not None and new_code == old_code:
             return
-        if self._upload_dirs.get_by_code(new_code) is not None:
+        if self._other_script_uses_upload_code(new_code, current_id=current_id):
             errors["name"] = MSG_UPLOAD_DIR_EXISTS % new_code
+            return
+        existing = self._upload_dirs.get_by_code(new_code)
+        if existing is not None:
+            if existing.get("active") == "Y" or not self._is_auto_upload_dir(existing):
+                errors["name"] = MSG_UPLOAD_DIR_EXISTS % new_code
+                return
+            fs_err = self._check_upload_target_fs(None, existing=existing)
+            if fs_err is not None:
+                errors["name"] = MSG_UPLOAD_DIR_FS_INVALID % new_code
+            return
+        folder_path = self._target_upload_folder(new_code)
+        fs_err = self._check_upload_target_fs(folder_path)
+        if fs_err is not None:
+            errors["name"] = MSG_UPLOAD_DIR_FS_INVALID % new_code
 
     def _sync_upload_dir(self, ctx, ip, script_name, active="Y", previous_name=None):
-        """Cria o diretorio de Upload do script (se ausente) e desativa o anterior em renomeacao."""
+        """Cria ou reativa diretorio de Upload do script e desativa o anterior em renomeacao."""
         if self._upload_dirs is None or not self._shared_base_dir:
-            return
+            return None
         code = script_upload_code(script_name)
         if not code:
-            return
-        existing = self._upload_dirs.get_by_code(code)
-        if existing is None:
-            folder_path = self._ensure_upload_folder(code)
-            display_name = (u"Entrada - %s" % script_name)[:UPLOAD_NAME_MAX]
-            payload = {
-                "code": code,
-                "name": display_name,
-                "path": folder_path,
-                "allow_upload": "Y",
-                "allow_download": "Y",
-                "allow_delete": "N",
-                "active": active,
-            }
-            detail = (
-                u"Diretorio de Upload %s criado automaticamente para o script %s (path=%s)"
-                % (code, script_name, folder_path)
+            return None
+        created_dirs = []
+        try:
+            existing = self._upload_dirs.get_by_code(code)
+            display_name = (UPLOAD_AUTO_NAME_PREFIX + script_name)[:UPLOAD_NAME_MAX]
+            if existing is None:
+                folder_path, created_dirs = self._ensure_upload_folder(code)
+                payload = {
+                    "code": code,
+                    "name": display_name,
+                    "path": folder_path,
+                    "allow_upload": "Y",
+                    "allow_download": "Y",
+                    "allow_delete": "N",
+                    "active": active,
+                }
+                detail = (
+                    u"Diretorio de Upload %s criado automaticamente para o script %s (path=%s)"
+                    % (code, script_name, folder_path)
+                )
+                audit = admin_crud.audit_entry(ctx, ip, "CREATE", detail[:1000])
+                self._upload_dirs.insert(payload, audit=audit)
+                created_dirs = []
+                self._log.info(
+                    "diretorio de upload criado automaticamente (login=%s script=%s code=%s)",
+                    ctx.get("login"), script_name, code, extra={"action": "CREATE"},
+                )
+            elif previous_name and script_upload_code(previous_name) != code:
+                # Reutiliza e reativa diretorio SSS_ENTRADA_* desativado em renomeacao anterior.
+                path = str(existing.get("path") or "").strip()
+                if path and not os.path.isdir(path):
+                    created_dirs = upload_area.missing_dir_chain(os.path.abspath(path))
+                    upload_area.create_root_dir(os.path.abspath(path))
+                detail = (
+                    u"Diretorio de Upload %s reativado automaticamente para o script %s"
+                    % (code, script_name)
+                )
+                audit = admin_crud.audit_entry(ctx, ip, "UPDATE", detail[:1000])
+                self._upload_dirs.update(
+                    existing["id"],
+                    {"name": display_name, "active": active},
+                    audit=audit,
+                )
+                created_dirs = []
+                self._log.info(
+                    "diretorio de upload reativado em renomeacao (login=%s script=%s code=%s)",
+                    ctx.get("login"), script_name, code, extra={"action": "UPDATE"},
+                )
+            if previous_name:
+                old_code = script_upload_code(previous_name)
+                if old_code and old_code != code:
+                    old_row = self._upload_dirs.get_by_code(old_code)
+                    if old_row is not None and old_row.get("active") == "Y":
+                        detail_old = (
+                            u"Diretorio de Upload %s desativado automaticamente apos renomeacao "
+                            u"do script %s para %s" % (old_code, previous_name, script_name)
+                        )
+                        audit_old = admin_crud.audit_entry(ctx, ip, "DEACTIVATE", detail_old[:1000])
+                        self._upload_dirs.update(old_row["id"], {"active": "N"}, audit=audit_old)
+                        self._log.info(
+                            "diretorio de upload desativado em renomeacao (login=%s code=%s)",
+                            ctx.get("login"), old_code, extra={"action": "DEACTIVATE"},
+                        )
+            return None
+        except (OSError, upload_area.AreaError, RepoViolation, RepoConflict, RepoNotFound) as exc:
+            upload_area.remove_empty_dirs(created_dirs)
+            self._log.exception(
+                "falha ao sincronizar diretorio de upload do script (script=%s code=%s err=%s)",
+                script_name, code, exc.__class__.__name__, extra={"action": FEATURE},
             )
-            audit = admin_crud.audit_entry(ctx, ip, "CREATE", detail[:1000])
-            self._upload_dirs.insert(payload, audit=audit)
-            self._log.info("diretorio de upload criado automaticamente (login=%s script=%s code=%s)",
-                           ctx.get("login"), script_name, code, extra={"action": "CREATE"})
-        if previous_name:
-            old_code = script_upload_code(previous_name)
-            if old_code and old_code != code:
-                old_row = self._upload_dirs.get_by_code(old_code)
-                if old_row is not None and old_row.get("active") == "Y":
-                    detail_old = (
-                        u"Diretorio de Upload %s desativado automaticamente apos renomeacao "
-                        u"do script %s para %s" % (old_code, previous_name, script_name)
-                    )
-                    audit_old = admin_crud.audit_entry(ctx, ip, "DEACTIVATE", detail_old[:1000])
-                    self._upload_dirs.update(old_row["id"], {"active": "N"}, audit=audit_old)
-                    self._log.info(
-                        "diretorio de upload desativado em renomeacao (login=%s code=%s)",
-                        ctx.get("login"), old_code, extra={"action": "DEACTIVATE"},
-                    )
+            return MSG_UPLOAD_SYNC_WARNING % code
 
     def _sync_upload_dir_active(self, ctx, ip, script_name, new_active):
         """Desativa ou reativa o diretorio de Upload vinculado ao script."""
         if self._upload_dirs is None:
-            return
+            return None
         code = script_upload_code(script_name)
         if not code:
-            return
-        existing = self._upload_dirs.get_by_code(code)
-        if new_active == "N":
-            if existing is not None and existing.get("active") == "Y":
-                detail = (
-                    u"Diretorio de Upload %s desativado automaticamente junto com o script %s"
-                    % (code, script_name)
-                )
-                audit = admin_crud.audit_entry(ctx, ip, "DEACTIVATE", detail[:1000])
-                self._upload_dirs.update(existing["id"], {"active": "N"}, audit=audit)
-                self._log.info(
-                    "diretorio de upload desativado junto com script (login=%s script=%s code=%s)",
-                    ctx.get("login"), script_name, code, extra={"action": "DEACTIVATE"},
-                )
-        elif new_active == "Y":
-            if existing is not None and existing.get("active") == "N":
-                if (
-                    existing.get("path")
-                    and not os.path.isdir(existing["path"])
-                    and upload_area.is_safe_target(existing["path"])
-                ):
-                    os.makedirs(existing["path"], 0o750, exist_ok=True)
-                detail = (
-                    u"Diretorio de Upload %s reativado automaticamente junto com o script %s"
-                    % (code, script_name)
-                )
-                audit = admin_crud.audit_entry(ctx, ip, "UPDATE", detail[:1000])
-                self._upload_dirs.update(existing["id"], {"active": "Y"}, audit=audit)
-                self._log.info(
-                    "diretorio de upload reativado junto com script (login=%s script=%s code=%s)",
-                    ctx.get("login"), script_name, code, extra={"action": "UPDATE"},
-                )
-            elif existing is None and self._shared_base_dir:
-                self._sync_upload_dir(ctx, ip, script_name, active="Y")
+            return None
+        created_dirs = []
+        try:
+            existing = self._upload_dirs.get_by_code(code)
+            if new_active == "N":
+                if existing is not None and existing.get("active") == "Y":
+                    detail = (
+                        u"Diretorio de Upload %s desativado automaticamente junto com o script %s"
+                        % (code, script_name)
+                    )
+                    audit = admin_crud.audit_entry(ctx, ip, "DEACTIVATE", detail[:1000])
+                    self._upload_dirs.update(existing["id"], {"active": "N"}, audit=audit)
+                    self._log.info(
+                        "diretorio de upload desativado junto com script (login=%s script=%s code=%s)",
+                        ctx.get("login"), script_name, code, extra={"action": "DEACTIVATE"},
+                    )
+            elif new_active == "Y":
+                if existing is not None and existing.get("active") == "N":
+                    path = str(existing.get("path") or "").strip()
+                    if path and not os.path.isdir(path):
+                        created_dirs = upload_area.missing_dir_chain(os.path.abspath(path))
+                        upload_area.create_root_dir(os.path.abspath(path))
+                    detail = (
+                        u"Diretorio de Upload %s reativado automaticamente junto com o script %s"
+                        % (code, script_name)
+                    )
+                    audit = admin_crud.audit_entry(ctx, ip, "UPDATE", detail[:1000])
+                    self._upload_dirs.update(existing["id"], {"active": "Y"}, audit=audit)
+                    created_dirs = []
+                    self._log.info(
+                        "diretorio de upload reativado junto com script (login=%s script=%s code=%s)",
+                        ctx.get("login"), script_name, code, extra={"action": "UPDATE"},
+                    )
+                elif existing is None and self._shared_base_dir:
+                    return self._sync_upload_dir(ctx, ip, script_name, active="Y")
+            return None
+        except (OSError, upload_area.AreaError, RepoViolation, RepoConflict, RepoNotFound) as exc:
+            upload_area.remove_empty_dirs(created_dirs)
+            self._log.exception(
+                "falha ao atualizar status do diretorio de upload (script=%s code=%s err=%s)",
+                script_name, code, exc.__class__.__name__, extra={"action": FEATURE},
+            )
+            return MSG_UPLOAD_SYNC_WARNING % code
 
     def save(self, ctx, ip, script_id, data, profile_ids=None, environment_ids=None,
              links_json=None, parameters_version=None):
@@ -602,7 +706,9 @@ class AdminScriptsService(object):
         reg = self._validate(data, errors, current)
         self.validate_path(reg["path_file"], errors)
         self._check_upload_dir_conflict(
-            reg["name"], errors, current_name=current["name"] if current is not None else None
+            reg["name"], errors,
+            current_name=current["name"] if current is not None else None,
+            current_id=current["id"] if current is not None else None,
         )
         warning = None
 
@@ -630,7 +736,9 @@ class AdminScriptsService(object):
                 return None, errors, None
             self._log.info("script incluido (login=%s script=%s)", ctx.get("login"), created["name"],
                            extra={"action": "CREATE"})
-            self._sync_upload_dir(ctx, ip, created["name"], active="Y")
+            sync_warn = self._sync_upload_dir(ctx, ip, created["name"], active="Y")
+            if sync_warn:
+                warning = sync_warn
             self._save_profiles_link(ctx, ip, created["id"], profile_ids)
             self._save_environments_link(ctx, ip, created["id"], environment_ids)
             if final_links:
@@ -673,9 +781,11 @@ class AdminScriptsService(object):
                            extra={"action": "UPDATE"})
             if changes["path_file"] != current["path_file"] or changes["interpreter"] != current["interpreter"]:
                 warning = self.queued_warning(current["id"])
-        self._sync_upload_dir(
+        sync_warn = self._sync_upload_dir(
             ctx, ip, reg["name"], active=current["active"], previous_name=current["name"]
         )
+        if sync_warn:
+            warning = (warning + u" " + sync_warn) if warning else sync_warn
         self._save_profiles_link(ctx, ip, current["id"], profile_ids)
         self._save_environments_link(ctx, ip, current["id"], environment_ids)
 
@@ -746,9 +856,20 @@ class AdminScriptsService(object):
         new_active = "N" if current["active"] == "Y" else "Y"
         changes = {"active": new_active}
         if new_active == "Y":
-            # Reativacao refaz as checagens de arquivo (README §8.5).
+            # Reativacao refaz as checagens de arquivo (README §8.5) e do diretorio de Upload.
             errors = {}
             self.validate_path(current["path_file"], errors)
+            if not errors and self._upload_dirs is not None:
+                code = script_upload_code(current["name"])
+                if code:
+                    existing = self._upload_dirs.get_by_code(code)
+                    if existing is not None and existing.get("active") == "N":
+                        if self._check_upload_target_fs(None, existing=existing) is not None:
+                            errors["upload"] = MSG_UPLOAD_DIR_FS_INVALID % code
+                    elif existing is None and self._shared_base_dir:
+                        folder_path = self._target_upload_folder(code)
+                        if self._check_upload_target_fs(folder_path) is not None:
+                            errors["upload"] = MSG_UPLOAD_DIR_FS_INVALID % code
             if errors:
                 raise OperationDenied(u"Não foi possível reativar: %s" % u" ".join(errors.values()))
         detail = admin_crud.changes_detail(current, dict(current, **changes), EDITABLE_FIELDS)

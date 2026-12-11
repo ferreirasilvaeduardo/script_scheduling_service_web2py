@@ -98,16 +98,16 @@ def save() -> Dict[str, Any]:
     ctx = _require_func(_FUNC)
     dir_id = _text(request.post_vars.get("id"), 11)
     submitted = {
-        "code": _text(request.post_vars.get("code"), 510),
-        "name": _text(request.post_vars.get("name"), 80),
-        "path": _text(request.post_vars.get("path"), 500),
+        "code": _text(request.post_vars.get("code"), service.CODE_MAX + 10),
+        "name": _text(request.post_vars.get("name"), service.NAME_MAX + 40),
+        "path": _text(request.post_vars.get("path"), service.PATH_MAX + 40),
         "allow_upload": _text(request.post_vars.get("allow_upload"), 5),
         "allow_download": _text(request.post_vars.get("allow_download"), 5),
         "allow_delete": _text(request.post_vars.get("allow_delete"), 5),
         "active": _text(request.post_vars.get("active"), 5),
         "version": _text(request.post_vars.get("version"), 64),
         "confirm_create": _text(request.post_vars.get("confirm_create"), 5),
-        "confirm_path": _text(request.post_vars.get("confirm_path"), 510),
+        "confirm_path": _text(request.post_vars.get("confirm_path"), service.PATH_MAX + 40),
     }
     try:
         saved, errors = service.save(ctx, _client_ip(), submitted, dir_id=dir_id)

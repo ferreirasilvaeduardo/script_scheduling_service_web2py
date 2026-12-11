@@ -217,12 +217,14 @@ class UploadExplorerService(object):
             "name": e.name,
             "subpath": "/".join(list(parts) + [e.name]),
             "mtime": _format_mtime(e.mtime),
+            "is_link": e.is_link,
         } for e in raw_folders]
         files = [{
             "name": e.name,
             "size": e.size,
             "size_label": format_size(e.size),
             "mtime": _format_mtime(e.mtime),
+            "is_link": e.is_link,
         } for e in raw_files]
 
         return {
@@ -303,13 +305,16 @@ class UploadExplorerService(object):
             size, digest, replaced = upload_area.write_file(
                 root, "/".join(parts), clean_name, stream, self._max_bytes, replace=replace
             )
-        except upload_area.FileExists:
-            raise UploadError(
-                "FILE_EXISTS",
+        except upload_area.FileExists as exc:
+            msg = (
+                u"Já existe um link simbólico quebrado com o nome '%s' nesta pasta. "
+                u"Marque 'Substituir se já existir' para removê-lo e gravar o arquivo."
+                % base_name
+            ) if exc.broken_link else (
                 u"O arquivo '%s' já existe nesta pasta. Marque 'Substituir se já existir' "
-                u"para sobrescrevê-lo." % base_name,
-                409,
+                u"para sobrescrevê-lo." % base_name
             )
+            raise UploadError("FILE_EXISTS", msg, 409)
         except upload_area.TooLarge:
             raise UploadError(
                 "TOO_LARGE",

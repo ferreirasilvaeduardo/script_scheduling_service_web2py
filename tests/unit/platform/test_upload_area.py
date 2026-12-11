@@ -104,7 +104,9 @@ class TestUploadArea(unittest.TestCase):
 
         folders, files = upload_area.list_dir(self.area, "")
         self.assertEqual([e.name for e in folders], ["link_dir", "sub1"])
-        self.assertEqual([(e.name, e.size) for e in files], [("a.txt", 3), ("link.txt", 5)])
+        self.assertEqual([e.is_link for e in folders], [True, False])
+        self.assertEqual([(e.name, e.size, e.is_link) for e in files],
+                         [("a.txt", 3, False), ("link.txt", 5, True)])
 
     def test_symlinks_diretorio_e_arquivo_operacoes_e_exclusao_segura(self) -> None:
         outside_dir = os.path.join(self.root, "externo_negocio")
@@ -166,6 +168,59 @@ class TestUploadArea(unittest.TestCase):
         self.assertFalse(was_dir_f)
         self.assertEqual(removed_f, 0)
         self.assertTrue(os.path.isfile(outside_file))
+
+    def test_hardening_var_app_fifo_broken_link_e_tree_files_diamante(self) -> None:
+        # Subpastas internas da aplicacao (var/agente*, var/web*, docs) bloqueadas
+        for bad in (
+            os.path.join(upload_area.APP_DIR, "var"),
+            os.path.join(upload_area.APP_DIR, "var", "agente0001"),
+            os.path.join(upload_area.APP_DIR, "var", "web0001"),
+            os.path.join(upload_area.APP_DIR, "var", "update"),
+            os.path.join(upload_area.APP_DIR, "scripts_ambiente"),
+            os.path.join(upload_area.APP_DIR, "docs"),
+        ):
+            self.assertFalse(upload_area.is_safe_target(bad), bad)
+        self.assertTrue(upload_area.is_safe_target(
+            os.path.join(upload_area.APP_DIR, "var", "shared", "carga_teste")
+        ))
+
+        # FIFO (named pipe) nunca bloqueia open_file
+        fifo_path = os.path.join(self.area, "pipe_fifo")
+        os.mkfifo(fifo_path)
+        with self.assertRaises(upload_area.AreaError):
+            upload_area.open_file(self.area, "", "pipe_fifo")
+
+        # Symlink quebrado bloqueia com broken_link=True e substitui com replace=True
+        os.symlink(os.path.join(self.root, "ausente.txt"), os.path.join(self.area, "quebrado.txt"))
+        with self.assertRaises(upload_area.FileExists) as ctx_brk:
+            upload_area.write_file(
+                self.area, "", "quebrado.txt", io.BytesIO(b"novo"), 1024, replace=False
+            )
+        self.assertTrue(ctx_brk.exception.broken_link)
+        sz, _dig, rep = upload_area.write_file(
+            self.area, "", "quebrado.txt", io.BytesIO(b"novo"), 1024, replace=True
+        )
+        self.assertEqual((sz, rep), (4, True))
+
+        # Symlink em ordem alfabetica anterior a pasta real nao oculta a pasta real no ZIP
+        upload_area.create_folder(self.area, "", "z_pasta_real")
+        upload_area.write_file(
+            self.area, "z_pasta_real", "item.txt", io.BytesIO(b"12"), 1024, replace=False
+        )
+        os.symlink(os.path.join(self.area, "z_pasta_real"), os.path.join(self.area, "a_atalho"))
+        rels = sorted(rel for _full, rel in upload_area.tree_files(self.area, ""))
+        self.assertIn("a_atalho/item.txt", rels)
+        self.assertIn("z_pasta_real/item.txt", rels)
+
+        # missing_dir_chain + remove_empty_dirs nao remove pasta pai pre-existente
+        nova_cadeia = os.path.join(self.root, "pai_novo", "filho_novo")
+        chain = upload_area.missing_dir_chain(nova_cadeia)
+        self.assertEqual(chain, [os.path.join(self.root, "pai_novo"), nova_cadeia])
+        upload_area.create_root_dir(nova_cadeia)
+        self.assertTrue(os.path.isdir(nova_cadeia))
+        upload_area.remove_empty_dirs(chain)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "pai_novo")))
+        self.assertTrue(os.path.isdir(self.root))
 
     def test_check_creatable_dir_e_create_root_dir(self) -> None:
         nova = os.path.join(self.root, "nova_arvore", "subpasta")

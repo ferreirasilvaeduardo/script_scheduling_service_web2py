@@ -127,7 +127,7 @@ _sub = view['subpath'] if view else ''
             <tr>
               <td>
                 <svg class="sss-icon me-1" aria-hidden="true" focusable="false"><use href="{{=_icons}}#icon-folder"></use></svg>
-                <a href="{{=URL(c='upload', f='index', vars=dict(dir_id=_sel['id'], subpath=_f['subpath']))}}">{{=_f['name']}}</a>
+                <a href="{{=URL(c='upload', f='index', vars=dict(dir_id=_sel['id'], subpath=_f['subpath']))}}">{{=_f['name']}}</a>{{if _f.get('is_link'):}} <span class="badge text-bg-secondary ms-1">Link simbólico</span>{{pass}}
               </td>
               <td>Pasta</td>
               <td>—</td>
@@ -137,7 +137,7 @@ _sub = view['subpath'] if view else ''
                 <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='upload', f='download_zip', vars=dict(dir_id=_sel['id'], subpath=_f['subpath']))}}">Baixar .zip</a>
                 {{pass}}
                 {{if view['can_delete']:}}
-                <button type="button" class="btn btn-sm btn-outline-danger" data-action="open-delete" data-name="{{=_f['name']}}" data-kind="pasta">Excluir</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" data-action="open-delete" data-name="{{=_f['name']}}" data-kind="pasta" data-link="{{='Y' if _f.get('is_link') else 'N'}}">Excluir</button>
                 {{pass}}
               </td>
             </tr>
@@ -146,7 +146,7 @@ _sub = view['subpath'] if view else ''
             <tr>
               <td>
                 <svg class="sss-icon me-1" aria-hidden="true" focusable="false"><use href="{{=_icons}}#icon-file-code"></use></svg>
-                <span class="sss-mono">{{=_ar['name']}}</span>
+                <span class="sss-mono">{{=_ar['name']}}</span>{{if _ar.get('is_link'):}} <span class="badge text-bg-secondary ms-1">Link simbólico</span>{{pass}}
               </td>
               <td>Arquivo</td>
               <td class="sss-mono">{{=_ar['size_label']}}</td>
@@ -156,7 +156,7 @@ _sub = view['subpath'] if view else ''
                 <a class="btn btn-sm btn-outline-primary" href="{{=URL(c='upload', f='download', vars=dict(dir_id=_sel['id'], subpath=_sub, name=_ar['name']))}}">Baixar</a>
                 {{pass}}
                 {{if view['can_delete']:}}
-                <button type="button" class="btn btn-sm btn-outline-danger" data-action="open-delete" data-name="{{=_ar['name']}}" data-kind="arquivo">Excluir</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" data-action="open-delete" data-name="{{=_ar['name']}}" data-kind="arquivo" data-link="{{='Y' if _ar.get('is_link') else 'N'}}">Excluir</button>
                 {{pass}}
               </td>
             </tr>

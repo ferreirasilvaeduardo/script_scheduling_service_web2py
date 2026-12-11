@@ -64,14 +64,20 @@
     dom.on(root, 'click', 'open-delete', function (evt, target) {
       var name = target.getAttribute('data-name') || '';
       var kind = target.getAttribute('data-kind') || 'item';
+      var isLink = target.getAttribute('data-link') === 'Y';
       var nameInput = dom.ref(root, 'deleteName');
       var msg = dom.ref(root, 'deleteMessage');
       if (nameInput) {
         nameInput.value = name;
       }
       if (msg) {
-        msg.textContent = 'Deseja excluir permanentemente o(a) ' + kind + ' "' + name +
-          '"? Esta ação não pode ser desfeita.';
+        if (isLink) {
+          msg.textContent = 'Deseja remover o link simbólico "' + name +
+            '"? Apenas o atalho será excluído; os dados originais no destino serão preservados.';
+        } else {
+          msg.textContent = 'Deseja excluir permanentemente o(a) ' + kind + ' "' + name +
+            '"? Esta ação não pode ser desfeita.';
+        }
       }
       deleteModal.open();
     });

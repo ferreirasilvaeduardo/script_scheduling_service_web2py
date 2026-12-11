@@ -16,6 +16,7 @@ import datetime
 import logging
 import os
 import socket
+import sys
 import threading
 import time
 
@@ -1206,14 +1207,40 @@ class Agent(object):
         context = dict(context, upload_dirs=resolved_upload)
         return snap, argv, script_real, context
 
+    def _effective_search_path(self, agent):
+        parts = [p for p in os.environ.get("PATH", os.defpath).split(os.pathsep) if p]
+
+        def _append(folder):
+            if folder and os.path.isabs(folder):
+                norm = os.path.normpath(folder)
+                if norm not in parts:
+                    parts.append(norm)
+
+        if os.path.isdir("/usr/local/bin"):
+            _append("/usr/local/bin")
+        oracle_home = os.environ.get("ORACLE_HOME")
+        if oracle_home:
+            oracle_bin = os.path.join(str(oracle_home).strip(), "bin")
+            if os.path.isdir(oracle_bin):
+                _append(oracle_bin)
+        extra_path = getattr(agent, "extra_path", None) or ""
+        for entry in str(extra_path).split(":"):
+            entry = entry.strip()
+            if entry:
+                _append(entry)
+        py_dir = os.path.dirname(sys.executable or "")
+        _append(py_dir)
+        return os.pathsep.join(parts)
+
     def _cfg_snapshot(self):
         agent = self.cfg.agent
+        effective_path = self._effective_search_path(agent)
 
         class _Cfg(object):
             sss_dirs = _sss_dirs(self.cfg)
             script_base_dir = getattr(agent, "script_base_dir", None)
-            # CR-025/CR-026: os nomes (digitado e cadastro) sao buscados no PATH do proprio agente.
-            search_path = os.environ.get("PATH", os.defpath)
+            # CR-025/CR-026: os nomes (digitado e cadastro) sao buscados no PATH efetivo.
+            search_path = effective_path
             python_isolated = bool(getattr(agent, "python_isolated", False))
         return _Cfg()
 

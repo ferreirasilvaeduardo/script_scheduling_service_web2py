@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """Cadastro administrativo de Diretorios de Upload (tbsss_upload_dirs, Fase 2).
 
-Protegido por MANAGE_UPLOAD_DIRS. Valida CODE POSIX (^[A-Z][A-Z0-9_]{1,29}$), resolve PATH
+Protegido por MANAGE_UPLOAD_DIRS. Valida CODE POSIX (^[A-Z][A-Z0-9_]{1,499}$), resolve PATH
 relativo contra [storage] shared_base_dir, verifica existencia fisica (isdir) e permissoes
 de SO (os.access) no momento de salvar, e audita inclusoes/alteracoes/desativacoes.
 """
 import os
 import re
 import threading
-from typing import Any, Dict, Optional, Tuple, cast
+from typing import Any, Dict, List, Optional, Tuple, cast
 
 from sss.platform import upload_area
 from sss.persistence.repo_errors import RepoConflict, RepoNotFound, RepoViolation
@@ -246,16 +246,19 @@ class AdminUploadDirsService(object):
         if errors:
             return None, errors
 
+        created_dirs: List[str] = []
         created_on_disk = False
         if needs_create:
             confirmed = _flag(raw.get("confirm_create"), "N") == "Y"
             confirmed_path = str(raw.get("confirm_path") or "").strip()
             if not confirmed or confirmed_path != resolved_path:
                 return None, {CONFIRM_CREATE_FIELD: resolved_path}
+            created_dirs = upload_area.missing_dir_chain(resolved_path)
             try:
                 upload_area.create_root_dir(resolved_path)
                 created_on_disk = True
             except (upload_area.AreaError, OSError):
+                upload_area.remove_empty_dirs(created_dirs)
                 self._log.warning(
                     "falha ao criar diretorio de upload no disco (path=%s)",
                     resolved_path,
@@ -264,10 +267,13 @@ class AdminUploadDirsService(object):
                 return None, {"path": MSG_PATH_CREATE_FAILED % resolved_path}
             post_err = upload_area.validate_dir(resolved_path, need_write=need_write)
             if post_err == "NO_READ":
+                upload_area.remove_empty_dirs(created_dirs)
                 return None, {"path": MSG_PATH_NO_READ % resolved_path}
             if post_err == "NO_WRITE":
+                upload_area.remove_empty_dirs(created_dirs)
                 return None, {"path": MSG_PATH_NO_WRITE % resolved_path}
             if post_err is not None:
+                upload_area.remove_empty_dirs(created_dirs)
                 return None, {"path": MSG_PATH_CREATE_FAILED % resolved_path}
 
         payload = {
@@ -296,9 +302,14 @@ class AdminUploadDirsService(object):
                     saved = dict(saved, dir_created=True)
                 return saved, {}
             except RepoViolation as exc:
+                upload_area.remove_empty_dirs(created_dirs)
                 return None, self._map_violation(exc)
             except RepoConflict:
+                upload_area.remove_empty_dirs(created_dirs)
                 return None, {GENERAL_FIELD: _ui.message("conflict")}
+            except BaseException:
+                upload_area.remove_empty_dirs(created_dirs)
+                raise
         else:
             detail = (
                 u"Diretorio de Upload %s cadastrado "
@@ -311,9 +322,14 @@ class AdminUploadDirsService(object):
                     saved = dict(saved, dir_created=True)
                 return saved, {}
             except RepoViolation as exc:
+                upload_area.remove_empty_dirs(created_dirs)
                 return None, self._map_violation(exc)
             except RepoConflict:
+                upload_area.remove_empty_dirs(created_dirs)
                 return None, {GENERAL_FIELD: _ui.message("conflict")}
+            except BaseException:
+                upload_area.remove_empty_dirs(created_dirs)
+                raise
 
     def _map_violation(self, exc: RepoViolation) -> Dict[str, str]:
         constraint = (getattr(exc, "constraint", None) or "").lower()

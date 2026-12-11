@@ -775,9 +775,26 @@ class TestScriptUploadDirSync(_Base):
         self.assertIsNotNone(upl_v2)
         self.assertEqual(upl_v2["active"], "Y")
 
-        # Renomear para nome cujo diretorio ja existe e bloqueado
-        _sid3, errors_col, _w3 = self._edit(S_CARGA, name="carga_diaria")
-        self.assertIn("SSS_ENTRADA_CARGA_DIARIA", errors_col.get("name", ""))
+        # Renomear de volta A -> B -> A reutiliza e reativa o diretorio SSS_ENTRADA_* anterior
+        _sid3, errors_back, _w3 = self._edit(S_CARGA, name="carga_diaria")
+        self.assertEqual(errors_back, {})
+        self.assertEqual(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA")["active"], "Y")
+        self.assertEqual(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA_V2")["active"], "N")
+
+        # Outro script diferente que normaliza para o mesmo CODE continua bloqueado
+        _sid_o, errors_o, _wo = self._insert(name="lote_novo.py", path_file="operacional/lote_novo.py")
+        self.assertEqual(errors_o, {})
+        sid_col, errors_col, _wc = self._insert(name="lote_novo.sh", path_file="operacional/lote_novo.sh")
+        self.assertIsNone(sid_col)
+        self.assertIn("SSS_ENTRADA_LOTE_NOVO", errors_col.get("name", ""))
+
+        # Arquivo regular ocupando o caminho futuro em shared_base bloqueia antes de salvar o script
+        colisao_arq = os.path.join(self.shared_base, "sss_entrada_colisao_disco")
+        with open(colisao_arq, "w") as f:
+            f.write("nao sou pasta\n")
+        sid_fs, errors_fs, _wf = self._insert(name="colisao_disco.py", path_file="operacional/c.py")
+        self.assertIsNone(sid_fs)
+        self.assertIn("SSS_ENTRADA_COLISAO_DISCO", errors_fs.get("name", ""))
 
 
 if __name__ == "__main__":

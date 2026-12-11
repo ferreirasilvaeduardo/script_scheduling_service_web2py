@@ -278,6 +278,73 @@ class SecurityHooksTest(unittest.TestCase):
         self.assertEqual(security.text(["a", "bcdef"], 3), "bcd")
         self.assertIsNone(security.text(None, 3))
 
+    def test_upload_controllers_nao_truncam_entradas_acima_do_limite(self):
+        """AGENTS §3.4: nome > 80 / caminho > 500 e nome de pasta/arquivo > 255 sao recusados."""
+        import shutil  # pylint: disable=import-outside-toplevel
+        import tempfile  # pylint: disable=import-outside-toplevel
+        from sss.core import rbac  # pylint: disable=import-outside-toplevel
+        from sss.core import security as core_sec  # pylint: disable=import-outside-toplevel
+        from sss.persistence import repo_factory  # pylint: disable=import-outside-toplevel
+        from sss.services import admin_upload_dirs_service, upload_explorer_service  # pylint: disable=import-outside-toplevel
+        from sss.web.controllers import admin_upload_dirs, upload  # pylint: disable=import-outside-toplevel
+
+        tmp = tempfile.mkdtemp(prefix="sss_upl_ctl_")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        p_iter = mock.patch.object(core_sec, "ITERATIONS", 1000)
+        p_iter.start()
+        self.addCleanup(p_iter.stop)
+        p_pwd = mock.patch.dict(os.environ, {repo_factory.ENV_DEV_PASSWORD: "senha-dev-teste-123"})
+        p_pwd.start()
+        self.addCleanup(p_pwd.stop)
+        repo_factory.configure({"app": {"data_backend": "FAKE"}})
+        repo_factory.reset_singletons()
+        self.addCleanup(repo_factory.reset_singletons)
+        self.addCleanup(repo_factory.configure, None)
+
+        upl_repo = repo_factory.get("upload_dirs")
+        adm_svc = admin_upload_dirs_service.AdminUploadDirsService(upl_repo, tmp, LOG)
+        exp_svc = upload_explorer_service.UploadExplorerService(upl_repo, tmp, 1024 * 1024, LOG)
+        admin_ctx = rbac.user_context({
+            "user_id": 1, "login": "admin", "profile_id": 1,
+            "active_user": "Y", "active_profile": "Y", "is_admin": "Y",
+            "perm_version": 1,
+            "features": ["MANAGE_UPLOAD_DIRS", "UPLOAD_ACCESS"],
+            "environments": [], "scripts": [],
+        })
+
+        # (1) admin_upload_dirs.save nao trunca name (> 80) nem path (> 500): rejeita no service
+        long_name = "A" * 81
+        long_path = "/" + ("x" * 505)
+        req_ctx = _context(controller="admin_upload_dirs", function="save", method="POST",
+                           body=b"_csrf=t")
+        req_ctx.session.csrf_token = "t"
+        req_ctx.request.post_vars.update({
+            "code": "CARGA_TESTE", "name": long_name, "path": long_path,
+            "allow_upload": "Y", "allow_download": "Y", "allow_delete": "N",
+        })
+        context.bind(req_ctx)
+        with mock.patch.object(admin_upload_dirs, "_require_func", return_value=admin_ctx), \
+                mock.patch.object(admin_upload_dirs.service, "_service", return_value=adm_svc):
+            page = admin_upload_dirs.save()
+        self.assertEqual(page["errors"].get("name"), admin_upload_dirs_service.MSG_NAME_LENGTH)
+        self.assertEqual(page["errors"].get("path"), admin_upload_dirs_service.MSG_PATH_LENGTH)
+
+        # (2) upload.download nao trunca nome > 255: upload_area.validate_entry_name recusa (400)
+        area = os.path.join(tmp, "carga")
+        os.mkdir(area, 0o750)
+        row = upl_repo.insert({
+            "code": "CARGA", "name": "Carga", "path": area,
+            "allow_upload": "Y", "allow_download": "Y", "allow_delete": "Y", "active": "Y",
+        }, actor="admin")
+        dl_ctx = _context(controller="upload", function="download", method="GET")
+        dl_ctx.request.get_vars.update({"dir_id": str(row["id"]), "subpath": "", "name": "z" * 256})
+        context.bind(dl_ctx)
+        with mock.patch.object(upload, "_require_func", return_value=admin_ctx), \
+                mock.patch.object(upload.explorer, "_service", return_value=exp_svc):
+            with self.assertRaises(HTTP) as raised:
+                upload.download()
+        self.assertEqual(raised.exception.status, 400)
+
 
 class RunWebCheckTest(unittest.TestCase):
     """scripts/run_web.py --check: confere a configuracao sem abrir a porta (CR-021e2)."""

@@ -541,11 +541,53 @@ import shutil
 import shlex
 import tempfile
 import traceback
+import unicodedata
 import uuid
 import zipfile
 from itertools import islice
 from typing import List, Optional
 from concurrent.futures import ProcessPoolExecutor, as_completed
+
+# Diretórios padrão do executor e dos arquivos de entrada e saída.
+NOME_BASE_SCRIPT: str = os.path.splitext(os.path.basename(__file__))[0]
+DIRETORIO_SCRIPT: str = os.path.dirname(os.path.abspath(__file__))
+DIRETORIO_PADRAO: str = DIRETORIO_SCRIPT
+DIRETORIO_RAIZ: str = os.path.dirname(os.path.dirname(DIRETORIO_PADRAO))
+DATA_SISTEMA: str = str(datetime.datetime.now().strftime('%Y%m%d')).strip()
+HORA_SISTEMA: str = str(datetime.datetime.now().strftime('%H%M%S')).strip()
+
+DIRETORIO_LOG: str = DIRETORIO_PADRAO # os.path.join(DIRETORIO_RAIZ, 'log', NOME_BASE_SCRIPT)
+DIRETORIO_GERACAO_ARQUIVOS: str = DIRETORIO_PADRAO # os.path.join(DIRETORIO_RAIZ, 'saidas', 'geral', NOME_BASE_SCRIPT)
+DIR_ENTRADA: str = DIRETORIO_PADRAO # os.path.join(DIRETORIO_RAIZ, 'entradas', NOME_BASE_SCRIPT)
+DIRETORIO_RELATORIO: str = DIRETORIO_GERACAO_ARQUIVOS
+
+### 1. Direto no os.environ do processo filho (em memória)
+### | Variável | Valor / Origem |
+### | --- | --- |
+### | `PATH` | `/usr/bin:/bin`, `/usr/local/bin`, `$ORACLE_HOME/bin`, `[agent] extra_path` e pasta do Python do agente |
+### | `HOME` | `var/<agent_id>/works/ticket_<id>/exec` (também é o `cwd`) |
+### | `TMPDIR` | `var/<agent_id>/works/ticket_<id>/exec/tmp` |
+### | `LANG` e `LC_ALL` | Locale configurado no agente (no `3067`: `en_US.utf8`) |
+### | `TZ` | Herdado do daemon, se definido (ex.: `America/Sao_Paulo`) |
+### | `PYTHONDONTWRITEBYTECODE` | `1` |
+### | `PYTHONIOENCODING` | `utf-8` |
+### | `env_passthrough` do `config.ini` | Ex.: `ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG`, `LD_LIBRARY_PATH` (quando presentes no daemon e não bloqueadas) |
+### | `SSS_CONTEXT_FILE` | Caminho absoluto do arquivo `var/<agent_id>/works/ticket_<id>/sss_context.env` (`0600`) |
+### | `PADRAO_VALOR_RUN_CONEXAO_BD` e `SSS_ENVIRONMENT_CONNECTION` | `<user>/<password>@<dsn>` do ambiente (só quando há DSN + `[environment:<AMBIENTE>]` no `secrets.cfg`; mascaradas em logs) |
+### | `SSS_PARAM_<CÓDIGO>` | Apenas parâmetros marcados como sigilosos (`sensitive = 'Y'`), nunca gravados em disco nem passados em `argv` |
+
+### 2. Dentro do arquivo sss_context.env (lido via SSS_CONTEXT_FILE, permissão 0600)
+### Todos os metadados e diretórios não sigilosos ficam gravados em formato POSIX (CHAVE=valor com shlex.quote):
+### | Grupo | Variáveis |
+### | --- | --- |
+### | Ticket | `SSS_TICKET_ID`, `SSS_PARENT_TICKET_ID` (se reexecução), `SSS_EXECUTION_TYPE` (`MANUAL`/`AGENDADA`), `SSS_REQUESTED_BY`, `SSS_PRIORITY`, `SSS_STARTED_AT`, `SSS_SCHEDULED_AT`, `SSS_TIMEOUT_SECONDS` |
+### | Agendamento (só se agendada) | `SSS_SCHEDULE_ID`, `SSS_SCHEDULE_NAME`, `SSS_RECURRENCE` |
+### | Ambiente | `SSS_ENVIRONMENT`, `SSS_ENVIRONMENT_DESCRIPTION`, `SSS_ENVIRONMENT_DSN`, `SSS_ENVIRONMENT_USER` (sem senha) |
+### | Script | `SSS_SCRIPT_ID`, `SSS_SCRIPT_NAME`, `SSS_INTERPRETER`, `SSS_SCRIPT_FILE`, `SSS_SCRIPT_DIR`, `SSS_SCRIPT_LINK` (se o caminho cadastrado for symlink/relativo diferente do arquivo real) |
+### | Diretórios | `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>`, retido 365 dias), `SSS_OUTPUT_DIR` (coletado para a tela Saídas), `SSS_UPLOAD_DIRS` (lista `CODE1,CODE2`), `SSS_UPLOAD_<CODE>_DIR` (um por diretório ativo cadastrado em Diretórios de Upload) |
+### | Logs e Agente | `SSS_LOG_DIR`, `SSS_LOG_FILE`, `SSS_AGENT_ID`, `SSS_AGENT_HOST`, `SSS_PLATFORM` (`LINUX`/`UNIX`), `SSS_VERSION` |
+    
+
 
 #=========================================================================================
 ### Leitura de Contexto SSS (`SSS_CONTEXT_FILE`) e Segredos em Memoria (`os.environ`)
@@ -554,7 +596,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 ###    Metadados e diretorios (`SSS_TICKET_ID`, `SSS_REQUESTED_BY`, `SSS_ENVIRONMENT`,
 ###    `SSS_SCRIPT_FILE`, `SSS_LOG_DIR`, `SSS_OUTPUT_DIR`, `SSS_WORK_DIR`, `SSS_UPLOAD_DIRS`,
 ###    `SSS_UPLOAD_<CODE>_DIR`, `SSS_AGENT_ID`, etc.) sao carregados via `_load_sss_context()`,
-###    compativel com `python3 -I` sem depender de `PYTHONPATH`.
+###    compativel com `python3` padrão (`python_isolated = false`) e `python3 -I` sem depender de `PYTHONPATH`.
 ### 2. Segredos e credenciais exclusivamente em memoria (`os.environ`):
 ###    - `PADRAO_VALOR_RUN_CONEXAO_BD` / `SSS_ENVIRONMENT_CONNECTION` (mascaradas em logs)
 ###    - `SSS_PARAM_<CODIGO_MAIUSCULO>` para parametros marcados como `SENSITIVE = 'Y'`.
@@ -574,25 +616,43 @@ def _load_sss_context():
     return ctx
 
 
+def _upload_code_slug(name):
+    raw = str(name or '').strip()
+    if not raw:
+        return ''
+    stem = re.sub(r'\.[A-Za-z][A-Za-z0-9]{0,5}$', '', raw)
+    normalized = unicodedata.normalize('NFKD', stem)
+    ascii_text = ''.join(ch for ch in normalized if ord(ch) < 128).upper()
+    return re.sub(r'[^A-Z0-9_]+', '_', ascii_text).strip('_')
+
+
+def _resolve_upload_input_dir(ctx, base_name):
+    candidates = []
+    for raw_name in (ctx.get('SSS_SCRIPT_NAME'), base_name):
+        slug = _upload_code_slug(raw_name)
+        if not slug:
+            continue
+        candidates.append('SSS_UPLOAD_SSS_ENTRADA_{}_DIR'.format(slug))
+        candidates.append('SSS_UPLOAD_{}_DIR'.format(slug))
+    for key in candidates:
+        value = ctx.get(key)
+        if value:
+            return value
+    return ''
+
+
 _SSS_CTX = _load_sss_context()
 SSS_LOG_DIR = _SSS_CTX.get('SSS_LOG_DIR')
 SSS_WORK_DIR = _SSS_CTX.get('SSS_WORK_DIR')
-SSS_UPLOAD_DIRS = _SSS_CTX.get('SSS_UPLOAD_DIRS', '')
-PADRAO_VALOR_RUN_CONEXAO_BD = os.getenv('PADRAO_VALOR_RUN_CONEXAO_BD')
+SSS_OUTPUT_DIR = _SSS_CTX.get('SSS_OUTPUT_DIR')
+SSS_UPLOAD_DIRS = _SSS_CTX.get('SSS_UPLOAD_DIRS')
+SSS_UPLOAD_CODE_DIR = _resolve_upload_input_dir(_SSS_CTX, NOME_BASE_SCRIPT)
+PADRAO_VALOR_RUN_CONEXAO_BD = (
+    os.environ.get("SSS_ENVIRONMENT_CONNECTION")
+    or os.environ.get("PADRAO_VALOR_RUN_CONEXAO_BD")
+)
 #=========================================================================================
 
-
-# Diretórios padrão do executor e dos arquivos de entrada e saída.
-NOME_BASE_SCRIPT: str = os.path.splitext(os.path.basename(__file__))[0]
-DIRETORIO_SCRIPT: str = os.path.dirname(os.path.abspath(__file__))
-DIRETORIO_PADRAO: str = DIRETORIO_SCRIPT
-DIRETORIO_RAIZ: str = os.path.dirname(os.path.dirname(DIRETORIO_PADRAO))
-DATA_SISTEMA: str = str(datetime.datetime.now().strftime('%Y%m%d')).strip()
-HORA_SISTEMA: str = str(datetime.datetime.now().strftime('%H%M%S')).strip()
-
-DIRETORIO_LOG: str = os.path.join(DIRETORIO_RAIZ, 'log', NOME_BASE_SCRIPT)
-DIRETORIO_GERACAO_ARQUIVOS: str = os.path.join(DIRETORIO_RAIZ, 'saidas', 'geral', NOME_BASE_SCRIPT)
-DIR_ENTRADA: str = os.path.join(DIRETORIO_RAIZ, 'entradas', NOME_BASE_SCRIPT)
 
 
 STRING_CONEXAO_SUGERIDO: str = ''
@@ -621,6 +681,7 @@ if os.path.isdir(DIRETORIO_RAIZ):
             log.gerar_log_em_arquivo = True
             configuracoes.cnx_sql_charset = 'iso-8859-1'
             DIRETORIO_GERACAO_ARQUIVOS = configuracoes.dir_geracao_arquivos
+            DIRETORIO_RELATORIO = DIRETORIO_GERACAO_ARQUIVOS
             DIR_ENTRADA = configuracoes.dir_entrada
             STRING_CONEXAO_SUGERIDO = configuracoes.string_conexao_sugerido
             DIRETORIO_LOG = configuracoes.dir_log
@@ -632,13 +693,25 @@ if os.path.isdir(DIRETORIO_RAIZ):
         except Exception as error:
             print(f"ERRO Exception >> {str(error)}")
 if not IMPORTA_BIBLITECA_PADRAO:
-    if SSS_LOG_DIR:
-        DIRETORIO_LOG = SSS_LOG_DIR
-    if SSS_WORK_DIR:
-        DIRETORIO_GERACAO_ARQUIVOS = SSS_WORK_DIR
-    if PADRAO_VALOR_RUN_CONEXAO_BD:
-        STRING_CONEXAO_SUGERIDO = PADRAO_VALOR_RUN_CONEXAO_BD
-
+    if not SSS_LOG_DIR or not SSS_WORK_DIR or not PADRAO_VALOR_RUN_CONEXAO_BD or not SSS_OUTPUT_DIR or not SSS_UPLOAD_CODE_DIR:
+        msg_erro = (
+            'ERRO: não foi possível determinar todos os parâmetros necessários.\n'
+            'Valores atuais: SSS_LOG_DIR={}, SSS_WORK_DIR={}, '
+            'PADRAO_VALOR_RUN_CONEXAO_BD={}, SSS_OUTPUT_DIR={}, '
+            'SSS_UPLOAD_CODE_DIR={}\n'
+        ).format(
+            SSS_LOG_DIR, SSS_WORK_DIR, PADRAO_VALOR_RUN_CONEXAO_BD,
+            SSS_OUTPUT_DIR, SSS_UPLOAD_CODE_DIR,
+        )
+        sys.stderr.write(msg_erro)
+        print(msg_erro)
+        exit(1)
+    DIRETORIO_LOG = SSS_LOG_DIR
+    DIRETORIO_GERACAO_ARQUIVOS = SSS_WORK_DIR
+    DIRETORIO_RELATORIO = SSS_OUTPUT_DIR
+    DIR_ENTRADA = SSS_UPLOAD_CODE_DIR
+    STRING_CONEXAO_SUGERIDO = PADRAO_VALOR_RUN_CONEXAO_BD
+    
 _logger = logging.getLogger(NOME_BASE_SCRIPT)
 _logger.setLevel(logging.INFO)
 _logger.propagate = False
@@ -806,6 +879,7 @@ class Configuracoes:
                 if (os.path.isfile(os.path.join(self.diretorio_pys, f))
                 and str(f).strip().lower().endswith('.py')
                 and (prefixo is None or str(f).strip().lower().startswith(str(prefixo).strip().lower()))
+                and str(f).strip().lower() != str(os.path.basename(__file__)).strip().lower()
                 )
                 ]
         
