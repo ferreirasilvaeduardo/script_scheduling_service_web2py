@@ -8,13 +8,15 @@ reverificadas pelo repositorio na mesma operacao. Nao importa gluon.
 import collections
 import hashlib
 import json
+import os
 import re
 import threading
+import unicodedata
 
 from sss.services import admin_crud
 from sss.core import params_compiler
 from sss.config import log_paths
-from sss.platform import path_guard
+from sss.platform import path_guard, upload_area
 from sss.services import schedules_service
 from sss.ui import ui_helpers
 from sss.services.admin_crud import GENERAL_FIELD, OperationDenied
@@ -51,6 +53,10 @@ _RE_ID = re.compile(r"[0-9]{1,10}")
 _RE_INTEGER = re.compile(r"[0-9]{1,7}")
 _RE_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _RE_FILTER = re.compile(r"[^\x00-\x1f\x7f<>]{1,60}")
+_RE_SCRIPT_EXT = re.compile(r"\.[A-Za-z][A-Za-z0-9]{0,5}$")
+_RE_NON_UPLOAD_IDENT = re.compile(r"[^A-Z0-9_]+")
+UPLOAD_DIR_PREFIX = "SSS_ENTRADA_"
+UPLOAD_NAME_MAX = 80
 
 PATH_MESSAGES = {
     Code.RELATIVE_PATH: u"Informe o caminho completo do arquivo, começando por / (ex.: /opt/automacoes/scripts/carga.py).",
@@ -72,6 +78,10 @@ MSG_QUEUED_CHANGED = (u"Atenção: %d ticket(s) na fila (%s%s) foram criados com
 _QUEUED_IDS = 10
 MSG_NAME_REQUIRED = u"Informe o nome do script."
 MSG_NAME_DUPLICATE = u"Já existe um script com este nome."
+MSG_UPLOAD_DIR_EXISTS = (
+    u"Já existe um diretório de Upload cadastrado com o mesmo nome do script (%s). "
+    u"Escolha outro nome ou ajuste o diretório existente."
+)
 MSG_CONTROL_CHARS = u"O campo contém caracteres de controle não permitidos."
 MSG_PATH_REQUIRED = u"Informe o caminho completo do arquivo do script."
 MSG_NAME_RESERVED = u"Este nome é reservado pelo sistema. Escolha outro."
@@ -108,6 +118,20 @@ def _id(value):
     if value is None or not _RE_ID.fullmatch(value) or int(value) < 1:
         return None
     return int(value)
+
+
+def script_upload_code(script_name):
+    """Deriva o CODE de tbsss_upload_dirs para o script: SSS_ENTRADA_<NOME_SEM_EXTENSAO>."""
+    raw = str(script_name or "").strip()
+    if not raw:
+        return None
+    stem = _RE_SCRIPT_EXT.sub("", raw)
+    normalized = unicodedata.normalize("NFKD", stem)
+    ascii_text = "".join(ch for ch in normalized if ord(ch) < 128).upper()
+    slug = _RE_NON_UPLOAD_IDENT.sub("_", ascii_text).strip("_")
+    if not slug:
+        return None
+    return UPLOAD_DIR_PREFIX + slug
 
 
 def msg_named_without_flag(codes):
@@ -160,7 +184,8 @@ def _links_version(links, mapping):
 class AdminScriptsService(object):
     """Regras do cadastro de scripts com repositorios, configuracao do agente, relogio e log injetados."""
 
-    def __init__(self, catalog, schedules, log, clock, rules=None, tickets=None, rbac=None):
+    def __init__(self, catalog, schedules, log, clock, rules=None, tickets=None, rbac=None,
+                 upload_dirs=None, shared_base_dir=None):
         self._catalog = catalog
         self._schedules = schedules
         self._log = log
@@ -169,6 +194,8 @@ class AdminScriptsService(object):
         self._rules = rules
         self._tickets = tickets
         self._rbac = rbac
+        self._upload_dirs = upload_dirs
+        self._shared_base_dir = shared_base_dir
 
     def _get(self, script_id):
         sid = _id(script_id)
@@ -460,6 +487,112 @@ class AdminScriptsService(object):
                        ctx.get("login"), script_id, u", ".join(diff_parts),
                        extra={"action": "UPDATE"})
 
+    def _ensure_upload_folder(self, code):
+        """Garante a subpasta fisica em shared_base_dir/<code_lower> para o script."""
+        base = upload_area.ensure_base_dir(self._shared_base_dir)
+        folder_path = os.path.normpath(os.path.join(base, code.lower()))
+        if not os.path.isdir(folder_path):
+            os.makedirs(folder_path, 0o750, exist_ok=True)
+        return folder_path
+
+    def _check_upload_dir_conflict(self, script_name, errors, current_name=None):
+        """Bloqueia cadastro ou renomeacao quando ja existe diretorio com mesmo CODE."""
+        if self._upload_dirs is None or not script_name or "name" in errors:
+            return
+        new_code = script_upload_code(script_name)
+        if not new_code:
+            return
+        old_code = script_upload_code(current_name) if current_name else None
+        if old_code is not None and new_code == old_code:
+            return
+        if self._upload_dirs.get_by_code(new_code) is not None:
+            errors["name"] = MSG_UPLOAD_DIR_EXISTS % new_code
+
+    def _sync_upload_dir(self, ctx, ip, script_name, active="Y", previous_name=None):
+        """Cria o diretorio de Upload do script (se ausente) e desativa o anterior em renomeacao."""
+        if self._upload_dirs is None or not self._shared_base_dir:
+            return
+        code = script_upload_code(script_name)
+        if not code:
+            return
+        existing = self._upload_dirs.get_by_code(code)
+        if existing is None:
+            folder_path = self._ensure_upload_folder(code)
+            display_name = (u"Entrada - %s" % script_name)[:UPLOAD_NAME_MAX]
+            payload = {
+                "code": code,
+                "name": display_name,
+                "path": folder_path,
+                "allow_upload": "Y",
+                "allow_download": "Y",
+                "allow_delete": "N",
+                "active": active,
+            }
+            detail = (
+                u"Diretorio de Upload %s criado automaticamente para o script %s (path=%s)"
+                % (code, script_name, folder_path)
+            )
+            audit = admin_crud.audit_entry(ctx, ip, "CREATE", detail[:1000])
+            self._upload_dirs.insert(payload, audit=audit)
+            self._log.info("diretorio de upload criado automaticamente (login=%s script=%s code=%s)",
+                           ctx.get("login"), script_name, code, extra={"action": "CREATE"})
+        if previous_name:
+            old_code = script_upload_code(previous_name)
+            if old_code and old_code != code:
+                old_row = self._upload_dirs.get_by_code(old_code)
+                if old_row is not None and old_row.get("active") == "Y":
+                    detail_old = (
+                        u"Diretorio de Upload %s desativado automaticamente apos renomeacao "
+                        u"do script %s para %s" % (old_code, previous_name, script_name)
+                    )
+                    audit_old = admin_crud.audit_entry(ctx, ip, "DEACTIVATE", detail_old[:1000])
+                    self._upload_dirs.update(old_row["id"], {"active": "N"}, audit=audit_old)
+                    self._log.info(
+                        "diretorio de upload desativado em renomeacao (login=%s code=%s)",
+                        ctx.get("login"), old_code, extra={"action": "DEACTIVATE"},
+                    )
+
+    def _sync_upload_dir_active(self, ctx, ip, script_name, new_active):
+        """Desativa ou reativa o diretorio de Upload vinculado ao script."""
+        if self._upload_dirs is None:
+            return
+        code = script_upload_code(script_name)
+        if not code:
+            return
+        existing = self._upload_dirs.get_by_code(code)
+        if new_active == "N":
+            if existing is not None and existing.get("active") == "Y":
+                detail = (
+                    u"Diretorio de Upload %s desativado automaticamente junto com o script %s"
+                    % (code, script_name)
+                )
+                audit = admin_crud.audit_entry(ctx, ip, "DEACTIVATE", detail[:1000])
+                self._upload_dirs.update(existing["id"], {"active": "N"}, audit=audit)
+                self._log.info(
+                    "diretorio de upload desativado junto com script (login=%s script=%s code=%s)",
+                    ctx.get("login"), script_name, code, extra={"action": "DEACTIVATE"},
+                )
+        elif new_active == "Y":
+            if existing is not None and existing.get("active") == "N":
+                if (
+                    existing.get("path")
+                    and not os.path.isdir(existing["path"])
+                    and upload_area.is_safe_target(existing["path"])
+                ):
+                    os.makedirs(existing["path"], 0o750, exist_ok=True)
+                detail = (
+                    u"Diretorio de Upload %s reativado automaticamente junto com o script %s"
+                    % (code, script_name)
+                )
+                audit = admin_crud.audit_entry(ctx, ip, "UPDATE", detail[:1000])
+                self._upload_dirs.update(existing["id"], {"active": "Y"}, audit=audit)
+                self._log.info(
+                    "diretorio de upload reativado junto com script (login=%s script=%s code=%s)",
+                    ctx.get("login"), script_name, code, extra={"action": "UPDATE"},
+                )
+            elif existing is None and self._shared_base_dir:
+                self._sync_upload_dir(ctx, ip, script_name, active="Y")
+
     def save(self, ctx, ip, script_id, data, profile_ids=None, environment_ids=None,
              links_json=None, parameters_version=None):
         """Inclui ou altera um script. Retorna (id, erros, aviso). Lanca RepoNotFound e AccessDenied."""
@@ -468,6 +601,9 @@ class AdminScriptsService(object):
         current = None if script_id in (None, "") else self._get(script_id)
         reg = self._validate(data, errors, current)
         self.validate_path(reg["path_file"], errors)
+        self._check_upload_dir_conflict(
+            reg["name"], errors, current_name=current["name"] if current is not None else None
+        )
         warning = None
 
         final_links = None
@@ -494,6 +630,7 @@ class AdminScriptsService(object):
                 return None, errors, None
             self._log.info("script incluido (login=%s script=%s)", ctx.get("login"), created["name"],
                            extra={"action": "CREATE"})
+            self._sync_upload_dir(ctx, ip, created["name"], active="Y")
             self._save_profiles_link(ctx, ip, created["id"], profile_ids)
             self._save_environments_link(ctx, ip, created["id"], environment_ids)
             if final_links:
@@ -536,6 +673,9 @@ class AdminScriptsService(object):
                            extra={"action": "UPDATE"})
             if changes["path_file"] != current["path_file"] or changes["interpreter"] != current["interpreter"]:
                 warning = self.queued_warning(current["id"])
+        self._sync_upload_dir(
+            ctx, ip, reg["name"], active=current["active"], previous_name=current["name"]
+        )
         self._save_profiles_link(ctx, ip, current["id"], profile_ids)
         self._save_environments_link(ctx, ip, current["id"], environment_ids)
 
@@ -620,6 +760,7 @@ class AdminScriptsService(object):
                                                   audit=admin_crud.audit_entry(ctx, ip, action, detail))
         self._log.info("script %s (login=%s script=%s)", "desativado" if new_active == "N" else "reativado",
                        ctx.get("login"), current["name"], extra={"action": action})
+        self._sync_upload_dir_active(ctx, ip, current["name"], new_active)
         return changed
 
     # ------------------------------------------------------------ homologacao
@@ -877,6 +1018,8 @@ def _service():
                 rules=schedules_service._service(),
                 tickets=tickets,
                 rbac=factory.get("rbac"),
+                upload_dirs=factory.get("upload_dirs"),
+                shared_base_dir=cfg.storage.shared_base_dir,
             )
         return _default
 

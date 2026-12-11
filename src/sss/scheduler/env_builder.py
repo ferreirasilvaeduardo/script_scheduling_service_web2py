@@ -31,7 +31,7 @@ UPLOAD_DIRS_VAR = "SSS_UPLOAD_DIRS"
 _DATE_FMT = "%Y-%m-%d %H:%M:%S"
 PLATFORMS = ("LINUX", "UNIX")
 _RE_ENV_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_RE_UPLOAD_CODE = re.compile(r"[A-Z][A-Z0-9_]{1,29}")
+_RE_UPLOAD_CODE = re.compile(r"[A-Z][A-Z0-9_]{1,499}")
 _FORBIDDEN_TEXT_CHARS = ("\x00", "\n", "\r")
 
 

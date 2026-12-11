@@ -272,15 +272,18 @@ class TestEnvBuilder(unittest.TestCase):
         self.assertFalse([k for k in ctx if k.startswith("SSS_PARAM_")])
 
     def test_upload_dirs_fase2_e_format_context(self):
+        long_code = "SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO_COMPLETO"
         with self.assertLogs("sss_scheduler", "WARNING"):
             _env, ctx = self.build(upload_dirs={
                 "CARGA_FISCAL": "/mnt/shared/fin $2026 'a' \"b\"",
                 "TABELAS_NGIN": "/mnt/shared/ngin",
+                long_code: "/mnt/shared/contar",
                 "VAZIO": "  ",
             })
         self.assertEqual(ctx["SSS_UPLOAD_CARGA_FISCAL_DIR"], "/mnt/shared/fin $2026 'a' \"b\"")
         self.assertEqual(ctx["SSS_UPLOAD_TABELAS_NGIN_DIR"], "/mnt/shared/ngin")
-        self.assertEqual(ctx["SSS_UPLOAD_DIRS"], "CARGA_FISCAL,TABELAS_NGIN")
+        self.assertEqual(ctx["SSS_UPLOAD_%s_DIR" % long_code], "/mnt/shared/contar")
+        self.assertEqual(ctx["SSS_UPLOAD_DIRS"], "CARGA_FISCAL,%s,TABELAS_NGIN" % long_code)
         formatted = env_builder.format_context(ctx)
         self.assertTrue(formatted.endswith("\n"))
         parsed = {}

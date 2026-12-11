@@ -329,7 +329,7 @@ bin/
         posix.py              # spawn, sinais, identidade do processo, lock, locale e interpretadores
         ticket_files.py       # [CR-032 D7] pack e clean-output, num processo separado (§8.0)
       path_guard.py           # validação de interpretador e script (§8.5)
-      upload_area.py          # [Fase 2] operações POSIX em disco do módulo Upload (traversal, upload atômico, sem symlink)
+      upload_area.py          # [Fase 2] operações POSIX em disco do módulo Upload (traversal, upload atômico, symlinks seguros)
     persistence/              # [CR-022b4] conexão Oracle, DDL, contratos e as implementações Oracle e FAKE
       db_conn.py              # [F7.0/F7.2] seleção do driver (Thin → Thick → cx_Oracle), adaptador, binds, mapa de erros, pool, conexão dedicada do daemon
       ddl_builder.py          # [F7.1] DDL e seed Oracle 11gR2 a partir do registro de sql_ident
@@ -1096,20 +1096,21 @@ O topo do detalhe (`tickets/detail/<id>`) responde "o que está acontecendo?" an
   * navegação por subpastas (`?dir=<id>&subpath=...`), barra de **Breadcrumb** clicável no topo e botão **"Subir um nível"**;
   * **Nova Pasta** (`upload/mkdir`, POST com CSRF): habilitado quando `allow_upload = 'Y'`, validando nome seguro sem `/`, `\` ou `..`;
   * **Upload atômico em disco** (`upload/send`, POST multipart com CSRF): habilitado quando `allow_upload = 'Y'`, em streaming até `[storage] upload_max_size_mb` (padrão **15.360 MB / 15 GiB**; exige sessão logada para o limite grande, senão 10 MiB / 413). Grava em `.sss_upload_tmp.<uuid>` no mesmo filesystem (`O_EXCL | O_NOFOLLOW`) e promove via `os.replace()` apenas ao final; sobrescrita exige confirmação explícita (`replace=1`);
-  * **Download** (`upload/download` e `upload/download_zip`, GET): habilitado quando `allow_download = 'Y'`, permitindo download individual de arquivos (`O_NOFOLLOW`) e download compactado `.zip` em streaming de subpastas;
-  * **Exclusão** (`upload/delete`, POST com CSRF): habilitado quando `allow_delete = 'Y'`, com modal de confirmação visual (nunca permite excluir o diretório raiz).
-* **Segurança (`src/sss/platform/upload_area.py`):** todo `subpath` é validado via `os.path.realpath` + `os.path.commonpath` garantindo permanência estrita dentro do `path` cadastrado; links simbólicos e arquivos `.sss_upload_tmp.*` são bloqueados/ignorados.
+  * **Download** (`upload/download` e `upload/download_zip`, GET): habilitado quando `allow_download = 'Y'`, permitindo download individual de arquivos (seguindo symlinks seguros após validação do caminho real) e download compactado `.zip` em streaming de subpastas (com proteção contra ciclos de symlinks por `st_dev`/`st_ino`);
+  * **Exclusão** (`upload/delete`, POST com CSRF): habilitado quando `allow_delete = 'Y'`, com modal de confirmação visual (nunca permite excluir o diretório raiz; ao excluir um symlink de arquivo ou diretório, remove **apenas o link** via `os.unlink()`, preservando o alvo real).
+* **Segurança (`src/sss/platform/upload_area.py`):** todo `subpath` bloqueia `..`, `\`, caracteres de controle e profundidade > 20; symlinks existentes em disco (para diretórios ou arquivos, inclusive externos à raiz) são seguidos desde que o destino real (`os.path.realpath`) não caia em `/` nem em diretórios sensíveis do SO (`SYSTEM_DIRS`) ou internos do SSS (`APP_DIR`, `instance/`, `src/`, `bin/`, `scripts/`, `.git/`); links quebrados e arquivos `.sss_upload_tmp.*` são ignorados.
 * **Auditoria:** `UPLOAD_FILE` (novo ou sobrescrita + sha256), `UPLOAD_MKDIR`, `UPLOAD_DOWNLOAD` e `UPLOAD_DELETE` na tabela `tbsss_audit` (`entity = 'tbsss_upload_dirs'`, `entity_id = dir_id`, §4.4).
 
 ### 5.11 Cadastro Administrativo de Diretórios de Upload (Fase 2)
 
 **Diretórios de Upload** (`admin_upload_dirs/index`, item "Diretórios de Upload" do menu Administração, exige `MANAGE_UPLOAD_DIRS`): CRUD administrativo de `tbsss_upload_dirs`, seguindo o padrão `docs/ADMIN_CRUD_PATTERN.md`.
 
-* **Campos:** `code` (identificador POSIX `^[A-Z][A-Z0-9_]{1,29}$`, ex.: `CARGA_FISCAL`, único), `name` (até 80 caracteres), `path` (até 500 caracteres), `allow_upload` (`Y`/`N`), `allow_download` (`Y`/`N`), `allow_delete` (`Y`/`N`) e `active` (`Y`/`N`).
+* **Campos:** `code` (identificador POSIX `^[A-Z][A-Z0-9_]{1,499}$`, até 500 caracteres, ex.: `CARGA_FISCAL` ou `SSS_ENTRADA_EXECUTOR_SCRIPTS`, único), `name` (até 80 caracteres), `path` (até 500 caracteres), `allow_upload` (`Y`/`N`), `allow_download` (`Y`/`N`), `allow_delete` (`Y`/`N`) e `active` (`Y`/`N`).
 * **Resolução de `path`:** aceita caminho absoluto ou relativo; quando relativo, é resolvido contra `[storage] shared_base_dir` (padrão `var/shared`, criando a base se necessário).
 * **Validação obrigatória ao salvar:**
-  1. verifica existência física no disco (`os.path.isdir`), recusando com mensagem clara se a pasta ainda não existir;
+  1. verifica existência física no disco (`os.path.isdir`, aceitando symlink para diretório válido) e recusa caminhos restritos do SO ou internos do SSS (`FORBIDDEN`);
   2. verifica permissões do usuário de SO (`os.access`: `R_OK | X_OK` sempre, e `W_OK` quando `allow_upload = 'Y'` ou `allow_delete = 'Y'`);
+* **Criação e ciclo de vida automático por script (`admin_scripts_service.py`):** ao cadastrar ou alterar um script, o SSS gera automaticamente o registro `SSS_ENTRADA_<NOME_SCRIPT_SEM_EXT>` (criando a subpasta em `shared_base_dir/<code_lower>` com `allow_upload='Y'`, `allow_download='Y'`, `allow_delete='N'`). Se já existir um diretório cadastrado com o mesmo código no momento do cadastro (ou de renomeação), a operação é bloqueada com aviso no campo `Nome`. Ao desativar ou reativar um script, o diretório correspondente é desativado ou reativado automaticamente.
   3. valida o formato de `code` e a concorrência otimista (`version`).
 * **Auditoria:** `CREATE`, `UPDATE` e `DEACTIVATE` em `tbsss_audit` (`entity = 'tbsss_upload_dirs'`).
 
@@ -2713,10 +2714,10 @@ END;
 ### 19. `tbsss_upload_dirs` (Fase 2)
 * PK `pk_tbsss_upload_dirs` · UK `uk_tbsss_upl_code (code)`
 * IX `ix_tbsss_upl_active (active, code)` (leitura rápida de diretórios ativos pelo Explorer e pelo agente)
-* CK: `ck_tbsss_upl_code (REGEXP_LIKE(code, '^[A-Z][A-Z0-9_]{1,29}$'))`, `ck_tbsss_upl_upl (allow_upload IN ('Y','N'))`, `ck_tbsss_upl_dnl (allow_download IN ('Y','N'))`, `ck_tbsss_upl_del (allow_delete IN ('Y','N'))`, `ck_tbsss_upl_act (active IN ('Y','N'))` e `ck_tbsss_upl_upd` (colunas de registro, CR-006)
+* CK: `ck_tbsss_upl_code (REGEXP_LIKE(code, '^[A-Z][A-Z0-9_]+$') AND LENGTH(code) <= 500)`, `ck_tbsss_upl_upl (allow_upload IN ('Y','N'))`, `ck_tbsss_upl_dnl (allow_download IN ('Y','N'))`, `ck_tbsss_upl_del (allow_delete IN ('Y','N'))`, `ck_tbsss_upl_act (active IN ('Y','N'))` e `ck_tbsss_upl_upd` (colunas de registro, CR-006)
 * **Colunas:**
   * `id`
-  * `code VARCHAR2(30 CHAR) NOT NULL` (identificador POSIX usado em `SSS_UPLOAD_<CODE>_DIR`)
+  * `code VARCHAR2(500 CHAR) NOT NULL` (identificador POSIX usado em `SSS_UPLOAD_<CODE>_DIR`)
   * `name VARCHAR2(80 CHAR) NOT NULL` (nome de exibição no Explorer)
   * `path VARCHAR2(500 CHAR) NOT NULL` (caminho físico no servidor, sem BLOB e sem vínculo por script)
   * `allow_upload CHAR(1) DEFAULT 'Y' NOT NULL`

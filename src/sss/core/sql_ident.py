@@ -808,7 +808,7 @@ def _build_table_registry():
         ('rotulo', 'Diretorios de Upload'),
         ('colunas', OrderedDict([
             ('id', {'name': 'id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
-            ('code', {'name': 'code', 'tipo': 'VARCHAR2(30 CHAR)', 'not_null': True, 'default': None}),
+            ('code', {'name': 'code', 'tipo': 'VARCHAR2(500 CHAR)', 'not_null': True, 'default': None}),
             ('name', {'name': 'name', 'tipo': 'VARCHAR2(80 CHAR)', 'not_null': True, 'default': None}),
             ('path', {'name': 'path', 'tipo': 'VARCHAR2(500 CHAR)', 'not_null': True, 'default': None}),
             ('allow_upload', {'name': 'allow_upload', 'tipo': 'CHAR(1)', 'not_null': True, 'default': "'Y'"}),
@@ -823,7 +823,8 @@ def _build_table_registry():
         ])),
         ('fks', OrderedDict()),
         ('cks', OrderedDict([
-            ('code', {'sufixo': 'code', 'expr': "REGEXP_LIKE(code, '^[A-Z][A-Z0-9_]{1,29}$')"}),
+            ('code', {'sufixo': 'code',
+                      'expr': "REGEXP_LIKE(code, '^[A-Z][A-Z0-9_]+$') AND LENGTH(code) <= 500"}),
             ('upl', {'sufixo': 'upl', 'expr': "allow_upload IN ('Y', 'N')"}),
             ('dnl', {'sufixo': 'dnl', 'expr': "allow_download IN ('Y', 'N')"}),
             ('del', {'sufixo': 'del', 'expr': "allow_delete IN ('Y', 'N')"}),

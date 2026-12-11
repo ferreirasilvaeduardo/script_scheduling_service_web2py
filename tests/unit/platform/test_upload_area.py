@@ -28,12 +28,21 @@ class TestUploadArea(unittest.TestCase):
                     pass
         shutil.rmtree(self.root, ignore_errors=True)
 
-    def test_validate_dir_existencia_e_permissoes(self) -> None:
+    def test_validate_dir_existencia_seguranca_e_permissoes(self) -> None:
         self.assertIsNone(upload_area.validate_dir(self.area, need_write=True))
         self.assertEqual(
             upload_area.validate_dir(os.path.join(self.root, "inexistente"), need_write=False),
             "NOT_FOUND",
         )
+        self.assertEqual(upload_area.validate_dir("/etc", need_write=False), "FORBIDDEN")
+        link_etc = os.path.join(self.root, "link_etc")
+        os.symlink("/etc", link_etc)
+        self.assertEqual(upload_area.validate_dir(link_etc, need_write=False), "FORBIDDEN")
+
+        link_valid = os.path.join(self.root, "link_valido")
+        os.symlink(self.area, link_valid)
+        self.assertIsNone(upload_area.validate_dir(link_valid, need_write=True))
+
         if os.geteuid() != 0:
             ro = os.path.join(self.root, "somente_leitura")
             os.mkdir(ro, 0o550)
@@ -53,19 +62,28 @@ class TestUploadArea(unittest.TestCase):
             with self.assertRaises(upload_area.AreaError):
                 upload_area.normalize_subpath(bad_sub)
 
-    def test_resolve_target_bloqueia_symlink_e_traversal(self) -> None:
+    def test_resolve_target_permite_symlink_seguro_e_bloqueia_traversal_e_restritos(self) -> None:
         outside = os.path.join(self.root, "fora")
         os.mkdir(outside, 0o750)
         os.symlink(outside, os.path.join(self.area, "atalho"))
-        with self.assertRaises(upload_area.AreaError):
-            upload_area.resolve_target(self.area, "atalho")
+        os.symlink("/etc", os.path.join(self.area, "link_sistema"))
+        os.symlink(os.path.join(upload_area.APP_DIR, "src"), os.path.join(self.area, "link_app"))
+
+        target_link, parts_link = upload_area.resolve_target(self.area, "atalho")
+        self.assertEqual(target_link, os.path.realpath(outside))
+        self.assertEqual(parts_link, ("atalho",))
+
         with self.assertRaises(upload_area.AreaError):
             upload_area.resolve_target(self.area, "../fora")
+        with self.assertRaises(upload_area.AreaError):
+            upload_area.resolve_target(self.area, "link_sistema")
+        with self.assertRaises(upload_area.AreaError):
+            upload_area.resolve_target(self.area, "link_app")
         target, parts = upload_area.resolve_target(self.area, "")
         self.assertEqual(target, os.path.realpath(self.area))
         self.assertEqual(parts, ())
 
-    def test_create_folder_list_dir_e_ignora_tmp_e_symlinks(self) -> None:
+    def test_create_folder_list_dir_com_symlinks_seguros_e_filtros(self) -> None:
         upload_area.create_folder(self.area, "", "sub1")
         with self.assertRaises(upload_area.FileExists):
             upload_area.create_folder(self.area, "", "sub1")
@@ -73,10 +91,81 @@ class TestUploadArea(unittest.TestCase):
             handle.write(b"abc")
         with open(os.path.join(self.area, ".sss_upload_tmp.1234"), "wb") as handle:
             handle.write(b"tmp")
-        os.symlink(os.path.join(self.area, "a.txt"), os.path.join(self.area, "link.txt"))
+        outside_dir = os.path.join(self.root, "negocio_ext")
+        os.mkdir(outside_dir, 0o750)
+        outside_file = os.path.join(outside_dir, "remessa.csv")
+        with open(outside_file, "wb") as handle:
+            handle.write(b"12345")
+        os.symlink(outside_dir, os.path.join(self.area, "link_dir"))
+        os.symlink(outside_file, os.path.join(self.area, "link.txt"))
+        os.symlink(os.path.join(self.root, "nao_existe"), os.path.join(self.area, "quebrado"))
+        os.symlink("/etc", os.path.join(self.area, "etc_link"))
+        os.symlink("/etc/hosts", os.path.join(self.area, "hosts_link"))
+
         folders, files = upload_area.list_dir(self.area, "")
-        self.assertEqual([e.name for e in folders], ["sub1"])
-        self.assertEqual([(e.name, e.size) for e in files], [("a.txt", 3)])
+        self.assertEqual([e.name for e in folders], ["link_dir", "sub1"])
+        self.assertEqual([(e.name, e.size) for e in files], [("a.txt", 3), ("link.txt", 5)])
+
+    def test_symlinks_diretorio_e_arquivo_operacoes_e_exclusao_segura(self) -> None:
+        outside_dir = os.path.join(self.root, "externo_negocio")
+        os.mkdir(outside_dir, 0o750)
+        outside_file = os.path.join(self.root, "original.txt")
+        with open(outside_file, "wb") as handle:
+            handle.write(b"conteudo-externo")
+        os.symlink(outside_dir, os.path.join(self.area, "remessas"))
+        os.symlink(outside_file, os.path.join(self.area, "atalho.txt"))
+        # Link circular dentro do diretorio symlink nao pode gerar loop em tree_files.
+        os.symlink(outside_dir, os.path.join(outside_dir, "loop"))
+
+        upload_area.create_folder(self.area, "remessas", "lote1")
+        self.assertTrue(os.path.isdir(os.path.join(outside_dir, "lote1")))
+
+        upload_area.write_file(
+            self.area, "remessas/lote1", "arq.csv", io.BytesIO(b"ok"), 1024, replace=False
+        )
+        handle, size = upload_area.open_file(self.area, "remessas/lote1", "arq.csv")
+        with handle:
+            self.assertEqual((size, handle.read()), (2, b"ok"))
+
+        # Leitura de symlink de arquivo externo
+        f_handle, f_size = upload_area.open_file(self.area, "", "atalho.txt")
+        with f_handle:
+            self.assertEqual((f_size, f_handle.read()), (16, b"conteudo-externo"))
+
+        # Symlink para /etc/hosts bloqueado no open_file
+        os.symlink("/etc/hosts", os.path.join(self.area, "proibido.txt"))
+        with self.assertRaises(upload_area.AreaError):
+            upload_area.open_file(self.area, "", "proibido.txt")
+
+        # tree_files segue links de diretorio e arquivo e ignora ciclo + proibido
+        rels = sorted(rel for _full, rel in upload_area.tree_files(self.area, ""))
+        self.assertEqual(rels, ["atalho.txt", "remessas/lote1/arq.csv"])
+
+        # Sobrescrever symlink de arquivo substitui o link sem alterar o original externo
+        with self.assertRaises(upload_area.FileExists):
+            upload_area.write_file(
+                self.area, "", "atalho.txt", io.BytesIO(b"novo"), 1024, replace=False
+            )
+        upload_area.write_file(
+            self.area, "", "atalho.txt", io.BytesIO(b"novo"), 1024, replace=True
+        )
+        self.assertFalse(os.path.islink(os.path.join(self.area, "atalho.txt")))
+        with open(outside_file, "rb") as orig:
+            self.assertEqual(orig.read(), b"conteudo-externo")
+
+        # Excluir symlink de diretorio remove APENAS o link e preserva a pasta real
+        was_dir, removed_bytes = upload_area.delete_entry(self.area, "", "remessas")
+        self.assertTrue(was_dir)
+        self.assertEqual(removed_bytes, 0)
+        self.assertFalse(os.path.lexists(os.path.join(self.area, "remessas")))
+        self.assertTrue(os.path.isfile(os.path.join(outside_dir, "lote1", "arq.csv")))
+
+        # Excluir symlink de arquivo remove APENAS o link e preserva o arquivo real
+        os.symlink(outside_file, os.path.join(self.area, "atalho2.txt"))
+        was_dir_f, removed_f = upload_area.delete_entry(self.area, "", "atalho2.txt")
+        self.assertFalse(was_dir_f)
+        self.assertEqual(removed_f, 0)
+        self.assertTrue(os.path.isfile(outside_file))
 
     def test_write_file_atomico_sobrescrita_limite_e_limpeza_em_falha(self) -> None:
         size, digest, replaced = upload_area.write_file(

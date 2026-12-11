@@ -128,6 +128,37 @@ class TestRepoUploadDirsFake(unittest.TestCase):
                 actor="admin",
             )
 
+    def test_code_aceita_ate_500_caracteres_e_recusa_acima(self) -> None:
+        long_code = "SSS_ENTRADA_" + ("A" * 488)
+        self.assertEqual(len(long_code), 500)
+        created = self.repo.insert(
+            {
+                "code": long_code,
+                "name": "Codigo Longo",
+                "path": "/tmp/longo",
+                "allow_upload": "Y",
+                "allow_download": "Y",
+                "allow_delete": "N",
+                "active": "Y",
+            },
+            actor="admin",
+        )
+        self.assertEqual(created["code"], long_code)
+        with self.assertRaises(RepoViolation) as ctx_over:
+            self.repo.insert(
+                {
+                    "code": long_code + "B",
+                    "name": "Estoura",
+                    "path": "/tmp/estoura",
+                    "allow_upload": "Y",
+                    "allow_download": "Y",
+                    "allow_delete": "N",
+                    "active": "Y",
+                },
+                actor="admin",
+            )
+        self.assertEqual(ctx_over.exception.constraint, "ck_tbsss_upl_code")
+
 
 class TestRepoUploadDirsOracleStructure(unittest.TestCase):
     """Confere existencia da classe Oracle 11gR2 e conformidade do SQL no modulo."""

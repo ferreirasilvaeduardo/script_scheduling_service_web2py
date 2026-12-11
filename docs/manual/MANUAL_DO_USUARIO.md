@@ -313,7 +313,8 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos, al
 * **O que esperar na tela:**
   * Arquivos enviados aparecem imediatamente na listagem após a conclusão atômica.
   * Tentativas de enviar arquivo com nome já existente **sem** marcar substituição são bloqueadas (`409`), preservando o arquivo original.
-  * Tentativas de manipulação de caminho (`..` ou symlinks) são bloqueadas pela proteção contra *path traversal*.
+  * Tentativas de manipulação de caminho (`..` ou symlinks apontando para pastas do sistema operacional ou internas do SSS) são bloqueadas pela proteção contra *path traversal*. Symlinks válidos de diretórios e arquivos de negócio são suportados normalmente (ao excluir um symlink pela interface, apenas o link é removido, preservando os dados originais).
+  * Ao cadastrar ou alterar um script, o SSS cria automaticamente um diretório de Upload com o código `SSS_ENTRADA_<NOME_SCRIPT_SEM_EXT>` (bloqueando o cadastro caso já exista entrada com o mesmo código e desativando o diretório automaticamente quando o script for desativado).
   * Todas as operações ficam registradas na **Auditoria** (`UPLOAD_FILE`, `UPLOAD_MKDIR`, `UPLOAD_DOWNLOAD`, `UPLOAD_DELETE`) com usuário, `CODE` do diretório, `subpath`, nome do arquivo e tamanho.
 
 ---

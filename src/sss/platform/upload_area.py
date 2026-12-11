@@ -2,9 +2,10 @@
 """Operacoes POSIX em disco para o modulo Upload (Fase 2; sem BLOB no banco).
 
 So biblioteca padrao, Python 3.6.0+, mypy estrito e <= 99 colunas.
-Protege contra path traversal via os.path.realpath + os.path.commonpath, ignora symlinks
-e arquivos temporarios (.sss_upload_tmp.*) e publica uploads de forma atomica no mesmo
-filesystem via os.replace().
+Permite symlinks de diretorios e arquivos (inclusive destinos externos ao diretorio raiz)
+bloqueando caminhos sensiveis do SO e da aplicacao SSS, protege contra path traversal no
+subpath, ignora links quebrados e arquivos temporarios (.sss_upload_tmp.*) e publica uploads
+de forma atomica no mesmo filesystem via os.replace().
 """
 import hashlib
 import os
@@ -12,12 +13,18 @@ import re
 import shutil
 import stat
 import uuid
-from typing import BinaryIO, Iterator, List, NamedTuple, Optional, Tuple
+from typing import BinaryIO, Iterator, List, NamedTuple, Optional, Set, Tuple
+
+from sss.platform.os_platform.posix import SYSTEM_DIRS
 
 CHUNK_BYTES = 1048576
 TMP_PREFIX = ".sss_upload_tmp."
 MAX_SUBPATH_DEPTH = 20
 _RE_ENTRY_NAME = re.compile(r"^[^/\\\x00-\x1f\x7f]{1,255}$")
+APP_DIR = os.path.realpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
+)
+_APP_FORBIDDEN_SUBDIRS = ("instance", "src", "bin", "scripts", ".git")
 
 Entry = NamedTuple("Entry", [
     ("name", str),
@@ -28,7 +35,7 @@ Entry = NamedTuple("Entry", [
 
 
 class AreaError(Exception):
-    """Erro de caminho, traversal, symlink ou tipo invalido no diretorio de Upload."""
+    """Erro de caminho, traversal, destino restrito ou tipo invalido no diretorio de Upload."""
 
 
 class PathNotFound(AreaError):
@@ -51,6 +58,41 @@ class TooLarge(AreaError):
     """Arquivo excedeu o limite configurado (upload_max_size_mb)."""
 
 
+def _inside(path: str, folder: str) -> bool:
+    """True se path e a propria pasta ou esta abaixo dela (por componente)."""
+    try:
+        return os.path.commonpath([path, folder]) == folder
+    except ValueError:
+        return False
+
+
+def is_safe_target(path: str) -> bool:
+    """True se o caminho real fica fora de / e de pastas sensiveis do SO e do SSS."""
+    if not path:
+        return False
+    target = os.path.realpath(path)
+    if not target or target == "/" or target == APP_DIR:
+        return False
+    for sys_dir in SYSTEM_DIRS:
+        if _inside(target, sys_dir):
+            return False
+        real_sys = os.path.realpath(sys_dir)
+        if real_sys != sys_dir and _inside(target, real_sys):
+            return False
+    for sub in _APP_FORBIDDEN_SUBDIRS:
+        if _inside(target, os.path.join(APP_DIR, sub)):
+            return False
+    return True
+
+
+def _check_safe_target(path: str) -> str:
+    """Resolve os.path.realpath(path) e recusa destinos sensiveis do SO ou da aplicacao."""
+    target = os.path.realpath(path)
+    if not is_safe_target(target):
+        raise AreaError("destino em diretorio restrito do sistema ou da aplicacao")
+    return target
+
+
 def ensure_base_dir(path: str) -> str:
     """Garante a existencia do diretorio base shared_base_dir (0o750)."""
     if not os.path.exists(path):
@@ -59,12 +101,14 @@ def ensure_base_dir(path: str) -> str:
 
 
 def validate_dir(path: str, need_write: bool = False) -> Optional[str]:
-    """Valida existencia fisica (isdir) e permissoes SO (R_OK e W_OK opcional).
+    """Valida existencia fisica (isdir, aceita symlink), seguranca e permissoes SO.
 
-    Devolve None quando valido, ou codigo: 'NOT_FOUND', 'NO_READ', 'NO_WRITE'.
+    Devolve None quando valido, ou codigo: 'NOT_FOUND', 'FORBIDDEN', 'NO_READ', 'NO_WRITE'.
     """
     if not path or not os.path.isdir(path):
         return "NOT_FOUND"
+    if not is_safe_target(path):
+        return "FORBIDDEN"
     if not os.access(path, os.R_OK | os.X_OK):
         return "NO_READ"
     if need_write and not os.access(path, os.W_OK):
@@ -102,28 +146,25 @@ def normalize_subpath(subpath: Optional[str]) -> Tuple[str, ...]:
 
 
 def resolve_target(root: str, subpath: Optional[str] = None) -> Tuple[str, Tuple[str, ...]]:
-    """Resolve root/subpath via os.path.realpath, garantindo permanencia estrita em root."""
+    """Resolve root/subpath seguindo symlinks seguros, sem traversal nem pastas restritas."""
     if not root or not os.path.isdir(root):
         raise PathNotFound("diretorio raiz inexistente")
-    root_real = os.path.realpath(root)
+    root_real = _check_safe_target(root)
     parts = normalize_subpath(subpath)
     candidate = root_real
     for part in parts:
         candidate = os.path.join(candidate, part)
-        if os.path.islink(candidate):
-            raise AreaError("link simbolico nao permitido no caminho")
-    target_real = os.path.realpath(candidate)
-    try:
-        inside = os.path.commonpath([target_real, root_real]) == root_real
-    except ValueError:
-        inside = False
-    if not inside:
-        raise AreaError("tentativa de path traversal bloqueada")
+        _check_safe_target(candidate)
+    target_real = _check_safe_target(candidate)
     return target_real, parts
 
 
 def list_dir(root: str, subpath: Optional[str] = None) -> Tuple[List[Entry], List[Entry]]:
-    """Lista (subpastas, arquivos) regulares em root/subpath, sem symlinks nem temporarios."""
+    """Lista (subpastas, arquivos) em root/subpath, incluindo symlinks seguros.
+
+    Ignora arquivos temporarios (.sss_upload_tmp.*), links quebrados, ciclos e destinos
+    em pastas sensiveis do SO ou da aplicacao.
+    """
     target, _parts = resolve_target(root, subpath)
     if not os.path.isdir(target):
         raise PathNotFound("subpasta nao encontrada")
@@ -136,8 +177,10 @@ def list_dir(root: str, subpath: Optional[str] = None) -> Tuple[List[Entry], Lis
             continue
         full = os.path.join(target, name)
         try:
-            st = os.lstat(full)
+            st = os.stat(full)
         except OSError:
+            continue
+        if not is_safe_target(full):
             continue
         if stat.S_ISDIR(st.st_mode):
             folders.append(Entry(name, True, 0, st.st_mtime))
@@ -171,7 +214,9 @@ def write_file(
 ) -> Tuple[int, str, bool]:
     """Grava stream em .sss_upload_tmp.<uuid> e promove atomicamente com os.replace().
 
-    Retorna (bytes_escritos, sha256_hex, substituiu_existente).
+    Aceita gravar dentro de diretorios symlink; se o destino ja for um symlink de arquivo
+    e replace=True, substitui a entrada atomicamente pelo novo arquivo regular sem alterar
+    o destino externo original. Retorna (bytes_escritos, sha256_hex, substituiu_existente).
     """
     clean = validate_entry_name(name)
     folder, _parts = resolve_target(root, subpath)
@@ -182,7 +227,17 @@ def write_file(
     final = os.path.join(folder, clean)
     existed = os.path.lexists(final)
     if existed:
-        if not stat.S_ISREG(os.lstat(final).st_mode):
+        lst = os.lstat(final)
+        if stat.S_ISLNK(lst.st_mode):
+            if not is_safe_target(final):
+                raise AreaError("destino existente aponta para diretorio restrito")
+            try:
+                st_target = os.stat(final)
+            except OSError:
+                st_target = None
+            if st_target is not None and not stat.S_ISREG(st_target.st_mode):
+                raise AreaError("destino existente nao e arquivo regular")
+        elif not stat.S_ISREG(lst.st_mode):
             raise AreaError("destino existente nao e arquivo regular")
         if not replace:
             raise FileExists(clean)
@@ -217,14 +272,15 @@ def write_file(
 
 
 def open_file(root: str, subpath: Optional[str], name: str) -> Tuple[BinaryIO, int]:
-    """Abre arquivo regular em root/subpath sem seguir symlinks; devolve (stream, size)."""
+    """Abre arquivo regular em root/subpath (seguindo symlinks seguros); devolve (stream, size)."""
     clean = validate_entry_name(name)
     folder, _parts = resolve_target(root, subpath)
     target = os.path.join(folder, clean)
+    target_real = _check_safe_target(target)
     try:
-        fd = os.open(target, os.O_RDONLY | os.O_NOFOLLOW)
+        fd = os.open(target_real, os.O_RDONLY | os.O_NOFOLLOW)
     except OSError:
-        raise PathNotFound("arquivo inexistente ou link")
+        raise PathNotFound("arquivo inexistente ou inacessivel")
     st = os.fstat(fd)
     if not stat.S_ISREG(st.st_mode):
         os.close(fd)
@@ -233,52 +289,88 @@ def open_file(root: str, subpath: Optional[str], name: str) -> Tuple[BinaryIO, i
 
 
 def tree_files(root: str, subpath: Optional[str] = None) -> Iterator[Tuple[str, str]]:
-    """Itera (caminho_absoluto, nome_relativo) de arquivos regulares sob root/subpath."""
+    """Itera (caminho_real, nome_relativo) de arquivos regulares sob root/subpath.
+
+    Segue symlinks seguros de diretorios e arquivos, ignorando links quebrados, destinos
+    restritos e ciclos (controlados por st_dev/st_ino).
+    """
     folder, _parts = resolve_target(root, subpath)
     if not os.path.isdir(folder):
         raise PathNotFound("pasta nao encontrada")
-    for base, dirs, names in os.walk(folder, followlinks=False):
-        dirs[:] = sorted(
-            d for d in dirs
-            if not d.startswith(TMP_PREFIX) and not os.path.islink(os.path.join(base, d))
-        )
-        for name in sorted(names):
+    visited: Set[Tuple[int, int]] = set()
+    try:
+        root_st = os.stat(folder)
+        visited.add((root_st.st_dev, root_st.st_ino))
+    except OSError:
+        return
+
+    def _walk(cur_dir: str, rel_prefix: str) -> Iterator[Tuple[str, str]]:
+        try:
+            names = sorted(os.listdir(cur_dir))
+        except OSError:
+            return
+        subdirs = []  # type: List[Tuple[str, str]]
+        for name in names:
             if name.startswith(TMP_PREFIX):
                 continue
-            full = os.path.join(base, name)
+            full = os.path.join(cur_dir, name)
             try:
-                if not stat.S_ISREG(os.lstat(full).st_mode):
-                    continue
+                st = os.stat(full)
             except OSError:
                 continue
-            rel = os.path.relpath(full, folder).replace(os.sep, "/")
-            yield full, rel
+            real = os.path.realpath(full)
+            if not is_safe_target(real):
+                continue
+            rel = ("%s/%s" % (rel_prefix, name)) if rel_prefix else name
+            if stat.S_ISDIR(st.st_mode):
+                key = (st.st_dev, st.st_ino)
+                if key not in visited:
+                    visited.add(key)
+                    subdirs.append((real, rel))
+            elif stat.S_ISREG(st.st_mode):
+                yield real, rel
+        for sub_real, sub_rel in subdirs:
+            for item in _walk(sub_real, sub_rel):
+                yield item
+
+    for entry in _walk(folder, ""):
+        yield entry
 
 
 def delete_entry(root: str, subpath: Optional[str], name: str) -> Tuple[bool, int]:
-    """Remove arquivo regular ou subpasta dentro de root/subpath; devolve (eh_pasta, bytes)."""
+    """Remove arquivo, subpasta ou symlink dentro de root/subpath; devolve (eh_pasta, bytes).
+
+    Quando o alvo e um symlink (de arquivo ou de diretorio), remove apenas o proprio link
+    via os.unlink(), preservando integralmente o destino real.
+    """
     clean = validate_entry_name(name)
     folder, _parts = resolve_target(root, subpath)
     target = os.path.join(folder, clean)
     root_real = os.path.realpath(root)
-    if os.path.realpath(target) == root_real:
-        raise AreaError("nao e permitido excluir o diretorio raiz")
     try:
         st = os.lstat(target)
     except FileNotFoundError:
         raise PathNotFound("item nao encontrado")
     if stat.S_ISLNK(st.st_mode):
-        raise AreaError("link simbolico nao pode ser removido pela interface")
+        was_dir = os.path.isdir(target)
+        os.unlink(target)
+        return was_dir, 0
+    if os.path.realpath(target) == root_real:
+        raise AreaError("nao e permitido excluir o diretorio raiz")
     if stat.S_ISREG(st.st_mode):
         os.unlink(target)
         return False, st.st_size
     if stat.S_ISDIR(st.st_mode):
         total = 0
-        for full, _rel in tree_files(root, "/".join(list(_parts) + [clean])):
-            try:
-                total += os.lstat(full).st_size
-            except OSError:
-                pass
+        for base, _dirs, names in os.walk(target, followlinks=False):
+            for entry_name in names:
+                full = os.path.join(base, entry_name)
+                try:
+                    fst = os.lstat(full)
+                    if stat.S_ISREG(fst.st_mode):
+                        total += fst.st_size
+                except OSError:
+                    pass
         shutil.rmtree(target)
         return True, total
     raise AreaError("tipo de arquivo nao suportado")

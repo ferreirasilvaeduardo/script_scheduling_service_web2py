@@ -23,15 +23,16 @@ FEATURE = "MANAGE_UPLOAD_DIRS"
 EDITABLE_FIELDS = (
     "code", "name", "path", "allow_upload", "allow_download", "allow_delete", "active",
 )
+CODE_MAX = 500
 NAME_MAX = 80
 PATH_MAX = 500
 _RE_ID = re.compile(r"^[0-9]{1,10}$")
-_RE_CODE = re.compile(r"^[A-Z][A-Z0-9_]{1,29}$")
-_RE_FILTER = re.compile(r"^[A-Za-z0-9_ .-]{1,80}$")
+_RE_CODE = re.compile(r"^[A-Z][A-Z0-9_]{1,499}$")
+_RE_FILTER = re.compile(r"^[A-Za-z0-9_ .-]{1,500}$")
 
 MSG_CODE_REQUIRED = u"Informe o código do diretório."
 MSG_CODE_INVALID = (
-    u"Use de 2 a 30 caracteres: comece com letra maiúscula e use A-Z, 0-9 ou _ "
+    u"Use de 2 a 500 caracteres: comece com letra maiúscula e use A-Z, 0-9 ou _ "
     u"(ex.: CARGA_FISCAL)."
 )
 MSG_CODE_DUPLICATE = u"Já existe um diretório de Upload cadastrado com este código."
@@ -41,6 +42,9 @@ MSG_PATH_REQUIRED = u"Informe o caminho do diretório no servidor."
 MSG_PATH_LENGTH = u"O caminho deve ter no máximo %d caracteres." % PATH_MAX
 MSG_PATH_NOT_FOUND = (
     u"O diretório não existe no servidor (%s). Crie a pasta fisicamente antes de salvar."
+)
+MSG_PATH_FORBIDDEN = (
+    u"O caminho aponta para um diretório restrito do sistema operacional ou da aplicação (%s)."
 )
 MSG_PATH_NO_READ = (
     u"O usuário do sistema operacional não tem permissão de leitura neste diretório (%s)."
@@ -77,7 +81,7 @@ def normalize_filters(input_value: Optional[Dict[str, Any]]) -> Dict[str, str]:
     """Normaliza filtros da lista (code, name, active)."""
     raw = input_value or {}
     filters = {}  # type: Dict[str, str]
-    code = _crud.text(raw.get("code"), 30)
+    code = _crud.text(raw.get("code"), CODE_MAX)
     if code and _RE_FILTER.fullmatch(code):
         filters["code"] = code.upper()
     name = _crud.text(raw.get("name"), NAME_MAX)
@@ -196,6 +200,8 @@ class AdminUploadDirsService(object):
                 code_err = upload_area.validate_dir(resolved_path, need_write=need_write)
                 if code_err == "NOT_FOUND":
                     errors["path"] = MSG_PATH_NOT_FOUND % resolved_path
+                elif code_err == "FORBIDDEN":
+                    errors["path"] = MSG_PATH_FORBIDDEN % resolved_path
                 elif code_err == "NO_READ":
                     errors["path"] = MSG_PATH_NO_READ % resolved_path
                 elif code_err == "NO_WRITE":

@@ -10,8 +10,8 @@ _fields = [
         'value': upload_dir.get('code'),
         'error': errors.get('code'),
         'required': True,
-        'maxlength': 30,
-        'help': u'De 2 a 30 caracteres: inicie com letra maiúscula e use A-Z, 0-9 ou _ (ex.: CARGA_FISCAL). Gera SSS_UPLOAD_<CÓDIGO>_DIR no sss_context.env.',
+        'maxlength': 500,
+        'help': u'De 2 a 500 caracteres: inicie com letra maiúscula e use A-Z, 0-9 ou _ (ex.: CARGA_FISCAL). Gera SSS_UPLOAD_<CÓDIGO>_DIR no sss_context.env.',
     },
     {
         'name': 'name',

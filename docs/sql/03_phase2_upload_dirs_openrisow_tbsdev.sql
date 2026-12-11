@@ -57,7 +57,7 @@ CREATE SEQUENCE OPENRISOW.sq_tbsdev_upload_dirs START WITH 1 INCREMENT BY 1 CACH
 
 CREATE TABLE OPENRISOW.tbsdev_upload_dirs (
     id NUMBER(10) NOT NULL,
-    code VARCHAR2(30 CHAR) NOT NULL,
+    code VARCHAR2(500 CHAR) NOT NULL,
     name VARCHAR2(80 CHAR) NOT NULL,
     path VARCHAR2(500 CHAR) NOT NULL,
     allow_upload CHAR(1) DEFAULT 'Y' NOT NULL,
@@ -74,7 +74,7 @@ ALTER TABLE OPENRISOW.tbsdev_upload_dirs ADD CONSTRAINT pk_tbsdev_upload_dirs PR
 
 ALTER TABLE OPENRISOW.tbsdev_upload_dirs ADD CONSTRAINT uk_tbsdev_upl_code UNIQUE (code);
 
-ALTER TABLE OPENRISOW.tbsdev_upload_dirs ADD CONSTRAINT ck_tbsdev_upl_code CHECK (REGEXP_LIKE(code, '^[A-Z][A-Z0-9_]{1,29}$'));
+ALTER TABLE OPENRISOW.tbsdev_upload_dirs ADD CONSTRAINT ck_tbsdev_upl_code CHECK (REGEXP_LIKE(code, '^[A-Z][A-Z0-9_]+$') AND LENGTH(code) <= 500);
 
 ALTER TABLE OPENRISOW.tbsdev_upload_dirs ADD CONSTRAINT ck_tbsdev_upl_upl CHECK (allow_upload IN ('Y', 'N'));
 

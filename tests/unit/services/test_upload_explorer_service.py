@@ -164,6 +164,42 @@ class TestUploadExplorerService(unittest.TestCase):
         ):
             self.assertIn(expected, actions)
 
+    def test_symlinks_diretorio_e_arquivo_no_explorer(self) -> None:
+        ctx = _ctx()
+        did = self.dir_full["id"]
+        ext_dir = os.path.join(self.root, "ext_negocio")
+        os.mkdir(ext_dir, 0o750)
+        ext_file = os.path.join(self.root, "ext_arq.txt")
+        with open(ext_file, "wb") as handle:
+            handle.write(b"dados-externos")
+        os.symlink(ext_dir, os.path.join(self.area, "link_pasta"))
+        os.symlink(ext_file, os.path.join(self.area, "link_arq.txt"))
+        os.symlink("/etc", os.path.join(self.area, "link_etc"))
+        os.symlink(os.path.join(self.root, "quebrado"), os.path.join(self.area, "link_broken"))
+
+        view = self.svc.browse(ctx, dir_id=did, subpath="")
+        self.assertEqual([f["name"] for f in view["folders"]], ["link_pasta"])
+        self.assertEqual([f["name"] for f in view["files"]], ["link_arq.txt"])
+
+        self.svc.create_folder(ctx, "10.0.0.2", did, "link_pasta", "sub_ext")
+        self.svc.upload_file(
+            ctx, "10.0.0.2", did, "link_pasta/sub_ext", "novo.csv", io.BytesIO(b"a;b\n")
+        )
+        fname, fsize, chunks = self.svc.download_file(ctx, "10.0.0.2", did, "", "link_arq.txt")
+        self.assertEqual((fname, fsize, b"".join(chunks)), ("link_arq.txt", 14, b"dados-externos"))
+
+        _zname, zchunks = self.svc.download_zip(ctx, "10.0.0.2", did, "")
+        zf = zipfile.ZipFile(io.BytesIO(b"".join(zchunks)))
+        self.assertEqual(sorted(zf.namelist()), ["link_arq.txt", "link_pasta/sub_ext/novo.csv"])
+
+        with self.assertRaises(exp_mod.UploadError):
+            self.svc.browse(ctx, dir_id=did, subpath="link_etc")
+
+        # Excluir symlink de diretorio remove apenas o link e preserva ext_dir
+        removed = self.svc.delete_entry(ctx, "10.0.0.2", did, "", "link_pasta")
+        self.assertEqual((removed["was_dir"], removed["size"]), (True, 0))
+        self.assertTrue(os.path.isfile(os.path.join(ext_dir, "sub_ext", "novo.csv")))
+
 
 if __name__ == "__main__":
     unittest.main()

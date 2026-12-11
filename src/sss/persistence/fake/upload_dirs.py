@@ -8,7 +8,7 @@ from sss.persistence.contracts.repo_upload_dirs import AUDIT_ENTITY, RepoUploadD
 from sss.persistence.fake import store as fake_store
 from sss.persistence.repo_errors import RepoNotFound, RepoViolation
 
-_RE_CODE = re.compile(r"^[A-Z][A-Z0-9_]{1,29}$")
+_RE_CODE = re.compile(r"^[A-Z][A-Z0-9_]{1,499}$")
 _YES_NO = ("Y", "N")
 _violation = cast(Any, RepoViolation)
 _paginate = cast(Any, fake_store.paginate)

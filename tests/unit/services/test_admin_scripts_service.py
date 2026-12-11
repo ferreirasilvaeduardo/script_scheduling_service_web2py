@@ -675,5 +675,110 @@ class TestScriptParametersInForm(_Base):
         self.assertEqual(errors[admin_crud.GENERAL_FIELD], admin_crud.MSG_CONFLICT)
 
 
+@_SKIP_ROOT
+class TestScriptUploadDirSync(_Base):
+    """Cobre criacao automatica, bloqueio por duplicidade e desativacao do diretorio SSS_ENTRADA."""
+
+    def setUp(self):
+        super(TestScriptUploadDirSync, self).setUp()
+        self.shared_base = os.path.realpath(tempfile.mkdtemp(prefix="sss_scr_upl_"))
+        self.addCleanup(shutil.rmtree, self.shared_base, True)
+        self.upload_dirs = repo_factory.get("upload_dirs")
+        self.svc = AdminScriptsService(
+            self.catalog,
+            repo_factory.get("schedules"),
+            self.log,
+            lambda: NOW,
+            rbac=repo_factory.get("rbac"),
+            upload_dirs=self.upload_dirs,
+            shared_base_dir=self.shared_base,
+        )
+
+    def test_script_upload_code_normaliza_e_remove_extensao(self):
+        self.assertEqual(
+            scr_mod.script_upload_code("executor_scripts.py"),
+            "SSS_ENTRADA_EXECUTOR_SCRIPTS",
+        )
+        self.assertEqual(
+            scr_mod.script_upload_code("contar_linhas_arquivo.sh"),
+            "SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO",
+        )
+        self.assertEqual(
+            scr_mod.script_upload_code(u"Carga Diária v1.0"),
+            "SSS_ENTRADA_CARGA_DIARIA_V1_0",
+        )
+
+    def test_cadastro_cria_diretorio_upload_e_bloqueia_duplicidade(self):
+        long_name = "processamento_fiscal_mensal_notas_eletronicas.py"
+        expected_code = "SSS_ENTRADA_PROCESSAMENTO_FISCAL_MENSAL_NOTAS_ELETRONICAS"
+        sid, errors, _w = self._insert(name=long_name, path_file="operacional/" + long_name)
+        self.assertEqual(errors, {})
+        self.assertIsNotNone(sid)
+
+        upl = self.upload_dirs.get_by_code(expected_code)
+        self.assertIsNotNone(upl)
+        self.assertEqual(upl["active"], "Y")
+        self.assertEqual((upl["allow_upload"], upl["allow_download"], upl["allow_delete"]),
+                         ("Y", "Y", "N"))
+        self.assertTrue(os.path.isdir(upl["path"]))
+
+        # Outro nome que produz o mesmo CODE (ex.: sem .py) e bloqueado com aviso
+        sid_dup, errs_dup, _w2 = self._insert(
+            name="processamento_fiscal_mensal_notas_eletronicas",
+            path_file="operacional/outro.py",
+        )
+        self.assertIsNone(sid_dup)
+        self.assertIn("name", errs_dup)
+        self.assertIn(expected_code, errs_dup["name"])
+
+        # Cadastro bloqueado tambem quando o diretorio ja existia antes (mesmo inativo)
+        manual_dir = os.path.join(self.shared_base, "manual")
+        os.mkdir(manual_dir, 0o750)
+        self.upload_dirs.insert({
+            "code": "SSS_ENTRADA_JA_EXISTE",
+            "name": "Manual",
+            "path": manual_dir,
+            "allow_upload": "Y",
+            "allow_download": "Y",
+            "allow_delete": "N",
+            "active": "N",
+        }, actor="admin")
+        sid_pre, errs_pre, _w3 = self._insert(name="ja_existe.sh", path_file="operacional/ja.sh")
+        self.assertIsNone(sid_pre)
+        self.assertIn("SSS_ENTRADA_JA_EXISTE", errs_pre.get("name", ""))
+
+    def test_alteracao_renomeacao_e_desativacao_sincronizam_upload_dir(self):
+        # Script pre-existente do seed (S_CARGA = carga_diaria) ganha diretorio ao ser alterado
+        self.assertIsNone(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA"))
+        _sid, errors, _w = self._edit(S_CARGA, description="Descricao atualizada")
+        self.assertEqual(errors, {})
+        upl = self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA")
+        self.assertIsNotNone(upl)
+        self.assertEqual(upl["active"], "Y")
+        self.assertTrue(os.path.isdir(upl["path"]))
+
+        # Desativar o script desativa tambem o diretorio
+        ver = self.svc.form(self.ctx["admin"], str(S_CARGA))["version"]
+        self.svc.toggle_active(self.ctx["admin"], IP, str(S_CARGA), ver)
+        self.assertEqual(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA")["active"], "N")
+
+        # Reativar o script reativa o diretorio
+        ver2 = self.svc.form(self.ctx["admin"], str(S_CARGA))["version"]
+        self.svc.toggle_active(self.ctx["admin"], IP, str(S_CARGA), ver2)
+        self.assertEqual(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA")["active"], "Y")
+
+        # Renomear cria novo diretorio e desativa o anterior
+        _sid2, errors_ren, _w2 = self._edit(S_CARGA, name="carga_diaria_v2.py")
+        self.assertEqual(errors_ren, {})
+        self.assertEqual(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA")["active"], "N")
+        upl_v2 = self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA_V2")
+        self.assertIsNotNone(upl_v2)
+        self.assertEqual(upl_v2["active"], "Y")
+
+        # Renomear para nome cujo diretorio ja existe e bloqueado
+        _sid3, errors_col, _w3 = self._edit(S_CARGA, name="carga_diaria")
+        self.assertIn("SSS_ENTRADA_CARGA_DIARIA", errors_col.get("name", ""))
+
+
 if __name__ == "__main__":
     unittest.main()

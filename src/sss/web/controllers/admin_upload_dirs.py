@@ -93,7 +93,7 @@ def save() -> Dict[str, Any]:
     ctx = _require_func(_FUNC)
     dir_id = _text(request.post_vars.get("id"), 11)
     submitted = {
-        "code": _text(request.post_vars.get("code"), 30),
+        "code": _text(request.post_vars.get("code"), 510),
         "name": _text(request.post_vars.get("name"), 80),
         "path": _text(request.post_vars.get("path"), 500),
         "allow_upload": _text(request.post_vars.get("allow_upload"), 5),

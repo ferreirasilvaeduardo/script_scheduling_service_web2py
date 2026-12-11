@@ -132,6 +132,27 @@ class TestAdminUploadDirsService(unittest.TestCase):
         self.assertEqual(upd["path"], self.dir_abs)
         self.assertEqual(upd["allow_delete"], "Y")
 
+    def test_bloqueia_caminho_restrito_e_aceita_symlink_e_code_longo(self) -> None:
+        ctx = _ctx()
+        bad, errs = self.svc.save(ctx, "127.0.0.1", {
+            "code": "SISTEMA_ETC", "name": "Proibido", "path": "/etc",
+            "allow_upload": "N", "allow_download": "Y", "allow_delete": "N",
+        })
+        self.assertIsNone(bad)
+        self.assertIn("restrito", errs.get("path", ""))
+
+        link_ok = os.path.join(self.shared_base, "atalho_valido")
+        os.symlink(self.dir_abs, link_ok)
+        long_code = "SSS_ENTRADA_PROCESSAMENTO_MENSAL_NOTAS_FISCAIS_ESTADUAIS"
+        saved, errs_ok = self.svc.save(ctx, "127.0.0.1", {
+            "code": long_code, "name": "Via Symlink", "path": "atalho_valido",
+            "allow_upload": "Y", "allow_download": "Y", "allow_delete": "N",
+        })
+        self.assertEqual(errs_ok, {})
+        assert saved is not None
+        self.assertEqual(saved["code"], long_code)
+        self.assertEqual(saved["path"], link_ok)
+
 
 if __name__ == "__main__":
     unittest.main()
