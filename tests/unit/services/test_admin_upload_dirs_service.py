@@ -153,6 +153,64 @@ class TestAdminUploadDirsService(unittest.TestCase):
         self.assertEqual(saved["code"], long_code)
         self.assertEqual(saved["path"], link_ok)
 
+    def test_confirmacao_e_criacao_automatica_de_diretorio_inexistente(self) -> None:
+        ctx = _ctx()
+        nova_pasta = os.path.join(self.shared_base, "nova_remessa", "2026")
+        self.assertFalse(os.path.exists(nova_pasta))
+
+        # 1a tentativa sem confirmacao: nao cria pasta nem grava no banco; pede confirmacao
+        saved1, errs1 = self.svc.save(ctx, "127.0.0.1", {
+            "code": "REMESSA_NOVA", "name": "Remessa Nova", "path": "nova_remessa/2026",
+            "allow_upload": "Y", "allow_download": "Y", "allow_delete": "N",
+        })
+        self.assertIsNone(saved1)
+        self.assertEqual(errs1, {svc_mod.CONFIRM_CREATE_FIELD: nova_pasta})
+        self.assertFalse(os.path.exists(nova_pasta))
+        self.assertIsNone(self.repo.get_by_code("REMESSA_NOVA"))
+
+        # Alterou o path depois do aviso (confirm_path divergente): pede nova confirmacao
+        outra_pasta = os.path.join(self.shared_base, "outra_remessa")
+        saved_diff, errs_diff = self.svc.save(ctx, "127.0.0.1", {
+            "code": "REMESSA_NOVA", "name": "Remessa Nova", "path": "outra_remessa",
+            "allow_upload": "Y", "allow_download": "Y", "allow_delete": "N",
+            "confirm_create": "Y", "confirm_path": nova_pasta,
+        })
+        self.assertIsNone(saved_diff)
+        self.assertEqual(errs_diff, {svc_mod.CONFIRM_CREATE_FIELD: outra_pasta})
+        self.assertFalse(os.path.exists(outra_pasta))
+
+        # 2a tentativa confirmada com o mesmo caminho: cria a pasta em disco e grava no banco
+        saved2, errs2 = self.svc.save(ctx, "127.0.0.1", {
+            "code": "REMESSA_NOVA", "name": "Remessa Nova", "path": "nova_remessa/2026",
+            "allow_upload": "Y", "allow_download": "Y", "allow_delete": "N",
+            "confirm_create": "Y", "confirm_path": nova_pasta,
+        })
+        self.assertEqual(errs2, {})
+        assert saved2 is not None
+        self.assertTrue(saved2.get("dir_created"))
+        self.assertTrue(os.path.isdir(nova_pasta))
+        self.assertEqual(saved2["path"], nova_pasta)
+
+        # Caminho proibido inexistente nunca oferece criacao
+        bad_sys, errs_sys = self.svc.save(ctx, "127.0.0.1", {
+            "code": "SYS_NOVO", "name": "Proibido", "path": "/etc/pasta_proibida_sss",
+            "allow_upload": "Y", "allow_download": "Y", "allow_delete": "N",
+        })
+        self.assertIsNone(bad_sys)
+        self.assertNotIn(svc_mod.CONFIRM_CREATE_FIELD, errs_sys)
+        self.assertIn("restrito", errs_sys.get("path", ""))
+
+        # Codigo duplicado nunca cria pasta orfa no disco
+        orfa = os.path.join(self.shared_base, "pasta_orfa_dup")
+        bad_dup, errs_dup = self.svc.save(ctx, "127.0.0.1", {
+            "code": "REMESSA_NOVA", "name": "Dup", "path": "pasta_orfa_dup",
+            "allow_upload": "Y", "allow_download": "Y", "allow_delete": "N",
+            "confirm_create": "Y", "confirm_path": orfa,
+        })
+        self.assertIsNone(bad_dup)
+        self.assertIn("code", errs_dup)
+        self.assertFalse(os.path.exists(orfa))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -167,6 +167,30 @@ class TestUploadArea(unittest.TestCase):
         self.assertEqual(removed_f, 0)
         self.assertTrue(os.path.isfile(outside_file))
 
+    def test_check_creatable_dir_e_create_root_dir(self) -> None:
+        nova = os.path.join(self.root, "nova_arvore", "subpasta")
+        self.assertIsNone(upload_area.check_creatable_dir(nova))
+        created = upload_area.create_root_dir(nova)
+        self.assertEqual(created, os.path.normpath(nova))
+        self.assertTrue(os.path.isdir(nova))
+
+        self.assertEqual(upload_area.check_creatable_dir("/etc/sss_proibido"), "FORBIDDEN")
+        with self.assertRaises(upload_area.AreaError):
+            upload_area.create_root_dir("/etc/sss_proibido")
+
+        arquivo = os.path.join(self.root, "eh_arquivo.txt")
+        with open(arquivo, "wb") as handle:
+            handle.write(b"x")
+        self.assertEqual(upload_area.check_creatable_dir(arquivo), "NOT_A_DIR")
+
+        if os.geteuid() != 0:
+            pai_ro = os.path.join(self.root, "pai_ro")
+            os.mkdir(pai_ro, 0o550)
+            self.assertEqual(
+                upload_area.check_creatable_dir(os.path.join(pai_ro, "filho")),
+                "NO_PARENT_WRITE",
+            )
+
     def test_write_file_atomico_sobrescrita_limite_e_limpeza_em_falha(self) -> None:
         size, digest, replaced = upload_area.write_file(
             self.area, "", "dados.csv", io.BytesIO(b"linha1\n"), 1024, replace=False

@@ -116,6 +116,46 @@ def validate_dir(path: str, need_write: bool = False) -> Optional[str]:
     return None
 
 
+def check_creatable_dir(path: str) -> Optional[str]:
+    """Valida se um diretorio inexistente pode ser criado com seguranca no disco.
+
+    Devolve None quando pode ser criado (ou ja existe como diretorio seguro), ou codigo:
+    'INVALID', 'NOT_A_DIR', 'FORBIDDEN', 'NO_PARENT_WRITE'.
+    """
+    if not path or not os.path.isabs(path):
+        return "INVALID"
+    norm = os.path.normpath(path)
+    if not is_safe_target(norm):
+        return "FORBIDDEN"
+    if os.path.lexists(norm):
+        if os.path.isdir(norm):
+            return None
+        return "NOT_A_DIR"
+    parent = os.path.dirname(norm)
+    while parent and not os.path.exists(parent):
+        upper = os.path.dirname(parent)
+        if upper == parent:
+            break
+        parent = upper
+    if not parent or not os.path.isdir(parent) or not os.access(parent, os.W_OK | os.X_OK):
+        return "NO_PARENT_WRITE"
+    return None
+
+
+def create_root_dir(path: str) -> str:
+    """Cria o diretorio raiz de Upload (e pais faltantes) com modo 0o750 apos validar seguranca."""
+    err = check_creatable_dir(path)
+    if err == "FORBIDDEN":
+        raise AreaError("destino em diretorio restrito do sistema ou da aplicacao")
+    if err == "NO_PARENT_WRITE":
+        raise PermissionDenied("sem permissao de escrita no diretorio pai")
+    if err is not None:
+        raise AreaError("caminho invalido para criacao de diretorio")
+    norm = os.path.normpath(path)
+    os.makedirs(norm, 0o750, exist_ok=True)
+    return norm
+
+
 def validate_entry_name(name: str) -> str:
     """Valida um nome de arquivo ou pasta sem separadores, controle, '.' ou '..'."""
     if not isinstance(name, str):

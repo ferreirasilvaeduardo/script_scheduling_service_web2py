@@ -20,6 +20,7 @@ _crud = cast(Any, admin_crud)
 _ui = cast(Any, ui_helpers)
 
 FEATURE = "MANAGE_UPLOAD_DIRS"
+CONFIRM_CREATE_FIELD = "__confirm_create__"
 EDITABLE_FIELDS = (
     "code", "name", "path", "allow_upload", "allow_download", "allow_delete", "active",
 )
@@ -41,10 +42,21 @@ MSG_NAME_LENGTH = u"O nome deve ter no máximo %d caracteres." % NAME_MAX
 MSG_PATH_REQUIRED = u"Informe o caminho do diretório no servidor."
 MSG_PATH_LENGTH = u"O caminho deve ter no máximo %d caracteres." % PATH_MAX
 MSG_PATH_NOT_FOUND = (
-    u"O diretório não existe no servidor (%s). Crie a pasta fisicamente antes de salvar."
+    u"O diretório não existe no servidor (%s). Corrija os demais campos ou confirme a criação "
+    u"automática da pasta no servidor."
 )
 MSG_PATH_FORBIDDEN = (
     u"O caminho aponta para um diretório restrito do sistema operacional ou da aplicação (%s)."
+)
+MSG_PATH_NOT_A_DIR = (
+    u"Já existe um arquivo ou link não-diretório neste caminho (%s). Escolha outro caminho."
+)
+MSG_PATH_NO_PARENT_WRITE = (
+    u"O diretório não existe (%s) e o usuário do sistema operacional não tem permissão de "
+    u"escrita na pasta pai para criá-lo automaticamente."
+)
+MSG_PATH_CREATE_FAILED = (
+    u"Não foi possível criar o diretório físico no servidor (%s). Verifique as permissões de SO."
 )
 MSG_PATH_NO_READ = (
     u"O usuário do sistema operacional não tem permissão de leitura neste diretório (%s)."
@@ -182,13 +194,26 @@ class AdminUploadDirsService(object):
             errors["code"] = MSG_CODE_REQUIRED
         elif not _RE_CODE.fullmatch(code):
             errors["code"] = MSG_CODE_INVALID
+        else:
+            existing_code = self._repo.get_by_code(code)
+            if existing_code is not None and (
+                not is_edit or current is None or existing_code["id"] != current["id"]
+            ):
+                errors["code"] = MSG_CODE_DUPLICATE
 
         if not name:
             errors["name"] = MSG_NAME_REQUIRED
         elif len(name) > NAME_MAX:
             errors["name"] = MSG_NAME_LENGTH
 
+        if is_edit and current is not None:
+            expected_ver = _crud.version(current, EDITABLE_FIELDS)
+            if (raw.get("version") or "") != expected_ver:
+                errors[GENERAL_FIELD] = _ui.message("conflict")
+
         resolved_path = ""
+        needs_create = False
+        need_write = allow_upload == "Y" or allow_delete == "Y"
         if not path_raw:
             errors["path"] = MSG_PATH_REQUIRED
         else:
@@ -196,10 +221,21 @@ class AdminUploadDirsService(object):
             if len(resolved_path) > PATH_MAX:
                 errors["path"] = MSG_PATH_LENGTH
             else:
-                need_write = allow_upload == "Y" or allow_delete == "Y"
                 code_err = upload_area.validate_dir(resolved_path, need_write=need_write)
                 if code_err == "NOT_FOUND":
-                    errors["path"] = MSG_PATH_NOT_FOUND % resolved_path
+                    create_err = upload_area.check_creatable_dir(resolved_path)
+                    if create_err == "FORBIDDEN":
+                        errors["path"] = MSG_PATH_FORBIDDEN % resolved_path
+                    elif create_err == "NOT_A_DIR":
+                        errors["path"] = MSG_PATH_NOT_A_DIR % resolved_path
+                    elif create_err == "NO_PARENT_WRITE":
+                        errors["path"] = MSG_PATH_NO_PARENT_WRITE % resolved_path
+                    elif create_err is not None:
+                        errors["path"] = MSG_PATH_NOT_FOUND % resolved_path
+                    elif errors:
+                        errors["path"] = MSG_PATH_NOT_FOUND % resolved_path
+                    else:
+                        needs_create = True
                 elif code_err == "FORBIDDEN":
                     errors["path"] = MSG_PATH_FORBIDDEN % resolved_path
                 elif code_err == "NO_READ":
@@ -207,13 +243,32 @@ class AdminUploadDirsService(object):
                 elif code_err == "NO_WRITE":
                     errors["path"] = MSG_PATH_NO_WRITE % resolved_path
 
-        if is_edit and current is not None:
-            expected_ver = _crud.version(current, EDITABLE_FIELDS)
-            if (raw.get("version") or "") != expected_ver:
-                errors[GENERAL_FIELD] = _ui.message("conflict")
-
         if errors:
             return None, errors
+
+        created_on_disk = False
+        if needs_create:
+            confirmed = _flag(raw.get("confirm_create"), "N") == "Y"
+            confirmed_path = str(raw.get("confirm_path") or "").strip()
+            if not confirmed or confirmed_path != resolved_path:
+                return None, {CONFIRM_CREATE_FIELD: resolved_path}
+            try:
+                upload_area.create_root_dir(resolved_path)
+                created_on_disk = True
+            except (upload_area.AreaError, OSError):
+                self._log.warning(
+                    "falha ao criar diretorio de upload no disco (path=%s)",
+                    resolved_path,
+                    extra={"action": "UPLOAD_DIRS"},
+                )
+                return None, {"path": MSG_PATH_CREATE_FAILED % resolved_path}
+            post_err = upload_area.validate_dir(resolved_path, need_write=need_write)
+            if post_err == "NO_READ":
+                return None, {"path": MSG_PATH_NO_READ % resolved_path}
+            if post_err == "NO_WRITE":
+                return None, {"path": MSG_PATH_NO_WRITE % resolved_path}
+            if post_err is not None:
+                return None, {"path": MSG_PATH_CREATE_FAILED % resolved_path}
 
         payload = {
             "code": code,
@@ -224,15 +279,21 @@ class AdminUploadDirsService(object):
             "allow_delete": allow_delete,
             "active": active,
         }
+        disk_note = u", criado_em_disco=Y" if created_on_disk else u""
         if is_edit and current is not None:
             action = "DEACTIVATE" if current["active"] == "Y" and active == "N" else "UPDATE"
             detail = (
                 u"Diretorio de Upload %s atualizado "
-                u"(path=%s, upload=%s, download=%s, delete=%s, active=%s)"
-            ) % (code, resolved_path, allow_upload, allow_download, allow_delete, active)
+                u"(path=%s, upload=%s, download=%s, delete=%s, active=%s%s)"
+            ) % (
+                code, resolved_path, allow_upload, allow_download,
+                allow_delete, active, disk_note,
+            )
             audit = {"actor": ctx["login"], "ip": ip, "action": action, "detail": detail[:1000]}
             try:
                 saved = self._repo.update(current["id"], payload, audit=audit)
+                if created_on_disk:
+                    saved = dict(saved, dir_created=True)
                 return saved, {}
             except RepoViolation as exc:
                 return None, self._map_violation(exc)
@@ -241,11 +302,13 @@ class AdminUploadDirsService(object):
         else:
             detail = (
                 u"Diretorio de Upload %s cadastrado "
-                u"(path=%s, upload=%s, download=%s, delete=%s)"
-            ) % (code, resolved_path, allow_upload, allow_download, allow_delete)
+                u"(path=%s, upload=%s, download=%s, delete=%s%s)"
+            ) % (code, resolved_path, allow_upload, allow_download, allow_delete, disk_note)
             audit = {"actor": ctx["login"], "ip": ip, "action": "CREATE", "detail": detail[:1000]}
             try:
                 saved = self._repo.insert(payload, audit=audit)
+                if created_on_disk:
+                    saved = dict(saved, dir_created=True)
                 return saved, {}
             except RepoViolation as exc:
                 return None, self._map_violation(exc)

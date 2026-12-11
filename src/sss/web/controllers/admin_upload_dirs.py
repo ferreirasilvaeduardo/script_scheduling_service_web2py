@@ -26,7 +26,11 @@ _MSG_LIST_FAILED = (
 )
 
 
-def _form_page(data: Dict[str, Any], errors: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+def _form_page(
+    data: Dict[str, Any],
+    errors: Optional[Dict[str, str]] = None,
+    confirm_create_path: Optional[str] = None,
+) -> Dict[str, Any]:
     title_name = data.get("code") or ""
     response.title = (
         (u"Diretório %s — SSS" % title_name)
@@ -41,6 +45,7 @@ def _form_page(data: Dict[str, Any], errors: Optional[Dict[str, str]] = None) ->
         errors=errs,
         general_error=errs.get(admin_crud.GENERAL_FIELD),
         focus_field=_ui.first_invalid_field(fields),
+        confirm_create_path=confirm_create_path,
     )
 
 
@@ -101,6 +106,8 @@ def save() -> Dict[str, Any]:
         "allow_delete": _text(request.post_vars.get("allow_delete"), 5),
         "active": _text(request.post_vars.get("active"), 5),
         "version": _text(request.post_vars.get("version"), 64),
+        "confirm_create": _text(request.post_vars.get("confirm_create"), 5),
+        "confirm_path": _text(request.post_vars.get("confirm_path"), 510),
     }
     try:
         saved, errors = service.save(ctx, _client_ip(), submitted, dir_id=dir_id)
@@ -115,8 +122,14 @@ def save() -> Dict[str, Any]:
                        ctx["login"], dir_id, extra={"action": _FUNC})
         saved, errors = None, {admin_crud.GENERAL_FIELD: admin_crud.MSG_FAILURE}
     if not errors and saved is not None:
-        session.flash = {"kind": "success", "message": u"Diretório de Upload salvo com sucesso."}
+        flash_msg = (
+            u"Diretório físico criado no servidor e cadastro de Upload salvo com sucesso."
+            if saved.get("dir_created")
+            else u"Diretório de Upload salvo com sucesso."
+        )
+        session.flash = {"kind": "success", "message": flash_msg}
         redirect(URL(c="admin_upload_dirs", f="index"))
+    confirm_create_path = errors.pop(service.CONFIRM_CREATE_FIELD, None)
     try:
         data = service.form(ctx, dir_id) if dir_id else service.form(ctx)
     except RepoError:
@@ -135,8 +148,17 @@ def save() -> Dict[str, Any]:
             active=("Y" if submitted["active"] == "Y" else "N") if dir_id else "Y",
             version=submitted["version"] or data.get("version") or "",
         )
-    response.flash = {
-        "kind": "error",
-        "message": errors.get(admin_crud.GENERAL_FIELD) or _ui.message("form_errors"),
-    }
-    return _form_page(data, errors)
+    if confirm_create_path:
+        response.flash = {
+            "kind": "warning",
+            "message": (
+                u"O diretório informado ainda não existe no servidor. Revise o aviso abaixo "
+                u"e confirme para criar a pasta e salvar o cadastro."
+            ),
+        }
+    else:
+        response.flash = {
+            "kind": "error",
+            "message": errors.get(admin_crud.GENERAL_FIELD) or _ui.message("form_errors"),
+        }
+    return _form_page(data, errors, confirm_create_path=confirm_create_path)

@@ -29,9 +29,20 @@ _fields = [
         'error': errors.get('path'),
         'required': True,
         'maxlength': 500,
-        'help': u'Caminho absoluto no servidor ou subpasta relativa à raiz configurada (%s). A pasta precisa já existir fisicamente no disco.' % (upload_dir.get('shared_base_dir') or 'var/shared'),
+        'help': u'Caminho absoluto no servidor ou subpasta relativa à raiz configurada (%s). Se a pasta ainda não existir no disco, o sistema pedirá sua confirmação antes de criá-la.' % (upload_dir.get('shared_base_dir') or 'var/shared'),
     },
 ]
+_confirm_ops_list = []
+if upload_dir.get('allow_upload') == 'Y':
+    _confirm_ops_list.append(u'Upload')
+pass
+if upload_dir.get('allow_download') == 'Y':
+    _confirm_ops_list.append(u'Download')
+pass
+if upload_dir.get('allow_delete') == 'Y':
+    _confirm_ops_list.append(u'Exclusão')
+pass
+_confirm_ops = u', '.join(_confirm_ops_list) if _confirm_ops_list else u'Somente listagem'
 }}
 <div class="sss-page-header sss-detail-header">
   <div>
@@ -60,6 +71,22 @@ _fields = [
     <div class="alert alert-danger sss-alert" role="alert">
       <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=URL('static', 'img/icons.svg')}}#icon-alert"></use></svg>
       <span>{{=general_error}}</span>
+    </div>
+    {{pass}}
+    {{if confirm_create_path:}}
+    <input type="hidden" name="confirm_path" value="{{=confirm_create_path}}">
+    <div class="alert alert-warning mb-3" role="alert">
+      <p class="fw-semibold mb-2">O diretório ainda não existe no servidor — confirme para criar e salvar</p>
+      <p class="mb-2">A pasta física <code class="sss-mono">{{=confirm_create_path}}</code> não foi encontrada no disco. Ao confirmar, o SSS executará as ações abaixo:</p>
+      <ul class="mb-3">
+        <li>Criará automaticamente o diretório <code class="sss-mono">{{=confirm_create_path}}</code> no servidor (e subpastas intermediárias, se necessário), com permissão <code>0750</code> para o usuário do processo SSS;</li>
+        <li>Salvará o cadastro <code class="sss-mono">{{=upload_dir['code']}}</code> ({{=upload_dir['name']}}) com as operações: <strong>{{=_confirm_ops}}</strong>;</li>
+        <li>Enquanto estiver ativo, o diretório ficará visível em <strong>Operação → Upload</strong> (para perfis com <code>UPLOAD_ACCESS</code>) e será injetado no <code>sss_context.env</code> de todos os tickets como <code class="sss-mono">SSS_UPLOAD_{{=upload_dir['code']}}_DIR</code> (e listado em <code>SSS_UPLOAD_DIRS</code>).</li>
+      </ul>
+      <div class="d-flex flex-wrap gap-2">
+        <button type="submit" name="confirm_create" value="Y" class="btn btn-sm btn-primary">Confirmar, criar diretório e salvar</button>
+        <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_upload_dirs', f='index')}}">Cancelar</a>
+      </div>
     </div>
     {{pass}}
     {{for field in _fields:}}

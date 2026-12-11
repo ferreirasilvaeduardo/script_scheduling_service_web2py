@@ -1109,9 +1109,10 @@ O topo do detalhe (`tickets/detail/<id>`) responde "o que está acontecendo?" an
 * **Resolução de `path`:** aceita caminho absoluto ou relativo; quando relativo, é resolvido contra `[storage] shared_base_dir` (padrão `var/shared`, criando a base se necessário).
 * **Validação obrigatória ao salvar:**
   1. verifica existência física no disco (`os.path.isdir`, aceitando symlink para diretório válido) e recusa caminhos restritos do SO ou internos do SSS (`FORBIDDEN`);
-  2. verifica permissões do usuário de SO (`os.access`: `R_OK | X_OK` sempre, e `W_OK` quando `allow_upload = 'Y'` ou `allow_delete = 'Y'`);
+  2. quando o diretório ainda não existe (e o destino é seguro com permissão de escrita na pasta pai), o sistema não grava nem cria a pasta imediatamente — exibe aviso explicando exatamente o que será criado e solicita confirmação explícita (`confirm_create = 'Y'` + `confirm_path`) antes de criar a pasta (`0750`) e salvar o cadastro;
+  3. verifica permissões do usuário de SO (`os.access`: `R_OK | X_OK` sempre, e `W_OK` quando `allow_upload = 'Y'` ou `allow_delete = 'Y'`);
+  4. valida o formato e unicidade de `code` e a concorrência otimista (`version`).
 * **Criação e ciclo de vida automático por script (`admin_scripts_service.py`):** ao cadastrar ou alterar um script, o SSS gera automaticamente o registro `SSS_ENTRADA_<NOME_SCRIPT_SEM_EXT>` (criando a subpasta em `shared_base_dir/<code_lower>` com `allow_upload='Y'`, `allow_download='Y'`, `allow_delete='N'`). Se já existir um diretório cadastrado com o mesmo código no momento do cadastro (ou de renomeação), a operação é bloqueada com aviso no campo `Nome`. Ao desativar ou reativar um script, o diretório correspondente é desativado ou reativado automaticamente.
-  3. valida o formato de `code` e a concorrência otimista (`version`).
 * **Auditoria:** `CREATE`, `UPDATE` e `DEACTIVATE` em `tbsss_audit` (`entity = 'tbsss_upload_dirs'`).
 
 ## 6. Parâmetros, Validação e Compilação do Snapshot

@@ -343,16 +343,17 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos, al
 * **Passo a Passo com Campos:**
   1. Clique em **`Novo diretório`** (ou **`Editar`** em um registro existente).
   2. Preencha:
-     * **`Código (CODE)`**: identificador único em maiúsculas no padrão POSIX `^[A-Z][A-Z0-9_]{1,29}$` (ex.: `CARGA_FISCAL`, `TABELAS_NGIN`). Este código define o nome da variável entregue aos scripts (`SSS_UPLOAD_<CODE>_DIR`).
+     * **`Código (CODE)`**: identificador único em maiúsculas no padrão POSIX `^[A-Z][A-Z0-9_]{1,499}$` (até 500 caracteres, ex.: `CARGA_FISCAL`, `TABELAS_NGIN` ou `SSS_ENTRADA_EXECUTOR_SCRIPTS`). Este código define o nome da variável entregue aos scripts (`SSS_UPLOAD_<CODE>_DIR`).
      * **`Nome de exibição`**: rótulo amigável mostrado no seletor do Explorer (até 80 caracteres).
      * **`Caminho físico (PATH)`**: caminho absoluto no servidor (ex.: `/portaloptrib/dados/carga_fiscal`) ou caminho relativo (ex.: `carga_fiscal`), que será resolvido automaticamente contra `[storage] shared_base_dir` configurado em `instance/common.ini` (padrão `var/shared`).
      * **`Permitir upload (ALLOW_UPLOAD)`**: habilita envio de arquivos e criação de subpastas (`Nova Pasta`).
      * **`Permitir download (ALLOW_DOWNLOAD)`**: habilita download individual e compactado `.zip`.
      * **`Permitir exclusão (ALLOW_DELETE)`**: habilita exclusão de arquivos e subpastas (desmarcado por padrão).
      * **`Ativo`**: apenas diretórios ativos aparecem no Explorer e são validados/injetados pelos agentes.
-  3. Clique em **`Salvar`**.
+  3. Clique em **`Incluir diretório`** (ou **`Salvar alterações`**).
 * **O que esperar na tela:**
-  * **Validação física obrigatória ao salvar:** o SSS verifica imediatamente se o diretório já existe fisicamente no servidor (`os.path.isdir`) e se o usuário do sistema operacional possui permissão de leitura (`R_OK`) e de escrita (`W_OK`, quando `Permitir upload` ou `Permitir exclusão` estiver marcado). Se a pasta não existir ou não tiver permissão adequada, o salvamento é recusado com mensagem clara indicando o caminho completo.
+  * **Validação física e confirmação de criação ao salvar:** o SSS verifica imediatamente se o diretório já existe fisicamente no servidor (`os.path.isdir`, aceitando symlinks de negócio válidos) e bloqueia caminhos restritos do SO ou internos do SSS (`/etc`, `instance/`, `src/`, etc.).
+  * **Se o diretório ainda não existir no servidor** (e o usuário de SO tiver permissão de escrita na pasta pai): o sistema **não cria a pasta nem salva ainda** — exibe um quadro de aviso amarelo detalhando exatamente o caminho que será criado (`0750`), as operações habilitadas e a variável `SSS_UPLOAD_<CODE>_DIR` que será injetada nos scripts, com o botão **`Confirmar, criar diretório e salvar`**. Somente após essa confirmação a pasta física é criada e o cadastro é gravado.
   * Para liberar o acesso operacional a outros perfis (como `OPERADOR`), abra **`ADMINISTRAÇÃO`** → **`Gestão de Perfis`** → **`Permissões`** e marque **`Upload de Arquivos (UPLOAD_ACCESS)`**.
 
 ---
