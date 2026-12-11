@@ -282,7 +282,10 @@ Foram criados **38 vínculos de parâmetros**, estabelecendo ordem de exibição
 
 ### 6.1 Instalação dos Arquivos Físicos no Servidor Linux
 
-Com a conta do SSS, sem root (DEPLOYMENT §4.0: um usuário de SO só), a partir do `utilitarios.tar.gz` gerado pelo `make package` (DEPLOYMENT §3). Só `scripts_ambiente/utilitarios/` vai ao servidor; as entradas do tar já trazem esse caminho:
+Com a conta do SSS, sem root (DEPLOYMENT §4.0: um usuário de SO só), a partir do `utilitarios.tar.gz` gerado pelo `make package` / `make package-local` (DEPLOYMENT §3).
+
+* **Cobertura completa do seed SQL:** os **únicos** scripts pré-cadastrados nos SQLs (`01_deploy_sss_<owner>_<prefixo>.sql`) de **DEV** e **PROD** são exclusivamente estes **14 utilitários** de `scripts_ambiente/utilitarios/` — e todos eles (mais o auxiliar `sss_context.py`, totalizando **15 arquivos**) já vêm dentro do `utilitarios.tar.gz`. Numa instalação limpa que use apenas os scripts pré-cadastrados no SQL, **nenhum outro arquivo de `scripts_ambiente/` precisa ser copiado** para o servidor (`operacional/`, `diagnostico/`, etc. só vão ao servidor se cadastrados manualmente pela tela ou na homologação em DEV).
+* As entradas do tar já trazem o caminho `scripts_ambiente/utilitarios/`:
 
 ```bash
 # na pasta do pacote, depois do sha256sum -c SHA256SUMS

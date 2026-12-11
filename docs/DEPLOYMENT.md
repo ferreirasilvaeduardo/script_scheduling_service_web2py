@@ -144,7 +144,7 @@ cd script_scheduling_service && sha256sum -c --quiet SHA256SUMS && echo "conteú
 ls                                                          # esperado: AGENTS.md README.md SHA256SUMS bin docs instance scripts src
 ```
 
-Depois, instale os utilitários (os scripts de exemplo que o seed cadastra como `utilitarios/<arquivo>`, §9). Só `utilitarios/` vai ao servidor: o resto de `scripts_ambiente/` é do repositório.
+Depois, instale os utilitários. Os **únicos** scripts pré-cadastrados nos SQLs (`01_deploy_sss_<owner>_<prefixo>.sql`, em DEV e PROD) são os **14 utilitários** de `scripts_ambiente/utilitarios/` (§9), já empacotados integralmente no `utilitarios.tar.gz` junto com o módulo auxiliar `sss_context.py` (15 arquivos no total). Em uma instalação limpa usando apenas os scripts pré-cadastrados no banco, **nada mais de `scripts_ambiente/` precisa ser copiado** para o servidor; scripts adicionais (como `operacional/executor_scripts/executor_scripts.py` ou `diagnostico/` para homologação) só são levados ao servidor se cadastrados manualmente pela tela.
 
 ```bash
 # na <RAIZ>; as entradas do tar já começam por scripts_ambiente/utilitarios/ (sem --strip-components)
@@ -152,7 +152,7 @@ tar -xzf <pasta do pacote>/utilitarios.tar.gz -C <RAIZ>
 find scripts_ambiente/utilitarios -type d -exec chmod 0555 {} +
 find scripts_ambiente/utilitarios -type f -exec chmod 0444 {} +
 find scripts_ambiente/utilitarios -type f \( -name '*.py' -o -name '*.sh' \) -exec chmod 0555 {} +
-ls scripts_ambiente/utilitarios                             # esperado: os scripts do seed
+ls scripts_ambiente/utilitarios | wc -l                    # esperado: 15 (14 do seed SQL + sss_context.py)
 ```
 
 **Modos (padrão oficial, o mesmo no DEPLOYMENT-SERVER e no UTILITY_SCRIPTS):** `scripts_ambiente/` com `0755` (o agente a cria assim); dentro de `scripts_ambiente/utilitarios/`, pastas `0555`, arquivos `0444` e `.py`/`.sh` `0555`; o resto da árvore fica com o modo de quem instala (o agente só exige que o arquivo do script não seja gravável por grupo nem por outros, `GROUP_OTHER_WRITABLE`). Para extrair de novo, devolva antes a escrita à conta (`chmod -R u+w scripts_ambiente/utilitarios`).

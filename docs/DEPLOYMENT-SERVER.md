@@ -491,7 +491,7 @@ grep 'OK: nenhuma falha' ~/sss_registro/${P}_99_validate.log     # esperado: as 
 
 ## 10. Árvore de scripts (`script_base_dir`)
 
-A pasta base é a padrão, `<RAIZ>/scripts_ambiente/`, preservada pela atualização (DEPLOYMENT §9). O agente exige que o arquivo real não tenha escrita para grupo nem para outros (README §8.5). **Modos (padrão oficial, o mesmo no DEPLOYMENT §1.3/§3 e no UTILITY_SCRIPTS):** `scripts_ambiente/` com `0755` (o agente a cria assim); dentro de `scripts_ambiente/utilitarios/`, pastas `0555`, arquivos `0444` e `.py`/`.sh` `0555`; o resto da árvore fica com o modo de quem instala (o agente só exige arquivo não gravável por grupo nem por outros). Os modos de `utilitarios/` atendem a regra e também impedem que a própria conta altere os scripts sem querer. O `utilitarios.tar.gz` traz as entradas `scripts_ambiente/utilitarios/<arquivo>` e é extraído na `<RAIZ>` como está; só essa pasta vai ao servidor. Em cada tipo:
+A pasta base é a padrão, `<RAIZ>/scripts_ambiente/`, preservada pela atualização (DEPLOYMENT §9). Os **únicos** scripts pré-cadastrados nos SQLs (`01_deploy_sss_<owner>_<prefixo>.sql`) de DEV e PROD são os **14 utilitários** de `scripts_ambiente/utilitarios/` — já entregues no `utilitarios.tar.gz` junto com o auxiliar `sss_context.py` (**15 arquivos no total**). Portanto, numa implantação limpa com apenas os scripts do SQL, **não é necessário copiar mais nenhum script** do repositório; outros arquivos (`operacional/`, `diagnostico/` de homologação, etc.) só vão ao servidor se forem cadastrados manualmente ou usados na bateria do `HOMOLOGATION_RUNBOOK.md`. O agente exige que o arquivo real não tenha escrita para grupo nem para outros (README §8.5). **Modos (padrão oficial, o mesmo no DEPLOYMENT §1.3/§3 e no UTILITY_SCRIPTS):** `scripts_ambiente/` com `0755` (o agente a cria assim); dentro de `scripts_ambiente/utilitarios/`, pastas `0555`, arquivos `0444` e `.py`/`.sh` `0555`; o resto da árvore fica com o modo de quem instala (o agente só exige arquivo não gravável por grupo nem por outros). Os modos de `utilitarios/` atendem a regra e também impedem que a própria conta altere os scripts sem querer. O `utilitarios.tar.gz` traz as entradas `scripts_ambiente/utilitarios/<arquivo>` e é extraído na `<RAIZ>` como está. Em cada tipo:
 
 ```bash
 . ~/sss_pacote/sss_vars.sh; sss_tipo DEV && cd "$R"            # depois, sss_tipo PROD
@@ -500,7 +500,7 @@ if [ -d scripts_ambiente/utilitarios ]; then
 else
   tar -xzf ~/sss_pacote/utilitarios.tar.gz -C .
 fi
-ls scripts_ambiente/utilitarios | wc -l                        # esperado: 14
+ls scripts_ambiente/utilitarios | wc -l                        # esperado: 15 (14 do seed SQL + sss_context.py)
 find scripts_ambiente/utilitarios -type f -exec chmod 0444 {} +
 find scripts_ambiente/utilitarios -type f \( -name '*.py' -o -name '*.sh' \) -exec chmod 0555 {} +
 find scripts_ambiente/utilitarios -type d -exec chmod 0555 {} +
