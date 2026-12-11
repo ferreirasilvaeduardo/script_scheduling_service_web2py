@@ -1020,6 +1020,41 @@ RODADAS["20261210"] = dict(RODADAS["20261207"], **{
         u"encerramento (SSS_ADMIN_RESET=seed).",
     ],
 })
+
+RODADAS["20261211"] = dict(RODADAS["20261210"], **{
+    "commit": u"3080c40 + atualizacao do roteiro de homologacao (pacote 2612111211: "
+              u"sincronizacao SSS_ENTRADA_<SCRIPT>, confirm_create em 2 etapas, CODE ate 500 "
+              u"chars, links simbolicos no Upload Explorer, python_isolated=false, "
+              u"child_umask=0027, child_path estendido e PYTHONPATH no passthrough)",
+    "instalacao": u"DEV do servidor brtlvlty3067sl (CentOS 6), pacote 2612111211, prefixo fixo "
+                  u"tbsdev_ (instalacao limpa)",
+    "massa_propria": True,
+    "fase2": True,
+    "defeitos": [],
+    "observacoes": [
+        u"Homologacao completa do DEV no servidor brtlvlty3067sl (10.129.164.55) apos "
+        u"recriacao limpa do banco (tbsdev_*, 19 tabelas, 13 funcionalidades RBAC) e "
+        u"implantacao do pacote 2612111211 (commit base 3080c40). Marca %s." % STAMP,
+        u"Novas coberturas validadas na bateria (36 casos, 386/386 verificacoes OK): "
+        u"criacao automatica de SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO e bloqueio de colisao no "
+        u"CT-16; fluxo confirm_create em 2 etapas com CODE > 30 caracteres (ate 500) no CT-29; "
+        u"modo 0640 (child_umask=0027) em SSS_WORK_DIR no CT-30; resolucao de "
+        u"#!/usr/bin/env python3 via env_builder.child_path e python_isolated=false no CT-32; "
+        u"selo Link simbolico, download e exclusao preservando o alvo + desativacao em cascata "
+        u"de SSS_ENTRADA_DIAG_UPLOAD_DIRS no CT-33; e conferencia de 0 diag_* e 0 "
+        u"SSS_ENTRADA_DIAG_* ativos no ENCERRAMENTO.",
+        u"Na primeira passada (384/386 OK), duas assercoes recem-adicionadas ao roteiro no "
+        u"CT-29 falharam por diferenca de texto esperado (o controller exibe a mensagem "
+        u"especifica 'Diretorio fisico criado no servidor e cadastro de Upload salvo com "
+        u"sucesso.') e permissao efetiva 0700 sob umask 077 do processo web (sem defeito no "
+        u"produto). Ajustado o capture_evidence.js e repetido o CT-29 com 100% de aprovacao.",
+        u"Pasta scripts_ambiente/diagnostico/ mantida no DEV do 3067 (com #! de interp_py36.py "
+        u"apontando para /portaloptrib/TESHUVA/sparta/python3.8/bin/python3.8) e massa de 2 GB "
+        u"em DEV/var/shared/homolog_massa/.",
+        u"O admin comecou na senha inicial do seed, trocou no CT-01 e voltou a ela no "
+        u"encerramento (SSS_ADMIN_RESET=seed).",
+    ],
+})
 # Massa propria do roteiro (decisao 3.a, depois do 11966d7): o seed so tem ADMINISTRADOR, OPERADOR e CONSULTA
 # (admin, op.prod e consulta); o caso PREPARO do capture_evidence.js cria ou reaproveita, pela tela, o perfil
 # HOMOLOG_RESTRITO e o usuario homolog.restrito. As rodadas com "massa_propria": True recebem estes textos por
