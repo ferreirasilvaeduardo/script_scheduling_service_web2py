@@ -52,7 +52,7 @@ Confira antes de subir o DEV local. Se alguma falhar, **não suba** e não rode 
    - Registre a parada e, depois da rodada, devolva o 3067 ao ar (`start` e `cron install`, passos 12 e 14 do DEPLOYMENT-SERVER), com o DEV local parado antes.
    - No modo remoto (passo 6, homologar o próprio 3067), vale o inverso: o DEV e o PROD desta máquina parados.
 2. **Esquema `tbsdev_` conferido antes de subir** (no `sqlplus` ou cliente equivalente, com a conta da instalação; a senha nunca no comando):
-   - `SELECT COUNT(*) FROM all_tables WHERE owner = 'OPENRISOW' AND table_name LIKE 'TBSDEV\_%' ESCAPE '\';` → **21**;
+   - `SELECT COUNT(*) FROM all_tables WHERE owner = 'OPENRISOW' AND table_name LIKE 'TBSDEV\_%' ESCAPE '\';` → **19**;
    - `SELECT schema_version FROM openrisow.tbsdev_control;` → **1** (a versão do código: `grep -n '^SCHEMA_VERSION' src/sss/core/sql_ident.py`);
    - ou o `docs/sql/99_validate_deploy_openrisow_tbsdev.sql` inteiro, sem linha de falha;
    - `SELECT name FROM openrisow.tbsdev_profiles ORDER BY name;` → `ADMINISTRADOR`, `CONSULTA`, `OPERADOR` (mais o `HOMOLOG_RESTRITO` e os `HOMOLOG_<data>_P<hhmm>` de rodadas anteriores). Com outro número de tabelas, outra versão ou os perfis do seed antigo (`ADMINISTRATOR`, `OPERATOR_*`, `READ_ONLY`), **pare**: o esquema não é o do código (o seed só faz `MERGE`; nunca rode o `init_db` num banco em uso).
@@ -71,7 +71,7 @@ O seed não tem mais perfil nem usuário de escopo restrito (o `11966d7` retirou
 | Usuário | `homolog.restrito`, no perfil acima | Senha: a senha inicial documentada (a mesma do seed, lida do DEPLOYMENT.md); nenhuma senha no código |
 
 - **Idempotente:** os nomes são fixos, com a marca `HOMOLOG`. Se já existem (rodada anterior), o `PREPARO` os reaproveita: reativa o perfil e o usuário, devolve a matriz exatamente ao escopo acima, devolve o usuário ao perfil e redefine a senha (o que zera tentativas e bloqueio). Não há inclusão repetida, então a mensagem de nome duplicado da tela nunca aparece.
-- **O que cobre:** CT-01 (senha errada e login com espaços), CT-02 e CT-03 (painel e "O que eu posso fazer" com 3 ambientes), MASSA (tickets `ok_hml`, `erro_hml`, `ok_clone6`), CT-04, CT-06 (lista só com os ambientes do perfil), CT-07 (log com marcação HTML), CT-12 e CT-13 (matriz e Quem pode o quê), CT-14 (lista de usuários), CT-21 (ticket de CLONE2 → **404**; login com `next` externo), CT-22 (celular), CT-26 e CT-27 (o perfil perde `VIEW_LOGS` por alguns segundos e o recebe de volta), CT-29 (Entrada pela tela).
+- **O que cobre:** CT-01 (senha errada e login com espaços), CT-02 e CT-03 (painel e "O que eu posso fazer" com 3 ambientes), MASSA (tickets `ok_hml`, `erro_hml`, `ok_clone6`), CT-04, CT-06 (lista só com os ambientes do perfil), CT-07 (log com marcação HTML), CT-12 e CT-13 (matriz e Quem pode o quê), CT-14 (lista de usuários), CT-21 (ticket de CLONE2 → **404**; login com `next` externo), CT-22 (celular), CT-26 e CT-27 (o perfil perde `VIEW_LOGS` por alguns segundos e o recebe de volta), CT-29 (bloqueio 403 em Diretórios de Upload) e CT-33 (File Explorer de Upload).
 - **No fim:** o ENCERRAMENTO desativa o `homolog.restrito`; o `HOMOLOG_RESTRITO` fica ativo, sem usuário ativo. A próxima rodada os reativa no `PREPARO`.
 - O seed fica intacto: nada é criado por SQL nem pelo `init_db`.
 
@@ -86,8 +86,8 @@ O seed não tem mais perfil nem usuário de escopo restrito (o `11966d7` retirou
    - `scripts/check_env.py --name agente0001` termina com `Todos os pre-requisitos foram atendidos`.
 3. **Scripts na pasta base** (`[agent] script_base_dir`; sem a chave, `scripts_ambiente/` da raiz), com `utilitarios/` e `diagnostico/`.
    - O seed cadastra **só** os 14 utilitários, com caminho relativo (`utilitarios/zipar_arquivos.py` etc.).
-   - Os diagnósticos (`diagnostico/gerar_saida.sh`, `pasta_trabalho.sh`, `nao_existe.sh`, `interp_*.*`, `pasta_arquivos.sh`) **não** são do seed: o roteiro os cadastra pela tela nos CT-28 a CT-33 (`diag_*`, só GFPREPROD), roda e desativa no próprio caso. Os arquivos precisam estar em `scripts_ambiente/diagnostico/` (no DEV local e no servidor).
-   - **Instalação feita pelo pacote (PROD local, servidor):** o `utilitarios.tar.gz` só leva `utilitarios/` (`docs/DEPLOYMENT.md` §3), então a `diagnostico/` não existe na raiz. Antes da rodada, copie-a do repositório e aplique os modos de só leitura (sem ela, os CT-28 a CT-33 falham com o ticket `Deu erro`; achado no ensaio de PROD de 07/11/2026):
+   - Os diagnósticos (`diagnostico/gerar_saida.sh`, `pasta_trabalho.sh`, `nao_existe.sh`, `interp_*.*`, `upload_dirs.sh`) **não** são do seed: o roteiro os cadastra pela tela nos CT-28 a CT-33 (`diag_*`, só GFPREPROD), roda e desativa no próprio caso (desativando também os diretórios automáticos `SSS_ENTRADA_DIAG_*`). Os arquivos precisam estar em `scripts_ambiente/diagnostico/` (no DEV local e no servidor).
+   - **Instalação feita pelo pacote (PROD local, servidor):** o `utilitarios.tar.gz` só leva `utilitarios/` (`docs/DEPLOYMENT.md` §3), então a `diagnostico/` não existe na raiz. Antes da rodada, copie-a do repositório, ajuste o `#!` da primeira linha de `scripts_ambiente/diagnostico/interp_py36.py` para o Python `SSS_HOM_SHEBANG` do servidor (ex.: `#!/portaloptrib/TESHUVA/sparta/python3.8/bin/python3.8` no 3067) e aplique os modos de só leitura (sem ela, os CT-28 a CT-33 falham com o ticket `Deu erro`; achado no ensaio de PROD de 07/11/2026):
 
      ```bash
      cp -r <repositório>/scripts_ambiente/diagnostico <RAIZ>/scripts_ambiente/
@@ -98,7 +98,7 @@ O seed não tem mais perfil nem usuário de escopo restrito (o `11966d7` retirou
      ```
 
      No servidor remoto, leve a pasta junto com o pacote (ex.: `tar -czf diagnostico.tar.gz scripts_ambiente/diagnostico` no repositório e `tar -xzf diagnostico.tar.gz -C <RAIZ>` lá). Os diagnósticos são só da homologação: não fazem parte da instalação de produção.
-4. **Massa de teste** na pasta `inputs` do `agente0001` (GFPREPROD): textos para o `contar_linhas_arquivo` e o `gerar_hash_arquivo` e um lote grande para o ticket longo do `zipar_arquivos` (as telas de "Rodando" e o cancelamento em execução precisam dele).
+4. **Massa de teste** em `var/shared/homolog_massa` (`[storage] shared_base_dir`): textos para o `contar_linhas_arquivo` e o `gerar_hash_arquivo` e um lote grande para o ticket longo do `zipar_arquivos` (as telas de "Rodando" e o cancelamento em execução precisam dele).
    - Gere com `make homolog-massa` (DEV local; `LOTE_MB=` troca o tamanho do lote, padrão 4.608 MB).
    - No servidor, rode o `gerar_massa.py` lá, na raiz: `python3 gerar_massa.py --config instance/agente0001/config.ini --lote-mb 2048`.
    - Arquivo que já existe é mantido: rodar de novo é barato.
@@ -107,7 +107,7 @@ O seed não tem mais perfil nem usuário de escopo restrito (o `11966d7` retirou
    - um Python para o `#!` do `diagnostico/interp_py36.py`;
    - um Python para digitar com caminho completo;
    - um nome achado no `PATH` do agente;
-   - o `python3` do `PATH` fixo do filho;
+   - o `python3` resolvido pelo `PATH` do filho (`env_builder.child_path`, que inclui `/usr/bin:/bin`, `/usr/local/bin`, `$ORACLE_HOME/bin`, `[agent] extra_path` e o diretório do Python do agente);
    - o virtualenv `~/.sss_homolog_venv`, criado com `python3 -m venv --without-pip ~/.sss_homolog_venv`.
 
    Os padrões são os do DEV local. Em outro servidor, passe os `SSS_HOM_*` (passo 6).
@@ -195,7 +195,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 | CT-22, CT-23 | Tema escuro e celular; quadro Registro |
 | CT-24, CT-25 | Robustez do scheduler na interface; correções da auditoria final |
 | CT-26, CT-27 | CR-017 e CR-018 (menu de tickets, um ambiente só, cancelar só quem enxerga, avisos de cadastro, desempenho) |
-| CT-28 a CT-30 | Saídas (download), Entrada (envio, entrega, uso pelo script), pasta de trabalho |
+| CT-28 a CT-30 | Saídas (download), Diretórios de Upload (cadastro, confirmação `confirm_create`, CODE até 500 chars e RBAC), pasta de trabalho persistente (`SSS_WORK_DIR`, `sss_context.env` `0600` e `child_umask = 0027`) |
 | CT-31, CT-32 | Caminho relativo à pasta base; interpretador do disparo, do `#!` e do cadastro |
 | CT-33 | Módulo Upload em disco (`ADMINISTRAÇÃO → Diretórios de Upload`, `OPERAÇÃO → Upload` Explorer, uso via `SSS_UPLOAD_*` nos scripts) |
 | ENCERRAMENTO | Regras `HOMOLOG_*` pausadas (ficam como evidência); `homolog.restrito` desativado; com `SSS_ADMIN_RESET=seed`, admin de volta à senha inicial e login conferido |
@@ -318,7 +318,7 @@ git push origin main
 - **Massa própria:** o perfil `HOMOLOG_RESTRITO` fica ativo e o usuário `homolog.restrito` inativo (ENCERRAMENTO), para a próxima rodada reaproveitar. Não apague nem os reative à mão.
 - **3067:** numa homologação local, devolva o 3067 ao ar (passo 3.0, item 1) só depois de parar o DEV local.
 - **Senha do admin:** com `SSS_ADMIN_RESET=seed`, voltou à senha inicial (confira a última linha do log: `Login do admin com a senha inicial`). Sem ele, ficou na senha do `~/.sss_homolog_pw`, e a próxima rodada usa `SSS_ADMIN_START=new`.
-- **Massa:** fica na pasta `inputs` (o lote de GB). Apague só se o espaço fizer falta; a próxima rodada precisa dela.
+- **Massa:** fica em `var/shared/homolog_massa` (o lote de GB). Apague só se o espaço fizer falta; a próxima rodada precisa dela.
 - **Túnel:** pare-o se não for mais usar (`make tunel-3067 CMD=stop`).
 - Registre o resultado onde o projeto acompanha o status (ex.: `PROJECT_CONTEXT.md` §5).
 

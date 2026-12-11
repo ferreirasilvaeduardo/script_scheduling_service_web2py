@@ -68,7 +68,12 @@ function remoteSh(script) {
 const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 const remoteFs = {
     existsSync: (p) => remoteSh(`[ -e ${shq(p)} ] && echo 1 || echo 0`).toString().trim() === '1',
+    lstatExistsSync: (p) => remoteSh(`([ -L ${shq(p)} ] || [ -e ${shq(p)} ]) && echo 1 || echo 0`).toString().trim() === '1',
     readFileSync: (p, enc) => { const b = remoteSh(`cat ${shq(p)}`); return enc ? b.toString(enc) : b; },
+    writeFileSync: (p, content) => {
+        const b64 = Buffer.from(content).toString('base64');
+        remoteSh(`printf '%s' ${shq(b64)} | base64 -d > ${shq(p)} && chmod 0640 ${shq(p)}`);
+    },
     readdirSync: (p, o) => {
         const lines = remoteSh(`find ${shq(p)} -mindepth 1 -maxdepth 1 -printf '%y %f\\n'`).toString()
             .split('\n').filter(Boolean);
@@ -76,9 +81,25 @@ const remoteFs = {
         return lines.map((l) => ({ name: l.slice(2), isDirectory: () => l[0] === 'd', isFile: () => l[0] === 'f' }));
     },
     statSync: (p) => ({ mode: parseInt(remoteSh(`stat -c %a ${shq(p)}`).toString().trim(), 8) }),
+    symlinkSync: (target, linkPath) => { remoteSh(`ln -sfn ${shq(target)} ${shq(linkPath)}`); },
     rmSync: (p) => { remoteSh(`rm -f ${shq(p)}`); },
+    rmRfSync: (p) => { remoteSh(`rm -rf ${shq(p)}`); },
 };
-const dfs = REMOTE_HOST ? remoteFs : fs;
+const localFs = {
+    existsSync: (p) => fs.existsSync(p),
+    lstatExistsSync: (p) => { try { fs.lstatSync(p); return true; } catch (e) { return false; } },
+    readFileSync: (p, enc) => fs.readFileSync(p, enc),
+    writeFileSync: (p, content) => { fs.writeFileSync(p, content); fs.chmodSync(p, 0o640); },
+    readdirSync: (p, o) => fs.readdirSync(p, o),
+    statSync: (p) => fs.statSync(p),
+    symlinkSync: (target, linkPath) => {
+        try { fs.unlinkSync(linkPath); } catch (e) { /* nao existia */ }
+        fs.symlinkSync(target, linkPath);
+    },
+    rmSync: (p) => { try { fs.unlinkSync(p); } catch (e) { /* ja removido */ } },
+    rmRfSync: (p) => { fs.rmSync(p, { recursive: true, force: true }); },
+};
+const dfs = REMOTE_HOST ? remoteFs : localFs;
 
 const APP = path.resolve(process.env.SSS_APP_ROOT || path.join(__dirname, '..', '..', '..', '..'));
 // <TIPO> da instalacao (CR-028, D12): DEV mostra a faixa de ambiente; PROD so o rodape.
@@ -851,7 +872,7 @@ CTS['CT-07'] = async () => {
     await snap('Detalhe do ticket rodando, com log', { full: true });
     const dl = await page.$eval('a[download^="ticket_"]', (a) => a.getAttribute('download'));
     check('Baixar log baixa ticket_<id>.log', dl === `ticket_${longo}.log`, dl);
-    note('Os scripts PYTHON3 rodam com -I e saída em buffer: o log de um script Python aparece quando o buffer descarrega (no fim); scripts SH/BASH escrevem na hora.');
+    note('Por padrão ([agent] python_isolated = false), scripts Python rodam sem -I; ainda assim, sem flush explícito ou -u, a saída em arquivo fica em buffer até descarregar (no fim), enquanto scripts SH/BASH escrevem na hora.');
     // Exibicao segura: o caminho com marcacao HTML volta no log como texto
     await login(USR_RESTRITO);
     const xss = path.join(MASSA_DIR, 'gfpreprod', 'contar_linhas_arquivo', '<script>alert(1)</script> <b>negrito</b>.txt');
@@ -1335,6 +1356,23 @@ CTS['CT-16'] = async () => {
     await go(`/admin_scripts/form/${sid}`);
     const atual = await page.$eval('#field-path_file', (e) => e.value);
     check('Caminho original restaurado', atual === original, atual);
+    // Sincronizacao automatica SSS_ENTRADA_<SCRIPT> (e17e867 / 2c780cd)
+    await go('/admin_upload_dirs/index?code=SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO');
+    await expectText('Diretório SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO criado automaticamente ao salvar o script',
+        'SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO', 'Entrada - contar_linhas_arquivo',
+        'var/shared/sss_entrada_contar_linhas_arquivo', 'Ativo');
+    check('Pasta física sss_entrada_contar_linhas_arquivo criada no disco',
+        dfs.existsSync(path.join(SHARED_BASE, 'sss_entrada_contar_linhas_arquivo')));
+    await go('/admin_scripts/form');
+    await fill('#field-name', 'contar_linhas_arquivo.sh');
+    await fill('#field-description', 'Teste colisao de diretorio SSS_ENTRADA');
+    await fill('#field-interpreter', 'sh');
+    await fill('#field-path_file', original);
+    await submit('/admin_scripts/save');
+    const colisaoErr = await errorOf('name');
+    check('Colisão com SSS_ENTRADA_<NOME> existente bloqueia cadastro do script',
+        colisaoErr.includes('Já existe um diretório de Upload cadastrado com o mesmo nome do script') &&
+        colisaoErr.includes('SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO'), colisaoErr);
     await go(`/admin_scripts/homologation/${sid}`);
     await expectText('Homologação por ambiente com os 5 ambientes ativos', 'CLONE1', 'CLONE2', 'CLONE6', 'CLONE7', 'GFPREPROD');
     await snap('Homologação por ambiente');
@@ -2007,15 +2045,56 @@ CTS['CT-29'] = async () => {
     await go('/admin_upload_dirs/index');
     await expectText('Tela Diretórios de Upload', 'Diretórios de Upload', 'Novo diretório');
     await snap('Diretórios de Upload: lista inicial', { full: true });
-    // (1) Validacoes: codigo invalido e caminho inexistente no servidor
+    // (1) Validacoes: codigo invalido e caminho inexistente sem permissao de escrita no pai (/)
     await go('/admin_upload_dirs/form');
     await fill('#field-code', '1_invalido');
     await fill('#field-name', 'Pasta Invalida');
     await fill('#field-path', '/caminho/que/nao/existe/sss_fase2');
     await submit('/admin_upload_dirs/save');
-    await expectText('Validações de CODE POSIX e existência física em disco',
-        'O diretório não existe no servidor');
+    await expectText('Validações de CODE POSIX (até 500 chars) e caminho sem permissão na pasta pai',
+        'comece com letra maiúscula', 'O diretório não existe', 'não tem permissão de escrita na pasta pai');
     await snap('Diretórios de Upload: validação de campos e existência física', { full: true });
+    // (1b) Fluxo em duas etapas (confirm_create) + CODE > 30 caracteres (ate 500)
+    const confirmCode = `HOMOLOG_CONFIRM_CRIACAO_AUTOMATICA_${RUN_DATE}_${RUN}`;
+    const confirmRel = `homolog_confirm_${RUN_DATE}_${RUN}`;
+    const confirmDisk = path.join(SHARED_BASE, confirmRel);
+    let confirmId = await idFromList(`/admin_upload_dirs/index?code=${confirmCode}`, confirmCode, '/admin_upload_dirs/form/');
+    if (!confirmId) {
+        if (dfs.existsSync(confirmDisk)) dfs.rmRfSync(confirmDisk);
+        await go('/admin_upload_dirs/form');
+        await fill('#field-code', confirmCode);
+        await fill('#field-name', 'Confirmacao Criacao Automatica');
+        await fill('#field-path', confirmRel);
+        await page.$eval('#field-allow_upload', (e) => { e.checked = true; });
+        await page.$eval('#field-allow_download', (e) => { e.checked = true; });
+        await page.$eval('#field-allow_delete', (e) => { e.checked = false; });
+        await submit('/admin_upload_dirs/save');
+        await expectText('Pasta inexistente em caminho gravável solicita confirmação explícita antes de criar',
+            'O diretório ainda não existe no servidor — confirme para criar e salvar',
+            'Confirmar, criar diretório e salvar', confirmCode, `SSS_UPLOAD_${confirmCode}_DIR`);
+        check('Pasta física não é criada antes da confirmação do usuário', !dfs.existsSync(confirmDisk));
+        await snap('Diretórios de Upload: confirmação de criação física no servidor', { full: true });
+        await Promise.all([
+            page.waitForNavigation({ waitUntil: 'networkidle0' }),
+            page.click('button[name="confirm_create"][value="Y"]'),
+        ]);
+        await expectText('Após confirmar, diretório com CODE > 30 chars é criado e salvo',
+            'Diretório físico criado no servidor e cadastro de Upload salvo com sucesso.');
+        const confirmMode = dfs.existsSync(confirmDisk) ? (dfs.statSync(confirmDisk).mode & 0o777) : 0;
+        check('Pasta física criada no disco sem acesso a outros (0700/0750 conforme umask do web) após confirmação',
+            dfs.existsSync(confirmDisk) && (confirmMode === 0o750 || confirmMode === 0o700),
+            confirmMode ? confirmMode.toString(8) : 'ausente');
+        confirmId = await idFromList(`/admin_upload_dirs/index?code=${confirmCode}`, confirmCode, '/admin_upload_dirs/form/');
+    } else {
+        check('Diretório de confirmação da rodada já cadastrado (reaproveitado)', true, '#' + confirmId);
+    }
+    if (confirmId) {
+        await go(`/admin_upload_dirs/form/${confirmId}`);
+        await page.$eval('#field-active', (e) => { if (e) e.checked = false; });
+        await submit('/admin_upload_dirs/save');
+        await go(`/admin_upload_dirs/index?code=${confirmCode}`);
+        await expectText('Diretório temporário de confirmação desativado ao final', confirmCode, 'Inativo');
+    }
     // (2) Cadastro (ou reuso em rodada repetida) de CARGA_FISCAL -> carga_fiscal (relativo a var/shared)
     let dirId = await idFromList('/admin_upload_dirs/index?code=CARGA_FISCAL', 'CARGA_FISCAL', '/admin_upload_dirs/form/');
     if (!dirId) {
@@ -2091,6 +2170,10 @@ CTS['CT-30'] = async () => {
         dfs.existsSync(ticketWork) && dfs.existsSync(path.join(ticketWork, 'diagnostico.txt')) &&
         dfs.existsSync(path.join(ticketWork, 'sub', 'arquivo.txt')),
         ticketWork.replace(APP, ''));
+    const diagMode = dfs.existsSync(path.join(ticketWork, 'diagnostico.txt'))
+        ? (dfs.statSync(path.join(ticketWork, 'diagnostico.txt')).mode & 0o777) : 0;
+    check('Arquivo criado pelo script em SSS_WORK_DIR respeita child_umask = 0027 (modo 0640)',
+        diagMode === 0o640, diagMode ? diagMode.toString(8) : 'ausente');
     check('sss_context.env preservado com permissão 0600, SSS_TICKET_ID/SSS_WORK_DIR e sem variáveis legadas',
         dfs.existsSync(ctxFile) && (dfs.statSync(ctxFile).mode & 0o777) === 0o600 &&
         (ctxText.includes(`SSS_TICKET_ID=${tid}\n`) || ctxText.includes(`SSS_TICKET_ID='${tid}'`)) &&
@@ -2134,7 +2217,7 @@ CTS['CT-31'] = async () => {
 // CT-32: interpretadores do servidor homologado. Padrao: os do DEV desta maquina (pyenv e /usr/bin).
 // SSS_HOM_SHEBANG (+ _VER): o #! do diagnostico/interp_py36.py; SSS_HOM_TYPED (+ _VER): caminho completo
 // digitado; SSS_HOM_NAME (+ _PATH): so o nome, achado no PATH do agente; SSS_HOM_ENV_PYTHON3: o python3 do
-// PATH fixo do filho (/usr/bin:/bin), vazio quando nao existe (o #!/usr/bin/env python3 falha); SSS_HOM_VENV.
+// PATH do filho (env_builder.child_path), vazio quando nao existe (o #!/usr/bin/env python3 falha); SSS_HOM_VENV.
 const HOM = {
     shebang: process.env.SSS_HOM_SHEBANG || '/home/eduardof/.pyenv/versions/3.6.0/bin/python3.6',
     shebangVer: process.env.SSS_HOM_SHEBANG_VER || '3.6.0',
@@ -2216,7 +2299,7 @@ CTS['CT-32'] = async () => {
         HOM.envPython3
             ? [t6, true, ['Não informado', '/usr/bin/env'], ['Interpretador: ' + HOM.envPython3 + ' '], '#!/usr/bin/env python3']
             : [t6, false, ['Não informado', '/usr/bin/env'], ['python3: No such file'],
-                '#!/usr/bin/env python3 sem python3 no PATH fixo do filho (/usr/bin:/bin)'],
+                '#!/usr/bin/env python3 sem python3 no PATH do filho (child_path)'],
         [t7, true, [VENV + '/bin/python3', VENV + '/bin/python3'], ['Interpretador: ' + VENV + '/bin/python3', 'Prefixo: ' + VENV],
             'Python de virtualenv digitado (link)'],
         [t8, true, [PY313, PY313], ['interpretador usado: ' + PY313, 'Interpretador: ' + PY313 + ' ' + HOM.typedVer],
@@ -2251,7 +2334,7 @@ CTS['CT-32'] = async () => {
     for (const sid of [py36, info, sem, envpy, ausente]) {
         check(`Script de diagnóstico ${sid} desativado ao final`, await deactivateScript(sid));
     }
-    note(`Risco aceito pelo responsável (README §8.5): quem dispara escolhe o executável, e o digitado vence o #! (CR-027). A troca python <-> python3 do cadastro não é reproduzível aqui (o servidor tem os dois); está coberta pelos testes automatizados. O agente herda o PATH de quem o subiu (terminal ou crontab); os casos usam os interpretadores deste servidor (#!: ${HOM.shebang}; digitado: ${HOM.typed}; nome: ${HOM.name}).`);
+    note(`Risco aceito pelo responsável (README §8.5): quem dispara escolhe o executável, e o digitado vence o #! (CR-027). A troca python <-> python3 do cadastro não é reproduzível aqui (o servidor tem os dois); está coberta pelos testes automatizados. Os processos filhos recebem o PATH controlado pelo env_builder.child_path (/usr/bin:/bin, /usr/local/bin, $ORACLE_HOME/bin, [agent] extra_path e o diretório do Python do agente) e rodam com [agent] python_isolated = false por padrão; os casos usam os interpretadores deste servidor (#!: ${HOM.shebang}; digitado: ${HOM.typed}; nome: ${HOM.name}).`);
 };
 
 // Fase 2: Modulo Upload (100% em disco, File Explorer com breadcrumb, Nova Pasta, streaming atomico e SSS_UPLOAD_*).
@@ -2342,6 +2425,29 @@ CTS['CT-33'] = async () => {
     const trav = await fetchInfo(`/upload/download?dir_id=${dirId}&subpath=${encodeURIComponent('../etc')}&name=passwd`);
     check('Path traversal bloqueado (400/404)', trav.status === 400 || trav.status === 404, 'status ' + trav.status);
 
+    // (4b) Link simbolico seguro (badge, download e exclusao removendo apenas o atalho)
+    const symTarget = path.join(SHARED_BASE, `homolog_symlink_target_${STAMP.toLowerCase()}.txt`);
+    const symName = 'link_teste.txt';
+    const symPath = path.join(dirDisk, folder, symName);
+    dfs.writeFileSync(symTarget, 'conteudo-alvo-symlink-homolog\n');
+    dfs.symlinkSync(symTarget, symPath);
+    await go(`/upload/index?dir_id=${dirId}&subpath=${encodeURIComponent(folder)}`);
+    await expectText('File Explorer exibe link simbólico com o selo Link simbólico', symName, 'Link simbólico');
+    const symDl = await fetchInfo(`/upload/download?dir_id=${dirId}&subpath=${encodeURIComponent(folder)}&name=${encodeURIComponent(symName)}`);
+    check('Download de link simbólico entrega o conteúdo do alvo (200)',
+        symDl.status === 200 && symDl.text.startsWith('conteudo-alvo-symlink-homolog'),
+        `${symDl.status} ${symDl.len} bytes`);
+    await page.click(`button[data-action="open-delete"][data-name="${symName}"]`);
+    await sleep(400);
+    await expectText('Modal de exclusão de symlink avisa que apenas o atalho será removido',
+        'Apenas o atalho será excluído; os dados originais no destino serão preservados.');
+    await snap('Upload: exclusão de link simbólico preservando o alvo');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+        page.click('form[action*="/upload/delete"] button[type="submit"]')]);
+    check('Exclusão de symlink remove apenas o atalho e preserva o arquivo original no disco',
+        !dfs.lstatExistsSync(symPath) && dfs.existsSync(symTarget));
+    dfs.rmSync(symTarget);
+
     // (5) Consumo real no script: SSS_UPLOAD_DIRS e SSS_UPLOAD_CARGA_FISCAL_DIR via sss_context.env
     await login('admin');
     const sid = await diagScript('diag_upload_dirs', path.join(DIAG, 'upload_dirs.sh'),
@@ -2394,6 +2500,9 @@ CTS['CT-33'] = async () => {
     await page.$$eval('td.sss-audit-detail details', (ds) => ds.forEach((d) => { d.open = true; }));
     await snap('Auditoria dos envios do módulo Upload', { full: true });
     check('Script de diagnóstico desativado ao final', await deactivateScript(sid));
+    await go('/admin_upload_dirs/index?code=SSS_ENTRADA_DIAG_UPLOAD_DIRS');
+    await expectText('Desativação do script desativa automaticamente SSS_ENTRADA_DIAG_UPLOAD_DIRS',
+        'SSS_ENTRADA_DIAG_UPLOAD_DIRS', 'Inativo');
     fs.unlinkSync(local);
     note('O módulo Upload opera 100% em disco (zero BLOB no banco, sem vínculo por script), com controle em 2 camadas (RBAC UPLOAD_ACCESS + flags ALLOW_*), gravação atômica (.sss_upload_tmp.<uuid> + os.replace) até upload_max_size_mb (15 GB) e injeção automática de SSS_UPLOAD_DIRS / SSS_UPLOAD_<CODE>_DIR em sss_context.env.');
 };
@@ -2425,6 +2534,11 @@ CTS['ENCERRAMENTO'] = async () => {
     }
     check(`Usuário de teste ${USR_RESTRITO} desativado ao final (o PREPARO da próxima rodada o reativa)`,
         !!usr && await hasButton('Reativar'), usr ? '#' + usr : 'não encontrado');
+    await go('/admin_scripts/index?active=Y');
+    check('Nenhum script de diagnóstico (diag_*) permanece ativo ao final', !(await text()).includes('diag_'));
+    await go('/admin_upload_dirs/index?active=Y');
+    check('Nenhum diretório automático de diagnóstico (SSS_ENTRADA_DIAG_*) permanece ativo ao final',
+        !(await text()).includes('SSS_ENTRADA_DIAG_'));
     // SSS_ADMIN_RESET=seed: o admin volta a senha inicial do seed (instalacao que mantem os usuarios do seed na
     // senha inicial, ex.: o 3067, decisao 15). Sem a variavel, o admin fica com a senha escolhida.
     if (ADMIN_RESET_SEED && state.adminNew) {
