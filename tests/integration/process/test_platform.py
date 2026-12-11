@@ -194,8 +194,22 @@ class TestProcesses(_WithProcesses):
                             " resource.getrlimit(resource.RLIMIT_NOFILE)[0], sys.stdin.read()))\n" % output)
         proc.popen.wait(10)
         with open(output) as f:
-            self.assertEqual(f.read(), "77 0 %d ''" % inherited)
+            self.assertEqual(f.read(), "27 0 %d ''" % inherited)
         self.assertFalse(os_platform.group_alive(proc))
+        # Umask customizado via spec["umask"] (ex.: 0077) tambem e aplicado.
+        out77 = os.path.join(self.root, "saida77.txt")
+        log77 = open(os.path.join(self.root, "u77.log"), "ab")
+        try:
+            proc77 = os_platform.start_process(
+                {"argv": [sys.executable, "-c", "import os; open(%r,'w').write('%%o' %% os.umask(0))" % out77],
+                 "cwd": self.root, "env": {}, "umask": 0o077},
+                log77.fileno(),
+            )
+        finally:
+            log77.close()
+        proc77.popen.wait(10)
+        with open(out77) as f:
+            self.assertEqual(f.read(), "77")
 
 
 class TestOutputDir(unittest.TestCase):

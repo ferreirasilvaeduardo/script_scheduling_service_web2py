@@ -14,6 +14,7 @@ from sss.platform.os_platform.posix import (  # noqa: E402,F401
                                             TICKET_FILES,
                                             SYSTEM_DIRS,
                                             DEFAULT_RLIMITS,
+                                            DEFAULT_CHILD_UMASK,
                                             OUTPUT_TOO_MANY_FILES,
                                             OUTPUT_TOO_MANY_BYTES,
                                             OUTPUT_EMPTY,

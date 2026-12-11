@@ -1886,9 +1886,9 @@ Não há filtro por pasta (CR-005) nem por pasta base (CR-023): o claim não olh
 | `TMPDIR` | `tmp/` dentro de `HOME` |
 | `LANG`, `LC_ALL` | `child_locale` (`C.UTF-8`, fixo); num servidor sem ele, o substituto escolhido na subida (§8.12, passo 2) |
 | `TZ` | herdado do daemon (definido pelo launcher) |
-| `PYTHONDONTWRITEBYTECODE` | `1` (só tem efeito em scripts shell que chamem `python` sem `-I` nem `-E`; o `python3` achado pelo cadastro (inclusive na troca, CR-027) roda com `-I`, e os demais Python com `-E -s`; `-I` e `-E` ignoram as variáveis `PYTHON*`; o UTF-8 deles vem do `LC_ALL`; CR-007, R-17; CR-026) |
+| `PYTHONDONTWRITEBYTECODE` | `1` (evita gravar `.pyc` no disco; com `[agent] python_isolated = true`, `-I` e `-E` ignoram variáveis `PYTHON*`) |
 | `PYTHONIOENCODING` | `utf-8` (mesma observação) |
-| `env_passthrough` | copiadas do ambiente do daemon (por exemplo, `ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG`, `LD_LIBRARY_PATH`) |
+| `env_passthrough` | copiadas do ambiente do daemon (por exemplo, `ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG`, `LD_LIBRARY_PATH`, `PYTHONPATH`) |
 | `SSS_CONTEXT_FILE` | caminho absoluto do arquivo `work_dir/ticket_<id>/sss_context.env` (`0600`) |
 | `SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD` | o mesmo valor `user/password@dsn`, com credenciais de `secrets.cfg [environment:<NOME>]` e DSN de `tbsss_environments.connection`; mantidas **exclusivamente em memória** no `child_env` (nunca em `sss_context.env`). Omitidas se o ambiente não tiver DSN ou credencial. Mascaradas em todo log |
 | `SSS_PARAM_<CODE_UPPER>` | valor de cada parâmetro do ticket marcado com `sensitive = 'Y'` (ex.: código `token_api` → `SSS_PARAM_TOKEN_API`), injetado **exclusivamente em memória** no `child_env` (nunca em `argv` nem em `sss_context.env`). Parâmetro opcional sem resposta (`None`/vazio) é omitido; `CHECKBOX` é `'1'` ou `'0'`. Mascarado em todo log |
@@ -1919,13 +1919,14 @@ Gravado atomicamente pelo executor em `work_dir/ticket_<id>/sss_context.env` (`0
 
 * **Leitura pelos scripts:**
   * Em **Shell POSIX (`sh`/`bash`)**: `if [ -n "$SSS_CONTEXT_FILE" ] && [ -f "$SSS_CONTEXT_FILE" ]; then set -a; . "$SSS_CONTEXT_FILE"; set +a; fi`.
-  * Em **Python 3.6+**: importar `load_sss_context()` de `scripts_ambiente/utilitarios/sss_context.py` (quando o módulo estiver acessível) ou incorporar o snippet autossuficiente (stdlib `os` + `shlex`), recomendado para execução sob `python3 -I` (em que o isolamento não inclui diretórios locais em `sys.path`).
+  * Em **Python 3.6+**: importar `load_sss_context()` de `scripts_ambiente/utilitarios/sss_context.py` (ou módulos na pasta do próprio script, acessível no padrão `[agent] python_isolated = false`) ou incorporar o snippet autossuficiente (stdlib `os` + `shlex`), recomendado caso o agente rode com `python_isolated = true` (`python3 -I`).
 * **Bloqueadas** mesmo se listadas em `env_passthrough` (a configuração que as contiver é rejeitada na inicialização):
   * `LD_PRELOAD`, `LD_AUDIT` e qualquer `LD_*` exceto `LD_LIBRARY_PATH`; `BASH_FUNC_*`; `GCONV_PATH`, `LOCPATH`, `NLSPATH`, `HOSTALIASES`, `GLIBC_TUNABLES`, `MALLOC_*`;
-  * `PYTHONPATH`, `PYTHONHOME`, `PYTHONSTARTUP`, `PYTHONINSPECT`, `PERL5LIB`, `PERL5OPT`;
+  * `PYTHONHOME`, `PYTHONSTARTUP`, `PYTHONINSPECT`, `PERL5LIB`, `PERL5OPT` (`PYTHONPATH` é permitido via `env_passthrough`);
   * `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `IFS`, `PS4`, `PROMPT_COMMAND`, `CDPATH`, `GLOBIGNORE`.
 * **Separação dos dados:** o prefixo `SSS_` é reservado ao SSS. Variável sem valor é omitida (tanto no `sss_context.env` quanto em `SSS_PARAM_*` no `child_env`). Parâmetros **não sensíveis** (`sensitive = 'N'`) chegam exclusivamente via `argv` (§6.4); parâmetros **sensíveis** (`sensitive = 'Y'`) e credenciais chegam exclusivamente via `os.environ` (`child_env`), nunca em `argv` nem em `sss_context.env`.
-* **Chaves fixas** também são recusadas no `env_passthrough`, porque o agente as define (CR-007, R-32): `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_*`, `TZ`, `SSS_*`, `PADRAO_VALOR_RUN_CONEXAO_BD` e `PYTHON*`.
+* **Chaves fixas** também são recusadas no `env_passthrough`, porque o agente as define (CR-007, R-32): `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_*`, `TZ`, `SSS_*`, `PADRAO_VALOR_RUN_CONEXAO_BD` e `PYTHON*` (exceto `PYTHONPATH`).
+* **`PATH` e `umask` do filho:** o `PATH` inclui `/usr/bin:/bin`, `/usr/local/bin` (se existir), `$ORACLE_HOME/bin` (se existir — liberando `sqlplus`/`sqlldr`), `[agent] extra_path` e a pasta do Python do agente. O `umask` do filho segue `[agent] child_umask` (padrão `0027` → arquivos `0640`, pastas `0750`), mantendo `sss_context.env` em `0600`.
 * **Isolamento (CR-032, D7):** o script roda com a conta do agente e recebe só o `child_env` e o `sss_context.env` (`0600`) montados aqui. O `/proc/<pid>/environ` de um script fica legível pela mesma conta (o agente e os outros scripts, de qualquer ambiente) e pelo root, aceito no §14.
 
 ### 8.7 Varredura própria, heartbeat, timeout e finalização
@@ -2944,7 +2945,10 @@ Toda chave é validada por tipo e faixa na inicialização (`sss_config.py`). Ch
 | `[agent]` | `log_dir_min_free_mb` (CR-008) | não | `1024` | 0 a 1.048.576; 0 desliga a checagem |
 | `[agent]` | `output_dir` (CR-012) | não | `var/<nome>/outputs` (escrita vazia desliga) | caminho absoluto (normalizado na leitura), sem sobreposição com `log_dir` e `work_dir`; as pastas do sistema são conferidas na subida do agente (código 13) |
 | `[agent]` | `script_base_dir` (CR-023) | não | `scripts_ambiente/` da raiz (escrita vazia: só caminho absoluto) | caminho absoluto (normalizado na leitura), fora das pastas do sistema, das pastas do SSS e da pasta da aplicação (salvo `scripts_ambiente/` e `dev/`, onde existe) |
-| `[agent]` | `env_passthrough` | não | vazio | lista CSV, sem as variáveis bloqueadas nem as chaves fixas do §8.6 |
+| `[agent]` | `env_passthrough` | não | vazio | lista CSV, sem as variáveis bloqueadas nem as chaves fixas do §8.6 (`PYTHONPATH` permitido) |
+| `[agent]` | `python_isolated` | não | `False` | `true`/`false`; quando `false` (padrão), executa scripts Python sem `-I` nem `-E -s` (enxergando módulos da pasta do script e pacotes do ambiente); quando `true`, reativa `-I`/`-E -s` |
+| `[agent]` | `child_umask` | não | `0027` | máscara octal `^[0-7]{3,4}$` aplicada aos processos filhos (`0027` → arquivos `0640`, pastas `0750`; `sss_context.env` permanece `0600`) |
+| `[agent]` | `extra_path` | não | vazio | diretórios absolutos separados por `:` anexados ao `PATH` dos scripts filhos (além de `/usr/bin:/bin`, `/usr/local/bin`, `$ORACLE_HOME/bin` e a pasta do Python do agente) |
 | `[logging]` | `level` | não | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` |
 | `[logging]` | `app_log_max_bytes` | não | `10485760` | 1.024 a 1.073.741.824 (troca de arquivo do log da aplicação, §13) |
 | `[logging]` | `max_log_size_bytes` | não | `5242880` | 1.024 a 67.108.864 (64 MiB, CR-007, R-29: teto do log de um ticket no banco) |

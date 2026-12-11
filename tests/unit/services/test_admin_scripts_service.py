@@ -456,14 +456,14 @@ class TestPreview(_Base):
         r = self.svc.preview(self.ctx["admin"], str(S_CARGA))
         real = "carga_diaria.py"  # CR-023: relativo, como foi cadastrado
         self.assertEqual((r["errors"], r["warning"]), ({}, None))
-        self.assertEqual(r["argv"], ["python3", "-I", real, "--data-ref", "2026-10-14", "-n", "5000",
+        self.assertEqual(r["argv"], ["python3", real, "--data-ref", "2026-10-14", "-n", "5000",
                                      "--modo", "REAL", "--verbose"])
 
     def test_previa_no_cadastro_mostra_o_caminho_e_reflete_edicao(self):
         # CR-005 R-f: no cadastro (MANAGE_SCRIPTS) o caminho aparece inteiro, porque e o que o usuario cadastra.
         _screen, items = self._links_json(S_CARGA)
         r = self.svc.preview(self.ctx["gestor"], str(S_CARGA), json.dumps(items[:1]))
-        self.assertEqual(r["argv"], ["python3", "-I", "carga_diaria.py", "--data-ref", "2026-10-14"])
+        self.assertEqual(r["argv"], ["python3", "carga_diaria.py", "--data-ref", "2026-10-14"])
 
     def test_acesso_negado_e_nao_encontrado(self):
         for call in (lambda c: self.svc.list(c, {}, 1, 20), lambda c: self.svc.homologation(c, "1"),

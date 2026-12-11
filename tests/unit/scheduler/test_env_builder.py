@@ -49,8 +49,9 @@ class TestEnvBuilder(unittest.TestCase):
                 mock.patch.object(env_builder.sys, "executable", "/usr/bin/python3"):
             env, ctx = self.build()
         home = os.path.join(WORK, "exec")
+        expected_path = "/usr/bin:/bin:/usr/local/bin" if os.path.isdir("/usr/local/bin") else "/usr/bin:/bin"
         self.assertEqual(env, {
-            "PATH": "/usr/bin:/bin", "HOME": home, "TMPDIR": os.path.join(home, "tmp"),
+            "PATH": expected_path, "HOME": home, "TMPDIR": os.path.join(home, "tmp"),
             "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TZ": "America/Sao_Paulo",
             "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
             "SSS_CONTEXT_FILE": os.path.join(WORK, "sss_context.env"),
@@ -68,16 +69,23 @@ class TestEnvBuilder(unittest.TestCase):
         ]))
 
     def test_path_com_a_pasta_do_python_do_agente_no_fim(self):
-        """Decisao 13 A: a pasta do Python do agente entra no fim do PATH do filho, sem repetir /usr/bin."""
+        """PATH do filho inclui /usr/local/bin, $ORACLE_HOME/bin, extra_path e a pasta do Python."""
         sparta = "/portaloptrib/TESHUVA/sparta/python3.8/bin/python3"
-        self.assertEqual(env_builder.child_path(sparta), "/usr/bin:/bin:/portaloptrib/TESHUVA/sparta/python3.8/bin")
-        self.assertEqual(env_builder.child_path("/usr/bin/python3"), "/usr/bin:/bin")
-        self.assertEqual(env_builder.child_path("/bin/python3"), "/usr/bin:/bin")
-        self.assertEqual(env_builder.child_path(""), "/usr/bin:/bin")
-        self.assertEqual(env_builder.child_path("python3"), "/usr/bin:/bin", "caminho relativo nao entra")
+        base = "/usr/bin:/bin:/usr/local/bin" if os.path.isdir("/usr/local/bin") else "/usr/bin:/bin"
+        self.assertEqual(env_builder.child_path(sparta), base + ":/portaloptrib/TESHUVA/sparta/python3.8/bin")
+        self.assertEqual(env_builder.child_path("/usr/bin/python3"), base)
+        self.assertEqual(env_builder.child_path("/bin/python3"), base)
+        self.assertEqual(env_builder.child_path(""), base)
+        self.assertEqual(env_builder.child_path("python3"), base, "caminho relativo nao entra")
+        with mock.patch.object(env_builder.os.path, "isdir", side_effect=lambda p: p in ("/usr/local/bin", "/opt/ora/bin")):
+            self.assertEqual(
+                env_builder.child_path(sparta, environ_daemon={"ORACLE_HOME": "/opt/ora"},
+                                       extra_path="/opt/custom/bin:/opt/ora/bin"),
+                "/usr/bin:/bin:/usr/local/bin:/opt/ora/bin:/opt/custom/bin:/portaloptrib/TESHUVA/sparta/python3.8/bin",
+            )
         with self.assertLogs("sss_scheduler", "WARNING"), mock.patch.object(env_builder.sys, "executable", sparta):
             env, _ctx = self.build()
-        self.assertEqual(env["PATH"], "/usr/bin:/bin:/portaloptrib/TESHUVA/sparta/python3.8/bin")
+        self.assertEqual(env["PATH"], base + ":/portaloptrib/TESHUVA/sparta/python3.8/bin")
 
     def test_sem_home_real_nem_path_do_daemon_nem_heranca(self):
         with self.assertLogs("sss_scheduler", "WARNING"):
@@ -103,15 +111,16 @@ class TestEnvBuilder(unittest.TestCase):
         self.assertNotEqual(env["HOME"], ctx["SSS_SCRIPT_DIR"], "cwd/HOME nao e a pasta do script")
 
     def test_variaveis_bloqueadas_e_chaves_fixas_geram_erro(self):
-        for name in ("LD_PRELOAD", "LD_AUDIT", "BASH_FUNC_x%%", "MALLOC_ARENA_MAX", "PYTHONPATH", "BASH_ENV",
+        for name in ("LD_PRELOAD", "LD_AUDIT", "BASH_FUNC_x%%", "MALLOC_ARENA_MAX", "PYTHONHOME", "BASH_ENV",
                      "IFS", "PATH", "HOME", "TZ", "LC_CTYPE", "SSS_TICKET_ID", "SSS_CONTEXT_FILE",
                      "SSS_PARAM_TOKEN", "PYTHONIOENCODING", "PADRAO_VALOR_RUN_CONEXAO_BD", "GLIBC_TUNABLES"):
             with self.assertRaises(ValueError, msg=name):
                 self.build(cfg=_cfg(passthrough=(name,)))
         with self.assertLogs("sss_scheduler", "WARNING"):
-            env, _ctx = self.build(cfg=_cfg(passthrough=("LD_LIBRARY_PATH",)),
-                                   environ=dict(DAEMON, LD_LIBRARY_PATH="/opt/oracle/lib"))
+            env, _ctx = self.build(cfg=_cfg(passthrough=("LD_LIBRARY_PATH", "PYTHONPATH")),
+                                   environ=dict(DAEMON, LD_LIBRARY_PATH="/opt/oracle/lib", PYTHONPATH="/opt/libs"))
         self.assertEqual(env["LD_LIBRARY_PATH"], "/opt/oracle/lib")
+        self.assertEqual(env["PYTHONPATH"], "/opt/libs")
 
     def test_conexao_com_dsn_e_credencial_e_mascarador(self):
         cred = EnvironmentSecret("fat_app", "S3nh@Forte")

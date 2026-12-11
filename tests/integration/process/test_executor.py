@@ -13,6 +13,7 @@ import json
 import os
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -478,12 +479,12 @@ class TestSnapshotV4(_Base):
             "answers": {"data": "2026-10-13", "token_api": "segredo-super-123"},
             "sensitive": ["token_api"], "compiled_at": "2026-10-13 10:47:00",
         }, ensure_ascii=False, sort_keys=True)
-        # Snapshot v5: PYTHON3 vira python3 do PATH do agente com -I; sensitive vai em SSS_PARAM_*.
+        # Snapshot v5: PYTHON3 vira python3 do PATH do agente sem -I (default); sensitive vai em SSS_PARAM_*.
         python3 = os.path.join(os.path.dirname(sys.executable), "python3")
         snap, argv, script_real = pc.validate_snapshot(
             snap_js, _CfgSnap(os.path.dirname(sys.executable))
         )
-        self.assertEqual(argv, [python3, "-I", script_real, "--data", "2026-10-13"])
+        self.assertEqual(argv, [python3, script_real, "--data", "2026-10-13"])
         wd = executor.prepare_directory(self.work, 21)
         cfg = _Cfg(_AgentStub("srv-01", "C.UTF-8", ()))
         fd, partial = executor.open_log(
@@ -515,7 +516,7 @@ class TestSnapshotV4(_Base):
         cwd = os.path.join(wd, "exec")
         with open(os.path.join(cwd, "saida.json")) as f:
             output = json.load(f)
-        self.assertEqual(output[:5], [cwd, os.path.dirname(script_real), cwd, 1, ["--data", "2026-10-13"]])
+        self.assertEqual(output[:5], [cwd, os.path.dirname(script_real), cwd, 0, ["--data", "2026-10-13"]])
         # os.environ do filho leva apenas SSS_CONTEXT_FILE e SSS_PARAM_* (sem antigos SSS_*).
         sss_env = output[5]
         self.assertEqual(sss_env, {
@@ -592,6 +593,43 @@ class TestSnapshotV4(_Base):
         self.assertTrue(ex.spawn_error)
         self.assertFalse(ex.failed_after_spawn)
         self.assertFalse(os.path.exists(os.path.join(wd, executor.SPAWN)))
+
+    def test_child_umask_0027_e_import_local_sem_flag_isolado(self):
+        # Valida umask 0027 padrao (arquivo 0640, sss_context.env continua 0600) e import de modulo vizinho.
+        mod_dir = os.path.join(self.base, "mod_local")
+        os.chmod(self.base, 0o755)
+        os.makedirs(mod_dir)
+        helper_py = os.path.join(mod_dir, "helper_local.py")
+        main_py = os.path.join(mod_dir, "main_script.py")
+        with open(helper_py, "w", encoding="utf-8") as f:
+            f.write("VALOR = 'IMPORT_LOCAL_OK'\n")
+        with open(main_py, "w", encoding="utf-8") as f:
+            f.write(
+                "import helper_local\n"
+                "with open('gerado.txt', 'w') as out:\n"
+                "    out.write(helper_local.VALOR)\n"
+                "print(helper_local.VALOR)\n"
+            )
+        os.chmod(helper_py, 0o444)
+        os.chmod(main_py, 0o444)
+        os.chmod(mod_dir, 0o555)
+        os.chmod(self.base, 0o555)
+
+        wd = executor.prepare_directory(self.work, 24)
+        fd, _ = executor.open_log(self.logs, "DEV", "ModLocal", STARTED_AT, 24)
+        ex = executor.start(
+            24, [sys.executable, main_py], fd, {"PATH": "/usr/bin:/bin"}, wd,
+            os_platform.DEFAULT_RLIMITS, "SSS-srv-01-24",
+            context_content="SSS_TICKET_ID='24'\n",
+        )
+        self.execs.append(ex)
+        self.assertEqual(self.until_exit(ex), 0)
+        self.assertIn("IMPORT_LOCAL_OK", _read(ex.log_path))
+        gen_mode = stat.S_IMODE(os.stat(os.path.join(wd, "exec", "gerado.txt")).st_mode)
+        ctx_mode = stat.S_IMODE(os.stat(os.path.join(wd, "sss_context.env")).st_mode)
+        self.assertEqual(gen_mode, 0o640)
+        self.assertEqual(ctx_mode, 0o600)
+        self.stop(ex)
 
 
 class TestSource(unittest.TestCase):

@@ -35,6 +35,8 @@ _ENV_MINIMAL = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
 # aplicada no preexec_fn.
 # CR-036 (D2): so o core dump desligado; o limite de arquivos abertos (antes fixo em 1024) e o da conta.
 DEFAULT_RLIMITS = {"RLIMIT_CORE": (0, 0)}
+# umask padrao do processo filho (0027 -> arquivos 0640, pastas 0750; sss_context.env continua 0600).
+DEFAULT_CHILD_UMASK = 0o027
 _ALLOWED_RLIMITS = ("RLIMIT_CORE", "RLIMIT_NOFILE", "RLIMIT_CPU", "RLIMIT_AS", "RLIMIT_FSIZE",
                        "RLIMIT_NPROC", "RLIMIT_DATA", "RLIMIT_STACK")
 # Pastas do sistema (README §8.5): nem script nem log_dir/work_dir podem ficar nelas.
@@ -74,10 +76,12 @@ def _rlimits(spec):
     return [(getattr(resource, name), pair) for name, pair in sorted(limits.items())]
 
 
-def _child_limits(limits):
+def _child_limits(limits, umask=DEFAULT_CHILD_UMASK):
     """preexec_fn: somente os.umask e resource.setrlimit (AGENTS §3.2; sem threads no daemon)."""
+    mask_value = int(umask)
+
     def _child_limits():
-        os.umask(0o077)
+        os.umask(mask_value)
         for resource_value, pair in limits:
             resource.setrlimit(resource_value, pair)
     return _child_limits
@@ -88,10 +92,11 @@ def start_process(spec, log_fd):
     com argv, cwd, env e os limites, com a conta do agente (CR-032, D7). Nunca usa shell nem PIPE de saida
     (AGENTS §3.2).
     """
+    umask = spec.get("umask", DEFAULT_CHILD_UMASK)
     p = subprocess.Popen(list(spec["argv"]), shell=False, start_new_session=True, close_fds=True,
                          stdin=subprocess.DEVNULL, stdout=log_fd, stderr=subprocess.STDOUT,
                          cwd=spec.get("cwd"), env=dict(spec.get("env") or {}),
-                         preexec_fn=_child_limits(_rlimits(spec)))
+                         preexec_fn=_child_limits(_rlimits(spec), umask=umask))
     return Process(p.pid, process_identity(p.pid), popen=p)
 
 

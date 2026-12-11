@@ -1214,6 +1214,7 @@ class Agent(object):
             script_base_dir = getattr(agent, "script_base_dir", None)
             # CR-025/CR-026: os nomes (digitado e cadastro) sao buscados no PATH do proprio agente.
             search_path = os.environ.get("PATH", os.defpath)
+            python_isolated = bool(getattr(agent, "python_isolated", False))
         return _Cfg()
 
     def _refuse(self, item, code, notes=()):
@@ -1310,10 +1311,13 @@ class Agent(object):
         except Exception as exc:  # noqa: BLE001 - CR-007 R-17: SPAWN_ERROR
             ex = executor.failure_before_spawn(fd, item.tid, exc, label, work_dir_ticket)
             return self._after_start(item, ex, snap, connection)
+        raw_umask = getattr(agent, "child_umask", None)
+        child_umask = int(str(raw_umask), 8) if raw_umask else None
         ex = executor.start(
             item.tid, argv, fd, env, work_dir_ticket, dict(self.plat.DEFAULT_RLIMITS), label,
             output=(output.base, output.relative) if output else None,
             context_content=context_content, context_file=context_file,
+            umask=child_umask,
         )
         if not ex.spawn_error:
             item.output = output

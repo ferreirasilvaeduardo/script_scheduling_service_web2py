@@ -413,10 +413,11 @@ O SSS adota o **modelo em dois canais** no processo filho executado pelo agente:
    * Trabalho e evidência: `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>`) e `SSS_OUTPUT_DIR` (coletada para `tbsss_ticket_output` ao fim do ticket).
    * Diretórios de Upload ativos (`tbsss_upload_dirs`): `SSS_UPLOAD_DIRS` (lista CSV dos códigos ativos, ex.: `CARGA_FISCAL,TABELAS_NGIN`) e `SSS_UPLOAD_<CODE>_DIR` para cada diretório ativo (ex.: `SSS_UPLOAD_CARGA_FISCAL_DIR='/caminho/completo/carga_fiscal'`). Antes de iniciar o processo filho, o agente valida fisicamente que todos os diretórios ativos existem no disco (`UPLOAD_DIR_MISSING` caso algum esteja ausente).
    * **Nunca leia essas variáveis diretamente de `os.environ`**: elas são entregues exclusivamente via `SSS_CONTEXT_FILE`.
-2. **Ambiente em memória (`os.environ` do filho / `$VAR` no Shell):** além das variáveis básicas de sistema (`PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`) e do `env_passthrough` (`ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG`, `LD_LIBRARY_PATH`), recebe apenas:
-   * `SSS_CONTEXT_FILE` — caminho absoluto do `sss_context.env`;
+2. **Ambiente em memória (`os.environ` do filho / `$VAR` no Shell):** além das variáveis básicas de sistema (`PATH` incluindo `/usr/bin:/bin`, `/usr/local/bin`, `$ORACLE_HOME/bin` para `sqlplus`/`sqlldr`, `[agent] extra_path` e o Python do agente; `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`) e do `env_passthrough` (`ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG`, `LD_LIBRARY_PATH`, `PYTHONPATH`), recebe apenas:
+   * `SSS_CONTEXT_FILE` — caminho absoluto do `sss_context.env` (`0600`);
    * `SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD` — string `usuario/senha@dsn` do ambiente (somente em memória);
    * `SSS_PARAM_<CODIGO_MAIUSCULO>` — valor de cada parâmetro marcado como **`Valor sigiloso` (`sensitive = 'Y'`)** (ex.: parâmetro `token_api` → `SSS_PARAM_TOKEN_API`).
+   * *(No padrão `[agent] python_isolated = false`, scripts Python rodam sem `-I`/`-E -s` — permitindo `import` de módulos locais na pasta do script — e arquivos criados pelos scripts seguem `[agent] child_umask = 0027` → `0640`/`0750`.)*
 
 > [!IMPORTANT]
 > Parâmetros marcados como **`Valor sigiloso`** **nunca** são passados na linha de comando (`argv`), **não** aparecem em `ps -ef` e **não** vão para o arquivo `sss_context.env`. Em scripts configurados como **`Sem argumentos (NONE)`** ou **`Por flag (NAMED)`** sem flag, parâmetros sigilosos podem ser vinculados normalmente para chegar apenas via ambiente em memória.

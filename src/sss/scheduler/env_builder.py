@@ -35,14 +35,31 @@ _RE_UPLOAD_CODE = re.compile(r"[A-Z][A-Z0-9_]{1,499}")
 _FORBIDDEN_TEXT_CHARS = ("\x00", "\n", "\r")
 
 
-def child_path(executable=None):
-    """PATH do filho: o fixo /usr/bin:/bin e, no fim, a pasta do Python que roda o agente (decisao 13 A,
-    2026-10-30). Onde existe /usr/bin/python3, ele continua vencendo; num servidor sem ele (ex.: CentOS 6 com
-    o Python fora de /usr/bin), o #!/usr/bin/env python3 dos scripts acha o Python do agente."""
+def child_path(executable=None, environ_daemon=None, extra_path=None):
+    """PATH do filho: /usr/bin:/bin, /usr/local/bin (se existir), $ORACLE_HOME/bin (se existir),
+    [agent] extra_path e a pasta do Python que roda o agente (sem duplicatas)."""
     parts = CHILD_PATH.split(":")
+
+    def _add(folder):
+        if folder and os.path.isabs(folder):
+            norm = os.path.normpath(folder)
+            if norm not in parts:
+                parts.append(norm)
+
+    if os.path.isdir("/usr/local/bin"):
+        _add("/usr/local/bin")
+    oracle_home = (environ_daemon or {}).get("ORACLE_HOME")
+    if oracle_home:
+        oracle_bin = os.path.join(str(oracle_home).strip(), "bin")
+        if os.path.isdir(oracle_bin):
+            _add(oracle_bin)
+    if extra_path:
+        for entry in str(extra_path).split(":"):
+            entry = entry.strip()
+            if entry:
+                _add(entry)
     folder = os.path.dirname(executable if executable is not None else (sys.executable or ""))
-    if folder and os.path.isabs(folder) and folder not in parts:
-        parts.append(folder)
+    _add(folder)
     return ":".join(parts)
 
 
@@ -201,12 +218,14 @@ def build(cfg, secrets, ticket, environment, script_real, work_dir_ticket, envir
 
     child_env = _passthrough(agent.env_passthrough, environ_daemon)
     child_env.update({
-        "PATH": child_path(),
+        "PATH": child_path(
+            environ_daemon=environ_daemon,
+            extra_path=getattr(agent, "extra_path", ""),
+        ),
         "HOME": home,
         "TMPDIR": os.path.join(home, "tmp"),
         "LANG": agent.child_locale,
         "LC_ALL": agent.child_locale,
-        # Efeito so em BASH/SH chamando python sem -I; o PYTHON3 roda com -I (CR-007, R-17).
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONIOENCODING": "utf-8",
         CONTEXT_FILE_VAR: context_file_path(work_dir_ticket),

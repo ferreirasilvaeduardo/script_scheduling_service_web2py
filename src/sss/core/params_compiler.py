@@ -500,14 +500,17 @@ def validate_snapshot(json_str, cfg, notes=None):
         raise SnapshotError('PATH_GUARD_' + e.code)
     try:
         # CR-027: as notas entram em notes mesmo quando nenhum interpretador existe (o log mostra as tentativas).
-        argv = _agent_argv(registered, override, real, args, getattr(cfg, 'search_path', None),
-                           notes if notes is not None else [])
+        argv = _agent_argv(
+            registered, override, real, args, getattr(cfg, 'search_path', None),
+            notes if notes is not None else [],
+            python_isolated=bool(getattr(cfg, 'python_isolated', False)),
+        )
     except path_guard.PathGuardError as e:
         raise SnapshotError('PATH_GUARD_' + e.code)
     return snap, argv, real
 
 
-def _shebang_argv(script_real, search_path):
+def _shebang_argv(script_real, search_path, python_isolated=False):
     """(cabeca do argv pelo #!, ou None, nota). #! ausente, relativo ou invalido: None sem nota; #! cujo
     executavel nao existe: None com a nota para o log do ticket (CR-026; CR-027)."""
     try:
@@ -518,21 +521,21 @@ def _shebang_argv(script_real, search_path):
         executable = path_guard.find_executable(path, search_path)
     except path_guard.PathGuardError:
         return None, u'#! ignorado: %s nao encontrado ou nao executavel neste servidor' % path
-    # #!/usr/bin/env python3: o Python e o argumento do env; -E -s vem depois dele (o env nao aceita -E).
+    # #!/usr/bin/env python3: o Python e o argumento do env; -E -s vem depois dele quando python_isolated=True.
     tokens = (extra or '').split()
     python = path_guard.is_python(executable) or (os.path.basename(executable) == 'env'
                                                   and any(path_guard.is_python(t) for t in tokens))
     head = [executable] + ([extra] if extra else [])
-    return head + (list(path_guard.PYTHON_PORTABLE_ARGS) if python else []), None
+    return head + (list(path_guard.PYTHON_PORTABLE_ARGS) if (python and python_isolated) else []), None
 
 
 # CR-027: no cadastro, python e python3 servem um ao outro quando so um existe no servidor.
 _REGISTERED_ALTERNATIVE = {'python': 'python3', 'python3': 'python'}
 
 
-def _registered_argv(registered, search_path, notes):
+def _registered_argv(registered, search_path, notes, python_isolated=False):
     """Cabeca do argv pelo nome do cadastro (CR-027): python sem python no servidor tenta python3, e
-    vice-versa; as opcoes seguem o executavel usado (python3 com -I, python com -E -s). Nenhum:
+    vice-versa; quando python_isolated=True, aplica -I (python3) ou -E -s (python). Nenhum:
     INTERPRETER_NOT_FOUND."""
     names = [registered] + ([_REGISTERED_ALTERNATIVE[registered]] if registered in _REGISTERED_ALTERNATIVE else [])
     for name in names:
@@ -542,7 +545,9 @@ def _registered_argv(registered, search_path, notes):
             continue
         if name != registered:
             notes.append(u'%s nao encontrado neste servidor; usando %s' % (registered, name))
-        if name == 'python3':
+        if not python_isolated:
+            fixed = ()
+        elif name == 'python3':
             fixed = path_guard.PYTHON3_ARGS
         else:
             fixed = path_guard.PYTHON_PORTABLE_ARGS if path_guard.is_python(name) else ()
@@ -550,25 +555,29 @@ def _registered_argv(registered, search_path, notes):
     raise path_guard.PathGuardError(path_guard.Code.INTERPRETER_NOT_FOUND)
 
 
-def _agent_argv(registered, override, script_real, args, search_path, notes):
+def _agent_argv(registered, override, script_real, args, search_path, notes, python_isolated=False):
     """argv do agente na ordem do CR-027, com as notas para o log do ticket acrescentadas em notes: o digitado no disparo, se existir
     no servidor; senao o #! do script, se o executavel existir; senao o nome do cadastro, procurado no PATH do
-    agente (python e python3 servem um ao outro). Quem nao existe e pulado, com uma nota. O python3 roda com
-    -I; os demais Python com -E -s. Nenhum existe: INTERPRETER_NOT_FOUND (notes fica com as tentativas)."""
+    agente (python e python3 servem um ao outro). Quem nao existe e pulado, com uma nota. Com python_isolated=True,
+    python3 roda com -I e demais Python com -E -s; no padrao (False), executa sem flags de isolamento."""
     head = None
     if override:
         try:
             executable = path_guard.find_executable(override, search_path)
-            fixed = path_guard.PYTHON_PORTABLE_ARGS if path_guard.is_python(override) else ()
+            fixed = (
+                path_guard.PYTHON_PORTABLE_ARGS
+                if (python_isolated and path_guard.is_python(override))
+                else ()
+            )
             head = [executable] + list(fixed)
         except path_guard.PathGuardError:
             notes.append(u'interpretador informado nao encontrado neste servidor: %s' % override)
     if head is None:
-        head, note = _shebang_argv(script_real, search_path)
+        head, note = _shebang_argv(script_real, search_path, python_isolated=python_isolated)
         if note:
             notes.append(note)
     if head is None:
-        head = _registered_argv(registered, search_path, notes)
+        head = _registered_argv(registered, search_path, notes, python_isolated=python_isolated)
     return head + [script_real] + list(args)
 
 
@@ -595,7 +604,7 @@ def _mask_args(args, secrets):
     return displayed
 
 
-def display_argv(snapshot):
+def display_argv(snapshot, python_isolated=False):
     """argv logico para a UI: interpretador, argumentos fixos, script e args com sensiveis em '****'.
 
     O caminho do script vai completo para todos (README §6.4, CR-005 D8).
@@ -605,7 +614,9 @@ def display_argv(snapshot):
     override = snapshot.get('interpreter_override')
     # CR-026: o comando mostrado e o do disparo (digitado) ou do cadastro; o #! so o agente le, no servidor.
     shown = override or registered
-    if not override and registered == 'python3':
+    if not python_isolated:
+        head = [shown]
+    elif not override and registered == 'python3':
         head = [shown] + list(path_guard.PYTHON3_ARGS)
     else:
         head = [shown] + (list(path_guard.PYTHON_PORTABLE_ARGS) if path_guard.is_python(shown) else [])

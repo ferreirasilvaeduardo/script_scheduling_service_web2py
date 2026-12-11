@@ -694,12 +694,12 @@ class TestTicketQuery(_BaseTicket):
         det = self.svc.detail(self.ctx["op.prod"], str(tid))
         self.assertEqual(det["snapshot"]["path_file"], path)
         self.assertFalse(det["snapshot"]["path_relative"])
-        self.assertEqual(det["display_argv"][2], path)
+        self.assertEqual(det["display_argv"][1], path)
         self.assertIn(path, det["display_command"])
         r = self.svc.trigger_summary(self.ctx["op.prod"], "1", "HOMOLOGACAO",
                                      {"data_ref": "2026-10-20", "modo_exec": "SIMULACAO"})
         self.assertEqual(r["errors"], {})
-        self.assertEqual(r["argv"][2], path)
+        self.assertEqual(r["argv"][1], path)
 
 
 if __name__ == "__main__":

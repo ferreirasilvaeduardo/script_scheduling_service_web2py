@@ -491,12 +491,18 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(ctx.exception.key, "env_passthrough")
         self.assertIn("LD_PRELOAD", str(ctx.exception))
 
-        # Teste com PYTHONPATH
-        ini_py = self._copy_and_edit_ini(changes={
-            "agent": {"env_passthrough": "PYTHONPATH"}
+        # PYTHONHOME e PYTHONSTARTUP continuam bloqueados; PYTHONPATH e permitido (decisao 2026-12-11)
+        ini_pyhome = self._copy_and_edit_ini(changes={
+            "agent": {"env_passthrough": "PYTHONHOME"}
         })
         with self.assertRaises(sss_config.ConfigError):
-            sss_config.load(ini_py)
+            sss_config.load(ini_pyhome)
+
+        ini_pypath = self._copy_and_edit_ini(changes={
+            "agent": {"env_passthrough": "ORACLE_HOME,PYTHONPATH"}
+        })
+        cfg_pypath = sss_config.load(ini_pypath)
+        self.assertIn("PYTHONPATH", cfg_pypath.agent.env_passthrough)
 
     def test_secrets_modo_0644(self):
         """Verifica que secrets.cfg com permissoes inseguras (ex: 0644) e rejeitado."""
@@ -993,6 +999,8 @@ class TestConfigCR007(unittest.TestCase):
                     ("agent", "shutdown_mode"): "TERMINATE", ("agent", "shutdown_grace_s"): 30,
                     ("agent", "misfire_policy"): "RUN_ONCE", ("agent", "misfire_tolerance_s"): 300,
                     ("agent", "cron_horizon_days"): 1461, ("agent", "child_locale"): "C.UTF-8",
+                    ("agent", "python_isolated"): False, ("agent", "child_umask"): "0027",
+                    ("agent", "extra_path"): None,
                     ("logging", "level"): "INFO", ("logging", "app_log_max_bytes"): 10485760,
                     ("logging", "max_log_size_bytes"): 5242880,
                     ("logging", "max_local_log_size_bytes"): 52428800,
@@ -1033,6 +1041,16 @@ class TestConfigCR007(unittest.TestCase):
             self.assertFalse(hasattr(getattr(cfg_ign, sec), key), key)
             self.assertTrue(any(key in m for m in sss_config.pending_warnings()), key)
         # Fase 2: [storage] limites e resolucao de shared_base_dir.
+        self._refusal("child_umask", agent={"child_umask": "0999"})
+        self._refusal("extra_path", agent={"extra_path": "relativo/bin"})
+        ok_so = self._load(agent={
+            "python_isolated": "true",
+            "child_umask": "0077",
+            "extra_path": "/opt/oracle/bin:/opt/sparta/bin/",
+        })
+        self.assertTrue(ok_so.agent.python_isolated)
+        self.assertEqual(ok_so.agent.child_umask, "0077")
+        self.assertEqual(ok_so.agent.extra_path, "/opt/oracle/bin:/opt/sparta/bin")
         self._refusal("work_dir_retention_days", storage={"work_dir_retention_days": "0"})
         self._refusal("upload_max_size_mb", storage={"upload_max_size_mb": "0"})
         ok_st = self._load(storage={"work_dir_retention_days": "30", "upload_max_size_mb": "512",

@@ -174,7 +174,7 @@ def failure_before_spawn(log_fd, ticket_id, error, label, work_dir_ticket=None):
 
 
 def start(ticket_id, argv, log_fd, env, work_dir_ticket, rlimits, label,
-          output=None, context_content=None, context_file=None):
+          output=None, context_content=None, context_file=None, umask=None):
     """Inicia o script e devolve a Execucao (README §8.4 passos 3 a 5; CR-008 R-01; Fase 2).
 
     Ordem: pastas + sss_context.env (0600) -> .sss_spawn -> os_platform.start_process -> rename
@@ -196,6 +196,8 @@ def start(ticket_id, argv, log_fd, env, work_dir_ticket, rlimits, label,
         cwd = os_platform.create_work_dir(os.path.join(work_dir_ticket, "exec"))
         os_platform.create_work_dir(os.path.join(cwd, "tmp"))
         spec = {"argv": list(argv), "cwd": cwd, "env": dict(env), "rlimits": dict(rlimits or {})}
+        if umask is not None:
+            spec["umask"] = int(umask)
         if output is not None:
             os_platform.create_output_dir(output[0], output[1])
         if context_content is not None:

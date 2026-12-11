@@ -16,8 +16,9 @@ from sss.core import sql_ident
 
 
 # Variaveis que nunca passam do daemon para o script (README §8.6, CR-007 R-32).
+# PYTHONPATH e permitido via env_passthrough (decisao 2026-12-11), como LD_LIBRARY_PATH.
 BLOCKED_ENV_VARS = frozenset([
-    "LD_PRELOAD", "LD_AUDIT", "PYTHONPATH", "PYTHONHOME",
+    "LD_PRELOAD", "LD_AUDIT", "PYTHONHOME",
     "PYTHONSTARTUP", "PYTHONINSPECT", "BASH_ENV", "ENV",
     "SHELLOPTS", "BASHOPTS", "IFS", "PERL5LIB", "PERL5OPT",
     "GCONV_PATH", "LOCPATH", "NLSPATH", "HOSTALIASES", "GLIBC_TUNABLES",
@@ -26,9 +27,11 @@ BLOCKED_ENV_VARS = frozenset([
 # Prefixos bloqueados: LD_* (exceto LD_LIBRARY_PATH), BASH_FUNC_* e MALLOC_*.
 _BLOCKED_PREFIXES = ("LD_", "BASH_FUNC_", "MALLOC_")
 _ALLOWED_LD = "LD_LIBRARY_PATH"
+_ALLOWED_PYTHON = "PYTHONPATH"
 # Chaves que o agente define e que o env_passthrough nao pode sobrescrever (README §8.6).
 _FIXED_KEYS = frozenset(["PATH", "HOME", "TMPDIR", "LANG", "TZ", "PADRAO_VALOR_RUN_CONEXAO_BD"])
 # O prefixo SSS_ bloqueia tambem SSS_CONTEXT_FILE e SSS_PARAM_* (Corte Limpo).
+# PYTHON* bloqueia PYTHONIOENCODING/PYTHONDONTWRITEBYTECODE/etc., exceto PYTHONPATH.
 _FIXED_PREFIXES = ("LC_", "SSS_", "PYTHON")
 
 # Versao do SSS: unico lugar (tbsss_agentes.versao e SSS_VERSION do script, CR-010). Trocada a cada release.
@@ -176,6 +179,8 @@ _log = logging.getLogger("sss_config")
 def is_blocked_variable(name):
     """Verdadeiro se a variavel nao pode ir para o ambiente do script (lista de bloqueio ou chave fixa)."""
     high = name.upper()
+    if high == _ALLOWED_PYTHON:
+        return False
     if high in BLOCKED_ENV_VARS:
         return True
     if high.startswith(_BLOCKED_PREFIXES) and high != _ALLOWED_LD:
@@ -254,6 +259,9 @@ SCHEMA = collections.OrderedDict([
         # CR-023: pasta base dos scripts cadastrados com caminho relativo (vazio desliga; README §8.5).
         ("script_base_dir", FieldDef("path", required=False, default=None)),
         ("env_passthrough", FieldDef("list_csv", required=False, default=())),
+        ("python_isolated", FieldDef("bool", required=False, default=False)),
+        ("child_umask", FieldDef("str", required=False, regex=r"^[0-7]{3,4}$", default="0027")),
+        ("extra_path", FieldDef("str", required=False, default=None)),
     ])),
     ("storage", collections.OrderedDict([
         # Fase 2: retencao das pastas var/<agente>/works/ticket_<id>/ concluidas, raiz padrao e limite do Upload.
@@ -325,9 +333,12 @@ class AgentConfig(_ItemAccessMixin, collections.namedtuple("AgentConfig", [
     "misfire_tolerance_s", "cron_horizon_days", "child_locale",
     "env_passthrough", "queue_aging_min",
     "log_dir_min_free_mb", "output_dir", "output_max_bytes", "output_max_files",
-    "script_base_dir",
+    "script_base_dir", "python_isolated", "child_umask", "extra_path",
 ])):
     __slots__ = ()
+
+
+AgentConfig.__new__.__defaults__ = (False, "0027", None)
 
 
 class StorageConfig(_ItemAccessMixin, collections.namedtuple("StorageConfig", [
@@ -766,6 +777,20 @@ def load(ini_path: str) -> "Config":
                 section="agent", key="env_passthrough",
                 reason="Variavel bloqueada nao permitida em env_passthrough: '%s'" % env_var
             )
+    raw_extra_path = agent_dict.get("extra_path") or ""
+    if raw_extra_path:
+        cleaned_paths = []
+        for entry in raw_extra_path.split(":"):
+            entry = entry.strip()
+            if not entry:
+                continue
+            if any(ord(c) < 32 or ord(c) == 127 for c in entry) or not os.path.isabs(entry):
+                raise ConfigError(
+                    section="agent", key="extra_path",
+                    reason="Cada diretorio em extra_path deve ser absoluto e sem caracteres de controle: '%s'" % entry
+                )
+            cleaned_paths.append(os.path.normpath(entry))
+        agent_dict["extra_path"] = ":".join(cleaned_paths)
 
     # 4. Invariantes
     app_dict = data_sections["app"]

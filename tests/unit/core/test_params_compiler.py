@@ -431,8 +431,12 @@ class TestCompileSnapshot(unittest.TestCase):
              "seq": "outro_segredo", "eco": "outro_segredo"}, NOW)[0])
         disp = pc.display_argv(snap)
         # Sensiveis ficam fora do argv (vao via SSS_PARAM_*); se repetido em nao sensivel, segue mascarado.
-        self.assertEqual(disp, ["python3", "-I", REAL, "--data", "2026-10-13",
+        # Default python_isolated=False: sem -I; com python_isolated=True, inclui -I.
+        self.assertEqual(disp, ["python3", REAL, "--data", "2026-10-13",
                                 "--modo", "A", "--eco", "****"])
+        self.assertEqual(pc.display_argv(snap, python_isolated=True),
+                         ["python3", "-I", REAL, "--data", "2026-10-13",
+                          "--modo", "A", "--eco", "****"])
         self.assertNotIn("segredo", " ".join(disp))
         self.assertEqual(snap["args"], ["--data", "2026-10-13", "--modo", "A", "--eco", "outro_segredo"])
         self.assertEqual(snap["answers"]["token"], "-segredo")
@@ -441,9 +445,10 @@ class TestCompileSnapshot(unittest.TestCase):
     def test_argv_para_exibicao_sem_sensiveis(self):
         snap = json.loads(pc.compile_snapshot(script("POSITIONAL", "sh"), [prm("a", order=1)], {"a": "x"}, NOW)[0])
         self.assertEqual(pc.display_argv(snap), ["sh", REAL, "x"])
-        # CR-026: o digitado aparece no lugar do cadastro; Python digitado com -E -s.
+        # CR-026: o digitado aparece no lugar do cadastro; -E -s so com python_isolated=True.
         snap["interpreter_override"] = "python3.13"
-        self.assertEqual(pc.display_argv(snap)[:3], ["python3.13", "-E", "-s"])
+        self.assertEqual(pc.display_argv(snap)[:2], ["python3.13", REAL])
+        self.assertEqual(pc.display_argv(snap, python_isolated=True)[:3], ["python3.13", "-E", "-s"])
 
 
 @unittest.skipIf(os.geteuid() == 0, "root sempre passa em os.access(W_OK)")
@@ -504,9 +509,12 @@ class TestValidateSnapshot(unittest.TestCase):
 
     def test_ok_monta_argv_com_executavel_e_base_do_agente(self):
         snap, argv, script_real = pc.validate_snapshot(self.js, self.cfg)
-        self.assertEqual(argv, [self.exe_py, "-I", self.real, "--data", "2026-10-13"])
+        self.assertEqual(argv, [self.exe_py, self.real, "--data", "2026-10-13"])
         self.assertEqual(script_real, self.real)
         self.assertEqual(snap["interpreter"], "python3")
+        cfg_iso = collections.namedtuple("CfgIso", ["search_path", "python_isolated"])(self.bin, True)
+        _s2, argv_iso, _r2 = pc.validate_snapshot(self.js, cfg_iso)
+        self.assertEqual(argv_iso, [self.exe_py, "-I", self.real, "--data", "2026-10-13"])
 
     def test_json_e_estrutura(self):
         self.assertEqual(self._reason("{x"), "INVALID_JSON")
@@ -627,21 +635,29 @@ class TestInterpreterOrderCr027(unittest.TestCase):
         return ctx.exception.reason
 
     def test_cadastro_quando_nao_ha_shebang_nem_digitado(self):
+        for name in ("python3", "python", "sh", "bash"):
+            scr = self._script(name)
+            self.assertEqual(self._run(scr), [self._p(name), scr["path_file"]], name)
+        cfg_iso = collections.namedtuple("CfgIso", ["search_path", "python_isolated"])(self.bin, True)
         for name, fixed in (("python3", ["-I"]), ("python", ["-E", "-s"]), ("sh", []), ("bash", [])):
             scr = self._script(name)
-            self.assertEqual(self._run(scr), [self._p(name)] + fixed + [scr["path_file"]], name)
+            js, _r, _e = pc.compile_snapshot(scr, [], {}, NOW)
+            self.assertEqual(pc.validate_snapshot(js, cfg_iso)[1], [self._p(name)] + fixed + [scr["path_file"]], name)
 
     def test_digitado_vence_o_cadastro_sem_shebang(self):
         scr = self._script("sh")
-        self.assertEqual(self._run(scr, "python3.99"), [self.exe, "-E", "-s", scr["path_file"]])
-        self.assertEqual(self._run(scr, self.exe), [self.exe, "-E", "-s", scr["path_file"]])
+        self.assertEqual(self._run(scr, "python3.99"), [self.exe, scr["path_file"]])
+        self.assertEqual(self._run(scr, self.exe), [self.exe, scr["path_file"]])
         self.assertEqual(self._run(scr, "bash"), [self._p("bash"), scr["path_file"]])
+        cfg_iso = collections.namedtuple("CfgIso", ["search_path", "python_isolated"])(self.bin, True)
+        js, _r, _e = pc.compile_snapshot(scr, [], {}, NOW, interpreter_override="python3.99")
+        self.assertEqual(pc.validate_snapshot(js, cfg_iso)[1], [self.exe, "-E", "-s", scr["path_file"]])
 
     def test_digitado_vence_o_shebang(self):
         # CR-027: volta a regra do CR-025; o #! so vale sem digitado.
         sh = self._script("bash", b"#!/bin/sh -e")
         notes = []
-        self.assertEqual(self._run(sh, "python3.99", notes=notes), [self.exe, "-E", "-s", sh["path_file"]])
+        self.assertEqual(self._run(sh, "python3.99", notes=notes), [self.exe, sh["path_file"]])
         self.assertEqual(notes, [])
         self.assertEqual(self._run(sh), ["/bin/sh", "-e", sh["path_file"]])
 
@@ -657,14 +673,14 @@ class TestInterpreterOrderCr027(unittest.TestCase):
                                  "#! ignorado: /nao/existe/python3 nao encontrado ou nao executavel neste servidor"])
 
     def test_cadastro_python_e_python3_servem_um_ao_outro(self):
-        # CR-027: as opcoes seguem o executavel usado (python3 com -I, python com -E -s).
-        for missing, registered, used, fixed in (("python", "python", "python3", ["-I"]),
-                                                 ("python3", "python3", "python", ["-E", "-s"])):
+        # CR-027: troca python <-> python3; sem -I/-E -s no default (python_isolated=False).
+        for missing, registered, used in (("python", "python", "python3"),
+                                          ("python3", "python3", "python")):
             os.remove(self._p(missing))
             try:
                 notes = []
                 scr = self._script(registered, name="troca")
-                self.assertEqual(self._run(scr, notes=notes), [self._p(used)] + fixed + [scr["path_file"]])
+                self.assertEqual(self._run(scr, notes=notes), [self._p(used), scr["path_file"]])
                 self.assertEqual(notes, ["%s nao encontrado neste servidor; usando %s" % (registered, used)])
             finally:
                 fake_bin(self.root, missing)
@@ -689,10 +705,13 @@ class TestInterpreterOrderCr027(unittest.TestCase):
 
     def test_shebang_quando_nada_e_digitado(self):
         py = self._script("sh", ("#!%s -u" % self.exe).encode())
-        # Python do #!: -E -s depois do argumento do #!
-        self.assertEqual(self._run(py), [self.exe, "-u", "-E", "-s", py["path_file"]])
+        # Default python_isolated=False: sem -E -s; com python_isolated=True, inclui -E -s.
+        self.assertEqual(self._run(py), [self.exe, "-u", py["path_file"]])
         env = self._script("sh", b"#!/usr/bin/env python3")
-        self.assertEqual(self._run(env), ["/usr/bin/env", "python3", "-E", "-s", env["path_file"]])
+        self.assertEqual(self._run(env), ["/usr/bin/env", "python3", env["path_file"]])
+        cfg_iso = collections.namedtuple("CfgIso", ["search_path", "python_isolated"])(self.bin, True)
+        js_env, _r, _e = pc.compile_snapshot(env, [], {}, NOW)
+        self.assertEqual(pc.validate_snapshot(js_env, cfg_iso)[1], ["/usr/bin/env", "python3", "-E", "-s", env["path_file"]])
         envsh = self._script("python3", b"#!/usr/bin/env sh")
         self.assertEqual(self._run(envsh), ["/usr/bin/env", "sh", envsh["path_file"]])
 
@@ -714,15 +733,15 @@ class TestInterpreterOrderCr027(unittest.TestCase):
         self.assertEqual((errors, json.loads(js)["interpreter_override"], json.loads(js)["version"]), ({}, None, 7))
 
     def test_snapshots_v5_e_v6_com_a_chave_anterior(self):
-        for key, name, fixed in (("PYTHON3", "python3", ["-I"]), ("PYTHON", "python", ["-E", "-s"]),
-                                 ("BASH", "bash", []), ("SH", "sh", []), ("SHELL_SCRIPT", "sh", []),
-                                 ("PYTHON_SCRIPT", "python3", ["-I"])):
+        for key, name in (("PYTHON3", "python3"), ("PYTHON", "python"),
+                          ("BASH", "bash"), ("SH", "sh"), ("SHELL_SCRIPT", "sh"),
+                          ("PYTHON_SCRIPT", "python3")):
             scr = self._script("sh")
             snap = json.loads(pc.compile_snapshot(scr, [], {}, NOW)[0])
             snap.update(version=5, interpreter=key)
             del snap["interpreter_override"]
             self.assertEqual(pc.validate_snapshot(json.dumps(snap), self.cfg)[1],
-                             [self._p(name)] + fixed + [scr["path_file"]], key)
+                             [self._p(name), scr["path_file"]], key)
             snap.update(version=6, interpreter_override="bash")
             self.assertEqual(pc.validate_snapshot(json.dumps(snap), self.cfg)[1][0], self._p("bash"), key)
         snap["version"] = 8
