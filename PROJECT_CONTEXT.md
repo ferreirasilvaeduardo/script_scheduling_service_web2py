@@ -249,7 +249,7 @@ A ordem das camadas é verificada estaticamente por AST em `tests/architecture/t
 
 ### 6.2 Esquema do Banco de Dados Oracle (19 Tabelas, 13 Funcionalidades e 5 Agentes)
 
-* **Dimensões do DDL (`SCHEMA_VERSION = 1`, Fase 2):** 19 tabelas, 19 sequences, 21 triggers, índices explícitos e constraints em 100% ASCII (`docs/sql/01_deploy_sss_openrisow_tbsdev.sql`, `tbsprd.sql` e atualização in-place `03_phase2_upload_dirs_openrisow_*.sql`).
+* **Dimensões do DDL (`SCHEMA_VERSION = 1`, Fase 2):** 19 tabelas, 19 sequences, 21 triggers, índices explícitos e constraints em 100% ASCII (`docs/sql/01_deploy_sss_openrisow_tbsdev.sql`, `02_rollback_sss_openrisow_tbsdev.sql`, `99_validate_deploy_openrisow_tbsdev.sql` e os equivalentes `tbsprd`).
 * **Perfis e usuários do seed:** perfis `ADMINISTRADOR`, `OPERADOR` e `CONSULTA`; usuários `admin`, `op.prod` e `consulta` (`ddl_builder.seed_users`).
 * **As 19 Tabelas** (registro em `src/sss/core/sql_ident.py`, `TABLES`; nome físico `{prefixo}<nome>`, nome lógico `tbsss_<nome>`). Colunas próprias abaixo; 17 tabelas têm também as colunas de registro `created_at`, `created_by`, `updated_at` e `updated_by`, a `audit` só `created_at` e a `control` nenhuma:
   1. `environments` — `id`, `name`, `description`, `connection`, `active`, `is_production`.

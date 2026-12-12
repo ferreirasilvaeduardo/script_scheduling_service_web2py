@@ -8,29 +8,57 @@
   var dom = SSS.dom;
 
   SSS.component('uploadExplorer', function (root) {
+    var dirForm = dom.ref(root, 'dirForm');
     var uploadForm = dom.ref(root, 'uploadForm');
+    var uploadSubmit = dom.ref(root, 'uploadSubmit');
+    var uploadProgress = dom.ref(root, 'uploadProgress');
     var replaceBox = dom.ref(root, 'replace');
     var replaceConfirmed = false;
+    var submitting = false;
+
+    function markUploading() {
+      submitting = true;
+      if (uploadSubmit) {
+        uploadSubmit.disabled = true;
+        dom.setText(uploadSubmit, 'Enviando…');
+      }
+      if (uploadProgress) {
+        dom.show(uploadProgress, true);
+      }
+    }
+
+    dom.on(root, 'change', 'change-dir', function () {
+      if (dirForm) {
+        dirForm.submit();
+      }
+    });
 
     var replaceModal = SSS.modal({
       modal: dom.ref(root, 'replaceModal'),
       backdrop: dom.ref(root, 'replaceBackdrop'),
       initialFocus: dom.ref(root, 'replaceCancel'),
-      returnFocus: dom.ref(root, 'uploadSubmit')
+      returnFocus: uploadSubmit
     });
 
-    if (uploadForm && replaceBox) {
+    if (uploadForm) {
       uploadForm.addEventListener('submit', function (evt) {
-        if (replaceBox.checked && !replaceConfirmed) {
+        if (submitting) {
+          evt.preventDefault();
+          return;
+        }
+        if (replaceBox && replaceBox.checked && !replaceConfirmed) {
           evt.preventDefault();
           replaceModal.open();
+          return;
         }
+        markUploading();
       });
     }
     dom.on(root, 'click', 'confirm-replace', function () {
       replaceConfirmed = true;
       replaceModal.close(false);
       if (uploadForm) {
+        markUploading();
         uploadForm.submit();
       }
     });

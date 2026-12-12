@@ -34,6 +34,7 @@ class TestPack(unittest.TestCase):
             "bin/sss-web.sh": "#!/bin/bash\n", "bin/sss-scheduler.sh": "#!/bin/bash\n",
             "bin/sss-stop.sh": "#!/bin/bash\n", "bin/sss-update.sh": "#!/bin/bash\n",
             "bin/sss-keepalive.sh": "#!/bin/bash\n", "bin/sss-ctl.sh": "#!/bin/bash\n",
+            "bin/sss-install.sh": "#!/bin/bash\n",
             "bin/start_local.sh": "#!/bin/bash\n", "CLAUDE.md": "x", "parameters_8000.py": "x",
             "src/sss/web/controllers/default.py": "# default\n", "src/sss/web/controllers/dev.py": "# dev\n",
             "scripts/run_web.py": "# servidor\n", "src/sss/web/app/bootstrap.py": "# web\n",
@@ -117,7 +118,7 @@ class TestPack(unittest.TestCase):
                          (0, 0o644))
         self.assertNotIn("bin/sss-helper", members, "CR-032 (D7): sem helper de execucao")
         for rel in ("bin/sss-web.sh", "bin/sss-scheduler.sh", "bin/sss-stop.sh", "bin/sss-update.sh",
-                    "bin/sss-keepalive.sh", "bin/sss-ctl.sh",
+                    "bin/sss-keepalive.sh", "bin/sss-ctl.sh", "bin/sss-install.sh",
                     "src/sss/web/controllers/default.py", "scripts/run_web.py",
                     "src/sss/web/app/bootstrap.py", "src/sss/web/templates/layout.html",
                     "src/sss/web/static/css/sss.css", "scripts/purge.py",

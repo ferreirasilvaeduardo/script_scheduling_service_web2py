@@ -51,6 +51,76 @@ _info = ui_helpers.status_info(_t['status'])
   </div>
 </section>
 
+{{if _t.get('output'):}}
+{{_s = _t['output']}}
+<section class="sss-card" aria-labelledby="title-output">
+  <h2 class="sss-card-title" id="title-output">Saída</h2>
+  <div class="sss-card-body">
+    <div class="alert alert-{{=_s['css_class']}} sss-alert mb-2" role="status">
+      <p class="mb-1">{{=_s['happened']}}</p>
+      <p class="mb-0">{{=_s['todo']}}</p>
+    </div>
+    {{if _s['can_download']:}}
+    <a class="btn btn-sm btn-primary" href="{{=URL(c='tickets', f='output', args=[_t['id']])}}" download="ticket_{{=_t['id']}}_saida.zip">Baixar</a>
+    {{pass}}
+  </div>
+</section>
+{{pass}}
+
+{{
+# Visor de log (README §8.10): o texto chega por logs/chunk e só é exibido por textContent (componente logViewer).
+import json
+from sss.services import ticket_service
+_vl = log_viewer
+_viewer_status = dict((_s, ui_helpers.status_info(_s)) for _s in ticket_service.STATUS_TICKET)
+_viewer_status = dict((_s, {'label': _i['label'], 'css_class': _i['css_class']}) for _s, _i in _viewer_status.items())
+}}
+<section class="sss-card" aria-labelledby="title-log" data-component="logViewer" data-url-chunk="{{=_vl['url_chunk']}}" data-interval-s="{{=_vl['interval_s']}}" data-max-chars="{{=_vl['max_chars']}}" data-status="{{=_t['status']}}" data-truncated="{{='Y' if _t['log_truncated'] else 'N'}}" data-status-info="{{=json.dumps(_viewer_status, sort_keys=True)}}">
+  <h2 class="sss-card-title sss-log-title" id="title-log">
+    <span>Log de execução</span>
+    <span class="sss-status {{=ui_helpers.status_info(_t['status'])['css_class']}}" data-ref="badge" role="status" aria-live="polite"><span data-ref="badgeLabel">{{=ui_helpers.status_info(_t['status'])['label']}}</span></span>
+  </h2>
+  <div class="sss-card-body">
+    <div class="sss-log-bar">
+      <div class="form-check form-check-inline mb-0">
+        <input class="form-check-input" type="checkbox" id="log-follow" checked data-ref="follow" data-action="toggleFollow">
+        <label class="form-check-label" for="log-follow">Seguir o final</label>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-ref="pause" data-action="togglePause"><span data-ref="pauseLabel">Pausar</span></button>
+      <a class="btn btn-sm btn-outline-secondary" href="{{=_vl['download_url']}}" download="ticket_{{=_t['id']}}.log">Baixar log</a>
+      <span class="sss-text-muted sss-log-status-text" data-ref="statusText" aria-live="polite"></span>
+    </div>
+    <p class="alert alert-warning sss-alert sss-log-warning" role="status" data-ref="truncated"{{if not _t['log_truncated']:}} hidden{{pass}}>O log foi truncado no banco por exceder o limite; o arquivo integral permanece no agente.</p>
+    <p class="alert alert-info sss-alert sss-log-warning" role="status" data-ref="discarded" hidden>Exibindo apenas o final do log. Use 'Baixar log' para o conteúdo integral.</p>
+    <pre class="sss-log" tabindex="0" aria-label="Log de execução do ticket #{{=_t['id']}}" data-ref="area"></pre>
+  </div>
+</section>
+
+<section class="sss-card" aria-labelledby="title-answers">
+  <h2 class="sss-card-title" id="title-answers">Respostas</h2>
+  {{if _t['answers']:}}
+  <div class="table-responsive">
+    <table class="table table-sm sss-table mb-0">
+      <caption class="visually-hidden">Respostas resolvidas do questionário</caption>
+      <thead>
+        <tr><th scope="col">Parâmetro</th><th scope="col">Código</th><th scope="col">Valor</th></tr>
+      </thead>
+      <tbody>
+        {{for _r in _t['answers']:}}
+        <tr>
+          <td>{{=_r['label']}}</td>
+          <td class="sss-mono">{{=_r['code']}}</td>
+          <td class="sss-mono">{{='' if _r['value'] is None else _r['value']}}{{if _r['sensitive']:}} <span class="badge text-bg-secondary">sigiloso</span>{{pass}}</td>
+        </tr>
+        {{pass}}
+      </tbody>
+    </table>
+  </div>
+  {{else:}}
+  <p class="sss-card-body sss-text-muted mb-0">Este ticket não possui respostas registradas.</p>
+  {{pass}}
+</section>
+
 <section class="sss-card" aria-labelledby="title-summary">
   <h2 class="sss-card-title" id="title-summary">Resumo</h2>
   <dl class="sss-card-body sss-summary">
@@ -74,11 +144,6 @@ _info = ui_helpers.status_info(_t['status'])
     {{pass}}
   </dl>
 </section>
-
-{{if _t.get('record'):}}
-{{record = _t['record']}}
-{{include 'components/record.html'}}
-{{pass}}
 
 <section class="sss-card" aria-labelledby="title-command">
   <h2 class="sss-card-title" id="title-command">Comando executado</h2>
@@ -112,31 +177,6 @@ _info = ui_helpers.status_info(_t['status'])
   </div>
 </section>
 
-<section class="sss-card" aria-labelledby="title-answers">
-  <h2 class="sss-card-title" id="title-answers">Respostas</h2>
-  {{if _t['answers']:}}
-  <div class="table-responsive">
-    <table class="table table-sm sss-table mb-0">
-      <caption class="visually-hidden">Respostas resolvidas do questionário</caption>
-      <thead>
-        <tr><th scope="col">Parâmetro</th><th scope="col">Código</th><th scope="col">Valor</th></tr>
-      </thead>
-      <tbody>
-        {{for _r in _t['answers']:}}
-        <tr>
-          <td>{{=_r['label']}}</td>
-          <td class="sss-mono">{{=_r['code']}}</td>
-          <td class="sss-mono">{{='' if _r['value'] is None else _r['value']}}{{if _r['sensitive']:}} <span class="badge text-bg-secondary">sigiloso</span>{{pass}}</td>
-        </tr>
-        {{pass}}
-      </tbody>
-    </table>
-  </div>
-  {{else:}}
-  <p class="sss-card-body sss-text-muted mb-0">Este ticket não possui respostas registradas.</p>
-  {{pass}}
-</section>
-
 <section class="sss-card" aria-labelledby="title-chain">
   <h2 class="sss-card-title" id="title-chain">Reexecuções</h2>
   <dl class="sss-card-body sss-summary">
@@ -155,47 +195,7 @@ _info = ui_helpers.status_info(_t['status'])
   </dl>
 </section>
 
-{{
-# Visor de log (README §8.10): o texto chega por logs/chunk e só é exibido por textContent (componente logViewer).
-import json
-from sss.services import ticket_service
-_vl = log_viewer
-_viewer_status = dict((_s, ui_helpers.status_info(_s)) for _s in ticket_service.STATUS_TICKET)
-_viewer_status = dict((_s, {'label': _i['label'], 'css_class': _i['css_class']}) for _s, _i in _viewer_status.items())
-}}
-<section class="sss-card" aria-labelledby="title-log" data-component="logViewer" data-url-chunk="{{=_vl['url_chunk']}}" data-interval-s="{{=_vl['interval_s']}}" data-max-chars="{{=_vl['max_chars']}}" data-status="{{=_t['status']}}" data-truncated="{{='Y' if _t['log_truncated'] else 'N'}}" data-status-info="{{=json.dumps(_viewer_status, sort_keys=True)}}">
-  <h2 class="sss-card-title sss-log-title" id="title-log">
-    <span>Log de execução</span>
-    <span class="sss-status {{=ui_helpers.status_info(_t['status'])['css_class']}}" data-ref="badge" role="status" aria-live="polite"><span data-ref="badgeLabel">{{=ui_helpers.status_info(_t['status'])['label']}}</span></span>
-  </h2>
-  <div class="sss-card-body">
-    <div class="sss-log-bar">
-      <div class="form-check form-check-inline mb-0">
-        <input class="form-check-input" type="checkbox" id="log-follow" checked data-ref="follow" data-action="toggleFollow">
-        <label class="form-check-label" for="log-follow">Seguir o final</label>
-      </div>
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-ref="pause" data-action="togglePause"><span data-ref="pauseLabel">Pausar</span></button>
-      <a class="btn btn-sm btn-outline-secondary" href="{{=_vl['download_url']}}" download="ticket_{{=_t['id']}}.log">Baixar log</a>
-      <span class="sss-text-muted sss-log-status-text" data-ref="statusText" aria-live="polite"></span>
-    </div>
-    <p class="alert alert-warning sss-alert sss-log-warning" role="status" data-ref="truncated"{{if not _t['log_truncated']:}} hidden{{pass}}>O log foi truncado no banco por exceder o limite; o arquivo integral permanece no agente.</p>
-    <p class="alert alert-info sss-alert sss-log-warning" role="status" data-ref="discarded" hidden>Exibindo apenas o final do log. Use 'Baixar log' para o conteúdo integral.</p>
-    <pre class="sss-log" tabindex="0" aria-label="Log de execução do ticket #{{=_t['id']}}" data-ref="area"></pre>
-  </div>
-</section>
-
-{{if _t.get('output'):}}
-{{_s = _t['output']}}
-<section class="sss-card" aria-labelledby="title-output">
-  <h2 class="sss-card-title" id="title-output">Saída</h2>
-  <div class="sss-card-body">
-    <div class="alert alert-{{=_s['css_class']}} sss-alert mb-2" role="status">
-      <p class="mb-1">{{=_s['happened']}}</p>
-      <p class="mb-0">{{=_s['todo']}}</p>
-    </div>
-    {{if _s['can_download']:}}
-    <a class="btn btn-sm btn-primary" href="{{=URL(c='tickets', f='output', args=[_t['id']])}}" download="ticket_{{=_t['id']}}_saida.zip">Baixar</a>
-    {{pass}}
-  </div>
-</section>
+{{if _t.get('record'):}}
+{{record = _t['record']}}
+{{include 'components/record.html'}}
 {{pass}}

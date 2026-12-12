@@ -5,6 +5,7 @@ Roteiro passo a passo, auditável, para instalar o Script Scheduling Service num
 * Cada passo diz o que conferir antes de seguir. Se uma conferência falhar, **pare** e resolva antes do passo seguinte.
 * **Senhas:** nenhuma senha aparece neste documento nem no `sss_vars.sh`. As senhas de banco vão do cofre direto para o `secrets.cfg` no servidor (passo 8.2), nunca por e-mail, chat ou arquivo intermediário.
 * **Exemplo preenchido:** o Apêndice A traz os valores, os achados e as decisões do servidor `brtlvlty3067sl` (29/10/2026; prefixo fixo e uma instalação por tipo desde 06/11/2026, decisão 18).
+* **Atalho automatizado para instalação limpa (`sss-install.sh`):** os passos 4 a 8 (conferir `SHA256SUMS`, extrair `sss-*.tar.gz` e `utilitarios.tar.gz`, criar `var/shared/carga_fiscal` e gerar `instance/common.ini`, `instance/env.sh`, `instance/secrets.cfg`, `web*` e `agente*`) podem ser executados em **um único comando** rodando `./sss-install.sh` dentro da pasta do pacote levado ao servidor (use `--tipo DEV` ou `--tipo PROD` para um único tipo, e `--force` somente para reinstalar do zero com os processos parados). Em seguida, basta preencher as senhas (`CHANGE_ME`) em `instance/secrets.cfg` e seguir a partir do passo 10 (`check_env.py`, `bin/sss-ctl.sh start` e `bin/sss-ctl.sh cron install`).
 
 ---
 
@@ -407,7 +408,7 @@ stat -c '%a %U %n' instance/env.sh            # esperado: 600 <SSS_CONTA> instan
 . instance/env.sh
 ```
 
-* Carregue `. instance/env.sh` antes de rodar comandos manuais na raiz (`check_env.py`, `health.py`, `bin/sss-ctl.sh`). O `SSS_LOCALE="en_US.utf8"` garante que `bin/sss-web.sh`, `bin/sss-scheduler.sh` e `bin/sss-ctl.sh cron` também propaguem `en_US.utf8` em vez de `C.UTF-8`.
+* `bin/sss-ctl.sh`, `bin/sss-keepalive.sh`, `bin/sss-web.sh` e `bin/sss-scheduler.sh` carregam `instance/env.sh` **automaticamente** (evitando falha caso o operador esqueça o `source` em uma nova sessão SSH ou no cron). Carregue `. instance/env.sh` no shell apenas quando rodar comandos Python diretos (`check_env.py`, `health.py`). O `SSS_LOCALE="en_US.utf8"` garante que os processos propaguem `en_US.utf8` em vez de `C.UTF-8`.
 
 ---
 

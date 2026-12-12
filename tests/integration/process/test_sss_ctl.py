@@ -169,6 +169,38 @@ class TestSssCtl(unittest.TestCase):
                          "# tarefa de outro sistema\n0 1 * * * /opt/outro/job.sh\n")
         self.assertIn("nada retirado", self._run("cron", "remove")[1])
 
+    def test_carrega_instance_env_sh_automaticamente(self):
+        """sss-ctl.sh carrega instance/env.sh sozinho sem depender de source manual no SSH."""
+        _write(
+            os.path.join(self.root, "instance", "env.sh"),
+            'export PYTHON="%s"\n'
+            'export ORACLE_HOME="/opt/oracle/12c"\n'
+            'export SSS_IC_DIR="/opt/oracle/12c/lib"\n'
+            'export LD_LIBRARY_PATH="/opt/oracle/12c/lib:$LD_LIBRARY_PATH"\n'
+            'export SSS_LOCALE="en_US.utf8"\n' % sys.executable,
+            0o600,
+        )
+        env = {
+            "PATH": self.fakebin + os.pathsep + os.environ.get("PATH", ""),
+            "HOME": self.base,
+            "CRONTAB_FILE": self.cron_file,
+        }
+        p = subprocess.run(
+            [os.path.join(self.root, "bin", "sss-ctl.sh"), "cron", "show"],
+            cwd="/",
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=30,
+        )
+        out = p.stdout.decode("utf-8", "replace")
+        err = p.stderr.decode("utf-8", "replace")
+        self.assertEqual(p.returncode, 0, err)
+        self.assertIn("PYTHON=%s" % sys.executable, out)
+        self.assertIn("ORACLE_HOME=/opt/oracle/12c", out)
+        self.assertIn("LD_LIBRARY_PATH=/opt/oracle/12c/lib", out)
+        self.assertIn("SSS_LOCALE=en_US.utf8", out)
+
     def test_uso_invalido(self):
         for args in ((), ("parar",), ("cron",), ("cron", "apagar"), ("status", "x")):
             self.assertEqual(self._run(*args)[0], 2, args)

@@ -53,7 +53,13 @@ def index():
             ctx, "schedules", lambda: schedules_service.list_page(ctx, {"active": "Y"}, 1, 5)["items"])
     if rbac.has_feature(ctx, "VIEW_AUDIT"):
         cards["agents"] = _card(ctx, "agents", lambda: agents_service.dashboard(ctx))
-    return dict(ctx=ctx, menu=response.sss_menu, cards=cards)
+    quick_actions = {
+        "can_exec": rbac.has_feature(ctx, "EXEC_SCRIPT"),
+        "can_tickets": ticket_service.can_query(ctx),
+        "can_upload": rbac.has_feature(ctx, "UPLOAD_ACCESS"),
+        "can_outputs": rbac.has_feature(ctx, "DOWNLOAD_OUTPUT"),
+    }
+    return dict(ctx=ctx, menu=response.sss_menu, cards=cards, quick_actions=quick_actions)
 
 
 def login():

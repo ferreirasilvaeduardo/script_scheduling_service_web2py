@@ -765,3 +765,14 @@ class TestTicketOutput(_BaseTicket):
             with mock.patch.object(self.tickets, "output_read", side_effect=RepoError("ORA-03113")):
                 rest = b"".join(parts)
         self.assertLess(len(first) + len(rest), size)
+
+    def test_list_marca_scheduled_future_apenas_para_pending_no_futuro(self):
+        now = self.tickets.now()
+        future_str = (now + datetime.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M")
+        tid_fut, err_fut = self._create(scheduled_at=future_str)
+        self.assertEqual(err_fut, {})
+        tid_now, err_now = self._create(scheduled_at="")
+        self.assertEqual(err_now, {})
+        rows = dict((r["id"], r) for r in self.svc.list(self.ctx["admin"], {}, 1, 100)["items"])
+        self.assertIsNotNone(rows[tid_fut]["scheduled_future"])
+        self.assertIsNone(rows[tid_now]["scheduled_future"])

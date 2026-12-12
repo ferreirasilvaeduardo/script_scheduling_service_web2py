@@ -9,8 +9,18 @@ if [ "$(id -u)" -eq 0 ]; then
     exit 1
 fi
 
-# 2. Mascara de criacao restritiva
+# 2. Mascara de criacao restritiva e raiz do repositorio (README §12.2)
 umask 077
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
+cd "${REPO_ROOT}"
+
+# Variaveis locais da instalacao (instance/env.sh), se existir; tolera $LD_LIBRARY_PATH ainda vazio.
+if [ -f "${REPO_ROOT}/instance/env.sh" ]; then
+    set +u
+    # shellcheck disable=SC1091
+    . "${REPO_ROOT}/instance/env.sh"
+    set -u
+fi
 
 # 3. Instant Client 19 (so quando nao estiver no ldconfig) e fuso (README §12.2)
 _ic_no_ldconfig() {
@@ -24,7 +34,10 @@ _ic_no_ldconfig() {
     return 1
 }
 if [ -n "${SSS_IC_DIR:-}" ] && ! _ic_no_ldconfig; then
-    export LD_LIBRARY_PATH="${SSS_IC_DIR}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+    case ":${LD_LIBRARY_PATH:-}:" in
+        *":${SSS_IC_DIR}:"*) ;;
+        *) export LD_LIBRARY_PATH="${SSS_IC_DIR}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" ;;
+    esac
 fi
 
 if [ -n "${SSS_TZ:-}" ]; then
@@ -35,10 +48,7 @@ fi
 export LANG="${SSS_LOCALE:-C.UTF-8}"
 export LC_ALL="${SSS_LOCALE:-C.UTF-8}"
 
-# 4. Sempre a partir da raiz do repositorio (README §12.2)
-REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "${REPO_ROOT}"
-
+# 4. Interpretador
 PYTHON="${PYTHON:-python3}"
 
 # 5. Somente a linha do daemon (README §3.1): sem argumentos, <nome> ou --config <arquivo>; outro: codigo 2.

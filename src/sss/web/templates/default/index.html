@@ -2,10 +2,21 @@
 {{
 from sss.ui import ui_helpers
 icons = URL('static', 'img/icons.svg')
+_qa = quick_actions or {}
 }}
-<div class="sss-page-header">
-  <h1 class="sss-page-title">Olá, {{=ctx['name']}}</h1>
-  <p class="sss-page-sub">Perfil {{=ctx['profile_name']}}. Use o menu para escolher o que fazer.</p>
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">Olá, {{=ctx['name']}}</h1>
+    <p class="sss-page-sub">Perfil {{=ctx['profile_name']}}. Use os atalhos abaixo ou o menu para começar.</p>
+  </div>
+  {{if _qa.get('can_exec') or _qa.get('can_tickets') or _qa.get('can_upload') or _qa.get('can_outputs'):}}
+  <div class="sss-actions" aria-label="Atalhos rápidos">
+    {{if _qa.get('can_exec'):}}<a class="btn btn-sm btn-primary" href="{{=URL(c='tickets', f='catalog')}}">Rodar um script</a>{{pass}}
+    {{if _qa.get('can_tickets'):}}<a class="btn btn-sm btn-outline-primary" href="{{=URL(c='tickets', f='index')}}">Fila de tickets</a>{{pass}}
+    {{if _qa.get('can_upload'):}}<a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='upload', f='index')}}">Upload</a>{{pass}}
+    {{if _qa.get('can_outputs'):}}<a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='outputs', f='index')}}">Saídas</a>{{pass}}
+  </div>
+  {{pass}}
 </div>
 
 {{if cards:}}

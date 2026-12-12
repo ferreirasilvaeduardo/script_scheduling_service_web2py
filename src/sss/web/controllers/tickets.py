@@ -127,6 +127,13 @@ def history():
     return dict(h=data)
 
 
+def _post_create_url(ticket_id, scheduled_at, after_create):
+    """Destino apos criar o ticket: agendado sempre vai para a lista; imediato segue a escolha."""
+    if (scheduled_at or "").strip() or after_create == "list":
+        return URL(c="tickets", f="index")
+    return URL(c="tickets", f="detail", args=[ticket_id])
+
+
 def create():
     _require_method("POST")
     ctx = _require_func("EXEC_SCRIPT")
@@ -136,13 +143,14 @@ def create():
     scheduled_at = _text(request.post_vars.get("scheduled_at"), 40)
     rerun_of = _text(request.post_vars.get("rerun_of"), 10)
     interpreter = _text(request.post_vars.get("interpreter"), 600)
+    after_create = _text(request.post_vars.get("after_create"), 10)
     answers = _post_answers()
     try:
         ticket_id, errors = ticket_service.create_ticket(ctx, _client_ip(), script_id, environment, answers,
                                                        priority, scheduled_at, rerun_of, interpreter=interpreter)
         if ticket_id is not None:
             session.flash = {"kind": "success", "message": u"Ticket #%s criado com sucesso." % ticket_id}
-            redirect(URL(c="tickets", f="detail", args=[ticket_id]))
+            redirect(_post_create_url(ticket_id, scheduled_at, after_create))
         # Status 200: um 4xx seria substituido pela pagina de erro do routes_onerror.
         response.flash = {"kind": "error", "message": ui_helpers.message("form_errors")}
         response.view = "tickets/new.html"

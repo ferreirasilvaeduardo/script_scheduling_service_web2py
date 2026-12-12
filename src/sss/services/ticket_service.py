@@ -884,6 +884,12 @@ class TicketService(object):
         names = self._script_names()
         items = []
         for t in result["items"]:
+            sched = t.get("scheduled_at")
+            scheduled_future = (
+                sched
+                if (t["status"] == "PENDING" and sched is not None and now is not None and sched > now)
+                else None
+            )
             items.append({
                 "id": t["id"],
                 "script_name": names.get(t["script_id"], "#%s" % t["script_id"]),
@@ -898,6 +904,8 @@ class TicketService(object):
                 "requested_by": ui_helpers.visible_actor(t["requested_by"], ctx),
                 "source": "agendamento" if t.get("schedule_id") is not None else "manual",
                 "created_at": t.get("created_at"),
+                "scheduled_at": sched,
+                "scheduled_future": scheduled_future,
                 "started_at": t.get("started_at"),
                 "duration": _duration(t, now),
             })

@@ -12,7 +12,7 @@ MAKEFILE = os.path.join(_testenv.APP_DIR, "Makefile")
 HOMOLOG_TOOLS = os.path.join(_testenv.APP_DIR, "dev", "others", "homologation", "tools")
 # Chamados pelo sss-ctl.sh e pelo cron no servidor, onde nao ha Makefile (o pacote nao o leva).
 SERVER_LAUNCHERS = ("bin/sss-web.sh", "bin/sss-scheduler.sh", "bin/sss-stop.sh",
-                    "bin/sss-keepalive.sh", "bin/sss-update.sh")
+                    "bin/sss-keepalive.sh", "bin/sss-update.sh", "bin/sss-install.sh")
 # Envolvidos pelos launchers: run_web pelo dev-start (start_local.sh) e pelo sss-web.sh;
 # run_scheduler pelo sss-scheduler.sh.
 WRAPPED_ENTRY_POINTS = ("scripts/run_web.py", "scripts/run_scheduler.py")

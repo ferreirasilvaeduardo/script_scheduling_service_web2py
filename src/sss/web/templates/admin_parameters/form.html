@@ -31,10 +31,10 @@ pass
 def _desc(field, help=True):
     _ids = []
     if help:
-        _ids.append('field-%s-ajuda' % field)
+        _ids.append('field-%s-help' % field)
     pass
     if errors.get(field):
-        _ids.append('field-%s-erro' % field)
+        _ids.append('field-%s-error' % field)
     pass
     return ' '.join(_ids)
 pass

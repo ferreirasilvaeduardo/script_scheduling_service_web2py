@@ -25,6 +25,13 @@ umask 077
 # Caminho fisico (pwd -P): e o que /proc/<pid>/cwd mostra.
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "${REPO_ROOT}" || exit 2
+# Variaveis locais da instalacao (instance/env.sh), se existir; tolera $LD_LIBRARY_PATH ainda vazio.
+if [ -f "${REPO_ROOT}/instance/env.sh" ]; then
+    set +u
+    # shellcheck disable=SC1091
+    . "${REPO_ROOT}/instance/env.sh"
+    set -u
+fi
 RE_NAME='^[a-z][a-z0-9_-]{0,29}$'
 
 _usage() {

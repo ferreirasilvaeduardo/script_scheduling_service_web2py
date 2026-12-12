@@ -113,13 +113,19 @@ _steps = ((1, u'Script'), (2, u'Ambiente'), (3, u'Questionário'))
         <div class="form-text" id="field-scheduled_at-help">Horário do servidor do banco de dados. Deixe em branco para rodar assim que houver um servidor livre.</div>
         {{if errors.get('scheduled_at'):}}<div class="invalid-feedback" id="field-scheduled_at-error">{{=errors['scheduled_at']}}</div>{{pass}}
       </div>
-      <div class="sss-form-field mb-3">
-        <label class="form-label" for="field-interpreter">Interpretador (opcional)</label>
-        <input class="form-control sss-mono{{=' is-invalid' if errors.get('interpreter') else ''}}" type="text" id="field-interpreter" name="interpreter" maxlength="500" value="{{=interpreter}}" autocomplete="off" spellcheck="false" aria-describedby="field-interpreter-help{{=' field-interpreter-error' if errors.get('interpreter') else ''}}"{{if errors.get('interpreter'):}} aria-invalid="true"{{pass}}{{if focus_field == 'interpreter':}} autofocus{{pass}}>
-        <div class="form-text" id="field-interpreter-help">Para usar outro só nesta execução, informe o caminho completo (ex.: /opt/py311/bin/python3) ou só o nome (ex.: python3.13), procurado no servidor do ambiente: ele vence o #! do script. Em branco, ou se não existir no servidor, vale o #! da primeira linha do script e, sem ele, o cadastrado ({{=form['script']['interpreter_label']}}).</div>
-        {{if errors.get('interpreter'):}}<div class="invalid-feedback" id="field-interpreter-error">{{=errors['interpreter']}}</div>{{pass}}
-      </div>
     </div>
+
+    <details class="sss-advanced mb-3" id="advanced-options"{{if interpreter or errors.get('interpreter'):}} open{{pass}}>
+      <summary class="sss-advanced-summary">Opções avançadas (interpretador)</summary>
+      <div class="sss-advanced-body">
+        <div class="sss-form-field mb-0">
+          <label class="form-label" for="field-interpreter">Interpretador (opcional)</label>
+          <input class="form-control sss-mono{{=' is-invalid' if errors.get('interpreter') else ''}}" type="text" id="field-interpreter" name="interpreter" maxlength="500" value="{{=interpreter}}" autocomplete="off" spellcheck="false" aria-describedby="field-interpreter-help{{=' field-interpreter-error' if errors.get('interpreter') else ''}}"{{if errors.get('interpreter'):}} aria-invalid="true"{{pass}}{{if focus_field == 'interpreter':}} autofocus{{pass}}>
+          <div class="form-text" id="field-interpreter-help">Para usar outro só nesta execução, informe o caminho completo (ex.: /opt/py311/bin/python3) ou só o nome (ex.: python3.13), procurado no servidor do ambiente: ele vence o #! do script. Em branco, ou se não existir no servidor, vale o #! da primeira linha do script e, sem ele, o cadastrado ({{=form['script']['interpreter_label']}}).</div>
+          {{if errors.get('interpreter'):}}<div class="invalid-feedback" id="field-interpreter-error">{{=errors['interpreter']}}</div>{{pass}}
+        </div>
+      </div>
+    </details>
 
     <div class="sss-confirmation sss-form-actions">
       <button type="button" class="btn btn-primary" data-ref="trigger" data-action="open">
@@ -153,11 +159,13 @@ _steps = ((1, u'Script'), (2, u'Ambiente'), (3, u'Questionário'))
                   <pre class="sss-argv" tabindex="0"><code data-ref="command"></code></pre>
                 </div>
                 <ul class="sss-preview-errors mb-0" data-ref="errors" hidden></ul>
+                <p class="sss-text-muted small mt-2 mb-0" data-ref="scheduledNote" hidden>Ticket agendado: após criar, você será levado à lista de tickets.</p>
               </div>
             </div>
             <div class="modal-footer">
               <button type="button" class="btn btn-sm btn-outline-secondary" data-ref="cancel" data-action="close">Cancelar</button>
-              <button type="submit" class="btn btn-sm {{='btn-danger' if form['environment']['production'] else 'btn-primary'}}">Criar ticket</button>
+              <button type="submit" class="btn btn-sm {{='btn-danger' if form['environment']['production'] else 'btn-primary'}}" name="after_create" value="detail" data-ref="submitDetail">Criar e ver detalhe</button>
+              <button type="submit" class="btn btn-sm {{='btn-outline-danger' if form['environment']['production'] else 'btn-outline-primary'}}" name="after_create" value="list" data-ref="submitList" data-primary-class="{{='btn-danger' if form['environment']['production'] else 'btn-primary'}}" data-secondary-class="{{='btn-outline-danger' if form['environment']['production'] else 'btn-outline-primary'}}">Criar e ir para a lista</button>
             </div>
           </div>
         </div>

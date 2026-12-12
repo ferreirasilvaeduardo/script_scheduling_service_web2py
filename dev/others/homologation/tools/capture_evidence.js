@@ -391,8 +391,16 @@ async function createTicket(scriptName, env, answers, opts = {}) {
     if (opts.scheduledAt) await fill('#field-scheduled_at', opts.scheduledAt);
     await clickText('[data-component="ticketTrigger"] [data-action="open"]', 'Criar ticket', { wait: 1500 });
     if (opts.beforeConfirm) await opts.beforeConfirm();
-    await confirmModal();
-    return ticketFromUrl();
+    if (opts.afterCreate === 'list') {
+        await clickText('.modal button[type="submit"]', 'Criar e ir para a lista', { navigate: true });
+    } else {
+        await confirmModal();
+    }
+    const byUrl = ticketFromUrl();
+    if (byUrl) return byUrl;
+    const body = await text();
+    const m = body.match(/Ticket #(\d+) criado com sucesso/);
+    return m ? m[1] : null;
 }
 
 async function ticketStatus(id) {
@@ -634,6 +642,10 @@ CTS['CT-02'] = async () => {
     await expectTextCI('admin: menu com Rodar um script, Tickets, Agenda, Agentes e Administração',
         'Rodar um script', 'Tickets', 'Agenda', 'Agentes', 'Administração');
     await expectNoText('Painel sem atalho de disparo e sem o menu repetido (CR-017b)', 'Disparar script', 'Escolha uma das funcionalidades');
+    check('Painel inicial do admin exibe atalhos rápidos conforme RBAC',
+        await page.$('[aria-label="Atalhos rápidos"] a[href*="/tickets/catalog"]') !== null &&
+        await page.$('[aria-label="Atalhos rápidos"] a[href*="/tickets/index"]') !== null &&
+        await page.$('[aria-label="Atalhos rápidos"] a[href*="/upload/index"]') !== null);
     await snap('Painel inicial do admin', { full: true });
     await login('op.prod');
     await go('/default/index');
@@ -799,7 +811,11 @@ CTS['CT-05'] = async () => {
         'Vamos rodar', 'gerar_hash_arquivo', 'CLONE2', 'Comando que será executado',
         'utilitarios/gerar_hash_arquivo.py');
     await expectTextCI('Ambiente de produção: alerta na confirmação (CR-017a)', 'Ambiente de produção');
-    check('Ambiente de produção: botão Criar ticket em vermelho', await page.$('.modal .btn-danger[type="submit"]') !== null);
+    check('Ambiente de produção: botão principal Criar e ver detalhe em vermelho',
+        await page.$('.modal .btn-danger[type="submit"][value="detail"]') !== null);
+    check('Disparo imediato: modal oferece escolha entre Criar e ver detalhe e Criar e ir para a lista',
+        await page.$('.modal button[type="submit"][value="detail"]') !== null &&
+        await page.$('.modal button[type="submit"][value="list"]') !== null);
     await snap('Confirmação do disparo, com o resumo e o alerta de produção');
     await confirmModal();
     const id = ticketFromUrl();
@@ -838,9 +854,27 @@ CTS['CT-06'] = async () => {
         linhas.length + ' linha(s)');
     await snap('Filtro pela situação Rodando');
     await go('/tickets/index');
-    await page.click('#auto-refresh');
-    await sleep(12000);
-    await expectText('Atualização automática: "Atualizada às HH:MM:SS"', 'Atualizada às');
+    const refreshOpts = await page.$$eval('#auto-refresh option', (os) => os.map((o) => o.value));
+    check('Combo de atualização automática oferece 0, 3, 5, 10, 30, 60, 120 e 180 segundos',
+        JSON.stringify(refreshOpts) === JSON.stringify(['0', '3', '5', '10', '30', '60', '120', '180']),
+        refreshOpts.join(','));
+    await expectText('Atualização automática inicia desligada com selo Desligada', 'Desligada');
+    await page.select('#auto-refresh', '3');
+    await sleep(4000);
+    await expectText('Atualização automática ligada (3 s): selo Ligada (3 s) e "Atualizada às HH:MM:SS"',
+        'Ligada (3 s)', 'Atualizada às');
+    await snap('Lista de tickets com atualização automática ligada (3 s)');
+    await clickText('[data-action="refreshNow"]', 'Atualizar agora', { wait: 1000 });
+    await expectText('Botão Atualizar agora atualiza a lista sem erro', 'Atualizada às');
+    await page.select('#auto-refresh', '0');
+    await sleep(300);
+    await expectText('Voltar para Não atualizar desliga com selo Desligada', 'Desligada');
+    // Disparo imediato escolhendo "Criar e ir para a lista" redireciona para /tickets/index
+    const idLista = await createTicket('contar_linhas_arquivo', 'GFPREPROD',
+        { caminho_arquivo: FILE_CLIENTES }, { afterCreate: 'list' });
+    check('Disparo imediato com "Criar e ir para a lista" redireciona para /tickets/index',
+        !!idLista && page.url().includes('/tickets/index'), page.url().replace(BASE_URL, ''));
+    await expectText('Flash de criação exibido na listagem geral', `Ticket #${idLista} criado com sucesso.`);
     await login(USR_RESTRITO);
     await go('/tickets/index');
     await expectNoText(`${USR_RESTRITO} não vê tickets de CLONE1 e CLONE2`, 'CLONE2', 'CLONE1');
@@ -933,11 +967,27 @@ CTS['CT-08'] = async () => {
     await snap('Ticket após o pedido de cancelamento', { full: true });
     await expectNoText('O botão Cancelar este pedido some do ticket terminado', 'Cancelar este pedido');
     await page2.close();
-    // ticket esperando (agendado para daqui a 2 horas) do op.prod
+    // ticket esperando (agendado para daqui a 2 horas) do op.prod: vai direto para a listagem geral
     await login('op.prod');
-    const esp = await createTicket('gerar_hash_arquivo', 'CLONE2', { arq_origem: FILE_EXTRATO }, { scheduledAt: localIso(120) });
+    let agendadoModalOk = false;
+    const esp = await createTicket('gerar_hash_arquivo', 'CLONE2', { arq_origem: FILE_EXTRATO }, {
+        scheduledAt: localIso(120),
+        beforeConfirm: async () => {
+            const detailHidden = await page.$eval('[data-ref="submitDetail"]', (e) => e.hidden);
+            const listDanger = await page.$('.modal .btn-danger[type="submit"][value="list"]') !== null;
+            const noteVisible = await page.$eval('[data-ref="scheduledNote"]', (e) => !e.hidden);
+            agendadoModalOk = detailHidden && listDanger && noteVisible;
+        },
+    });
     state.tickets.esperando = esp;
     saveState();
+    check('Modal de disparo agendado oculta "Criar e ver detalhe", avisa e destaca "Criar e ir para a lista" em vermelho (produção)',
+        agendadoModalOk);
+    check('Ticket agendado redireciona automaticamente para a listagem geral (/tickets/index)',
+        !!esp && page.url().includes('/tickets/index'), page.url().replace(BASE_URL, ''));
+    await expectText('Flash de criação do ticket agendado na listagem geral', `Ticket #${esp} criado com sucesso.`);
+    await expectText('Ticket agendado futuro aparece na lista com "Agendado p/" abaixo de Esperando', 'Agendado p/');
+    await go(`/tickets/detail/${esp}`);
     await expectText('Ticket agendado fica Esperando', 'Esperando');
     await clickText('button', 'Cancelar este pedido');
     await confirmModal();
@@ -1273,6 +1323,11 @@ CTS['CT-15'] = async () => {
     await go('/admin_parameters/index?size=50');
     await expectText('Lista com os parâmetros do seed', 'arq_origem', 'caminho_arquivo', 'tipo_hash');
     await snap('Lista de parâmetros', { full: true });
+    await go('/admin_parameters/form');
+    const codeMax = await page.$eval('#field-code', (e) => e.getAttribute('maxlength'));
+    const flagMax = await page.$eval('#field-param_flag', (e) => e.getAttribute('maxlength'));
+    check('Dicionário de Parâmetros aceita código e flag até 100 caracteres',
+        codeMax === '100' && flagMax === '100', `code=${codeMax} flag=${flagMax}`);
     let pid = await idFromList(`/admin_parameters/index?code=${PRM_SIGILOSO}`, PRM_SIGILOSO, '/admin_parameters/form/');
     if (!pid) {
         await go('/admin_parameters/form');
@@ -1325,6 +1380,7 @@ CTS['CT-16'] = async () => {
     const campo = await page.$eval('#field-path_file', (e) => e.value);
     check('Arquivo do script com o caminho relativo à pasta base (CR-023)', campo === original, campo);
     await expectText('Ajuda do campo com os dois exemplos de caminho', '/opt/automacoes/scripts/', 'relativo à', 'pasta base');
+    await expectText('Formulário explica SSS_ENTRADA_<NOME> e exemplos de montagem', 'SSS_ENTRADA_<NOME>', 'NOMEADO passa --flag valor');
     await snap('Edição de script com o caminho completo', { full: true });
     const casos = [
         ['./contar_linhas_arquivo.sh', 'Escreva o caminho sem // repetida, sem ./ e sem / no fim.'],
@@ -1972,7 +2028,10 @@ async function runDirect(sid, env, answers, interpreter) {
     for (const [code, value] of Object.entries(answers || {})) {
         await fill(`[name="p_${code}"]`, value);
     }
-    if (interpreter) await fill('#field-interpreter', interpreter);  // CR-025
+    if (interpreter) {
+        await page.$eval('#advanced-options', (d) => { d.open = true; });
+        await fill('#field-interpreter', interpreter);  // CR-025
+    }
     await clickText('[data-component="ticketTrigger"] [data-action="open"]', 'Criar ticket', { wait: 1500 });
     await confirmModal();
     return ticketFromUrl();
@@ -2081,8 +2140,8 @@ CTS['CT-29'] = async () => {
         await expectText('Após confirmar, diretório com CODE > 30 chars é criado e salvo',
             'Diretório físico criado no servidor e cadastro de Upload salvo com sucesso.');
         const confirmMode = dfs.existsSync(confirmDisk) ? (dfs.statSync(confirmDisk).mode & 0o777) : 0;
-        check('Pasta física criada no disco sem acesso a outros (0700/0750 conforme umask do web) após confirmação',
-            dfs.existsSync(confirmDisk) && (confirmMode === 0o750 || confirmMode === 0o700),
+        check('Pasta física criada no disco com permissão explícita 0750 mesmo sob umask 077 do web',
+            dfs.existsSync(confirmDisk) && confirmMode === 0o750,
             confirmMode ? confirmMode.toString(8) : 'ausente');
         confirmId = await idFromList(`/admin_upload_dirs/index?code=${confirmCode}`, confirmCode, '/admin_upload_dirs/form/');
     } else {
@@ -2257,6 +2316,9 @@ CTS['CT-32'] = async () => {
     const t1 = await runDirect(py36, 'GFPREPROD', {});
     // (2) sem #!: caminho completo digitado pela tela, com a ajuda da ordem e o modal
     await go(`/tickets/new?script_id=${info}&environment=GFPREPROD`);
+    const closedInitially = await page.$eval('#advanced-options', (d) => !d.open);
+    check('Opções avançadas (interpretador) iniciam recolhidas no disparo', closedInitially);
+    await page.click('#advanced-options > summary');
     await expectText('Campo Interpretador opcional com a ajuda da ordem (CR-027)', 'Interpretador (opcional)',
         'ele vence o #! do script', 'vale o #! da primeira linha do script e, sem ele, o cadastrado (python3)');
     await fill('#field-interpreter', PY313);
@@ -2320,6 +2382,7 @@ CTS['CT-32'] = async () => {
         if (i === 0 || i === 3 || i >= 7) await snap(`Detalhe: ${nome}`, { full: true });
     }
     await go(`/tickets/new?script_id=${info}&environment=GFPREPROD`);
+    await page.click('#advanced-options > summary');
     await fill('#field-interpreter', 'py thon');
     await clickText('[data-component="ticketTrigger"] [data-action="open"]', 'Criar ticket', { wait: 1500 });
     // Pelo tunel de um servidor remoto a mensagem pode passar de 1,5 s: espera por ela (ate 10 s).
@@ -2359,6 +2422,9 @@ CTS['CT-33'] = async () => {
     await go(`/upload/index?dir_id=${dirId}`);
     await expectText('File Explorer exibe CARGA_FISCAL, SSS_UPLOAD_CARGA_FISCAL_DIR, Nova Pasta e Enviar arquivo',
         'Upload', 'CARGA_FISCAL', 'SSS_UPLOAD_CARGA_FISCAL_DIR', 'Nova Pasta', 'Enviar arquivo');
+    check('Seletor de diretório troca automaticamente no change e existe indicador de envio',
+        await page.$('#upload-dir-select[data-action="change-dir"]') !== null &&
+        await page.$('[data-ref="uploadProgress"]') !== null);
     await snap('Upload: visão inicial do File Explorer (CARGA_FISCAL)', { full: true });
 
     // (2) Criar subpasta via modal Nova Pasta e entrar nela (Breadcrumb + Subir um nível)
@@ -2397,8 +2463,10 @@ CTS['CT-33'] = async () => {
     if (dfs.existsSync(diskFile)) dfs.rmSync(diskFile);
     await sendUpload(false);
     await expectText('Arquivo enviado com sucesso', `Arquivo '${name}' enviado com sucesso`);
-    check('Arquivo gravado atomicamente no disco sem .sss_upload_tmp.*',
-        dfs.existsSync(diskFile) && dfs.readFileSync(diskFile).equals(fs.readFileSync(local)) &&
+    check('Arquivo gravado atomicamente no disco (0640) e subpasta (0750) sem .sss_upload_tmp.*',
+        dfs.existsSync(diskFile) && (dfs.statSync(diskFile).mode & 0o777) === 0o640 &&
+        (dfs.statSync(path.dirname(diskFile)).mode & 0o777) === 0o750 &&
+        dfs.readFileSync(diskFile).equals(fs.readFileSync(local)) &&
         dfs.readdirSync(path.dirname(diskFile)).every((n) => !n.startsWith('.sss_upload_tmp.')),
         diskFile.replace(APP, ''));
     await snap('Upload: arquivo listado na subpasta', { full: true });

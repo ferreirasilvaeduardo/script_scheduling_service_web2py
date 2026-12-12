@@ -50,6 +50,7 @@ url_base = ('tickets', 'index')
           <td>
             {{status = _lt['status']
             status_reason = None}}<span{{if _lt['reason_description']:}} title="{{=_lt['reason_description']}}"{{pass}}>{{include 'components/badge_status.html'}}</span>
+            {{if _lt.get('scheduled_future'):}}<span class="sss-reason">Agendado p/ {{=_lt['scheduled_future'].strftime('%d/%m %H:%M')}}</span>{{pass}}
             {{if _lt['reason_name']:}}<span class="sss-reason">{{=_lt['reason_name']}}</span>{{pass}}
             {{if _lt['cancel_requested'] and _lt['status'] == 'RUNNING':}}<span class="sss-reason">Cancelamento solicitado</span>{{pass}}
           </td>

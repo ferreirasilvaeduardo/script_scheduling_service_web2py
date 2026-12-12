@@ -186,6 +186,27 @@ class TestLaunchers(unittest.TestCase):
         _c, reg, _e = self._run_loop("sss-web.sh")
         self.assertIsNone(reg["ld"], "sem SSS_IC_DIR nada e exportado")
 
+    def test_carrega_instance_env_sh_automaticamente(self):
+        """instance/env.sh e carregado pelos launchers mesmo sob set -u e LD_LIBRARY_PATH vazio."""
+        self._executable("ldconfig", "#!/bin/sh\necho '\tlibc.so.6 (libc6,x86-64) => /lib/libc.so.6'\n")
+        os.makedirs(os.path.join(self.root, "instance"), exist_ok=True)
+        env_sh = os.path.join(self.root, "instance", "env.sh")
+        with open(env_sh, "w", encoding="utf-8") as f:
+            f.write('export PYTHON="%s"\n' % self.python)
+            f.write('export SSS_IC_DIR="/opt/oracle/12c/lib"\n')
+            f.write('export LD_LIBRARY_PATH="/opt/oracle/12c/lib:$LD_LIBRARY_PATH"\n')
+            f.write('export SSS_TZ="America/Sao_Paulo"\n')
+            f.write('export SSS_LOCALE="en_US.utf8"\n')
+        os.chmod(env_sh, 0o600)
+        for name in ("sss-web.sh", "sss-scheduler.sh"):
+            code, reg, err = self._run_loop(name)
+            self.assertEqual(code, 0, (name, err))
+            self.assertEqual(reg["tz"], "America/Sao_Paulo", name)
+            self.assertEqual(reg["lang"], "en_US.utf8", name)
+            self.assertEqual(reg["lc_all"], "en_US.utf8", name)
+            self.assertTrue(reg["ld"].startswith("/opt/oracle/12c/lib"), (name, reg["ld"]))
+            self.assertEqual(reg["ld"].count("/opt/oracle/12c/lib"), 1, (name, reg["ld"]))
+
     def _config(self, name="srv-a", stale=False, work=True):
         """CR-032 (D4): o sss-stop.sh usa so o [app] name; linhas antigas agent_id/work_dir sao ignoradas."""
         if work:

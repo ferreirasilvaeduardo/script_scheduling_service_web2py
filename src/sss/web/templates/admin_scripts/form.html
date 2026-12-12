@@ -8,7 +8,8 @@ _s = scr
 _new = not _s.get('id')
 _state = ui_helpers.active_info(_s.get('active'))
 _fields_a = [
-    {'name': 'name', 'label': 'Nome', 'value': _s.get('name'), 'error': errors.get('name'), 'required': True, 'maxlength': 60},
+    {'name': 'name', 'label': 'Nome', 'value': _s.get('name'), 'error': errors.get('name'), 'required': True, 'maxlength': 60,
+     'help': u'Nome único do script. Ao salvar, o SSS cria e sincroniza automaticamente o diretório de Upload SSS_ENTRADA_<NOME> (e desativa junto se o script for desativado).'},
     {'name': 'description', 'label': u'Descrição', 'kind': 'textarea', 'value': _s.get('description'), 'error': errors.get('description'), 'maxlength': 200},
 ]
 _fields_b = [
@@ -25,7 +26,7 @@ _fields_c = [
      'help': u'Na execução vale, nesta ordem: o interpretador informado no disparo; o #! da primeira linha do script (ex.: #!/opt/py311/bin/python3); e este, procurado no PATH do servidor. Quem não existir no servidor é pulado. python e python3 servem um ao outro quando só um deles existir.'},
     {'name': 'path_file', 'label': 'Arquivo do script', 'value': _s.get('path_file'), 'error': errors.get('path_file'), 'required': True, 'maxlength': 500, 'help': _help_path},
     {'name': 'param_type', 'label': u'Montagem dos argumentos', 'kind': 'select', 'value': _s.get('param_type'), 'error': errors.get('param_type'), 'required': True, 'options': list(param_types), 'action': 'paramType',
-     'help': u'Trocar a montagem revalida os parâmetros já vinculados.'},
+     'help': u'NOMEADO passa --flag valor (ex.: --data 2026-12-10); POSICIONAL passa só os valores na ordem; NENHUM não envia argumentos. Trocar a montagem revalida os parâmetros já vinculados.'},
 ]
 _fields_d = [
     {'name': 'max_parallel_env', 'label': u'Execuções simultâneas por ambiente', 'kind': 'number', 'value': _s.get('max_parallel_env'), 'error': errors.get('max_parallel_env'), 'required': True, 'help': u'De 1 a 999.'},

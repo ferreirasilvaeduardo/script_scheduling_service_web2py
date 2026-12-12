@@ -166,7 +166,7 @@ Confirmar que o Painel Inicial (`/default/index`) e a barra de navegação se ad
 4. Faça login como **`consulta`** e inspecione os cartões e o menu superior. Clique em **Sair**.
 
 ### 5. Resultado Esperado (Critérios de Aceite)
-* **`admin`:** vê os 4 cartões (`Tickets nas últimas 24 horas`, `Meus últimos tickets`, `Próximos agendamentos` e `Saúde dos agentes`); menu exibe **OPERAÇÃO** (`Rodar um script`, `Tickets`, `Saídas`, `Upload`, `Agenda`, `Agentes`) e **ADMINISTRAÇÃO** completo (incluindo **`Diretórios de Upload`**). Não há cartão de atalho de disparo duplicado no painel.
+* **`admin`:** vê os 4 cartões (`Tickets nas últimas 24 horas`, `Meus últimos tickets`, `Próximos agendamentos` e `Saúde dos agentes`) e os atalhos rápidos no cabeçalho conforme RBAC (`Rodar um script`, `Fila de tickets`, `Upload`, `Saídas`); menu exibe **OPERAÇÃO** (`Rodar um script`, `Tickets`, `Saídas`, `Upload`, `Agenda`, `Agentes`) e **ADMINISTRAÇÃO** completo (incluindo **`Diretórios de Upload`**). Não há cartão de atalho de disparo duplicado no corpo do painel.
 * **`op.prod`:** vê `Tickets nas últimas 24 horas` e `Meus últimos tickets`; menu exibe `Rodar um script`, `Tickets` e `Saídas` (e `Upload` caso `UPLOAD_ACCESS` seja concedida ao perfil). **Não** exibe `Próximos agendamentos`, `Saúde dos agentes`, `Agenda`, `Agentes` nem **ADMINISTRAÇÃO**.
 * **`homolog.restrito`:** exibe `Rodar um script`, `Tickets`, `Saídas` e `Upload` (com contadores restritos aos seus 3 ambientes), sem **ADMINISTRAÇÃO**.
 * **`consulta`:** vê `Tickets nas últimas 24 horas` e `Meus últimos tickets`; menu exibe **apenas `Tickets`**. **Não** exibe `Rodar um script`, `Saídas`, `Upload` nem **ADMINISTRAÇÃO**.
@@ -313,7 +313,7 @@ Validar o fluxo completo em 3 etapas de criação de ticket (script → ambiente
    * Preencha **Arquivo ou Pasta de Origem:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/shared/homolog/extrato_20261022.csv` e **Algoritmo de Hash:** `sha256`.
    * Clique em **Criar ticket**.
    > **ATENÇÃO — Ambiente de Produção:** `CLONE2` está marcado como ambiente de produção no cadastro; a janela modal exibirá alerta vermelho e botão de confirmação vermelho.
-5. **Modal de confirmação:** confira a frase-resumo, o alerta **`Ambiente de produção`**, o comando com o caminho relativo do script (`utilitarios/gerar_hash_arquivo.py`) e clique no botão vermelho **Criar ticket** dentro da modal.
+5. **Modal de confirmação:** confira a frase-resumo, o alerta **`Ambiente de produção`**, o comando com o caminho relativo do script (`utilitarios/gerar_hash_arquivo.py`), a presença dos dois botões de destino (**`Criar e ver detalhe`** em vermelho e **`Criar e ir para a lista`**) e clique em **`Criar e ver detalhe`** dentro da modal.
 6. Acompanhe o ticket criado (anote o `#<id>`) até terminar em **`Deu certo`**.
 7. **Reaproveitamento da última execução e cancelamento da modal:**
    * Volte a **Rodar um script** → `gerar_hash_arquivo` → `CLONE2`.
@@ -365,7 +365,8 @@ Validar a fila de tickets (`/tickets/index`), coluna `Situação` com nomes simp
    * Clique em **OPERAÇÃO** → **Tickets**.
    * Confira o nome da coluna (**`Situação`**, não `Status`), a presença do filtro **`Solicitante (login)`** e a descrição em linguagem simples na linha do ticket `erro_hml` (sem código técnico `EXIT_ERROR`).
    * Em **Situação**, marque apenas **`Rodando`** e clique em **Filtrar**.
-   * Ative a chave **`Atualizar automaticamente`** no cabeçalho da tabela e aguarde 1 ciclo de atualização (~5 s). Clique em **Sair**.
+   * No combo **`Atualizar automaticamente`** do cabeçalho da tabela, confirme que inicia em **`Não atualizar`** (selo **`Desligada`**) com as opções `3, 5, 10, 30, 60, 120 e 180 segundos`; selecione **`3 segundos`**, confirme o selo **`Ligada (3 s)`** e **`Atualizada às HH:MM:SS`**, clique em **`Atualizar agora`** e volte para **`Não atualizar`** (`Desligada`).
+   * Teste também um disparo imediato clicando em **`Criar e ir para a lista`** no modal e confirme o redirecionamento para `/tickets/index` com a mensagem `Ticket #<N> criado com sucesso.`. Clique em **Sair**.
 3. **Conferir escopo do `homolog.restrito`:**
    * Entre como **`homolog.restrito`** e abra **OPERAÇÃO** → **Tickets**.
    * Confirme que nenhum ticket de `CLONE1` ou `CLONE2` aparece na tabela. Clique em **Sair**.
@@ -377,7 +378,7 @@ Validar a fila de tickets (`/tickets/index`), coluna `Situação` com nomes simp
 ### 5. Resultado Esperado (Critérios de Aceite)
 * Ticket longo de `zipar_arquivos` aparece como **`Rodando`** no agente `agente0001`.
 * `admin` visualiza tickets de todos os ambientes, coluna **`Situação`**, filtro **`Solicitante (login)`** e motivo do erro em texto simples (sem código técnico).
-* Filtro `Rodando` exibe apenas o ticket em execução; chave **`Atualizar automaticamente`** exibe **`Atualizada às HH:MM:SS`**.
+* Filtro `Rodando` exibe apenas o ticket em execução; combo **`Atualizar automaticamente`** oferece `0, 3, 5, 10, 30, 60, 120, 180 s`, exibe selo **`Ligada (3 s)`** / **`Desligada`** e **`Atualizada às HH:MM:SS`**; disparo imediato via **`Criar e ir para a lista`** redireciona para `/tickets/index`.
 * `homolog.restrito` não enxerga nenhum ticket de `CLONE1` ou `CLONE2`.
 * `consulta` não tem o filtro **Solicitante**, vê solicitantes mascarados como `outra pessoa`, e a URL com `?requested_by=op.prod` é ignorada silenciosamente (devolve exatamente a mesma contagem de linhas).
 
@@ -456,14 +457,15 @@ Validar o cancelamento de um ticket em execução (`Rodando`), o comportamento i
    * Clique também em **`Cancelar este pedido`** → **`Sim, cancelar`**.
 5. **Aguardar término no agente:** volte à Aba 1 e aguarde alguns segundos até o status mudar para **`Cancelado`**. Confira que o botão **Cancelar este pedido** não aparece mais.
 6. **Cancelar um ticket agendado (`Esperando`):**
-   * Dispare `contar_linhas_arquivo` em `GFPREPROD` (arquivo `.../clientes_20261022.txt`) preenchendo o campo **Agendar para (opcional)** com uma data/hora **2 horas no futuro**.
-   * No detalhe do ticket criado (status **`Esperando`**), clique em **`Cancelar este pedido`** → leia o texto ("será cancelado na hora") → clique em **`Sim, cancelar`**.
+   * Entre como `op.prod` e dispare `gerar_hash_arquivo` em `CLONE2` preenchendo **Agendar para (opcional)** com uma data/hora **2 horas no futuro**.
+   * No modal de confirmação, verifique que o botão **`Criar e ver detalhe`** fica oculto, aparece o aviso de redirecionamento para a lista e o botão **`Criar e ir para a lista`** fica em destaque vermelho (produção). Confirme e verifique o redirecionamento automático para `/tickets/index` com `Ticket #<N> criado com sucesso.` e a etiqueta **`Agendado p/ DD/MM HH:MM`** abaixo de `Esperando`.
+   * Abra o detalhe do ticket criado (status **`Esperando`**), clique em **`Cancelar este pedido`** → leia o texto ("será cancelado na hora") → clique em **`Sim, cancelar`**.
 
 ### 5. Resultado Esperado (Critérios de Aceite)
 * Passo 3 (Aba 1): exibe a mensagem literal **`Cancelamento solicitado ao agente; ele vai encerrar a execução.`**
 * Passo 4 (Aba 2): exibe **`O cancelamento já havia sido solicitado.`** (ou **`O ticket já estava encerrado.`**), sem erro 500.
 * Passo 5: o processo no `agente0001` é encerrado, o ticket muda para **`Cancelado`** (`CANCELLED / CANCEL_USER`) e o botão **Cancelar este pedido** desaparece.
-* Passo 6: o ticket agendado inicia como **`Esperando`** e muda **imediatamente** para **`Cancelado`** após a confirmação.
+* Passo 6: o modal do disparo agendado oculta a opção de detalhe, redireciona automaticamente para a listagem geral (`/tickets/index`), e ao abrir o detalhe o ticket inicia como **`Esperando`** e muda **imediatamente** para **`Cancelado`** após a confirmação.
 * Cada cancelamento grava um evento `TICKET_CANCEL` na Auditoria (validado no `CT-19`).
 
 ### 6. Ações de Limpeza / Rollback
@@ -750,8 +752,8 @@ Validar a listagem do Dicionário de Parâmetros (`/admin_parameters/`), a cria�
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
 1. Entre como **`admin`** e clique em **ADMINISTRAÇÃO** → **Gestão de Parâmetros**. Confira os parâmetros do seed (`arq_origem`, `caminho_arquivo`, `tipo_hash`, etc.).
-2. **Criar um parâmetro sigiloso com regex:**
-   * Clique em **Novo parâmetro**.
+2. **Criar um parâmetro sigiloso com regex (e validar limite de 100 caracteres):**
+   * Clique em **Novo parâmetro** e confira que **Código** e **Flag** aceitam até **100 caracteres** (`maxlength="100"`).
    * Preencha:
      * **Código:** `documento_cliente_hml`
      * **Rótulo:** `Documento do Cliente (Homolog)`
@@ -795,7 +797,7 @@ Validar as regras de segurança de caminho de arquivo de script (`path_file` rel
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
 1. Clique em **ADMINISTRAÇÃO** → **Gestão de Scripts**. Confira que os 14 utilitários aparecem com caminho relativo (`utilitarios/...`).
-2. Abra **Editar** em `contar_linhas_arquivo` (caminho atual: `utilitarios/contar_linhas_arquivo.sh`) e leia o texto de ajuda abaixo do campo **Arquivo do script** (exemplos de caminho relativo e absoluto).
+2. Abra **Editar** em `contar_linhas_arquivo` (caminho atual: `utilitarios/contar_linhas_arquivo.sh`) e leia os textos de ajuda dos campos **Nome** (sincronização automática de `SSS_ENTRADA_<NOME>`), **Arquivo do script** (exemplos de caminho relativo e absoluto) e **Montagem dos argumentos** (exemplos de `NOMEADO`, `POSICIONAL` e `NENHUM`).
 3. **Testar caminhos inválidos/proibidos (um por vez, clicando em Salvar):**
    * `./contar_linhas_arquivo.sh`
    * `/opt/automacoes/../scripts/contar.sh`
@@ -1499,7 +1501,7 @@ Validar os 4 nomes de interpretador do cadastro (`python3`, `python`, `bash`, `s
    * `diag_interp_sem_shebang` → `diagnostico/interp_sem_shebang.sh` (`sh`)
    * `diag_interp_env` → `diagnostico/interp_env.py` (`python3`)
    * `diag_interp_shebang_ausente` → `diagnostico/interp_shebang_ausente.py` (`python3`)
-3. **Executar os 10 disparos de precedência em `GFPREPROD`** (preenchendo o campo opcional **Interpretador** conforme abaixo e conferindo o detalhe e o log de cada ticket):
+3. **Executar os 10 disparos de precedência em `GFPREPROD`** (expandindo **Opções avançadas (interpretador)** quando for preencher o campo opcional **Interpretador**, que inicia recolhido por padrão, e conferindo o detalhe e o log de cada ticket):
    1. `diag_interp_py36` | **Interpretador:** *(em branco)* → usa `#!` (`/portaloptrib/TESHUVA/sparta/python3.8/bin/python3.8`, `3.8.5`).
    2. `diag_interp_info` | **Interpretador:** `/usr/bin/python2.6` → usa o caminho completo digitado (`2.6.6`).
    3. `diag_interp_info` | **Interpretador:** `python3.8` → resolve pelo nome no `PATH` do agente (`3.8.5`).
@@ -1538,7 +1540,7 @@ Validar os 4 nomes de interpretador do cadastro (`python3`, `python`, `bash`, `s
 `CT-33 — Fase 2: Módulo Upload estilo File Explorer em disco (zero BLOB), RBAC em duas camadas e consumo via SSS_UPLOAD_*`
 
 ### 2. Objetivo
-Validar o ciclo completo do módulo **Upload** (`/upload/index`), 100% em disco e sem vínculo por script: controle em duas camadas (RBAC `UPLOAD_ACCESS` → `403` fora dela + flags `ALLOW_UPLOAD`/`ALLOW_DOWNLOAD`/`ALLOW_DELETE`), navegação por subpastas com **Breadcrumb** e **"Subir um nível"**, criação de pasta (**Nova Pasta**), upload atômico (`.sss_upload_tmp.<uuid>` → `os.replace()`), proteção contra sobrescrita e contra path traversal, download individual e `.zip` em streaming, exclusão com modal de confirmação, injeção de `SSS_UPLOAD_DIRS` / `SSS_UPLOAD_<CODE>_DIR` no `sss_context.env`, falha `UPLOAD_DIR_MISSING` quando diretório ativo está ausente no disco e auditoria completa.
+Validar o ciclo completo do módulo **Upload** (`/upload/index`), 100% em disco e sem vínculo por script: controle em duas camadas (RBAC `UPLOAD_ACCESS` → `403` fora dela + flags `ALLOW_UPLOAD`/`ALLOW_DOWNLOAD`/`ALLOW_DELETE`), navegação por subpastas com **Breadcrumb** e **"Subir um nível"**, criação de pasta (**Nova Pasta**, modo explícito `0750`), upload atômico (`.sss_upload_tmp.<uuid>` → `os.replace()`, modo explícito `0640`), proteção contra sobrescrita e contra path traversal, download individual e `.zip` em streaming, exclusão com modal de confirmação, injeção de `SSS_UPLOAD_DIRS` / `SSS_UPLOAD_<CODE>_DIR` no `sss_context.env` (com omissão não bloqueante e aviso caso algum diretório ativo esteja ausente no disco) e auditoria completa.
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/upload/index`

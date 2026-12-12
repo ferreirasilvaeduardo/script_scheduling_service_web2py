@@ -25,6 +25,11 @@ umask 077
 # Caminho fisico (pwd -P): e o que /proc/<pid>/cwd mostra.
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "${REPO_ROOT}" || exit 2
+# Variaveis locais da instalacao (instance/env.sh), se existir: evita depender de source manual no SSH/cron.
+if [ -f "${REPO_ROOT}/instance/env.sh" ]; then
+    # shellcheck disable=SC1091
+    . "${REPO_ROOT}/instance/env.sh"
+fi
 TIPO="$(basename "$(dirname "${REPO_ROOT}")")"
 PYTHON="${PYTHON:-python3}"
 PYTHON_BASE="$(basename "${PYTHON}")"

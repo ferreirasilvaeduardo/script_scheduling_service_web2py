@@ -68,7 +68,10 @@
       answers: dom.ref(form, 'answers'),
       answerTemplate: dom.ref(form, 'answerTemplate'),
       command: dom.ref(form, 'command'),
-      errors: dom.ref(form, 'errors')
+      errors: dom.ref(form, 'errors'),
+      scheduledNote: dom.ref(form, 'scheduledNote'),
+      submitDetail: dom.ref(form, 'submitDetail'),
+      submitList: dom.ref(form, 'submitList')
     };
     var modal = SSS.modal({
       modal: dom.ref(form, 'modal'),
@@ -76,6 +79,28 @@
       initialFocus: dom.ref(form, 'cancel'),
       returnFocus: dom.ref(form, 'trigger')
     });
+
+    function syncDestinationButtons() {
+      var scheduled = Boolean(
+        form.elements.scheduled_at && form.elements.scheduled_at.value.trim()
+      );
+      var primaryClass;
+      var secondaryClass;
+      if (el.submitDetail) {
+        dom.show(el.submitDetail, !scheduled);
+      }
+      if (el.scheduledNote) {
+        dom.show(el.scheduledNote, scheduled);
+      }
+      if (el.submitList) {
+        primaryClass = el.submitList.getAttribute('data-primary-class');
+        secondaryClass = el.submitList.getAttribute('data-secondary-class');
+        if (primaryClass && secondaryClass) {
+          el.submitList.classList.toggle(primaryClass, scheduled);
+          el.submitList.classList.toggle(secondaryClass, !scheduled);
+        }
+      }
+    }
 
     function renderAnswers(answers) {
       var fragment = document.createDocumentFragment();
@@ -134,6 +159,7 @@
     }
 
     dom.on(form, 'click', 'open', function () {
+      syncDestinationButtons();
       modal.open();
       load();
     });

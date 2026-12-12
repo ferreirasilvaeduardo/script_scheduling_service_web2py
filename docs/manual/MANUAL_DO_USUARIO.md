@@ -204,15 +204,16 @@ Escolher um script homologado, selecionar o ambiente de destino, preencher os pa
 3. **Opções adicionais de execução:**
    * **`Prioridade`** — `1` é a mais alta (padrão `2`). Tickets que ficam esperando sobem automaticamente de prioridade com o tempo na fila.
    * **`Agendar para (opcional)`** — deixe em branco para rodar imediatamente assim que houver um agente livre, ou informe data e hora (no horário do servidor de banco) para disparo futuro único.
-   * **`Interpretador (opcional)`** — deixe em branco na operação normal (usa o interpretador padrão do script/cadastro). Só preencha se precisar forçar um executável específico naquela execução pontual.
+   * **`Opções avançadas (interpretador)`** — fica recolhido por padrão para manter a tela limpa. Na operação normal deixe em branco (usa o interpretador padrão do script/cadastro); só abra e preencha se precisar forçar um executável específico naquela execução pontual.
 4. **Revisar e confirmar (Figura 16):**
    * Clique em **`Criar ticket`**.
    * Abre-se uma janela modal (**`Confirmar disparo`**) mostrando o resumo completo: script, ambiente, respostas preenchidas (com valores sigilosos ocultos) e o comando montado.
-   * Se o ambiente for produtivo, a janela exibe o alerta vermelho **`Ambiente de produção`** e o botão de confirmação aparece em vermelho para evitar disparos acidentais.
-   * Confira tudo e clique no botão de confirmação do modal.
+   * Se o ambiente for produtivo, a janela exibe o alerta vermelho **`Ambiente de produção`** e o botão principal de confirmação aparece em vermelho para evitar disparos acidentais.
+   * **Destino após criar:** em disparos **imediatos** (`Agendar para` em branco), escolha entre **`Criar e ver detalhe`** (abre o ticket com log ao vivo) ou **`Criar e ir para a lista`** (leva à fila geral de tickets). Quando o ticket é **agendado para data/hora futura**, o modal exibe o aviso correspondente e o botão **`Criar e ir para a lista`**, levando sempre à listagem geral.
 
 ### O que esperar na tela
-* O SSS cria o ticket na fila e abre imediatamente a tela de **Detalhe do Ticket** (Figura 17), exibindo o número `#<id>`, o selo **`Esperando`** (ou **`Rodando`** logo em seguida) e o aviso *"Esta página se atualiza sozinha"*.
+* Ao escolher **`Criar e ver detalhe`** (disparo imediato), o SSS cria o ticket na fila e abre imediatamente a tela de **Detalhe do Ticket** (Figura 17), exibindo o número `#<id>`, o selo **`Esperando`** (ou **`Rodando`** logo em seguida) e o aviso *"Esta página se atualiza sozinha"*.
+* Ao escolher **`Criar e ir para a lista`** (ou ao criar um ticket agendado para data/hora futura), o SSS redireciona para a listagem geral **`Tickets`** com a mensagem `Ticket #<id> criado com sucesso.`.
 * Caso algum parâmetro esteja fora do formato ou falte um campo obrigatório, nenhum ticket é criado e o formulário destaca no topo e ao lado de cada campo o que precisa ser corrigido.
 
 ---
@@ -236,21 +237,20 @@ Localizar tickets na fila, acompanhar execuções em tempo real pelo visualizado
    * **`Criado de`** e **`Criado até`**: intervalo de datas.
    * **`Origem`**: `Manual` ou `Agendamento`.
 2. Clique em **`Filtrar`** (ou **`Limpar`** para voltar à lista padrão).
-3. Para acompanhar a fila sem apertar F5, ative a chave **`Atualizar automaticamente`** no cabeçalho da tabela **`Fila de tickets`**.
+3. Para acompanhar a fila sem apertar F5, escolha o intervalo desejado no combo **`Atualizar automaticamente`** (`Não atualizar`, `3`, `5`, `10`, `30`, `60`, `120` ou `180` segundos) no cabeçalho da tabela **`Fila de tickets`** — o selo ao lado indica **`Ligada (X s)`** ou **`Desligada`**, e o botão **`Atualizar agora`** permite recarregar a tabela manualmente a qualquer momento. Tickets agendados para data/hora futura exibem **`Agendado p/ DD/MM HH:MM`** abaixo do selo `Esperando` para diferenciá-los da fila imediata.
 4. Clique no número `#<id>` de qualquer ticket para abrir o detalhe completo.
 
 #### 4.2 Detalhe do ticket, fases e log em tempo real (Figuras 23 e 24)
-Na tela **`Ticket #<id>`**, as informações aparecem organizadas em blocos claros:
+Na tela **`Ticket #<id>`**, as informações mais importantes para a operação aparecem logo no topo, seguidas pelos dados técnicos:
 1. **Explicação e linha do tempo:** mostra o selo da situação, duas frases diretas (**`O que aconteceu`** e **`O que fazer agora`**) e as etapas do pedido (criado, na fila, rodando, finalizado) com data e hora.
-2. **Resumo e Registro:** mostra o detalhe técnico, código de retorno (`0` quando deu certo), prioridade, origem (`Manual` ou `Agendamento #<id>`), agente executor, PID, duração e último sinal do servidor (enquanto está rodando).
-3. **Comando executado e Respostas:** exibe o comando lógico montado com botão **`Copiar`** (apenas argumentos não sigilosos; parâmetros sigilosos são entregues em memória via `SSS_PARAM_<CÓDIGO>`, sem aparecer na linha de comando) e a tabela com todas as respostas enviadas no disparo (valores sigilosos mascarados como `****`).
-4. **Log de execução (streaming):**
+2. **Saída (quando o script gera arquivos):** aparece logo abaixo das etapas com o botão **`Baixar`** (`ticket_<id>_saida.zip`).
+3. **Log de execução (streaming):**
    * Enquanto o ticket está **`Rodando`** (Figura 23), novas linhas chegam automaticamente a cada poucos segundos sem recarregar a página.
    * **`Seguir o final`** (marcado por padrão): mantém a rolagem presa na última linha recebida.
    * **`Pausar`** / retomar: congela a atualização momentaneamente para ler um trecho específico com calma.
    * **`Baixar log`**: faz o download imediato do arquivo `ticket_<id>.log` completo.
    * Se o script produzir muito texto além do limite gravado no banco, o quadro exibe um aviso amarelo informando que o log foi truncado na tela e que o arquivo integral permanece salvo no servidor do agente.
-5. **Saída (quando o script gera arquivos):** ao final da página, se o script gravou arquivos na pasta de saída, aparece o botão **`Baixar`** (`ticket_<id>_saida.zip`).
+4. **Respostas, Resumo, Comando executado, Reexecuções e Registro:** abaixo do log ficam a tabela de respostas enviadas (com sigilosos mascarados como `****`), o detalhe técnico (código de retorno, agente, PID, duração), o comando lógico montado com botão **`Copiar`** e o histórico de auditoria.
 
 #### 4.3 Cancelando um ticket (Figuras 25 e 26)
 1. Abra o detalhe de um ticket que esteja **`Esperando`** ou **`Rodando`**.
@@ -294,7 +294,7 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos, al
   1. **Permissão RBAC (`UPLOAD_ACCESS`):** sem ela, o item não aparece no menu e qualquer acesso direto à URL retorna **`403 Forbidden`**.
   2. **Flags do diretório:** cada diretório ativo controla separadamente **`ALLOW_UPLOAD`** (enviar arquivos e criar subpastas), **`ALLOW_DOWNLOAD`** (baixar arquivos e pastas `.zip`) e **`ALLOW_DELETE`** (excluir arquivos e subpastas).
 * **Passo a Passo com Campos:**
-  1. **Selecionar o diretório ativo:** no topo da tela, escolha no seletor um dos diretórios ativos cadastrados em **`Diretórios de Upload`** (por exemplo, `CARGA_FISCAL`). Todos os usuários com `UPLOAD_ACCESS` têm acesso aos diretórios ativos, sem filtro por script.
+  1. **Selecionar o diretório ativo:** no topo da tela, escolha no seletor um dos diretórios ativos cadastrados em **`Diretórios de Upload`** (por exemplo, `CARGA_FISCAL`) — a pasta abre automaticamente ao trocar o combo (o botão **`Abrir diretório`** permanece como apoio). Todos os usuários com `UPLOAD_ACCESS` têm acesso aos diretórios ativos, sem filtro por script.
   2. **Navegar por subpastas e Breadcrumb:**
      * A listagem exibe subpastas e arquivos com ícones diferenciados, nome, tamanho formatado (`B`, `KiB`, `MiB`, `GiB`) e data/hora da última modificação.
      * Clique em qualquer **subpasta** para abri-la.
@@ -304,7 +304,7 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos, al
   4. **Enviar arquivo em disco (quando `ALLOW_UPLOAD = Y`):**
      * Selecione o arquivo no campo **`Arquivo`** (streaming direto para disco respeitando `[storage] upload_max_size_mb`, padrão **15 GB**).
      * Marque **`Substituir se já existir`** somente se desejar sobrescrever um arquivo com o mesmo nome.
-     * Clique em **`Enviar arquivo`**. O SSS grava primeiro em um arquivo temporário oculto `.sss_upload_tmp.<uuid>` no mesmo filesystem e promove atomicamente via `os.replace()` apenas ao concluir a transferência, evitando arquivos corrompidos ou parciais.
+     * Clique em **`Enviar arquivo`** — o botão muda para **`Enviando…`** (evitando clique duplo) e exibe *"Enviando arquivo para o servidor, não feche esta aba…"*. O SSS grava primeiro em um arquivo temporário oculto `.sss_upload_tmp.<uuid>` no mesmo filesystem (modo explícito `0640`) e promove atomicamente via `os.replace()` apenas ao concluir a transferência, evitando arquivos corrompidos ou parciais.
   5. **Baixar arquivos e pastas (quando `ALLOW_DOWNLOAD = Y`):**
      * Clique em **`Baixar`** na linha de um arquivo para download individual.
      * Clique em **`Baixar ZIP`** na linha de uma subpasta (ou **`Baixar pasta atual (.zip)`** no topo) para gerar o pacote `.zip` em streaming sem ocupar o banco de dados.
@@ -411,7 +411,7 @@ O SSS adota o **modelo em dois canais** no processo filho executado pelo agente:
 1. **Arquivo de contexto (`sss_context.env`, apontado pela variável `SSS_CONTEXT_FILE`):** gravado com permissão restrita `0600` em `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>/sss_context.env`) e **preservado após o término do ticket** junto com a pasta de trabalho até o prazo de retenção configurado em `[storage] work_dir_retention_days` (padrão **365 dias**, com expurgo automático periódico no agente). Contém **apenas metadados e diretórios não sensíveis** no formato POSIX `CHAVE='valor'`:
    * Identificação e execução: `SSS_TICKET_ID`, `SSS_REQUESTED_BY`, `SSS_ENVIRONMENT`, `SSS_AGENT_ID`, `SSS_SCRIPT_ID`, `SSS_SCRIPT_NAME`, `SSS_SCRIPT_FILE`, `SSS_LOG_DIR`, `SSS_LOG_FILE`, etc.
    * Trabalho e evidência: `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>`) e `SSS_OUTPUT_DIR` (coletada para `tbsss_ticket_output` ao fim do ticket).
-   * Diretórios de Upload ativos (`tbsss_upload_dirs`): `SSS_UPLOAD_DIRS` (lista CSV dos códigos ativos, ex.: `CARGA_FISCAL,TABELAS_NGIN`) e `SSS_UPLOAD_<CODE>_DIR` para cada diretório ativo (ex.: `SSS_UPLOAD_CARGA_FISCAL_DIR='/caminho/completo/carga_fiscal'`). Antes de iniciar o processo filho, o agente valida fisicamente que todos os diretórios ativos existem no disco (`UPLOAD_DIR_MISSING` caso algum esteja ausente).
+   * Diretórios de Upload ativos (`tbsss_upload_dirs`): `SSS_UPLOAD_DIRS` (lista CSV dos códigos ativos existentes no disco, ex.: `CARGA_FISCAL,TABELAS_NGIN`) e `SSS_UPLOAD_<CODE>_DIR` para cada diretório ativo encontrado (ex.: `SSS_UPLOAD_CARGA_FISCAL_DIR='/caminho/completo/carga_fiscal'`). Caso algum diretório ativo não exista no disco do agente, o agente registra um aviso no log e na nota do ticket e omite apenas esse diretório do `sss_context.env`, sem bloquear a execução.
    * **Nunca leia essas variáveis diretamente de `os.environ`**: elas são entregues exclusivamente via `SSS_CONTEXT_FILE`.
 2. **Ambiente em memória (`os.environ` do filho / `$VAR` no Shell):** além das variáveis básicas de sistema (`PATH` incluindo `/usr/bin:/bin`, `/usr/local/bin`, `$ORACLE_HOME/bin` para `sqlplus`/`sqlldr`, `[agent] extra_path` e o Python do agente; `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`) e do `env_passthrough` (`ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG`, `LD_LIBRARY_PATH`, `PYTHONPATH`), recebe apenas:
    * `SSS_CONTEXT_FILE` — caminho absoluto do `sss_context.env` (`0600`);

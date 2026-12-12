@@ -923,6 +923,41 @@
   font-size: var(--sss-fs-xs);
 }
 
+.sss-auto-refresh-control {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sss-space-2);
+}
+
+.sss-auto-refresh-label {
+  margin: 0;
+  font-weight: 500;
+  font-size: var(--sss-fs-xs);
+}
+
+.sss-auto-refresh-select {
+  width: auto;
+  min-width: 11.5rem;
+}
+
+.sss-advanced {
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  padding: var(--sss-space-2) var(--sss-space-3);
+}
+
+.sss-advanced-summary {
+  cursor: pointer;
+  font-weight: 500;
+  font-size: var(--sss-fs-xs);
+  color: var(--bs-secondary-color);
+}
+
+.sss-advanced-body {
+  margin-top: var(--sss-space-3);
+}
+
 .sss-detail-header {
   display: flex;
   flex-wrap: wrap;

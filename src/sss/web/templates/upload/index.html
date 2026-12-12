@@ -8,7 +8,7 @@ _sub = view['subpath'] if view else ''
 <div class="sss-page-header sss-detail-header">
   <div>
     <h1 class="sss-page-title">Upload</h1>
-    <p class="sss-page-sub">Explorador de arquivos em disco (sem gravação em banco). Todos os diretórios ativos ficam disponíveis nos scripts via <code>SSS_UPLOAD_DIRS</code> e <code>SSS_UPLOAD_&lt;CÓDIGO&gt;_DIR</code> no <code>sss_context.env</code>.</p>
+    <p class="sss-page-sub">Envie, baixe ou organize arquivos nas pastas compartilhadas com os scripts.</p>
   </div>
 </div>
 
@@ -29,10 +29,10 @@ _sub = view['subpath'] if view else ''
 <div data-component="uploadExplorer">
   <section class="sss-card mb-3" aria-label="Seleção de diretório">
     <div class="sss-card-body">
-      <form method="get" action="{{=URL(c='upload', f='index')}}" class="d-flex flex-wrap align-items-end gap-2">
+      <form method="get" action="{{=URL(c='upload', f='index')}}" data-ref="dirForm" class="d-flex flex-wrap align-items-end gap-2">
         <div>
           <label class="form-label mb-1" for="upload-dir-select">Diretório ativo</label>
-          <select id="upload-dir-select" name="dir_id" class="form-select form-select-sm">
+          <select id="upload-dir-select" name="dir_id" class="form-select form-select-sm" data-action="change-dir">
             {{for _d in _dirs:}}
             <option value="{{=_d['id']}}"{{if _d['id'] == _sel['id']:}} selected{{pass}}>{{=_d['name']}} ({{=_d['code']}})</option>
             {{pass}}
@@ -99,6 +99,7 @@ _sub = view['subpath'] if view else ''
           <label class="form-check-label" for="upload-replace">Substituir se já existir</label>
         </div>
         <button type="submit" class="btn btn-sm btn-primary" data-ref="uploadSubmit">Enviar arquivo</button>
+        <span class="sss-text-muted small" data-ref="uploadProgress" role="status" aria-live="polite" hidden>Enviando arquivo para o servidor, não feche esta aba…</span>
       </form>
     </div>
   </section>
