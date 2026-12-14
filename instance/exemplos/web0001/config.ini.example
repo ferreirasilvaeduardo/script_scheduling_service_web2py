@@ -15,3 +15,8 @@ name = web0001                    ; obrigatorio iniciar com 'web' (ex.: web0001,
 [web]
 allowed_origins = http://sss.empresa.local:8000   ; a URL que o usuario digita (http ou https)
 ; trusted_proxies = 127.0.0.1    ; com proxy na frente
+
+; Opcional (Fase 3): sobrescreva output_base_dir nesta instancia se o ponto de montagem
+; do drive compartilhado de saidas neste servidor for diferente do instance/common.ini.
+; [storage]
+; output_base_dir = /mnt/sss_shared/outputs

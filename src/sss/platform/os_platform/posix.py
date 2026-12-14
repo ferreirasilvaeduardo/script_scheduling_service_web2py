@@ -23,13 +23,7 @@ _log = logging.getLogger("sss_scheduler")
 
 NAME = "UNIX" if not sys.platform.startswith("linux") else "LINUX"
 
-# Operacoes de arquivo da pasta de saida do ticket (CR-032, D7): rodam num processo proprio, com a conta do agente.
-TICKET_FILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ticket_files.py")
-# Codigos do pack (CR-012, README §8.13).
-OUTPUT_EMPTY = 6
-OUTPUT_TOO_MANY_FILES = 7
-OUTPUT_TOO_MANY_BYTES = 8
-# Ambiente minimo das operacoes de arquivo e dos comandos curtos: nada herdado do agente (AGENTS §3.2).
+# Ambiente minimo das operacoes de comandos curtos: nada herdado do agente (AGENTS §3.2).
 _ENV_MINIMAL = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
 # Politica fixa de limites do filho (README §8.4): sem core dump (os demais limites sao os da conta, CR-036),
 # aplicada no preexec_fn.
@@ -442,7 +436,7 @@ def validate_script_path(path):
 # -----------------------------------------------------------------------------
 
 def _run_short(argv):
-    """Comando curto (locale -a na subida e clean-output): devolve (codigo, saida).
+    """Comando curto (locale -a na subida): devolve (codigo, saida).
 
     A saida e lida em bytes e decodificada como UTF-8 com substituicao: o `locale -a` de sistemas antigos
     (ex.: CentOS 6) lista nomes em Latin-1 (`bokm\\xe5l`), que no modo texto derrubavam a subida do agente."""
@@ -452,13 +446,8 @@ def _run_short(argv):
 
 
 # -----------------------------------------------------------------------------
-# Pasta de saida do ticket (CR-012, README §8.13)
+# Pasta de saida do ticket (Fase 3: diretorio compartilhado, sem pack/clean-output)
 # -----------------------------------------------------------------------------
-
-def _files_argv(subcommand, args):
-    """ticket_files.py pelo mesmo interpretador, isolado (-I), com a conta do agente."""
-    return [sys.executable, "-I", TICKET_FILES, subcommand] + [str(a) for a in args]
-
 
 def create_output_dir(base, relative):
     """Cria base e cada nivel do relativo com 0700, recusando link ou item que nao seja diretorio do proprio
@@ -482,24 +471,6 @@ def _create_ticket_dir(base, relative, name):
             raise RuntimeError("%s com item que nao e diretorio do agente" % name)
     os.chmod(current, 0o700)
     return current
-
-
-def start_pack(base, relative, max_bytes, max_files, destination_fd):
-    """Inicia o pack num grupo proprio, com o zip no descritor destination_fd; nao espera.
-
-    O agente acompanha por processo.popen.poll() e, no prazo, encerra com signal_group (README §8.13).
-    """
-    argv = _files_argv("pack", [base, relative, int(max_bytes), int(max_files)])
-    p = subprocess.Popen(argv, shell=False, start_new_session=True, close_fds=True, stdin=subprocess.DEVNULL,
-                         stdout=destination_fd, stderr=subprocess.DEVNULL, env=dict(_ENV_MINIMAL))
-    return Process(p.pid, process_identity(p.pid), popen=p)
-
-
-def clean_output(base, relative):
-    """Remove a pasta de saida do ticket pelo clean-output (sem seguir links)."""
-    code, _output = _run_short(_files_argv("clean-output", [base, relative]))
-    if code != 0:
-        raise RuntimeError("clean-output falhou (codigo %s)" % code)
 
 
 # -----------------------------------------------------------------------------

@@ -49,6 +49,7 @@ bkp/
 /src/sss/BUILD
 inputs/
 outputs/
+!/src/sss/web/templates/outputs/
 logs/
 works/
 script_works/

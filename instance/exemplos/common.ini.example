@@ -15,3 +15,5 @@ driver_mode = thick               ; thick (recomendado com python-oracledb) | cx
 work_dir_retention_days = 365     ; retencao (dias) de var/<agent_id>/works/ticket_<id>/ apos o fim do ticket
 shared_base_dir = var/shared      ; diretorio base padrao para caminhos relativos no modulo Upload
 upload_max_size_mb = 15360        ; teto de upload HTTP no modulo Upload (15360 MiB = 15 GiB)
+output_base_dir = var/outputs     ; diretorio base compartilhado de saidas (SSS_OUTPUT_DIR e leitura pelo Web)
+output_retention_days = 730       ; retencao (dias) das saidas em disco (730 = 2 anos)

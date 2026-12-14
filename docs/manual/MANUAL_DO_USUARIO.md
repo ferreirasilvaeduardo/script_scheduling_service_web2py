@@ -46,7 +46,7 @@ O sistema funciona em três blocos independentes que se comunicam através do **
              ▼
   ┌─────────────────────┐
   │    Banco Oracle     │  Guarda cadastros, fila de tickets, respostas,
-  │  (DEV / PROD)       │  logs de execução, saídas zipadas e auditoria.
+  │  (DEV / PROD)       │  logs de execução e auditoria (zero BLOB de saída).
   └──────────┬──────────┘
              │
              ▼
@@ -243,7 +243,7 @@ Localizar tickets na fila, acompanhar execuções em tempo real pelo visualizado
 #### 4.2 Detalhe do ticket, fases e log em tempo real (Figuras 23 e 24)
 Na tela **`Ticket #<id>`**, as informações mais importantes para a operação aparecem logo no topo, seguidas pelos dados técnicos:
 1. **Explicação e linha do tempo:** mostra o selo da situação, duas frases diretas (**`O que aconteceu`** e **`O que fazer agora`**) e as etapas do pedido (criado, na fila, rodando, finalizado) com data e hora.
-2. **Saída (quando o script gera arquivos):** aparece logo abaixo das etapas com o botão **`Baixar`** (`ticket_<id>_saida.zip`).
+2. **Saída (quando o script gera arquivos em `SSS_OUTPUT_DIR`):** aparece logo abaixo das etapas exibindo a contagem e o tamanho total no disco compartilhado, a lista de arquivos individuais com botão **`Baixar`** e o botão **`Baixar tudo (.zip)`** gerado sob demanda em streaming.
 3. **Log de execução (streaming):**
    * Enquanto o ticket está **`Rodando`** (Figura 23), novas linhas chegam automaticamente a cada poucos segundos sem recarregar a página.
    * **`Seguir o final`** (marcado por padrão): mantém a rolagem presa na última linha recebida.
@@ -281,7 +281,7 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos, al
 | Tela no Menu | Permissão RBAC | Para que serve | Onde fica armazenado | Quando usar |
 |---|---|---|---|---|
 | **`OPERAÇÃO → Upload`** | `UPLOAD_ACCESS` | Explorador de arquivos completo em disco (subpastas, breadcrumb, Nova Pasta, envio atômico até 15 GB, download individual/`.zip` e exclusão). | **100% em disco** no servidor, nos diretórios cadastrados em `tbsss_upload_dirs` (zero BLOB no banco; sem vínculo por script). | Troca operacional contínua de remessas, arquivos grandes (até 15 GB padrão) e arquivos compartilhados consumidos pelos scripts via `SSS_UPLOAD_*`. |
-| **`OPERAÇÃO → Saídas`** | `DOWNLOAD_OUTPUT` | Baixar pacotes `.zip` ou arquivos individuais produzidos na pasta `SSS_OUTPUT_DIR` de tickets já executados. | Guardado no Oracle (`tbsss_ticket_output`), vinculado a cada ticket (ambiente → script → dia → ticket). | Consultar e baixar evidências/relatórios históricos gerados por um ticket específico. |
+| **`OPERAÇÃO → Saídas`** | `DOWNLOAD_OUTPUT` | Navegar e baixar arquivos individuais ou pacotes `.zip` em streaming produzidos na pasta `SSS_OUTPUT_DIR` dos tickets. | **100% em disco compartilhado** (`[storage] output_base_dir`, padrão `var/outputs`; zero BLOB no banco), organizado por `ambiente → script → dia → ticket` com retenção padrão de `730` dias. | Consultar e baixar evidências/relatórios gerados por um ticket específico. |
 | **`ADMINISTRAÇÃO → Diretórios de Upload`** | `MANAGE_UPLOAD_DIRS` | Cadastrar, editar e governar os diretórios físicos disponíveis no explorador `Upload` e injetados nos scripts. | Metadados em `tbsss_upload_dirs` (Oracle) apontando para diretórios físicos no servidor (base padrão `var/shared`). | Disponibilizar novos diretórios operacionais e controlar individualmente `ALLOW_UPLOAD`, `ALLOW_DOWNLOAD` e `ALLOW_DELETE`. |
 
 ---
@@ -321,18 +321,18 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos, al
 
 ### 5.2 Tela "Saídas" — Baixando relatórios e pacotes ZIP (Figuras 85 a 87)
 
-* **Objetivo:** localizar e baixar os arquivos gerados por execuções anteriores na pasta `SSS_OUTPUT_DIR`, organizados historicamente no banco por ambiente, script, data e ticket.
+* **Objetivo:** localizar e baixar os arquivos gravados pelos scripts em `SSS_OUTPUT_DIR`, navegando diretamente no disco compartilhado (`[storage] output_base_dir`) por ambiente, script, data e ticket (retenção padrão de **730 dias / 2 anos**).
 * **Caminho no Menu:** **`OPERAÇÃO`** → **`Saídas`**
 * **Passo a Passo com Campos:**
-  1. Selecione o **`Ambiente`** na lista (Figura 85 — mostra quantas saídas existem e a data da última).
-  2. Selecione o **`Script`**.
+  1. Selecione o **`Ambiente`** na lista (Figura 85 — apenas ambientes autorizados ao perfil; mostra quantas saídas existem e a data da última). Caso o diretório base de saídas esteja temporariamente indisponível no servidor Web, a tela exibe um aviso claro sem erro 500.
+  2. Selecione o **`Script`** (pastas históricas de scripts renomeados ou removidos exibem o próprio `<slug>` da pasta como fallback, mantendo a navegação sem erro).
   3. Selecione o **`Dia`** da execução.
-  4. Na lista de **`Tickets`** do dia (Figura 86), para cada ticket com saída gravada você tem duas ações:
-     * **`Baixar zip`** — faz download imediato de todos os arquivos gerados por aquele ticket em um único `.zip`.
-     * **`Ver arquivos`** (ou clique no `#<id>`) — abre a listagem interna dos arquivos dentro do zip (Figura 87), permitindo baixar um arquivo individual específico sem precisar baixar o pacote inteiro.
+  4. Na lista de **`Tickets`** do dia (Figura 86), para cada ticket com arquivos gravados você tem duas ações:
+     * **`Baixar zip`** — gera e transfere o `.zip` completo da saída do ticket **em streaming** direto do disco (sem arquivo temporário no banco ou RAM excessiva).
+     * **`Ver arquivos`** (ou clique no `#<id>`) — abre a listagem dos arquivos regulares e subpastas existentes em disco dentro da pasta do ticket (Figura 87), permitindo baixar um arquivo individual específico direto do disco via botão **`Baixar`**.
 * **O que esperar na tela:**
   * A barra de navegação (trilha no topo: `Saídas / AMBIENTE / script / DD/MM/AAAA`) permite voltar rapidamente a qualquer nível.
-  * Todos os downloads de saída ficam registrados na **Auditoria** (`OUTPUT_DOWNLOAD`: quem baixou, qual ticket e quando).
+  * Todos os downloads de saída (`.zip` ou arquivo individual) ficam registrados na **Auditoria** (`OUTPUT_DOWNLOAD`: quem baixou, qual ticket e quando).
 
 ---
 
@@ -410,7 +410,7 @@ O SSS adota o **modelo em dois canais** no processo filho executado pelo agente:
 
 1. **Arquivo de contexto (`sss_context.env`, apontado pela variável `SSS_CONTEXT_FILE`):** gravado com permissão restrita `0600` em `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>/sss_context.env`) e **preservado após o término do ticket** junto com a pasta de trabalho até o prazo de retenção configurado em `[storage] work_dir_retention_days` (padrão **365 dias**, com expurgo automático periódico no agente). Contém **apenas metadados e diretórios não sensíveis** no formato POSIX `CHAVE='valor'`:
    * Identificação e execução: `SSS_TICKET_ID`, `SSS_REQUESTED_BY`, `SSS_ENVIRONMENT`, `SSS_AGENT_ID`, `SSS_SCRIPT_ID`, `SSS_SCRIPT_NAME`, `SSS_SCRIPT_FILE`, `SSS_LOG_DIR`, `SSS_LOG_FILE`, etc.
-   * Trabalho e evidência: `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>`) e `SSS_OUTPUT_DIR` (coletada para `tbsss_ticket_output` ao fim do ticket).
+   * Trabalho e saída: `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>`, retenção padrão de **365 dias**) e `SSS_OUTPUT_DIR` (`<output_base_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>`, mantida diretamente em disco compartilhado após o término do ticket com retenção padrão de **730 dias**, sem empacotamento em BLOB).
    * Diretórios de Upload ativos (`tbsss_upload_dirs`): `SSS_UPLOAD_DIRS` (lista CSV dos códigos ativos existentes no disco, ex.: `CARGA_FISCAL,TABELAS_NGIN`) e `SSS_UPLOAD_<CODE>_DIR` para cada diretório ativo encontrado (ex.: `SSS_UPLOAD_CARGA_FISCAL_DIR='/caminho/completo/carga_fiscal'`). Caso algum diretório ativo não exista no disco do agente, o agente registra um aviso no log e na nota do ticket e omite apenas esse diretório do `sss_context.env`, sem bloquear a execução.
    * **Nunca leia essas variáveis diretamente de `os.environ`**: elas são entregues exclusivamente via `SSS_CONTEXT_FILE`.
 2. **Ambiente em memória (`os.environ` do filho / `$VAR` no Shell):** além das variáveis básicas de sistema (`PATH` incluindo `/usr/bin:/bin`, `/usr/local/bin`, `$ORACLE_HOME/bin` para `sqlplus`/`sqlldr`, `[agent] extra_path` e o Python do agente; `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`) e do `env_passthrough` (`ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG`, `LD_LIBRARY_PATH`, `PYTHONPATH`), recebe apenas:

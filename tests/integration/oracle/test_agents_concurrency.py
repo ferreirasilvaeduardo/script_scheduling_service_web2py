@@ -239,8 +239,7 @@ class _TwoAgentsBase(unittest.TestCase):
         conn = cat._obter_conexao()
         try:
             cur = conn.cursor()
-            cur.execute(sql.format(tck=cat.qualify_table("tickets"), agt=cat.qualify_table("agents"),
-                                   sai=cat.qualify_table("ticket_output")), binds)
+            cur.execute(sql.format(tck=cat.qualify_table("tickets"), agt=cat.qualify_table("agents")), binds)
             return cur.fetchall()
         finally:
             conn.close()

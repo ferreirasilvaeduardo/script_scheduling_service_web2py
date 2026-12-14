@@ -85,10 +85,10 @@ def run_log_dir(log_dir, environment, script_name, started_at, script_id=None):
 
 
 def output_dir(output_dir, environment, script_name, started_at, ticket_id, script_id=None):
-    """Pasta de saida do ticket (CR-012, README §8.13), com as mesmas partes do log de execucao.
+    """Pasta de saida do ticket em disco compartilhado (Fase 3; mesmas partes do log).
 
-    Devolve (base, relativo): base = output_dir/<ambiente> (da conta do agente, CR-032) e
-    relativo = <pasta do script>/AAAA/MM/DD/HH/MI/ticket_<id>, o formato que o ticket_files confere.
+    Devolve (base, relativo): base = output_dir/<ambiente> e
+    relativo = <pasta do script>/AAAA/MM/DD/HH/MI/ticket_<id>.
     """
     base = os.path.join(output_dir, environment_dir(environment))
     relative = "/".join((script_dir(script_name, script_id),) + minute_parts(started_at)

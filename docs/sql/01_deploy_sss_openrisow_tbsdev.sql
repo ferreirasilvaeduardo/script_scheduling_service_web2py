@@ -51,8 +51,6 @@ CREATE SEQUENCE openrisow.sq_tbsdev_audit START WITH 1 INCREMENT BY 1 CACHE 20 N
 
 CREATE SEQUENCE openrisow.sq_tbsdev_control START WITH 1 INCREMENT BY 1 CACHE 20 NOCYCLE;
 
-CREATE SEQUENCE openrisow.sq_tbsdev_ticket_output START WITH 1 INCREMENT BY 1 CACHE 20 NOCYCLE;
-
 CREATE SEQUENCE openrisow.sq_tbsdev_upload_dirs START WITH 1 INCREMENT BY 1 CACHE 20 NOCYCLE;
 
 -- ------------------------------------------------------------------------------
@@ -315,22 +313,6 @@ CREATE TABLE openrisow.tbsdev_control (
     version_applied_by VARCHAR2(40 CHAR) NOT NULL
 );
 
-CREATE TABLE openrisow.tbsdev_ticket_output (
-    id NUMBER(10) NOT NULL,
-    ticket_id NUMBER(10) NOT NULL,
-    state VARCHAR2(10 CHAR) NOT NULL,
-    reason VARCHAR2(10 CHAR),
-    agent_id VARCHAR2(30 CHAR) NOT NULL,
-    file_count NUMBER(10),
-    size_bytes NUMBER(12),
-    content BLOB,
-    created_at DATE DEFAULT SYSDATE NOT NULL,
-    created_by VARCHAR2(40 CHAR) NOT NULL,
-    updated_at DATE,
-    updated_by VARCHAR2(40 CHAR)
-)
-LOB (content) STORE AS SECUREFILE (CACHE);
-
 CREATE TABLE openrisow.tbsdev_upload_dirs (
     id NUMBER(10) NOT NULL,
     code VARCHAR2(500 CHAR) NOT NULL,
@@ -530,18 +512,6 @@ ALTER TABLE openrisow.tbsdev_control ADD CONSTRAINT ck_tbsdev_ctl_id CHECK (id =
 
 ALTER TABLE openrisow.tbsdev_control ADD CONSTRAINT ck_tbsdev_ctl_version CHECK (schema_version >= 1);
 
-ALTER TABLE openrisow.tbsdev_ticket_output ADD CONSTRAINT pk_tbsdev_ticket_output PRIMARY KEY (id);
-
-ALTER TABLE openrisow.tbsdev_ticket_output ADD CONSTRAINT uk_tbsdev_tout_tck UNIQUE (ticket_id);
-
-ALTER TABLE openrisow.tbsdev_ticket_output ADD CONSTRAINT ck_tbsdev_tout_state CHECK (state IN ('WRITING','AVAILABLE','EXCEEDED','FAILED'));
-
-ALTER TABLE openrisow.tbsdev_ticket_output ADD CONSTRAINT ck_tbsdev_tout_rsn CHECK (reason IS NULL OR reason IN ('FILES','BYTES','DEADLINE','ERROR'));
-
-ALTER TABLE openrisow.tbsdev_ticket_output ADD CONSTRAINT ck_tbsdev_tout_size CHECK ((file_count IS NULL OR file_count >= 0) AND (size_bytes IS NULL OR size_bytes >= 0));
-
-ALTER TABLE openrisow.tbsdev_ticket_output ADD CONSTRAINT ck_tbsdev_tout_upd CHECK ((updated_at IS NULL AND updated_by IS NULL) OR (updated_at IS NOT NULL AND updated_by IS NOT NULL));
-
 ALTER TABLE openrisow.tbsdev_upload_dirs ADD CONSTRAINT pk_tbsdev_upload_dirs PRIMARY KEY (id);
 
 ALTER TABLE openrisow.tbsdev_upload_dirs ADD CONSTRAINT uk_tbsdev_upl_code UNIQUE (code);
@@ -604,8 +574,6 @@ ALTER TABLE openrisow.tbsdev_ticket_answer ADD CONSTRAINT fk_tbsdev_tans_tck FOR
 
 ALTER TABLE openrisow.tbsdev_ticket_answer ADD CONSTRAINT fk_tbsdev_tans_prm FOREIGN KEY (parameter_id) REFERENCES openrisow.tbsdev_parameters (id);
 
-ALTER TABLE openrisow.tbsdev_ticket_output ADD CONSTRAINT fk_tbsdev_tout_tck FOREIGN KEY (ticket_id) REFERENCES openrisow.tbsdev_tickets (id) ON DELETE CASCADE;
-
 -- ------------------------------------------------------------------------------
 -- FASE 5: INDICES
 -- ------------------------------------------------------------------------------
@@ -657,8 +625,6 @@ CREATE INDEX openrisow.ix_tbsdev_aud_crt ON openrisow.tbsdev_audit (created_at);
 CREATE INDEX openrisow.ix_tbsdev_aud_ent ON openrisow.tbsdev_audit (entity, entity_id);
 
 CREATE INDEX openrisow.ix_tbsdev_aud_actor ON openrisow.tbsdev_audit (actor);
-
-CREATE INDEX openrisow.ix_tbsdev_tout_write ON openrisow.tbsdev_ticket_output ((CASE WHEN state = 'WRITING' THEN agent_id END));
 
 CREATE INDEX openrisow.ix_tbsdev_upl_active ON openrisow.tbsdev_upload_dirs (active, code);
 
@@ -1009,24 +975,6 @@ END;
 /
 
 -- ==============================================================================
--- TRIGGER: openrisow.tr_tbsdev_tout_bi
--- TABELA ALVO: openrisow.tbsdev_ticket_output
--- EVENTO: BEFORE INSERT ON openrisow.tbsdev_ticket_output FOR EACH ROW
--- FINALIDADE DE GOVERNANCA: Atribuicao automatica condicional de PK via sequence
--- openrisow.sq_tbsdev_ticket_output. Preserva ID explicitamente informado (migracoes/carga).
--- REGRA: AGENTS.md secao 4.2 e README secao 10.
--- ==============================================================================
-CREATE OR REPLACE TRIGGER openrisow.tr_tbsdev_tout_bi
-BEFORE INSERT ON openrisow.tbsdev_ticket_output
-FOR EACH ROW
-BEGIN
-    IF :NEW.id IS NULL THEN
-        SELECT openrisow.sq_tbsdev_ticket_output.NEXTVAL INTO :NEW.id FROM DUAL;
-    END IF;
-END;
-/
-
--- ==============================================================================
 -- TRIGGER: openrisow.tr_tbsdev_upl_bi
 -- TABELA ALVO: openrisow.tbsdev_upload_dirs
 -- EVENTO: BEFORE INSERT ON openrisow.tbsdev_upload_dirs FOR EACH ROW
@@ -1268,19 +1216,6 @@ COMMENT ON COLUMN openrisow.tbsdev_control.id IS 'Identificador unico da linha d
 COMMENT ON COLUMN openrisow.tbsdev_control.schema_version IS 'Numero da versao estrutural do banco de dados atualmente instalada';
 COMMENT ON COLUMN openrisow.tbsdev_control.version_applied_at IS 'Data e hora de aplicacao da versao de esquema atual';
 COMMENT ON COLUMN openrisow.tbsdev_control.version_applied_by IS 'Identificador de quem realizou a aplicacao do esquema';
-COMMENT ON TABLE openrisow.tbsdev_ticket_output IS 'Zip da pasta de saida de cada ticket, gravado pelo agente (CR-012)';
-COMMENT ON COLUMN openrisow.tbsdev_ticket_output.id IS 'Identificador unico sequencial da saida (chave primaria)';
-COMMENT ON COLUMN openrisow.tbsdev_ticket_output.ticket_id IS 'Ticket dono da saida (FK para tbsss_tickets, removida em cascata)';
-COMMENT ON COLUMN openrisow.tbsdev_ticket_output.state IS 'Situacao do zip (WRITING, AVAILABLE, EXCEEDED, FAILED)';
-COMMENT ON COLUMN openrisow.tbsdev_ticket_output.reason IS 'Motivo de EXCEEDED ou FAILED (FILES, BYTES, DEADLINE, ERROR)';
-COMMENT ON COLUMN openrisow.tbsdev_ticket_output.agent_id IS 'Agente que executou o ticket e em cujo servidor a pasta de saida ficou';
-COMMENT ON COLUMN openrisow.tbsdev_ticket_output.file_count IS 'Quantidade de arquivos no zip';
-COMMENT ON COLUMN openrisow.tbsdev_ticket_output.size_bytes IS 'Tamanho do zip em bytes';
-COMMENT ON COLUMN openrisow.tbsdev_ticket_output.content IS 'Zip da pasta de saida do script (BLOB)';
-COMMENT ON COLUMN openrisow.tbsdev_ticket_output.created_at IS 'Data e hora da criacao do registro no banco de dados (imutavel)';
-COMMENT ON COLUMN openrisow.tbsdev_ticket_output.created_by IS 'Identificador do usuario ou servico responsavel pela criacao (imutavel)';
-COMMENT ON COLUMN openrisow.tbsdev_ticket_output.updated_at IS 'Data e hora da ultima alteracao de negocio (nulo ate a primeira alteracao)';
-COMMENT ON COLUMN openrisow.tbsdev_ticket_output.updated_by IS 'Identificador do usuario ou servico responsavel pela ultima alteracao';
 COMMENT ON TABLE openrisow.tbsdev_upload_dirs IS 'Diretorios fisicos de Upload em disco gerenciados pela interface Web e injetados no sss_context.env (Fase 2)';
 COMMENT ON COLUMN openrisow.tbsdev_upload_dirs.id IS 'Identificador unico sequencial do diretorio de Upload (chave primaria)';
 COMMENT ON COLUMN openrisow.tbsdev_upload_dirs.code IS 'Codigo POSIX unico em maiusculas (ex.: CARGA_FISCAL), usado em SSS_UPLOAD_<CODE>_DIR';

@@ -1,7 +1,7 @@
 # Manual de Casos de Teste Manuais — Roteiro Passo a Passo de Homologação em DEV
 
-**Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev+2612111211` (Fase 1 + Fase 2)
-**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (19 tabelas · 13 funcionalidades RBAC)
+**Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev` (Fases 1, 2 e 3)
+**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (18 tabelas · 13 funcionalidades RBAC)
 **URL Base no Navegador (Google Chrome via túnel):** `http://127.0.0.1:18000/script_scheduling_service/`
 **Referência Oficial de Evidências:** `docs/homologation/SSS_Homologation_Evidence_2026-12-11.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-11.md` (**36 casos · 386/386 verificações OK · 113 figuras**)
 
@@ -1295,17 +1295,18 @@ Validar que um usuário com `CANCEL_TICKET` sem `VIEW_LOGS` não enxerga nem can
 
 ---
 
-## Caso 30 — `CT-28` — CR-020a: Saídas — Navegação e Download do ZIP ou de um Arquivo
+## Caso 30 — `CT-28` — CR-020a / Fase 3: Saídas em Disco Compartilhado — Navegação e Download em Streaming
 
 ### 1. Identificador e Título
-`CT-28 — CR-020a: Saídas — navegação e download do zip ou de um arquivo`
+`CT-28 — CR-020a / Fase 3: Saídas 100% em disco compartilhado — navegação e download em streaming do zip ou de um arquivo`
 
 ### 2. Objetivo
-Validar o empacotamento automático da pasta de saída de um script pelo agente, a navegação hierárquica em **OPERAÇÃO** → **Saídas** (`ambiente > script > dia > ticket`), o download do `.zip` completo e de arquivo individual com nome acentuado UTF-8, o bloqueio `403` para `consulta`, o retorno `404` para arquivo/ticket inexistente e o registro `OUTPUT_DOWNLOAD` na Auditoria.
+Validar a gravação e preservação dos arquivos deixados pelo script em `SSS_OUTPUT_DIR` diretamente em disco compartilhado (`[storage] output_base_dir`, zero BLOB no banco), o quadro **Saída** no detalhe do ticket (lista de arquivos + download individual + **Baixar tudo (.zip)**), a navegação hierárquica em **OPERAÇÃO** → **Saídas** (`ambiente > script > dia > ticket`), o download do `.zip` em streaming e de arquivo individual com nome acentuado UTF-8, o fallback `<slug>` quando um script é renomeado/removido, o bloqueio `403` para `consulta`, o retorno `404` para arquivo/ticket inexistente e o registro `OUTPUT_DOWNLOAD` na Auditoria.
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/outputs/index`
 * **Arquivo em disco no 3067:** `scripts_ambiente/diagnostico/gerar_saida.sh` (permissão `0555`).
+* **Configuração compartilhada:** `[storage] output_base_dir` acessível tanto pelo agente executor quanto por `web0001`.
 * **Usuários:** `admin`, `op.prod` e `consulta`.
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
@@ -1319,23 +1320,23 @@ Validar o empacotamento automático da pasta de saída de um script pelo agente,
      * Clique em **Salvar**.
    * Na lista, clique em **Homologação** em `diag_gerar_saida` → marque **`GFPREPROD`** → **Salvar**.
    * Em **ADMINISTRAÇÃO** → **Gestão de Perfis** → **Permissões** de `OPERADOR` → aba **Scripts** → marque `diag_gerar_saida` → **Revisar e salvar** → **Confirmar e salvar**.
-   * Dispare `diag_gerar_saida` em `GFPREPROD` (sem parâmetros) e aguarde terminar em **`Deu certo`** e o quadro **Saída** do detalhe mostrar **`Baixar`** disponível (anote `#<id>`). Clique em **Sair**.
-2. **Navegar e baixar como `op.prod`:**
+   * Dispare `diag_gerar_saida` em `GFPREPROD` (sem parâmetros), aguarde terminar em **`Deu certo`** e confirme no quadro **Saída** do detalhe do ticket a lista dos arquivos gravados em disco com botão individual **`Baixar`** e o botão **`Baixar tudo (.zip)`** (anote `#<id>`). Clique em **Sair**.
+2. **Navegar e baixar diretamente do disco como `op.prod`:**
    * Entre como **`op.prod`** e clique em **OPERAÇÃO** → **Saídas**.
    * Clique em **`GFPREPROD`** → **`diag_gerar_saida`** → **dia de hoje**.
-   * Na tabela de tickets (confirme solicitante mascarado), clique em **`Baixar zip`** e salve o arquivo.
+   * Na tabela de tickets (confirme solicitante mascarado), clique em **`Baixar zip`** e salve o `.zip` gerado em streaming.
    * Clique em **`Ver arquivos`** → confira `resumo.txt` e o CSV com acento na subpasta (`relatório de testes.csv`) → clique em **`Baixar`** no arquivo CSV.
-   * Teste URLs inválidas: `/outputs/file/<id>?path=nao_existe.txt` e `/outputs/files?ticket=999999`. Clique em **Sair**.
+   * Teste URLs inválidas: `/outputs/download_file/<id>?name=nao_existe.txt` e `/outputs/files?ticket=999999`. Clique em **Sair**.
 3. **Testar bloqueio para `consulta`:** entre como **`consulta`** e acesse `/outputs/index`. Clique em **Sair**.
 4. **Conferir Auditoria e desativar script temporário (`admin`):**
-   * Entre como **`admin`**, abra **ADMINISTRAÇÃO** → **Auditoria**, filtre **Ação** por **`Download de saída`** (`OUTPUT_DOWNLOAD`) e confira os dois downloads do `op.prod` (zip e arquivo).
-   * Abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Editar** em `diag_gerar_saida` → clique em **Desativar** → confirme.
+   * Entre como **`admin`**, abra **ADMINISTRAÇÃO** → **Auditoria**, filtre **Ação** por **`Download de saída`** (`OUTPUT_DOWNLOAD`) e confira os downloads do `op.prod` (zip e arquivo).
+   * Abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Editar** em `diag_gerar_saida` → clique em **Desativar** → confirme (confirmando que a pasta histórica em **Saídas** permanece navegável pelo `<slug>` mesmo após desativar/renomear o script).
 
 ### 5. Resultado Esperado (Critérios de Aceite)
-* Ticket de `diag_gerar_saida` termina em **`Deu certo`** com a saída empacotada disponível.
-* `op.prod` navega por `GFPREPROD → diag_gerar_saida → <hoje> → #<id>`, baixa o `.zip` válido (`application/zip`, cabeçalho `PK`) e baixa o CSV com acento preservado (`UTF-8`).
-* Arquivo fora do índice do zip e ticket inexistente retornam **HTTP 404**; `consulta` recebe **HTTP 403**.
-* Auditoria registra os dois eventos **`Download de saída`** (`OUTPUT_DOWNLOAD`) para `op.prod`.
+* Ticket de `diag_gerar_saida` termina em **`Deu certo`** com os arquivos de `SSS_OUTPUT_DIR` preservados diretamente no disco compartilhado e exibidos no quadro **Saída** do detalhe.
+* `op.prod` navega por `GFPREPROD → diag_gerar_saida → <hoje> → #<id>`, baixa o `.zip` válido gerado em streaming (`application/zip`, cabeçalho `PK`) e baixa o CSV com acento preservado (`UTF-8`).
+* Arquivo inexistente/fora da pasta do ticket e ticket inexistente retornam **HTTP 404**; `consulta` recebe **HTTP 403**.
+* Auditoria registra os eventos **`Download de saída`** (`OUTPUT_DOWNLOAD`) para `op.prod`.
 
 ### 6. Ações de Limpeza / Rollback
 * **Obrigatório (Passo 4):** **desativar** o script `diag_gerar_saida` ao final do teste para não alterar a contagem dos 14 utilitários do catálogo.
@@ -1343,7 +1344,7 @@ Validar o empacotamento automático da pasta de saída de um script pelo agente,
 ### 7. Referência à Evidência Oficial (11/12/2026)
 * **Figura 85** (`CT-28_1.png`) — `Saídas`: ambientes.
 * **Figura 86** (`CT-28_2.png`) — `Saídas`: tickets do dia.
-* **Figura 87** (`CT-28_3.png`) — `Saídas`: arquivos do zip.
+* **Figura 87** (`CT-28_3.png`) — `Saídas`: arquivos em disco compartilhado.
 * **Figura 88** (`CT-28_4.png`) — Auditoria dos downloads de saída.
 
 ---

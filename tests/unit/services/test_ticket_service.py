@@ -707,64 +707,66 @@ if __name__ == "__main__":
 
 
 class TestTicketOutput(_BaseTicket):
-    """CR-012 (README §8.13): quadro Saida e download do zip, com a regra de leitura do log."""
+    """Fase 3: quadro Saida lido em disco compartilhado e downloads em streaming."""
 
-    def test_quadro_por_situacao(self):
-        available = self.svc.detail(self.ctx["admin"], 17)["output"]
-        self.assertEqual((available["state"], available["css_class"], available["can_download"]),
-                         ("AVAILABLE", "success", True))
+    def _populate_ticket17_disk(self):
+        import shutil
+        import tempfile
+        from sss.config import log_paths
+        from sss.services.ticket_service import TicketService
+        out_base = os.path.realpath(tempfile.mkdtemp(prefix="sss_tck_out_"))
+        self.addCleanup(shutil.rmtree, out_base, True)
+        t17 = self.tickets.get(17)
+        y, m, d, hh, mi = log_paths.minute_parts(t17["started_at"])
+        tdir = os.path.join(out_base, "producao", "carga_diaria", y, m, d, hh, mi, "ticket_17")
+        os.makedirs(os.path.join(tdir, "rejeitados"), 0o700)
+        with open(os.path.join(tdir, "resumo.txt"), "wb") as f:
+            f.write(b"ok resumo\n")
+        with open(os.path.join(tdir, "rejeitados", "linhas_rejeitadas.csv"), "wb") as f:
+            f.write(b"linha;motivo\n17;data invalida\n")
+        svc_disk = TicketService(
+            self.catalog, self.tickets, self.svc._log, audit=self.audit, output_base_dir=out_base
+        )
+        return svc_disk
+
+    def test_quadro_por_arquivos_em_disco(self):
+        svc_disk = self._populate_ticket17_disk()
+        available = svc_disk.detail(self.ctx["admin"], 17)["output"]
+        self.assertEqual((available["css_class"], available["can_download"], available["file_count"]),
+                         ("success", True, 2))
         self.assertIn(u"2 arquivos", available["happened"])
-        exceeded = self.svc.detail(self.ctx["admin"], 29)["output"]
-        self.assertFalse(exceeded["can_download"])
-        self.assertIn(u"quantidade de arquivos", exceeded["happened"])
-        self.assertIn(u"agente agt-host02", exceeded["todo"])
-        failed = self.svc.detail(self.ctx["admin"], 30)["output"]
-        self.assertEqual((failed["state"], failed["can_download"]), ("FAILED", False))
-        self.assertIn(u"agente agt-host01", failed["todo"])
-        self.assertIsNone(self.svc.detail(self.ctx["admin"], 18)["output"], "sem saida, sem quadro")
-        for field in ("content", "base", "relativo"):
-            self.assertNotIn(field, available)
+        self.assertEqual([f["name"] for f in available["files"]],
+                         ["rejeitados/linhas_rejeitadas.csv", "resumo.txt"])
+        self.assertIsNone(svc_disk.detail(self.ctx["admin"], 18)["output"], "sem pasta, sem quadro")
 
-    def test_gravando_ha_mais_de_uma_hora_e_tamanho_legivel(self):
-        now = datetime.datetime(2026, 10, 20, 12, 0, 0)
-        recent = ui_helpers.output_panel({"state": "WRITING", "agent_id": "a1",
-                                           "created_at": now - datetime.timedelta(minutes=5)}, now)
-        self.assertEqual((recent["css_class"], recent["can_download"]), ("info", False))
-        self.assertIn(u"em preparação", recent["happened"])
-        stop = ui_helpers.output_panel({"state": "WRITING", "agent_id": "a1",
-                                          "created_at": now - datetime.timedelta(hours=2)}, now)
-        self.assertIn(u"não foi concluída", stop["happened"])
-        self.assertIn(u"agente a1", stop["todo"])
-        bytes_ = ui_helpers.output_panel({"state": "EXCEEDED", "reason": "BYTES", "agent_id": "a1"}, now)
-        self.assertIn(u"limite de tamanho", bytes_["happened"])
-        self.assertIsNone(ui_helpers.output_panel(None, now))
+    def test_ui_helpers_output_panel_e_tamanho_legivel(self):
+        from sss.platform.output_area import OutputFile
+        entries = [OutputFile("resumo.txt", "", "resumo.txt", 10, 1700000000.0)]
+        one = ui_helpers.output_panel(entries)
+        self.assertIn(u"1 arquivo ", one["happened"])
+        self.assertTrue(one["can_download"])
+        self.assertIsNone(ui_helpers.output_panel(None))
+        self.assertIsNone(ui_helpers.output_panel([]))
         self.assertEqual([ui_helpers.readable_size(n) for n in (None, 512, 12595, 4718592)],
                          [u"-", u"512 bytes", u"12,3 KB", u"4,5 MB"])
-        one = ui_helpers.output_panel({"state": "AVAILABLE", "file_count": 1, "size_bytes": 10}, now)
-        self.assertIn(u"1 arquivo ", one["happened"])
 
-    def test_download_em_fatias_so_disponivel_e_no_escopo(self):
+    def test_download_zip_e_arquivo_individual_no_escopo(self):
         import io
         import zipfile
-        with mock.patch.object(ticket_service, "OUTPUT_SLICE_BYTES", 100):
-            tid, size, parts = self.svc.output_chunks(self.ctx["consulta"], "17")
-            data = b"".join(parts)
-        self.assertEqual((tid, len(data)), (17, size))
-        self.assertEqual(sorted(zipfile.ZipFile(io.BytesIO(data)).namelist()),
-                         ["rejeitados/linhas_rejeitadas.csv", "resumo.txt"])
-        for login, target in (("op_sem_prod", "17"), ("admin", "29"), ("admin", "30"), ("admin", "18"),
-                            ("admin", "abc"), ("admin", "99999")):
+        svc_disk = self._populate_ticket17_disk()
+        tid, parts = svc_disk.output_chunks(self.ctx["consulta"], "17")
+        data = b"".join(parts)
+        self.assertEqual(tid, 17)
+        with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+            self.assertIsNone(zf.testzip())
+            self.assertEqual(sorted(zf.namelist()), ["rejeitados/linhas_rejeitadas.csv", "resumo.txt"])
+        fname, fsize, fparts = svc_disk.output_file_chunks(self.ctx["consulta"], "17", "resumo.txt")
+        self.assertEqual((fname, fsize, b"".join(fparts)), ("resumo.txt", 10, b"ok resumo\n"))
+        for login, target in (("op_sem_prod", "17"), ("admin", "18"), ("admin", "abc"), ("admin", "99999")):
             with self.assertRaises(RepoNotFound, msg=(login, target)):
-                self.svc.output_chunks(self.ctx[login], target)
-
-    def test_falha_no_meio_do_download_encerra_sem_completar(self):
-        from sss.persistence.repo_errors import RepoError
-        with mock.patch.object(ticket_service, "OUTPUT_SLICE_BYTES", 100):
-            _tid, size, parts = self.svc.output_chunks(self.ctx["admin"], 17)
-            first = next(parts)
-            with mock.patch.object(self.tickets, "output_read", side_effect=RepoError("ORA-03113")):
-                rest = b"".join(parts)
-        self.assertLess(len(first) + len(rest), size)
+                svc_disk.output_chunks(self.ctx[login], target)
+        with self.assertRaises(RepoNotFound):
+            svc_disk.output_file_chunks(self.ctx["admin"], "17", "../segredo.txt")
 
     def test_list_marca_scheduled_future_apenas_para_pending_no_futuro(self):
         now = self.tickets.now()

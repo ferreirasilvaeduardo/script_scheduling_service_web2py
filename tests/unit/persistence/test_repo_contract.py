@@ -36,7 +36,7 @@ from sss.persistence.contracts.repo_schedules import RepoSchedules
 from sss.persistence.contracts.repo_agents import RepoAgents
 from sss.persistence.contracts.repo_audit import RepoAudit
 from sss.persistence.contracts.repo_catalog import RepoCatalog
-from sss.persistence.repo_errors import RepoConflict, RepoNotFound, RepoViolation
+from sss.persistence.repo_errors import RepoConflict, RepoViolation
 from sss.persistence.contracts.repo_rbac import RepoRbac
 from sss.persistence.contracts.repo_tickets import RepoTickets
 from sss.persistence.contracts.repo_users import RepoUsers
@@ -796,32 +796,6 @@ class TestRepoContractFake(unittest.TestCase, BaseRepoContractTest):
 
     def obter_repo(self, name):
         return repo_factory.get(name)
-
-    def test_saida_do_ticket_no_seed(self):
-        """CR-012: metadados sem o conteudo; fatias so do DISPONIVEL; o Oracle e testado em test_scheduler_output."""
-        import io
-        import zipfile
-        tickets = self.obter_repo("tickets")
-        self.assertIsNone(tickets.output_get(1))
-        meta = tickets.output_get(17)
-        self.assertEqual((meta["state"], meta["file_count"]), ("AVAILABLE", 2))
-        self.assertNotIn("content", meta)
-        read, off = b"", 0
-        while True:
-            part = tickets.output_read(17, off, 100)
-            if not part:
-                break
-            read, off = read + part, off + len(part)
-        self.assertEqual(len(read), meta["size_bytes"])
-        self.assertEqual(sorted(zipfile.ZipFile(io.BytesIO(read)).namelist()),
-                         ["rejeitados/linhas_rejeitadas.csv", "resumo.txt"])
-        self.assertEqual((tickets.output_get(29)["state"], tickets.output_get(29)["reason"]), ("EXCEEDED", "FILES"))
-        for tid in (29, 30, 1):
-            with self.assertRaises(RepoNotFound):
-                tickets.output_read(tid, 0, 10)
-        for off, size in ((-1, 10), (0, 0), (0, 1024 * 1024 + 1)):
-            with self.assertRaises(RepoViolation):
-                tickets.output_read(17, off, size)
 
     # Vinculos por diferenca (CR-006, R-f): o contrato nao le as linhas de vinculo, entao o FAKE e
     # inspecionado direto; no Oracle, o F7.3 confere com SELECT nas tabelas de associacao.

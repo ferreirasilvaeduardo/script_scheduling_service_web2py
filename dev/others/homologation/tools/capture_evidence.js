@@ -2077,9 +2077,9 @@ async function fetchInfo(url) {
 }
 
 CTS['CT-28'] = async () => {
-    begin('CT-28', 'CR-020a: Saídas — navegação e download do zip ou de um arquivo');
+    begin('CT-28', 'Fase 3: Saídas em disco compartilhado — navegação e download em streaming');
     const sid = await diagScript('diag_gerar_saida', path.join(DIAG, 'gerar_saida.sh'),
-        'Diagnostico do CR-020a: grava arquivos na pasta de saida');
+        'Diagnostico de Saidas (Fase 3): grava arquivos na pasta de saida em disco');
     const tid = await runDirect(sid, 'GFPREPROD', {});
     state.tickets.ct28 = tid;
     saveState();
@@ -2090,6 +2090,8 @@ CTS['CT-28'] = async () => {
         await sleep(3000);
     }
     check(`Ticket #${tid} (diag_gerar_saida) deu certo e a saída ficou disponível`, t.includes('Deu certo') && t.includes('Baixar'));
+    const fTicket = await fetchInfo(`/tickets/output_file/${tid}?name=${encodeURIComponent('resumo.txt')}`);
+    check('Download individual direto do detalhe do ticket: 200', fTicket.status === 200 && fTicket.nosniff === 'nosniff', `${fTicket.status}`);
     await login('op.prod');
     await go('/default/index');
     await expectTextCI('Item Saídas no menu do op.prod (Baixar Saídas)', 'Saídas');
@@ -2104,15 +2106,15 @@ CTS['CT-28'] = async () => {
     await expectText(`Nível Tickets com o #${tid}, solicitante mascarado`, `#${tid}`, 'outra pessoa');
     await snap('Saídas: tickets do dia', { full: true });
     await clickText('a', 'Ver arquivos', { navigate: true });
-    await expectText('Arquivos do zip: resumo.txt e o csv com acento na subpasta', 'resumo.txt', 'relatório de testes.csv', 'detalhes');
-    await snap('Saídas: arquivos do zip', { full: true });
+    await expectText('Arquivos em disco: resumo.txt e o csv com acento na subpasta', 'resumo.txt', 'relatório de testes.csv', 'detalhes');
+    await snap('Saídas: arquivos em disco', { full: true });
     const z = await fetchInfo(`/outputs/download_zip/${tid}`);
-    check('Baixar zip: application/zip, começa com PK, nosniff', z.status === 200 && z.ct === 'application/zip' &&
+    check('Baixar zip em streaming: application/zip, começa com PK, nosniff', z.status === 200 && z.ct === 'application/zip' &&
         z.head[0] === 0x50 && z.head[1] === 0x4b && z.nosniff === 'nosniff', `${z.status} ${z.len} bytes`);
     const f = await fetchInfo(`/outputs/download_file/${tid}?name=${encodeURIComponent('detalhes/relatório de testes.csv')}`);
     check('Baixar um arquivo: conteúdo certo e nome UTF-8', f.status === 200 && f.text.startsWith('linha;valor') &&
         /filename\*=UTF-8''relat%C3%B3rio%20de%20testes\.csv/.test(f.cd || ''), f.cd);
-    check('Nome fora do índice do zip: 404', (await fetchInfo(`/outputs/download_file/${tid}?name=..%2Fresumo.txt`)).status === 404);
+    check('Nome fora da pasta da saída: 404', (await fetchInfo(`/outputs/download_file/${tid}?name=..%2Fresumo.txt`)).status === 404);
     check('Ticket inexistente: 404', (await fetchInfo('/outputs/files?ticket=999999999')).status === 404);
     await login('consulta');
     check('consulta sem Baixar Saídas: 403', (await go('/outputs/index')) === 403);

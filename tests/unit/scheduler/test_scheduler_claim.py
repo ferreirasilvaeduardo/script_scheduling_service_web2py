@@ -30,7 +30,6 @@ from sss.scheduler import scheduler_loop as sl
 from sss.core import sql_ident
 from sss.persistence.oracle.scheduler_queue import RegistrationLost
 from sss.config.sss_config import EnvironmentSecret, Secrets
-from tests.support._output_memory import RepoOutputMemory
 
 FAKE_AGENT = 2 ** 31 - 3
 AMB = "DEV"
@@ -40,13 +39,15 @@ _Agent = collections.namedtuple("_Agent", (
     "agent_id", "environments", "work_dir", "heartbeat_interval_s", "fence_timeout_s", "node_offline_timeout_s", "kill_grace_s",
     "misfire_policy", "misfire_tolerance_s", "cron_horizon_days", "queue_aging_min", "child_locale",
     "cancel_poll_interval_s", "orchestrator_interval_s", "max_parallel_jobs",
-    "log_dir_min_free_mb", "script_timeout_s", "env_passthrough", "output_dir", "output_max_bytes",
-    "output_max_files", "schedule_batch_size", "shutdown_mode", "shutdown_grace_s",
+    "log_dir_min_free_mb", "script_timeout_s", "env_passthrough", "output_dir",
+    "schedule_batch_size", "shutdown_mode", "shutdown_grace_s",
     "script_base_dir", "extra_path"))
-# CR-012: sem output_dir por padrao; F8.4b: lote do desdobro; F8.4d: parada TERMINATE; CR-023: sem script_base_dir.
-_Agent.__new__.__defaults__ = (None, 20971520, 1000, 50, "TERMINATE", 30, None, None)
+_Agent.__new__.__defaults__ = (None, 50, "TERMINATE", 30, None, None)
 _Log = collections.namedtuple("_Log", "log_dir max_log_size_bytes max_local_log_size_bytes")
-_Storage = collections.namedtuple("_Storage", "work_dir_retention_days shared_base_dir upload_max_size_mb")
+_Storage = collections.namedtuple(
+    "_Storage",
+    "work_dir_retention_days shared_base_dir upload_max_size_mb output_base_dir output_retention_days",
+)
 _Cfg = collections.namedtuple("_Cfg", "agent logging app oracle secrets storage")
 _App = collections.namedtuple("_App", "name")
 _Oracle = collections.namedtuple("_Oracle", "dsn call_timeout_ms owner table_prefix")
@@ -373,20 +374,19 @@ class _Base(unittest.TestCase):
         local = changes.pop("max_local_log_size_bytes", 10 * 1024 * 1024)
         db_cap = changes.pop("max_log_size_bytes", 5 * 1024 * 1024)
         retention = changes.pop("work_dir_retention_days", 365)
+        out_retention = changes.pop("output_retention_days", 730)
         base.update(changes)
         return _Cfg(_Agent(**base), _Log(self.logs, db_cap, local), _App(base["agent_id"]),
                     _Oracle("db:1521/x", 30000, "OWN_X", "pfx_"), None,
-                    _Storage(retention, "var/shared", 15360))
+                    _Storage(retention, "var/shared", 15360, base.get("output_dir") or self.root, out_retention))
 
     def start_agent(self, **changes):
         secrets_value = Secrets("SenhaOracle#1", None, {AMB: EnvironmentSecret("app_dev", ENV_PASSWORD)})
         plat = changes.pop("plat", None)
         with mock.patch.object(sl.os, "geteuid", return_value=FAKE_AGENT):
-            if getattr(self, "repo_output", None) is None:
-                self.repo_output = RepoOutputMemory(self.db.tickets)
             self.ag = sl.Agent(cfg=self.cfg(**changes), secrets=secrets_value, plat=plat, connection=self.connection,
                                 repo=self.db, repo_log=self.db, hostname="host-t", pid=os.getpid(),
-                                repo_output=self.repo_output, repo_schedules=_EmptyAgenda())
+                                repo_schedules=_EmptyAgenda())
             self.ag.initialize()
         self.ag.prepare_loop(lambda s: self._wait_s.wait(min(s, 0.02)))
         return self.ag

@@ -255,7 +255,7 @@ class TestPackageStartsWithoutDev(unittest.TestCase):
     def test_sem_import_de_topo_do_que_fica_fora(self):
         import ast
         files, _p = empacotar.collect(empacotar.DEFAULT_ROOT)
-        excluded = ("repo_fake", "dev", "tests", "_testenv", "_oracle_test_support", "_output_memory")
+        excluded = ("repo_fake", "dev", "tests", "_testenv", "_oracle_test_support")
         excluded_packages = ("sss.persistence.fake",)  # CR-022b4: o FAKE e um subpacote de src/sss/
         violations = []
         for rel in files:

@@ -5,8 +5,7 @@ R-17, R-23, R-28; CR-008 R-01, R-02, R-07, R-08, R-09, R-11, R-17, R-25, R-26, E
 Laco single-threaded com tres prazos monotonicos e nenhuma espera dentro das operacoes: a unica espera e a
 de entre iteracoes (injetada, no maximo 1 s). Encerramentos pela maquina de estados do executor. NODE_OFFLINE,
 desdobro, fencing completo e DRAIN ficam para o F8.4 (pontos de extensao).
-A pasta de saida do ticket (CR-012, README §8.13) passa pela maquina de output_phase: empacotar antes do flush
-final e gravar depois da finalizacao, fora do mapa de execucoes.
+As pastas de saida (Fase 3) permanecem no disco compartilhado, sem empacotamento nem BLOB no banco.
 
 Python puro (sem web2py): o processo inteiro precisa de uma unica thread antes do primeiro spawn, por causa
 do preexec_fn (README §3.1, C10). Toda primitiva de SO vem de `os_platform`; o banco, do `db_conn` e dos
@@ -24,7 +23,6 @@ from sss.persistence import db_conn
 from sss.scheduler import schedule_expansion
 from sss.scheduler import env_builder
 from sss.scheduler import executor
-from sss.scheduler import output_phase
 from sss.scheduler import log_pump
 from sss.core import params_compiler
 from sss.config import log_paths
@@ -35,7 +33,6 @@ from sss.config import sss_config
 from sss.persistence.oracle.scheduler_schedules import RepoSchedulerSchedules
 from sss.persistence.oracle.scheduler_queue import DuplicateAgent, RegistrationLost, RepoSchedulerQueue
 from sss.persistence.oracle.scheduler_log import RepoSchedulerLog
-from sss.persistence.oracle.scheduler_output import RepoSchedulerOutput
 
 _log = logging.getLogger("sss_scheduler")
 
@@ -113,14 +110,13 @@ class Agent(object):
 
     def __init__(self, cfg=None, secrets=None, plat=None, connection=None, repo=None, repo_log=None,
                  clock=None, wall_clock=None, hostname=None, pid=None, load_config=None,
-                 load_secrets=None, repo_output=None, repo_schedules=None):
+                 load_secrets=None, repo_schedules=None):
         self.cfg = cfg
         self.secrets = secrets
         self.plat = plat or os_platform
         self.connection = connection
         self.repo = repo
         self.repo_log = repo_log
-        self.repo_output = repo_output
         self.repo_schedules = repo_schedules
         self.expansion = None
         self.clock = clock or time.monotonic
@@ -260,7 +256,7 @@ class Agent(object):
         foi escrita no config (a pasta e a derivada), a anterior existe e a nova nao."""
         agent = self.cfg.agent
         base = os.path.join(sss_config.VAR_DIR, str(agent.agent_id))
-        for key in ("work_dir", "output_dir"):
+        for key in ("work_dir",):
             path = getattr(agent, key, None)
             if not path or os.path.dirname(path) != base:
                 continue
@@ -347,8 +343,6 @@ class Agent(object):
                 self.repo = RepoSchedulerQueue.from_config(self.cfg)
             if self.repo_log is None:
                 self.repo_log = RepoSchedulerLog.from_config(self.cfg)
-            if self.repo_output is None:
-                self.repo_output = RepoSchedulerOutput.from_config(self.cfg)
             if self.repo_schedules is None:
                 self.repo_schedules = RepoSchedulerSchedules.from_config(self.cfg)
             now_db = db_conn.db_now(conn)
@@ -471,12 +465,7 @@ class Agent(object):
             else:
                 self._finalize(tid, "FAILED", "ORPHAN_PROCESS", -2, log, "PID sem pasta local")
         # Fase 2: work_dir/ticket_<id>/ concluidos ficam preservados ate o expurgo por retencao.
-        # CR-012 (README §8.13): saidas que ficaram em gravacao numa queda viram FALHOU; a pasta fica no disco.
-        failed = self.repo_output.fail_agent_writing(conn, self.agent_id)
         conn.commit()
-        if failed:
-            self.log.warning("%d saida(s) em gravacao marcada(s) FALHOU na subida", failed,
-                             extra={"action": "STARTUP"})
 
     def _reopen(self, tid, folder, proc, log):
         process = self.plat.reopen_group(proc)
@@ -539,11 +528,9 @@ class Agent(object):
         self.executions = {}
         self.pumps = {}
         self.pending_returns = set()
-        # CR-012: saidas a gravar depois da finalizacao do ticket {tid: (Saida, Execucao, log)}.
-        self.outputs = {}
         self._next_work_purge = 0.0
-        # Parada (README §8.11; F8.4d): _parando suspende claim e desdobro; _terminando abandona a saida em
-        # andamento. DRAIN liga so o primeiro ate shutdown_grace_s; TERMINATE liga os dois.
+        self._next_output_purge = 0.0
+        # Parada (README §8.11; F8.4d): _stopping suspende claim e desdobro.
         self._stopping = False
         self._terminating = False
         self._drain_until = None
@@ -637,7 +624,7 @@ class Agent(object):
                          len(self.executions), self.cfg.agent.shutdown_grace_s, extra={"action": "PARADA"})
 
     def _drained(self):
-        return not (self.executions or self.stopping or getattr(self, "outputs", None))
+        return not (self.executions or self.stopping)
 
     # ---------------------------------------------------- self-fencing (README §8.9)
 
@@ -725,74 +712,8 @@ class Agent(object):
                 if executor.advance_stop(ex, now):
                     item.phase = _Item.FINALIZAR
                 continue
-            if item.phase == _Item.FINALIZAR and not self._pack(item, now):
-                continue
             if item.phase == _Item.FINALIZAR and not flush_done:
                 flush_done = self._finalize_execution(item)
-        self._advance_outputs(now)
-
-    # ---------------------------------------------------- saida (CR-012)
-
-    def _pack(self, item, now):
-        """Etapa 1 da fase de saida, antes do flush final. True quando o ticket pode seguir para a finalizacao."""
-        output = item.output
-        if output is None or output.packed:
-            return True
-        if item.reason in ("OWNERSHIP_LOST", "SHUTDOWN") or self._terminating:
-            output_phase.abandon(output, self.plat)
-            return True
-        agent = self.cfg.agent
-        if output.process is None:
-            output_phase.start_pack(output, self.plat, agent.output_max_bytes, agent.output_max_files, now)
-            if not output.packed:
-                return False
-        elif not output_phase.advance_pack(output, self.plat, now):
-            return False
-        line = output_phase.log_line(output, self.agent_id, agent.output_max_files, agent.output_max_bytes)
-        if line and item.execution is not None and item.execution.log_path:
-            try:
-                executor.append_local_line(item.execution, line)
-            except OSError as exc:  # a linha e informativa; a fase segue
-                item.log.warning("linha [SSS] da saida nao gravada (%s)", exc.__class__.__name__,
-                                 extra={"action": "SAIDA"})
-        if output.result == output_phase.EXCEEDED:
-            item.log.warning("saida acima do limite (%s): a pasta fica no disco", output.reason, extra={"action": "SAIDA"})
-        return True
-
-    def _advance_outputs(self, now):
-        """Etapa 2, depois da finalizacao: grava a saida sem esperar, refazendo erro de banco a cada
-        cancel_poll_interval_s. Ao terminar, remove a pasta (ZIP ou vazia) e o work_dir do ticket."""
-        if not self.outputs or self._terminating:
-            return
-        conn = self.connection.get_connection()
-        if conn is None:
-            return
-        for tid, (output, ex, log) in sorted(self.outputs.items()):
-            if now < output.next_attempt:
-                continue
-            try:
-                outcome = output_phase.write(output, conn, self.repo_output, self.agent_id)
-            except Exception as exc:  # noqa: BLE001 - pendencia refeita no proximo prazo
-                output.next_attempt = now + self.cfg.agent.cancel_poll_interval_s
-                if not output.pending_warned:
-                    output.pending_warned = True
-                    log.warning("gravacao da saida pendente (%s)", exc.__class__.__name__, extra={"action": "SAIDA"})
-                self.connection.notify_error(exc)
-                return
-            if outcome == output_phase.CONTINUE:
-                continue
-            del self.outputs[tid]
-            if outcome == output_phase.OWNERSHIP_LOST:
-                log.error("OWNERSHIP_LOST na saida: nada gravado; a pasta fica no disco", extra={"action": "SAIDA"})
-            else:
-                log.info("saida %s", output.result, extra={"action": "SAIDA"})
-                if output_phase.should_remove_dir(output):
-                    try:
-                        output_phase.remove_dir(output, self.plat)
-                    except Exception as exc:  # noqa: BLE001 - fica no disco (limpeza manual, README §11.3)
-                        log.warning("pasta de saida nao removida (%s)", exc.__class__.__name__,
-                                    extra={"action": "SAIDA"})
-            # Fase 2: work_dir/ticket_<id>/ permanece preservada ate work_dir_retention_days.
 
     def _stop(self, item, reason):
         """Pede o encerramento do grupo (SIGTERM, prazo, SIGKILL) sem esperar. motivo None: saida natural."""
@@ -849,13 +770,12 @@ class Agent(object):
             return flushed
         if wrote:
             item.log.info("ticket finalizado: %s/%s rc=%s", *item.result, extra={"action": "FINALIZAR"})
-            output = item.output
-            if output is not None and output.result not in (None, output_phase.ABANDONED):
-                # CR-012: a gravacao da saida segue fora do mapa de execucoes (nao ocupa vaga de claim).
-                self.executions.pop(item.tid, None)
-                self.pumps.pop(item.tid, None)
-                self.outputs[item.tid] = (output, item.execution, item.log)
-                return flushed
+            if item.output_dir and item.output_base:
+                try:
+                    executor.cleanup_empty_output_dir(item.output_base, item.output_dir)
+                except OSError as exc:
+                    item.log.warning("limpeza de pasta de saida vazia falhou (%s)",
+                                     exc.__class__.__name__, extra={"action": "SAIDA"})
         else:
             item.log.error("OWNERSHIP_LOST na finalizacao: o resultado fica so no log local",
                            extra={"action": "FINALIZAR"})
@@ -903,18 +823,10 @@ class Agent(object):
             self._reconcile(tid)
         self._pending()
 
-    def _purge_expired_work_dirs(self, force=False):
-        """Rotina periodica de expurgo de work_dir/ticket_* por retencao (Fase 2)."""
-        now = self.clock()
-        if not force and now < getattr(self, "_next_work_purge", 0.0):
-            return []
-        self._next_work_purge = now + WORK_DIR_PURGE_INTERVAL_S
-        storage = getattr(self.cfg, "storage", None)
-        retention_days = storage.work_dir_retention_days if storage is not None else 365
+    def _active_ticket_ids_for_purge(self):
         active_ids = (
             set(getattr(self, "executions", ()))
             | set(getattr(self, "stopping", ()))
-            | set(getattr(self, "outputs", ()))
             | set(getattr(self, "preserved", ()))
             | set(getattr(self, "pending_returns", ()))
         )
@@ -926,13 +838,55 @@ class Agent(object):
             except Exception as exc:  # noqa: BLE001 - falha pontual nao bloqueia expurgo de ja finalizados
                 self.log.warning("leitura de tickets ativos no expurgo falhou (%s)",
                                  exc.__class__.__name__, extra={"action": "RETENCAO"})
-                return []
+                return None
+        return active_ids
+
+    def _purge_expired_work_dirs(self, force=False):
+        """Rotina periodica de expurgo de work_dir/ticket_* por retencao (Fase 2)."""
+        now = self.clock()
+        if not force and now < getattr(self, "_next_work_purge", 0.0):
+            return []
+        self._next_work_purge = now + WORK_DIR_PURGE_INTERVAL_S
+        storage = getattr(self.cfg, "storage", None)
+        retention_days = storage.work_dir_retention_days if storage is not None else 365
+        active_ids = self._active_ticket_ids_for_purge()
+        if active_ids is None:
+            return []
         removed = executor.purge_expired_work_dirs(
             self.cfg.agent.work_dir, retention_days,
             now_wall=self.wall_clock(), active_ticket_ids=active_ids, plat=self.plat,
         )
         if removed:
             self.log.info("expurgo de retencao (%d dias): %d pasta(s) de ticket removida(s)",
+                          retention_days, len(removed), extra={"action": "RETENCAO"})
+        return removed
+
+    def _purge_expired_output_dirs(self, force=False):
+        """Rotina periodica de expurgo de saidas em disco por retencao (Fase 3; padrao 730 dias)."""
+        now = self.clock()
+        if not force and now < getattr(self, "_next_output_purge", 0.0):
+            return []
+        self._next_output_purge = now + WORK_DIR_PURGE_INTERVAL_S
+        base_dir = getattr(self.cfg.agent, "output_dir", None)
+        if not base_dir:
+            return []
+        storage = getattr(self.cfg, "storage", None)
+        retention_days = storage.output_retention_days if storage is not None else 730
+        active_ids = self._active_ticket_ids_for_purge()
+        if active_ids is None:
+            return []
+        env_dirs = []
+        for env in getattr(self.cfg.agent, "environments", ()):
+            try:
+                env_dirs.append(log_paths.environment_dir(env))
+            except ValueError:
+                continue
+        removed = executor.purge_expired_output_dirs(
+            base_dir, env_dirs, retention_days,
+            now_wall=self.wall_clock(), active_ticket_ids=active_ids, plat=self.plat,
+        )
+        if removed:
+            self.log.info("expurgo de saidas (%d dias): %d pasta(s) removida(s)",
                           retention_days, len(removed), extra={"action": "RETENCAO"})
         return removed
 
@@ -1064,6 +1018,7 @@ class Agent(object):
         self._expansion()
         self._claims()
         self._purge_expired_work_dirs()
+        self._purge_expired_output_dirs()
 
     def _node_offline(self):
         """Deteccao de no offline (README §8.8; F8.4c): so com o proprio heartbeat em dia (menos de
@@ -1324,20 +1279,25 @@ class Agent(object):
         executor.sss_line(fd, "interpretador usado: %s" % item.interpreter_used)
         timeout = context["script"].get("timeout_s") or agent.script_timeout_s
         connection = None
-        output = None
+        output_spec = None
+        output_folder = None
+        output_base = agent.output_dir
         try:
-            if agent.output_dir:
-                # CR-012 (README §8.13): pasta de saida com as partes do log e o mesmo minuto.
-                base, relative = log_paths.output_dir(agent.output_dir, ticket["environment"], snap["script_name"],
-                                                        item.started_at, item.tid, snap.get("script_id"))
-                output = output_phase.Output(item.tid, base, relative, work_dir_ticket)
+            if output_base:
+                # Fase 3: pasta de saida em disco compartilhado com as partes do log.
+                out_env_base, relative = log_paths.output_dir(
+                    output_base, ticket["environment"], snap["script_name"],
+                    item.started_at, item.tid, snap.get("script_id"),
+                )
+                output_spec = (out_env_base, relative)
+                output_folder = os.path.join(out_env_base, relative)
             ticket_env = dict(ticket, started_at=item.started_at)
             env, context_vars = env_builder.build(
                 self.cfg, self.secrets, ticket_env, context["environment"], script_real,
                 work_dir_ticket, dict(os.environ), self.plat.NAME, snapshot=snap,
                 schedule=context["schedule"], log_path=path,
                 timeout_sec=timeout, hostname=self.hostname, version=sss_config.SSS_VERSION,
-                output_dir=output.folder if output else None,
+                output_dir=output_folder,
                 upload_dirs=context.get("upload_dirs"),
             )
             context_content = env_builder.format_context(context_vars)
@@ -1350,12 +1310,13 @@ class Agent(object):
         child_umask = int(str(raw_umask), 8) if raw_umask else None
         ex = executor.start(
             item.tid, argv, fd, env, work_dir_ticket, dict(self.plat.DEFAULT_RLIMITS), label,
-            output=(output.base, output.relative) if output else None,
+            output=output_spec,
             context_content=context_content, context_file=context_file,
             umask=child_umask,
         )
-        if not ex.spawn_error:
-            item.output = output
+        if not ex.spawn_error and output_folder:
+            item.output_base = output_base
+            item.output_dir = output_folder
         item.timeout_s = timeout
         self._after_start(item, ex, snap, connection)
 
@@ -1407,13 +1368,8 @@ class Agent(object):
         do .stop, recursos liberados e saida 0."""
         self.log.warning("encerramento %s: %d execucao(oes) local(is)", mode, len(self.executions),
                          extra={"action": "PARADA"})
-        # CR-012: a saida em andamento e abandonada (a pasta fica no disco; GRAVANDO vira FALHOU na subida).
         self._stopping = True
         self._terminating = True
-        for tid, (_output, _ex, log) in sorted(getattr(self, "outputs", {}).items()):
-            log.warning("saida abandonada na parada", extra={"action": "PARADA"})
-        if hasattr(self, "outputs"):
-            self.outputs.clear()
         for item in list(self.executions.values()):
             self._stop(item, "SHUTDOWN")
         limit = self.clock() + self.cfg.agent.kill_grace_s + 5
@@ -1460,7 +1416,8 @@ class _Item(object):
         self.pid_warned = False
         self.log_limit_warned = False  # CR-036 (D1): alerta do log local acima do limite, uma vez
         self.finalize_pending = False
-        self.output = None  # CR-012: output_phase.Saida quando o agente tem output_dir
+        self.output_base = None  # Fase 3: diretorio base de saida do agente
+        self.output_dir = None  # Fase 3: pasta do ticket no disco compartilhado
         self.script_path = None  # CR-023 (D6): caminho real executado, gravado junto com o PID
         self.interpreter_used = None  # CR-026: interpretador executado (argv[0]), gravado junto com o PID
         self.notes = []  # CR-026/CR-027: linhas [SSS] da pre-validacao (tentativas de interpretador puladas)

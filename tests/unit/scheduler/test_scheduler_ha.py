@@ -668,8 +668,7 @@ class TestShutdown(tsc._Base):
             'if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then set -a; . "$SSS_CONTEXT_FILE"; set +a; fi\n'
             'echo r > "$SSS_OUTPUT_DIR/r.txt"\nsleep 1\necho fim\n'
         ))
-        self.start_agent(shutdown_mode="DRAIN", shutdown_grace_s=30, output_dir=output_dir, output_max_bytes=1048576,
-                   output_max_files=10)
+        self.start_agent(shutdown_mode="DRAIN", shutdown_grace_s=30, output_dir=output_dir)
         self.run_loop(lambda: self.db.tickets[tid]["status"] == "RUNNING" and self.db.tickets[tid]["process_id"])
         new = self.db.ticket(self.db.script("echo novo\n"))
         stop = self._stop()
@@ -680,7 +679,10 @@ class TestShutdown(tsc._Base):
         self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0), "DRAIN deixa o script terminar")
         self.assertEqual(self.db.tickets[new]["status"], "PENDING", "sem claim na drenagem")
         self.assertGreater(len(self.db.heartbeats), heartbeats, "heartbeat mantido")
-        self.assertEqual(self.repo_output.rows[tid]["state"], "AVAILABLE", "a saida segue no DRAIN")
+        out_files = [
+            f for _r, _d, files in _os.walk(output_dir) for f in files if f == "r.txt"
+        ]
+        self.assertEqual(len(out_files), 1, "arquivo de saida preservado no disco durante DRAIN")
         self.assertEqual(self.db.stopped_flag, "DRAIN")
         self.assertFalse(_os.path.exists(stop), ".stop removido")
         self.assertTrue(any("DRAIN: parada pedida" in l for l in logs.output))

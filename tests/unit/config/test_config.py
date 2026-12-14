@@ -1020,7 +1020,9 @@ class TestConfigCR007(unittest.TestCase):
                     ("web", "login_lockout_s"): 900, ("web", "log_poll_interval_s"): 3,
                     ("storage", "work_dir_retention_days"): 365,
                     ("storage", "shared_base_dir"): os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "shared")),
-                    ("storage", "upload_max_size_mb"): 15360}
+                    ("storage", "upload_max_size_mb"): 15360,
+                    ("storage", "output_base_dir"): os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "outputs")),
+                    ("storage", "output_retention_days"): 730}
         for (sec, key), value in expected.items():
             self.assertEqual(getattr(getattr(cfg, sec), key), value, key)
         # Os obrigatorios: name, oracle (user, dsn, owner; prefixo e fixo por ambiente), environments,
@@ -1033,10 +1035,30 @@ class TestConfigCR007(unittest.TestCase):
             ("web", "allowed_origins")]))
 
     def test_pasta_de_saida(self):
-        # CR-012 (README §8.13): opcional, com limites e sem sobrepor as pastas do SSS.
+        # Fase 3: output_dir vazio desliga; omitido herda [storage] output_base_dir; preenchido prevalece.
         cfg = self._load()
         self.assertIsNone(cfg.agent.output_dir)
-        self.assertEqual((cfg.agent.output_max_bytes, cfg.agent.output_max_files), (0, 0), "CR-036: sem limite")
+        self.assertFalse(hasattr(cfg.agent, "output_max_bytes"))
+        self.assertFalse(hasattr(cfg.agent, "output_max_files"))
+        self.assertEqual(cfg.storage.output_retention_days, 730)
+        self.assertEqual(
+            cfg.storage.output_base_dir,
+            os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "outputs")),
+        )
+        # Sem output_dir no [agent], herda [storage] output_base_dir
+        no_out = self._copy_and_edit_ini(keys_to_remove=[("agent", "output_dir")])
+        cfg_inherited = sss_config.load(no_out)
+        self.assertEqual(cfg_inherited.agent.output_dir, cfg_inherited.storage.output_base_dir)
+        # Sobrescrita em [storage] output_base_dir vale para agente e web
+        cfg_st_out = sss_config.load(self._copy_and_edit_ini(
+            changes={"storage": {"output_base_dir": "/mnt/sss_shared/saidas", "output_retention_days": "180"}},
+            keys_to_remove=[("agent", "output_dir")],
+        ))
+        self.assertEqual(cfg_st_out.storage.output_base_dir, "/mnt/sss_shared/saidas")
+        self.assertEqual(cfg_st_out.storage.output_retention_days, 180)
+        self.assertEqual(cfg_st_out.agent.output_dir, "/mnt/sss_shared/saidas")
+        self._refusal("output_retention_days", storage={"output_retention_days": "0"})
+        self._refusal("output_retention_days", storage={"output_retention_days": "3651"})
         base = os.path.dirname(cfg.agent.work_dir)
         ok = self._load(agent={"output_dir": os.path.join(base, "saida_teste")})
         self.assertEqual(ok.agent.output_dir, os.path.join(base, "saida_teste"))
@@ -1090,12 +1112,12 @@ class TestConfigCR007(unittest.TestCase):
         # CR-021e (D5): servidor web proprio.
         web_cfg = self._load().web
         self.assertEqual((web_cfg.max_threads, web_cfg.socket_timeout_s), (16, 30), "CR-032: fixos")
-        # CR-036 (D3): a linha antiga do limite da saida so gera aviso e o valor fica 0 (sem limite)
+        # Fase 3: limites antigos de empacotamento sao ignorados com aviso e sem atributos no AgentConfig.
         for key in ("output_max_bytes", "output_max_files", "saida_max_bytes", "saida_max_arquivos"):
             sss_config.pending_warnings()
             cfg_key = self._load(agent={key: "5"})
-            self.assertEqual((cfg_key.agent.output_max_bytes, cfg_key.agent.output_max_files), (0, 0), key)
-            self.assertTrue(any(key in m and "CR-036" in m for m in sss_config.pending_warnings()), key)
+            self.assertFalse(hasattr(cfg_key.agent, "output_max_bytes"), key)
+            self.assertTrue(any(key in m and "Fase 3" in m for m in sss_config.pending_warnings()), key)
 
     def test_invariantes_i3_e_i4(self):
         # CR-032 (D3): com heartbeat 10, fence 90, offline 180 e kill 5 fixos, I3 limita o call_timeout_ms a 40 s.

@@ -324,7 +324,7 @@ class TestPy36Compat(unittest.TestCase):
     def test_exec_and_compile_only_in_template_engine(self):
         """CR-021 D2: exec() so no motor de templates; compile() tambem, salvo nos testes.
 
-        Teste pode usar compile() so para conferir sintaxe (ex.: test_ticket_files), sem executar.
+        Teste pode usar compile() so para conferir sintaxe, sem executar.
         """
         found = []
         for path in find_python_files(self.app_dir, self.repo_root):
@@ -371,7 +371,7 @@ class TestPy36Compat(unittest.TestCase):
         self.assertFalse(_RE_URL_EXTERNA.search("/static/js/app/bundle.js"))
 
     def test_negativo_detector_primitivas_so(self):
-        """Detecta primitivas POSIX fora da plataforma; dentro dela (posix.py, ticket_files.py) sao aceitas."""
+        """Detecta primitivas POSIX fora da plataforma; dentro dela (posix.py) sao aceitas."""
         with tempfile.TemporaryDirectory() as root:
             app_dir = os.path.join(root, "app")
             repo_root = os.path.join(root, "web2py")

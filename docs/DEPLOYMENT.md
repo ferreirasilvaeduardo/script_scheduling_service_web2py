@@ -73,8 +73,9 @@ O `health.py` usa a conta do processo do `--name` (CR-032, D8: não há papel mo
 │   └── agente0002/   config.ini
 ├── var/                                # PRESERVADO; de preferência numa partição própria (§4.3)
 │   ├── web0001/      logs/  tmp/
-│   ├── agente0001/   logs/  works/  outputs/
-│   ├── agente0002/   logs/  works/  outputs/
+│   ├── agente0001/   logs/  works/
+│   ├── agente0002/   logs/  works/
+│   ├── outputs/      base padrão [storage] output_base_dir (disco compartilhado entre web e agentes, Fase 3)
 │   └── shared/       base padrão [storage] shared_base_dir para Diretórios de Upload (Fase 2)
 │   └── update/<data>/                  # sss-retorno-<data>.tar.gz e SHA256SUMS do sss-update.sh
 └── scripts_ambiente/                   # PRESERVADO: scripts dos ambientes (script_base_dir padrão)
@@ -89,7 +90,7 @@ O `health.py` usa a conta do processo do `--name` (CR-032, D8: não há papel mo
 | `<RAIZ>/instance/<nome>/config.ini` | Configuração do processo (sem segredos) | `0640` | — |
 | `<RAIZ>/var/<nome>/logs` | Logs da aplicação e dos scripts | `0750` | do nome |
 | `<RAIZ>/var/<agente>/works` | Trabalho do agente (trava, `.stop`, pastas dos tickets) | `0700` | do nome |
-| `<RAIZ>/var/<agente>/outputs` | Saída dos scripts (CR-012) | `0755`; abaixo, `0700` | padrão de `[agent] output_dir` |
+| `<RAIZ>/var/outputs` | Base padrão (`[storage] output_base_dir`) das saídas em disco compartilhado (CR-012 / Fase 3; retenção padrão `730` dias) | `0755`; abaixo, `0700` | `[storage] output_base_dir` (ou `[agent] output_dir`) |
 | `<RAIZ>/var/shared` | Base padrão (`[storage] shared_base_dir`) para caminhos relativos em Diretórios de Upload (`tbsss_upload_dirs`, Fase 2; README §5.10 e §5.11) | `0750` | `[storage] shared_base_dir` |
 | `<RAIZ>/var/<web>/tmp` | Temporário dos envios multipart do web acima de 1 MiB (módulo Upload, Fase 2) | `0700` | sempre do nome (sem chave) |
 | `<RAIZ>/scripts_ambiente` | Scripts dos ambientes | `0755` (criada pelo agente); `utilitarios/`: pastas `0555`, arquivos `0444`, `.py`/`.sh` `0555` (§3) | padrão de `[agent] script_base_dir` |
@@ -317,7 +318,7 @@ O seed cria os usuários de homologação `admin`, `op.prod` e `consulta` com a 
 ### 5.5 Dimensionamento dos LOBs (CR-007, R-29; CR-012)
 
 * **Log no banco:** num banco AL32UTF8, o CLOB guarda cerca de **2 bytes por caractere**. Estimativa do segmento LOB de `tbsss_tickets` (prefixo lógico; físico `tbsdev_`/`tbsprd_`): `tickets por dia × caracteres médios do log × 2 × dias guardados até a limpeza × 1,3`. Exemplo: 2.000 × 50.000 × 2 × 180 × 1,3 ≈ 47 GB. O teto por ticket é `max_log_size_bytes` (até 64 MiB).
-* **Saída dos scripts:** o zip fica no BLOB de `tbsss_ticket_output` até o ticket sair na limpeza manual: `tickets com saída por dia × zip médio × dias guardados × 1,3`. **Não há teto por ticket** desde o CR-036 (D3): uma saída grande (vários GB) vai inteira para o BLOB. Acompanhe o tablespace do esquema e combine com o DBA um alerta de espaço.
+* **Saída dos scripts (Fase 3 — zero BLOB):** os arquivos deixados pelo script em `SSS_OUTPUT_DIR` ficam diretamente em disco compartilhado (`[storage] output_base_dir`, padrão `var/outputs`), sem armazenamento em `BLOB` no Oracle (a antiga tabela de saída foi removida na Fase 3) e com expurgo periódico automático em disco conforme `[storage] output_retention_days` (padrão `730` dias / 2 anos). Dimensione a partição compartilhada conforme o volume diário esperado × retenção.
 * Depois da limpeza manual (§12), o espaço volta ao segmento, não ao tablespace. Para devolvê-lo, o DBA usa `ALTER TABLE ... MOVE LOB` ou redefinição online numa janela.
 
 ---
@@ -359,7 +360,7 @@ O papel vem do próprio arquivo (CR-028, D4): o do web tem `[web]` e, no máximo
 | Web (`instance/web0001/`) | `[app] name` (o nome da pasta); `[web] allowed_origins` e, atrás de proxy, `trusted_proxies` |
 | Agente (`instance/agente0001/`) | `[app] name` (o nome da pasta, que é o `agent_id`); `[agent] environments`, `max_parallel_jobs` |
 
-As pastas (`log_dir`, `work_dir`, `output_dir` e `script_base_dir`) saem do nome e não precisam ser escritas; `[storage]` (`work_dir_retention_days = 365`, `shared_base_dir = var/shared`, `upload_max_size_mb = 15360`) pode ficar em `instance/common.ini` e ser sobrescrito por processo. A tabela completa, com o padrão e a faixa de cada chave, está no README §12.1. **O próprio processo cria na subida as pastas que faltarem** (CR-032, D12): não há passo manual de pastas. `[agent] interpreters` e as chaves legadas (`input_dir`, `script_work_dir`, `files_dir`, `input_upload_max_bytes`, `files_upload_max_bytes`) não existem mais e só geram aviso. Dos valores de `[agent]`, o web usa só a `misfire_policy` (os demais são fixos desde o CR-032). Sem `[agent]` no config do web, vale o padrão. Se mudar a `misfire_policy` nos agentes, escreva o mesmo valor num `[agent]` do config do web, que só aceita essa chave e continua com o papel web (README §12.1). Em `instance/<nome>/`, o `[app] name` precisa ser o nome da pasta **e** respeitar a convenção obrigatória de prefixo validada no boot (Fase 2): `agente*` para agentes e `web*` para instâncias web.
+As pastas (`log_dir`, `work_dir` e `script_base_dir`) saem do nome e não precisam ser escritas; `[storage]` (`work_dir_retention_days = 365`, `shared_base_dir = var/shared`, `upload_max_size_mb = 15360`, `output_base_dir = var/outputs`, `output_retention_days = 730`) fica em `instance/common.ini` e qualquer chave pode ser sobrescrita no `config.ini` de cada instância `web*` ou `agente*` (útil quando um servidor monta o drive compartilhado de saídas/upload em um ponto de montagem diferente). No agente, `[agent] output_dir` preenchido sobrescreve `output_base_dir`, escrito vazio (`output_dir =`) desliga `SSS_OUTPUT_DIR`, e omitido herda `[storage] output_base_dir`. A tabela completa, com o padrão e a faixa de cada chave, está no README §12.1. **O próprio processo cria na subida as pastas que faltarem** (CR-032, D12): não há passo manual de pastas. `[agent] interpreters`, `output_max_bytes`/`output_max_files` e as chaves legadas (`input_dir`, `script_work_dir`, `files_dir`, `input_upload_max_bytes`, `files_upload_max_bytes`) não existem mais e só geram aviso. Dos valores de `[agent]`, o web usa só a `misfire_policy` (os demais são fixos desde o CR-032). Sem `[agent]` no config do web, vale o padrão. Se mudar a `misfire_policy` nos agentes, escreva o mesmo valor num `[agent]` do config do web, que só aceita essa chave e continua com o papel web (README §12.1). Em `instance/<nome>/`, o `[app] name` precisa ser o nome da pasta **e** respeitar a convenção obrigatória de prefixo validada no boot (Fase 2): `agente*` para agentes e `web*` para instâncias web.
 
 **Tempos que precisam ser idênticos em todos os agentes (README §8.9, D7):** desde o CR-032, os tempos de saúde e os ajustes do desdobro são fixos no código (`heartbeat_interval_s` 10, `fence_timeout_s` 90, `node_offline_timeout_s` 180, `kill_grace_s` 5, `misfire_tolerance_s` 300, `cron_horizon_days` 1461, `queue_aging_min` 60). O `critical_config` tem só `call_timeout_ms` e `misfire_policy` (CR-032, D16): escreva-os iguais em todos os agentes (ou deixe o padrão). Na troca desta versão, pare todos os agentes antes de subir o primeiro, porque o texto mudou. Cada agente registra na subida:
 
@@ -548,10 +549,10 @@ Depois:
 
 ## 12. Limpeza manual (README §11.3; CR-030)
 
-O SSS não apaga nada sozinho: não há `purge.py` nem retenção automática. O README §11.3 traz o procedimento completo:
+O SSS executa limpeza periódica automática no agente apenas para as pastas de trabalho (`var/<agente>/works/ticket_*`, `[storage] work_dir_retention_days = 365`) e pastas de saída (`<output_base_dir>/.../ticket_*`, `[storage] output_retention_days = 730`). Tickets, auditoria e logs exigem limpeza manual (README §11.3):
 
-* **Banco:** o SQL comentado, em lotes, para tickets terminais, auditoria e envios da tela de Entrada. Roda o DBA, ou a conta do SSS quando ela é a dona do esquema (§4.0).
-* **Arquivos:** os `find` para as pastas de minuto de `var/<nome>/logs` e `outputs`, primeiro só listando e depois apagando, e para os `.out` dos processos e os pacotes de retorno do `sss-update.sh`. As pastas `var/<agente>/works/ticket_*` têm expurgo automático periódico no agente conforme `[storage] work_dir_retention_days` (padrão 365 dias).
+* **Banco:** o SQL comentado, em lotes, para tickets terminais e auditoria. Roda o DBA, ou a conta do SSS quando ela é a dona do esquema (§4.0).
+* **Arquivos:** os `find` para as pastas de minuto de `var/<nome>/logs`, primeiro só listando e depois apagando, e para os `.out` dos processos e os pacotes de retorno do `sss-update.sh`. As pastas `var/<agente>/works/ticket_*` (365 dias) e `<output_base_dir>/.../ticket_*` (730 dias) têm expurgo automático periódico no agente conforme os parâmetros de `[storage]`.
 * **Diretórios de Upload (`tbsss_upload_dirs`, Fase 2):** gerenciados pela operação (`OPERAÇÃO → Upload`) ou limpeza manual no servidor; acompanhe o espaço das partições utilizadas (§4.3).
 * **Pelo cron** da conta que roda o SSS, como no exemplo do §4.0. Comece listando (`-print`) e só depois troque por `-exec rm -rf {} +`.
 
@@ -802,8 +803,13 @@ Do mais novo para o mais antigo. Quem vem de uma versão anterior aplica na orde
   * Atualizar uma instalação com outro prefixo (`s3dev_`, `s3prd_`, `ssdev_`, `tbsss_`...) faz a subida do agente falhar com **código 15** (`banco: <erro>`, com `ORA-00942` na tabela de controle `<owner>.tbsdev_control`/`tbsprd_control`) até haver as tabelas `tbsdev_`/`tbsprd_` no owner. O procedimento está no `docs/DEPLOYMENT-SERVER.md`, seção "Migração para o prefixo fixo (a75e3c1)".
   * **Uma instalação por tipo por owner:** dois DEV (ou dois PROD) no mesmo owner dividiriam as mesmas tabelas.
 
+* **Fase 3: Saídas 100% em disco compartilhado (corte limpo — zero BLOB).**
+  * Esquema atualizado para **18 tabelas** (`SCHEMA_VERSION = 1`): remove completamente a tabela de saídas em BLOB no Oracle e regenera os 6 scripts oficiais em `docs/sql/` (`01_deploy_sss_<owner>_<prefixo>.sql`, `02_rollback_sss_<owner>_<prefixo>.sql` e `99_validate_deploy_<owner>_<prefixo>.sql` para `tbsdev_` e `tbsprd_`).
+  * Novas chaves em `[storage]` (`instance/common.ini`, sobrescrevíveis em qualquer instância `web*` ou `agente*`): `output_base_dir = var/outputs` e `output_retention_days = 730` (2 anos por padrão). Se `[agent] output_dir` estiver omitido, o agente herda `[storage] output_base_dir`; se escrito vazio (`output_dir =`), desliga `SSS_OUTPUT_DIR`; se preenchido, sobrescreve para aquele agente.
+  * Pós-execução sem empacotamento e sem tabela de saída: os arquivos gravados pelo script em `SSS_OUTPUT_DIR` permanecem diretamente no disco compartilhado; a tela `OPERAÇÃO → Saídas` e o quadro **Saída** no detalhe do ticket lêem e servem os arquivos e o `.zip` em streaming direto do disco.
+  * **Retorno:** o pacote de retorno; bancos já zerados com o `02` → `01` da Fase 3 devem recriar o esquema da versão anterior caso haja rollback completo de versão.
 * **Fase 2: Módulo Upload em disco, persistência de `SSS_WORK_DIR` e governança `agente*`/`web*` (corte limpo).**
-  * Esquema atualizado para 19 tabelas (`SCHEMA_VERSION = 1`): substitui as antigas tabelas de entrada por `tbsss_upload_dirs` (`code` até 500 chars) e atualiza o catálogo para 13 funcionalidades (`UPLOAD_ACCESS` e `MANAGE_UPLOAD_DIRS`). O DDL oficial completo está em `docs/sql/01_deploy_sss_<owner>_<prefixo>.sql` (e o rollback em `docs/sql/02_rollback_sss_<owner>_<prefixo>.sql`).
+  * Esquema atualizado com `tbsss_upload_dirs` (`code` até 500 chars) e catálogo com 13 funcionalidades (`UPLOAD_ACCESS` e `MANAGE_UPLOAD_DIRS`). O DDL oficial completo está em `docs/sql/01_deploy_sss_<owner>_<prefixo>.sql` (e o rollback em `docs/sql/02_rollback_sss_<owner>_<prefixo>.sql`).
   * Nova seção opcional `[storage]` em `instance/common.ini`: `work_dir_retention_days = 365`, `shared_base_dir = var/shared` e `upload_max_size_mb = 15360`. Chaves aposentadas (`input_dir`, `script_work_dir`, `files_dir`, `input_upload_max_bytes`, `files_upload_max_bytes`) geram apenas aviso.
   * Todos os agentes devem iniciar com `agente` (`agente*`) e as instâncias web com `web` (`web*`), validado no boot.
   * O script recebe `SSS_WORK_DIR` (`var/<agente>/works/ticket_<id>/`, preservada até `work_dir_retention_days`), `SSS_UPLOAD_DIRS` e `SSS_UPLOAD_<CODE>_DIR` no `sss_context.env` (`SSS_CONTEXT_FILE`). A tela `OPERAÇÃO → Upload` opera diretamente em disco (§4.1, §8).

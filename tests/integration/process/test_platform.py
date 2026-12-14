@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Testes de src/sss/platform/os_platform (README §8.0, AGENTS §3.2 e §7): processos reais em grupo proprio, trava,
-estado local, validacoes de arquivos e caminhos e o ticket_files. Somente POSIX (CR-005)."""
+estado local, validacoes de arquivos e caminhos e pasta de saida. Somente POSIX (CR-005)."""
 from tests.support import _testenv  # noqa: F401
 
 import os
@@ -213,7 +213,7 @@ class TestProcesses(_WithProcesses):
 
 
 class TestOutputDir(unittest.TestCase):
-    """CR-012 (README §8.13): o ticket_files.py com a conta do agente (CR-032, D7)."""
+    """Fase 3: criacao segura da pasta de saida em disco compartilhado."""
 
     def setUp(self):
         self.root = os.path.realpath(tempfile.mkdtemp(prefix="sss_saida_"))
@@ -221,53 +221,13 @@ class TestOutputDir(unittest.TestCase):
         self.base = os.path.join(self.root, "output", "producao")
         self.rel = "carga/2026/10/20/14/05/ticket_5"
 
-    def test_argv_do_ticket_files(self):
-        self.assertEqual(posix._files_argv("clean-output", ["/b", 7]),
-                         [sys.executable, "-I", posix.TICKET_FILES, "clean-output", "/b", "7"])
-        self.assertTrue(os.path.isfile(posix.TICKET_FILES), posix.TICKET_FILES)
-
-    def test_iniciar_empacotar_nao_espera(self):
-        fake = mock.MagicMock(pid=4400)
-        with mock.patch.object(posix.subprocess, "Popen", return_value=fake) as popen, \
-                mock.patch.object(posix, "process_identity", return_value=55):
-            proc = os_platform.start_pack(self.base, self.rel, 1048576, 10, 9)
-        self.assertEqual(popen.call_args[0][0], [sys.executable, "-I", posix.TICKET_FILES, "pack",
-                                                 self.base, self.rel, "1048576", "10"])
-        kw = popen.call_args[1]
-        self.assertEqual((kw["shell"], kw["start_new_session"], kw["stdout"], kw["env"]),
-                         (False, True, 9, posix._ENV_MINIMAL))
-        fake.wait.assert_not_called()
-        self.assertEqual((proc.pid, proc.identity), (4400, 55))
-
-    def test_limpar_saida_falha(self):
-        with mock.patch.object(posix, "_run_short", return_value=(0, "")) as ex:
-            os_platform.clean_output(self.base, self.rel)
-        self.assertEqual(ex.call_args_list[0][0][0][-3:], ["clean-output", self.base, self.rel])
-        self.assertFalse(hasattr(os_platform, "purge_output"), "CR-030: sem purge")
-        with mock.patch.object(posix, "_run_short", return_value=(4, "")):
-            with self.assertRaises(RuntimeError):
-                os_platform.clean_output(self.base, self.rel)
-
-    def test_dev_cria_empacota_e_limpa_com_o_proprio_usuario(self):
-        import io
-        import zipfile
+    def test_cria_pasta_de_saida_com_0700(self):
         dir_value = os_platform.create_output_dir(self.base, self.rel)
         self.assertEqual(dir_value, os.path.join(self.base, self.rel))
         self.assertEqual(os.stat(dir_value).st_mode & 0o777, 0o700)
         self.assertEqual(os_platform.create_output_dir(self.base, self.rel), dir_value, "idempotente")
-        with open(os.path.join(dir_value, "r.txt"), "w") as f:
-            f.write("resultado")
-        destination = os.path.join(self.root, "output.zip")
-        fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        try:
-            proc = os_platform.start_pack(self.base, self.rel, 1048576, 10, fd)
-        finally:
-            os.close(fd)
-        self.assertEqual(proc.popen.wait(30), 0)
-        with open(destination, "rb") as f:
-            self.assertEqual(zipfile.ZipFile(io.BytesIO(f.read())).read("r.txt"), b"resultado")
-        os_platform.clean_output(self.base, self.rel)
-        self.assertFalse(os.path.exists(dir_value))
+        self.assertFalse(hasattr(os_platform, "start_pack"))
+        self.assertFalse(hasattr(os_platform, "clean_output"))
 
     def test_dev_recusa_link_no_caminho(self):
         os.makedirs(self.base)
@@ -551,10 +511,10 @@ class TestInterface(unittest.TestCase):
                      "process_exists", "reopen_group", "lock_instance", "release_instance",
                      "is_privileged_user", "validate_restricted_file", "validate_restricted_dir",
                      "validate_script_path", "final_path", "create_work_dir", "install_stop_handler",
-                     "create_output_dir", "start_pack", "clean_output", "TICKET_FILES"):
+                     "create_output_dir"):
             self.assertTrue(hasattr(os_platform, name), name)
         for name in ("validate_execution", "validate_output_dirs", "set_helper", "clean_script_dir", "HELPER",
-                     "FailureAfterSpawn"):
+                     "FailureAfterSpawn", "start_pack", "clean_output", "TICKET_FILES"):
             self.assertFalse(hasattr(os_platform, name), "CR-032 (D7): sem sudo nem helper (%s)" % name)
         self.assertIn(os_platform.NAME, ("LINUX", "UNIX"))
         self.assertFalse(hasattr(os_platform, "encerrar_grupo"), "encerramento escalonado e do executor (F8.1)")

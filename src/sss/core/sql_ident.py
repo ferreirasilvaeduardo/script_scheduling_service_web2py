@@ -32,10 +32,6 @@ FBI_TCK_RUN_EXPR = "((CASE WHEN status = 'RUNNING' THEN agent_id END))"
 # Cláusulas CASE individuais para composicao identica em queries (README §10.13, AGENTS §4.8)
 FBI_TCK_RUN_AGENT_CASE = "CASE WHEN status = 'RUNNING' THEN agent_id END"
 
-# Saidas ainda em gravacao, por agente (CR-012): o startup check acha so as linhas GRAVANDO dele.
-FBI_TOUT_WRITE_EXPR = "((CASE WHEN state = 'WRITING' THEN agent_id END))"
-FBI_TOUT_WRITE_CASE = "CASE WHEN state = 'WRITING' THEN agent_id END"
-
 # Indice unico da ocorrencia de agendamento (CR-007, R-27): so tickets de agendamento entram no indice.
 FBI_TCK_OCCUR_EXPR = (
     "((CASE WHEN schedule_id IS NOT NULL THEN schedule_id END), "
@@ -166,11 +162,11 @@ def sequence(owner, prefix, entity):
 
 
 # ---------------------------------------------------------------------------
-# Registro Declarativo das 19 Tabelas (README §10; Fase 2)
+# Registro Declarativo das 18 Tabelas (README §10; Fase 3)
 # ---------------------------------------------------------------------------
 
 def _build_table_registry():
-    """Constroi o registro declarativo ordenado das 19 tabelas do SSS."""
+    """Constroi o registro declarativo ordenado das 18 tabelas do SSS."""
     r = OrderedDict()
 
     # 1. Ambientes
@@ -764,43 +760,7 @@ def _build_table_registry():
         ('colunas_lob', ()),
     ])
 
-    # 18. Saida do ticket (CR-012): zip da pasta de saida do script, uma linha por ticket.
-    r['ticket_output'] = OrderedDict([
-        ('entity', 'ticket_output'),
-        ('fisico', 'ticket_output'),
-        ('abrev', 'tout'),
-        ('rotulo', 'Saida do ticket'),
-        ('colunas', OrderedDict([
-            ('id', {'name': 'id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
-            ('ticket_id', {'name': 'ticket_id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
-            ('state', {'name': 'state', 'tipo': 'VARCHAR2(10 CHAR)', 'not_null': True, 'default': None}),
-            ('reason', {'name': 'reason', 'tipo': 'VARCHAR2(10 CHAR)', 'not_null': False, 'default': None}),
-            ('agent_id', {'name': 'agent_id', 'tipo': 'VARCHAR2(30 CHAR)', 'not_null': True, 'default': None}),
-            ('file_count', {'name': 'file_count', 'tipo': 'NUMBER(10)', 'not_null': False, 'default': None}),
-            ('size_bytes', {'name': 'size_bytes', 'tipo': 'NUMBER(12)', 'not_null': False, 'default': None}),
-            ('content', {'name': 'content', 'tipo': 'BLOB', 'not_null': False, 'default': None}),
-            ('created_at', {'name': 'created_at', 'tipo': 'DATE', 'not_null': True, 'default': 'SYSDATE'}),
-        ])),
-        ('pk', {'colunas': ('id',), 'sufixo': None}),
-        ('uks', OrderedDict([
-            ('tck', {'sufixo': 'tck', 'colunas': ('ticket_id',)}),
-        ])),
-        ('fks', OrderedDict([
-            ('tck', {'sufixo': 'tck', 'colunas': ('ticket_id',), 'ref_tabela': 'tickets', 'ref_colunas': ('id',), 'on_delete': 'CASCADE'}),
-        ])),
-        ('cks', OrderedDict([
-            ('state', {'sufixo': 'state', 'expr': "state IN ('WRITING','AVAILABLE','EXCEEDED','FAILED')"}),
-            ('rsn', {'sufixo': 'rsn', 'expr': "reason IS NULL OR reason IN ('FILES','BYTES','DEADLINE','ERROR')"}),
-            ('size', {'sufixo': 'size', 'expr': "(file_count IS NULL OR file_count >= 0) AND (size_bytes IS NULL OR size_bytes >= 0)"}),
-        ])),
-        ('indices', OrderedDict([
-            ('write', {'sufixo': 'write', 'colunas': (), 'expr': FBI_TOUT_WRITE_EXPR, 'fbi': True}),
-        ])),
-        ('trigger_bu', None),
-        ('colunas_lob', ('content',)),
-    ])
-
-    # 19. Diretorios de Upload (Fase 2): 100% em disco, sem BLOB e sem vinculo por script.
+    # 18. Diretorios de Upload (Fase 2): 100% em disco, sem BLOB e sem vinculo por script.
     r['upload_dirs'] = OrderedDict([
         ('entity', 'upload_dirs'),
         ('fisico', 'upload_dirs'),

@@ -45,10 +45,8 @@ class FakeDataStore(object):
         self.schedules = collections.OrderedDict()
         self.tickets = collections.OrderedDict()
         self.ticket_answer = collections.OrderedDict()
-        # Saida do ticket (tabela 18, CR-012): {id: linha}, com o zip em bytes em 'conteudo'.
-        self.ticket_output = collections.OrderedDict()
         self.agents = collections.OrderedDict()
-        # Diretorios de Upload em disco (tabela 19, Fase 2).
+        # Diretorios de Upload em disco (tabela 18, Fase 2/3).
         self.upload_dirs = collections.OrderedDict()
         self.audit = collections.OrderedDict()
         # Linha unica de controle (tabela 17, CR-007 D4): versao do esquema.
@@ -161,7 +159,6 @@ class FakeDataStore(object):
                                     self.schedules.clear()
                                     self.tickets.clear()
                                     self.ticket_answer.clear()
-                                    self.ticket_output.clear()
                                     self.agents.clear()
                                     self.upload_dirs.clear()
                                     self.audit.clear()

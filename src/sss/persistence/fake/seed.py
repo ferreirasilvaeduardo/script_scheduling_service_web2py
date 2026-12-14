@@ -4,9 +4,7 @@
 Totalmente deterministico, sem aleatoriedade, compativel com Python 3.6.
 """
 import datetime
-import io
 import json
-import zipfile
 
 from sss.core import params_compiler
 from sss.core import recurrence
@@ -127,42 +125,6 @@ def _stamp_record(store, base_dt):
         t["updated_at"] = _between(when or t["created_at"], t["created_at"], base_dt)
     for r in store.ticket_answer.values():
         r.update(created_by=store.tickets[r["ticket_id"]]["created_by"], updated_at=None, updated_by=None)
-    for tout in store.ticket_output.values():
-        # A troca de GRAVANDO para a situacao final e alteracao de negocio do agente (README §10, tabela 18).
-        t = store.tickets[tout["ticket_id"]]
-        tout.update(created_at=t["finished_at"], created_by="SYSTEM:%s" % tout["agent_id"],
-                 updated_at=t["finished_at"], updated_by="SYSTEM:%s" % tout["agent_id"])
-
-
-def _seed_zip():
-    """Zip pequeno de demonstracao da pasta de saida (CR-012), gerado em memoria."""
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("resumo.txt", "Carga concluida: 1200 linhas processadas.\n")
-        z.writestr("rejeitados/linhas_rejeitadas.csv", "linha;motivo\n17;data invalida\n42;valor negativo\n")
-    return buf.getvalue()
-
-
-def _seed_outputs(store):
-    """Saidas do ticket (tabela 18, CR-012): uma de cada situacao final, em tickets terminados."""
-    content = _seed_zip()
-    rows = (
-        (17, "AVAILABLE", None, 2, len(content), content),
-        (29, "EXCEEDED", "FILES", None, None, None),
-        (30, "FAILED", "DEADLINE", None, None, None),
-    )
-    for sid, (ticket_id, state, reason, count, size, data) in enumerate(rows, 1):
-        store.ticket_output[sid] = {
-            "id": sid,
-            "ticket_id": ticket_id,
-            "state": state,
-            "reason": reason,
-            "agent_id": store.tickets[ticket_id]["agent_id"],
-            "file_count": count,
-            "size_bytes": size,
-            "content": data,
-        }
-    store.seqs["tbsss_ticket_output"] = len(rows)
 
 
 def load_seed(store, force=False, dev_password=None):
@@ -575,7 +537,6 @@ def load_seed(store, force=False, dev_password=None):
                                         }
 
                                 store.seqs["tbsss_tickets"] = 40
-                                _seed_outputs(store)
                                 store.upload_dirs[1] = {
                                     "id": 1,
                                     "code": "CARGA_FISCAL",

@@ -68,10 +68,10 @@ class TestDdlBuilder(unittest.TestCase):
     def test_triggers_bi_e_bu_literais(self):
         """Valida que toda trigger _bi segue o template do AGENTS §4.2 e _bu aplica imutabilidade."""
         triggers = [item for item in self.statements if item.kind == "TRIGGER"]
-        self.assertEqual(len(triggers), 21, "Devem existir 19 triggers _bi e 2 _bu")
+        self.assertEqual(len(triggers), 20, "Devem existir 18 triggers _bi e 2 _bu")
 
         bi_triggers = [t for t in triggers if t.name.endswith("_bi")]
-        self.assertEqual(len(bi_triggers), 19)
+        self.assertEqual(len(bi_triggers), 18)
 
         template_expected = (
             "BEGIN\n"
@@ -246,15 +246,11 @@ class TestGrantsByRole(unittest.TestCase):
         with self.assertRaises(ValueError):
             ddl_builder.build_grants_by_role("openrisow", "tbsss_", {"monitor": "sss_monitor"})
 
-    def test_grants_da_saida_do_ticket(self):
-        """CR-012: web so le o zip; agente le, inclui e altera (com a sequence); monitor nada."""
+    def test_sem_grants_saida_em_disco(self):
+        """Fase 3: nenhuma referencia ou GRANT para tabela legada de saida em banco."""
+        legacy_table = "ticket_" + "output"
         grants = ddl_builder.build_grants_by_role("openrisow", "tbsss_", dict(self.roles))
-        of_output = [g for g in grants if "ticket_output" in g]
-        self.assertEqual(sorted(of_output), sorted([
-            "GRANT SELECT ON openrisow.tbsss_ticket_output TO %s;" % self.roles["web"],
-            "GRANT SELECT, INSERT, UPDATE ON openrisow.tbsss_ticket_output TO %s;" % self.roles["agent"],
-            "GRANT SELECT ON openrisow.sq_tbsss_ticket_output TO %s;" % self.roles["agent"],
-        ]))
+        self.assertEqual([g for g in grants if legacy_table in g], [])
 
     def test_nunca_concede_a_public(self):
         """O script de implantacao nao concede nada a PUBLIC (tbsss_users guarda password_hash)."""
@@ -595,17 +591,17 @@ class TestDdlSeedAndRollback(unittest.TestCase):
         self.assertIn("COMMIT;", sql_seed)
 
     def test_gerar_script_rollback(self):
-        """Script de rollback contem drop de 21 triggers, 19 tabelas CASCADE PURGE e 19 sequences."""
+        """Script de rollback contem drop de 20 triggers, 18 tabelas CASCADE PURGE e 18 sequences."""
         sql_rb = ddl_builder.build_rollback_script(self.owner, self.prefixo)
 
-        # 21 triggers
-        self.assertEqual(sql_rb.count("DROP TRIGGER openrisow.tr_"), 21)
+        # 20 triggers
+        self.assertEqual(sql_rb.count("DROP TRIGGER openrisow.tr_"), 20)
 
-        # 19 tabelas
-        self.assertEqual(sql_rb.count("CASCADE CONSTRAINTS PURGE;"), 19)
+        # 18 tabelas
+        self.assertEqual(sql_rb.count("CASCADE CONSTRAINTS PURGE;"), 18)
 
-        # 19 sequences
-        self.assertEqual(sql_rb.count("DROP SEQUENCE openrisow.sq_"), 19)
+        # 18 sequences
+        self.assertEqual(sql_rb.count("DROP SEQUENCE openrisow.sq_"), 18)
 
         # Ordem de remocao: ticket_answer e tickets antes de ambientes e perfis
         pos_tck = sql_rb.index("DROP TABLE openrisow.tbsss_tickets")

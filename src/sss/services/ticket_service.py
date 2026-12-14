@@ -13,8 +13,10 @@ import shlex
 import threading
 
 from sss.core import params_compiler
+from sss.platform import output_area
 from sss.platform import path_guard
 from sss.core import rbac
+from sss.services import output_browse_service
 from sss.ui import ui_helpers
 from sss.persistence.repo_errors import RepoError, RepoNotFound
 
@@ -63,10 +65,8 @@ MSG_CANCEL = {
 _RE_LOGIN = re.compile(r"[a-z0-9._-]{3,30}")
 _DAY_FORMAT = "%Y-%m-%d"
 
-# Teto por chamada do visualizador e tamanho do bloco do download (README §8.10).
+# Teto por chamada do visualizador do log (README §8.10).
 LOG_MAX_CHARS = 65536
-# Fatia do download da saida (CR-012): 256 KiB por leitura do BLOB, nunca o zip inteiro em memoria.
-OUTPUT_SLICE_BYTES = 256 * 1024
 _RE_OFFSET = re.compile(r"[0-9]{1,10}")
 DOWNLOAD_INTERRUPTED_MARKER = u"\n[SSS] download interrompido por falha na leitura do log\n"
 
@@ -246,12 +246,13 @@ def _display_argv(snap):
 class TicketService(object):
     """Servico de disparo com dependencias injetadas (repositorios, arvore de scripts e log)."""
 
-    def __init__(self, catalog, tickets, log, audit=None):
+    def __init__(self, catalog, tickets, log, audit=None, output_base_dir=None):
         self._catalog = catalog
         self._tickets = tickets
         self._log = log
         # CR-020a: o download da saida pelo detalhe do ticket grava OUTPUT_DOWNLOAD, como a tela de Saidas.
         self._audit = audit
+        self._output_base_dir = output_base_dir
 
     # ------------------------------------------------------------ autorizacao
 
@@ -1028,8 +1029,12 @@ class TicketService(object):
             "parent": parent,
             "children": children,
             "record": ui_helpers.record_info(ticket, ctx),
-            # CR-012 (README §8.13): quadro Saida, com a mesma regra de leitura do log (ticket visivel).
-            "output": ui_helpers.output_panel(self._tickets.output_get(ticket["id"]), now),
+            # Fase 3: quadro Saida lido diretamente do disco compartilhado.
+            "output": ui_helpers.output_panel(
+                output_browse_service.locate_ticket_output(
+                    self._output_base_dir, self._catalog, ticket, snap=snap
+                )[2]
+            ),
             "can_cancel": can_cancel,
             "can_rerun": can_rerun,
         }
@@ -1053,38 +1058,55 @@ class TicketService(object):
                 "truncated": bool(truncated), "status": status}
 
     def output_chunks(self, ctx, ticket_id, ip=None):
-        """Valida o escopo (regra do log) e a situacao DISPONIVEL; retorna (id, tamanho, gerador de fatias).
-
-        Lanca RepoNotFound fora do escopo, sem saida ou fora de DISPONIVEL. Uma falha de leitura no meio
-        encerra o gerador: com Content-Length, o navegador acusa o download incompleto (o zip nao e reparado).
-        """
+        """Valida o escopo (regra do log) e arquivos em disco; retorna (id, gerador .zip)."""
         ticket = self._visible_ticket(ctx, ticket_id, "SAIDA_BAIXAR")
-        tid = ticket["id"]
-        output = self._tickets.output_get(tid)
-        if not output or output.get("state") != "AVAILABLE" or not output.get("size_bytes"):
+        tid = int(ticket["id"])
+        _s_dir, folder_path, entries = output_browse_service.locate_ticket_output(
+            self._output_base_dir, self._catalog, ticket
+        )
+        if folder_path is None or not entries:
             raise RepoNotFound("saida do ticket indisponivel")
-        size = int(output["size_bytes"])
+        total_bytes = sum(e.size for e in entries)
         if self._audit is not None:
-            self._audit.register(ctx.get("login"), ip, "OUTPUT_DOWNLOAD", "tbsss_tickets", tid,
-                                 u"saída do ticket #%s: zip completo (%d bytes), pelo detalhe do ticket" % (tid, size))
-        self._log.info("download da saida (login=%s ticket=%s bytes=%s)", ctx.get("login"), tid, size,
-                       extra={"action": "SAIDA_BAIXAR"})
+            self._audit.register(
+                ctx.get("login"), ip, "OUTPUT_DOWNLOAD", "tbsss_tickets", tid,
+                u"saída do ticket #%s: zip completo (%d arquivo(s), %d bytes), pelo detalhe do ticket"
+                % (tid, len(entries), total_bytes),
+            )
+        self._log.info(
+            "download da saida (login=%s ticket=%s arquivos=%s bytes=%s)",
+            ctx.get("login"), tid, len(entries), total_bytes, extra={"action": "SAIDA_BAIXAR"},
+        )
+        return tid, output_area.stream_zip(self._output_base_dir, folder_path, entries)
 
-        def gerar():
-            off = 0
-            while off < size:
-                try:
-                    part = self._tickets.output_read(tid, off, OUTPUT_SLICE_BYTES)
-                except RepoError:
-                    self._log.exception("falha na leitura da saida para download (ticket=%s offset=%s)", tid, off,
-                                        extra={"action": "SAIDA_BAIXAR"})
-                    return
-                if not part:
-                    return
-                off += len(part)
-                yield part
-
-        return tid, size, gerar()
+    def output_file_chunks(self, ctx, ticket_id, name, ip=None):
+        """Valida o escopo (regra do log) e devolve (nome, tamanho, gerador) de um arquivo."""
+        try:
+            output_area.validate_rel_name(name)
+        except output_area.OutputInvalidPath:
+            raise RepoNotFound("nome de arquivo invalido")
+        ticket = self._visible_ticket(ctx, ticket_id, "SAIDA_BAIXAR")
+        tid = int(ticket["id"])
+        _s_dir, folder_path, _entries = output_browse_service.locate_ticket_output(
+            self._output_base_dir, self._catalog, ticket
+        )
+        if folder_path is None:
+            raise RepoNotFound("saida do ticket indisponivel")
+        try:
+            handle, size = output_area.open_output_file(self._output_base_dir, folder_path, name)
+        except output_area.OutputAreaError:
+            raise RepoNotFound("arquivo de saida indisponivel")
+        if self._audit is not None:
+            self._audit.register(
+                ctx.get("login"), ip, "OUTPUT_DOWNLOAD", "tbsss_tickets", tid,
+                u"saída do ticket #%s: arquivo %s (%d bytes), pelo detalhe do ticket"
+                % (tid, name, size),
+            )
+        self._log.info(
+            "download de arquivo da saida (login=%s ticket=%s arquivo=%s bytes=%s)",
+            ctx.get("login"), tid, name, size, extra={"action": "SAIDA_BAIXAR"},
+        )
+        return output_browse_service.download_name(name), size, output_area.stream_file(handle)
 
     def log_chunks(self, ctx, ticket_id):
         """Valida o escopo e retorna (id, gerador de blocos do log integral via log_ler).
@@ -1231,6 +1253,7 @@ def _service():
                 tickets=factory.get("tickets"),
                 log=sss_logging.get_logger("sss_web", cfg),
                 audit=factory.get("audit"),
+                output_base_dir=cfg.storage.output_base_dir,
             )
         return _default
 
@@ -1343,5 +1366,10 @@ def log_chunks(ctx, ticket_id):
 
 
 def output_chunks(ctx, ticket_id, ip=None):
-    """(id, tamanho, gerador) do zip da saida do ticket visivel e DISPONIVEL (servico padrao, CR-012)."""
+    """(id, gerador) do zip da saida do ticket visivel em disco compartilhado."""
     return _service().output_chunks(ctx, ticket_id, ip)
+
+
+def output_file_chunks(ctx, ticket_id, name, ip=None):
+    """(nome, tamanho, gerador) de um arquivo individual da saida do ticket visivel."""
+    return _service().output_file_chunks(ctx, ticket_id, name, ip)

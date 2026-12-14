@@ -99,13 +99,13 @@ FIXED = {
     ("agent", "cron_horizon_days"): 1461, ("agent", "queue_aging_min"): 60,
     ("agent", "child_locale"): "C.UTF-8",
     ("web", "log_poll_interval_s"): 3, ("web", "max_threads"): 16, ("web", "socket_timeout_s"): 30,
-    # CR-036 (D3): sem limite de tamanho nem de quantidade na saida (0 = sem limite); todo zip vai ao banco.
-    ("agent", "output_max_bytes"): 0, ("agent", "output_max_files"): 0,
 }
 _FIXED_REASON = "valor fixo no codigo desde o CR-032"
 _REMOVED_REASON = "sem efeito, retirada no CR-032"
 IGNORED_KEYS.update(dict((key, "%s (%s)" % (_FIXED_REASON, value)) for key, value in FIXED.items()))
-_NO_OUTPUT_LIMIT = "a saida nao tem mais limite de tamanho nem de arquivos desde o CR-036 (todo zip vai ao banco)"
+_NO_OUTPUT_LIMIT = (
+    "as saidas ficam em disco compartilhado, sem limite de empacotamento em banco (Fase 3)"
+)
 IGNORED_KEYS.update(dict((("agent", key), _NO_OUTPUT_LIMIT)
                          for key in ("output_max_bytes", "output_max_files", "saida_max_bytes", "saida_max_arquivos")))
 # CR-032 (D4, D14): sempre do [app] name; o secrets.cfg e o unico da pasta de cima (instance/secrets.cfg).
@@ -254,7 +254,7 @@ SCHEMA = collections.OrderedDict([
         ("misfire_policy", FieldDef("enum", required=False, allowed_values=("RUN_ONCE", "SKIP"), default="RUN_ONCE")),
         # CR-008, R-25: espaco minimo do log_dir.
         ("log_dir_min_free_mb", FieldDef("int", required=False, min_val=0, max_val=1048576, default=1024)),
-        # CR-012: pasta de saida dos scripts (vazio desliga; o zip nao tem limite desde o CR-036, README §8.13).
+        # Fase 3: pasta base de saidas compartilhada (padrao [storage] output_base_dir; vazio desliga).
         ("output_dir", FieldDef("path", required=False, default=None)),
         # CR-023: pasta base dos scripts cadastrados com caminho relativo (vazio desliga; README §8.5).
         ("script_base_dir", FieldDef("path", required=False, default=None)),
@@ -264,10 +264,12 @@ SCHEMA = collections.OrderedDict([
         ("extra_path", FieldDef("str", required=False, default=None)),
     ])),
     ("storage", collections.OrderedDict([
-        # Fase 2: retencao das pastas var/<agente>/works/ticket_<id>/ concluidas, raiz padrao e limite do Upload.
+        # Fases 2 e 3: retencao das pastas works e outputs, diretorios base e limite de Upload.
         ("work_dir_retention_days", FieldDef("int", required=False, min_val=1, max_val=3650, default=365)),
         ("shared_base_dir", FieldDef("path", required=False, default="var/shared")),
         ("upload_max_size_mb", FieldDef("int", required=False, min_val=1, max_val=1048576, default=15360)),
+        ("output_base_dir", FieldDef("path", required=False, default="var/outputs")),
+        ("output_retention_days", FieldDef("int", required=False, min_val=1, max_val=3650, default=730)),
     ])),
     ("logging", collections.OrderedDict([
         ("level", FieldDef("enum", required=False, allowed_values=("DEBUG", "INFO", "WARN", "ERROR"), default="INFO")),
@@ -332,7 +334,7 @@ class AgentConfig(_ItemAccessMixin, collections.namedtuple("AgentConfig", [
     "shutdown_mode", "shutdown_grace_s", "misfire_policy",
     "misfire_tolerance_s", "cron_horizon_days", "child_locale",
     "env_passthrough", "queue_aging_min",
-    "log_dir_min_free_mb", "output_dir", "output_max_bytes", "output_max_files",
+    "log_dir_min_free_mb", "output_dir",
     "script_base_dir", "python_isolated", "child_umask", "extra_path",
 ])):
     __slots__ = ()
@@ -342,7 +344,8 @@ AgentConfig.__new__.__defaults__ = (False, "0027", None)
 
 
 class StorageConfig(_ItemAccessMixin, collections.namedtuple("StorageConfig", [
-    "work_dir_retention_days", "shared_base_dir", "upload_max_size_mb"
+    "work_dir_retention_days", "shared_base_dir", "upload_max_size_mb",
+    "output_base_dir", "output_retention_days",
 ])):
     __slots__ = ()
 
@@ -535,24 +538,41 @@ def role_of(sections):
     return "all"
 
 
-# CR-032 (032e, D21): pastas do agente no plural. Nome novo -> nome anterior, renomeado na subida do agente quando a
-# pasta derivada do nome ainda tem o nome anterior (scheduler_loop._rename_legacy_dirs).
+# CR-032 (032e, D21) + Fase 2: pastas derivadas de works no plural.
 LEGACY_DIR_NAMES = collections.OrderedDict([
-    ("works", "work"), ("outputs", "output"),
+    ("works", "work"),
 ])
 
 
 def default_storage_config() -> StorageConfig:
-    """Configuracao padrao da secao [storage] (Fase 2)."""
-    return StorageConfig(365, os.path.normpath(os.path.join(APP_DIR, "var", "shared")), 15360)
+    """Configuracao padrao da secao [storage] (Fases 2 e 3)."""
+    return StorageConfig(
+        365,
+        os.path.normpath(os.path.join(APP_DIR, "var", "shared")),
+        15360,
+        os.path.normpath(os.path.join(APP_DIR, "var", "outputs")),
+        730,
+    )
 
 
+StorageConfig.__new__.__defaults__ = (
+    os.path.normpath(os.path.join(APP_DIR, "var", "outputs")),
+    730,
+)
 Config.__new__.__defaults__ = (default_storage_config(),)
 
 
 def resolve_shared_base_dir(value: Optional[str]) -> str:
     """Resolve [storage] shared_base_dir: relativo a raiz APP_DIR quando nao absoluto."""
     raw = (value or "var/shared").strip()
+    if os.path.isabs(raw):
+        return os.path.normpath(raw)
+    return os.path.normpath(os.path.join(APP_DIR, raw))
+
+
+def resolve_output_base_dir(value: Optional[str]) -> str:
+    """Resolve [storage] output_base_dir: relativo a raiz APP_DIR quando nao absoluto."""
+    raw = (value or "var/outputs").strip()
     if os.path.isabs(raw):
         return os.path.normpath(raw)
     return os.path.normpath(os.path.join(APP_DIR, raw))
@@ -585,11 +605,9 @@ def validate_instance_name(name: str, role: str) -> None:
 def _derived_paths(name, role, present):
     """Pastas que saem do nome do processo quando a chave nao esta escrita (CR-028, D5). agent_id, work_dir e
     log_dir saem sempre do nome (CR-032, D4): nao sao mais chaves do config."""
-    base = os.path.join(VAR_DIR, name)
     derived = {}
     if role != "web":
         derived.update({
-            ("agent", "output_dir"): os.path.join(base, "outputs"),
             ("agent", "script_base_dir"): SCRIPTS_DIR,
         })
     return dict((key, value) for key, value in derived.items() if key not in present)
@@ -756,6 +774,11 @@ def load(ini_path: str) -> "Config":
     data_sections["storage"]["shared_base_dir"] = resolve_shared_base_dir(
         data_sections["storage"]["shared_base_dir"]
     )
+    data_sections["storage"]["output_base_dir"] = resolve_output_base_dir(
+        data_sections["storage"]["output_base_dir"]
+    )
+    if role != "web" and ("agent", "output_dir") not in present:
+        data_sections["agent"]["output_dir"] = data_sections["storage"]["output_base_dir"]
     data_sections["app"]["role"] = role
     data_sections["app"]["config_path"] = os.path.abspath(ini_path)
     data_sections["app"]["common_path"] = common_path

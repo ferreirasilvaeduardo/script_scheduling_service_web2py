@@ -27,7 +27,6 @@ from sss.scheduler import scheduler_loop as sl
 from sss.core import sql_ident
 from sss.config import sss_config
 from sss.persistence.oracle.scheduler_queue import DuplicateAgent
-from tests.support._output_memory import RepoOutputMemory
 
 _Agent = collections.namedtuple("_Agent", (
     "agent_id", "environments", "work_dir", "heartbeat_interval_s", "fence_timeout_s", "node_offline_timeout_s", "kill_grace_s",
@@ -157,7 +156,6 @@ class _Base(unittest.TestCase):
         os.mkdir(self.logs, 0o750)
         self.repo = _Repo()
         self.repo_log = _RepoLog()
-        self.repo_output = RepoOutputMemory()
         self.connection = _Connection()
         self.popens = []
         self.agents = []
@@ -187,7 +185,6 @@ class _Base(unittest.TestCase):
                     _Oracle("db:1521/x", 30000, "OWN_X", "pfx_"), None)
 
     def agent(self, cfg=None, plat=None, **kw):
-        kw.setdefault("repo_output", self.repo_output)
         ag = sl.Agent(cfg=cfg or self.cfg(), secrets=object(), plat=plat, connection=kw.pop("connection", self.connection),
                        repo=self.repo, repo_log=self.repo_log, hostname="host-t", pid=os.getpid(), **kw)
         self.agents.append(ag)
@@ -285,30 +282,27 @@ class TestSteps(_Base):
         self.failure(sl.EXIT_DIRECTORIES, self.agent(cfg=self.cfg(work_dir=blocked)))
 
     def test_cr032_pastas_no_plural_renomeadas_na_subida(self):
-        """CR-032 (032e, D21) + Fase 2: var/<nome>/work e output viram works e outputs por rename,
-        so quando a anterior existe e a nova nao; pasta escrita fora de var/<nome>/ fica."""
+        """CR-032 (032e, D21) + Fase 3: var/<nome>/work vira works por rename;
+        pasta escrita fora de var/<nome>/ fica."""
         var = os.path.join(self.root, "var")
         base = os.path.join(var, "agente_t")
-        for old in ("work", "output"):
-            os.makedirs(os.path.join(base, old), 0o700)
+        os.makedirs(os.path.join(base, "work"), 0o700)
         with open(os.path.join(base, "work", "lote.txt"), "w") as f:
             f.write("dados")
         other = os.path.join(self.root, "fora", "work")
         os.makedirs(other)
-        cfg = self.cfg(work_dir=os.path.join(base, "works"),
-                       output_dir=os.path.join(base, "outputs"))
+        cfg = self.cfg(work_dir=os.path.join(base, "works"))
         with mock.patch.object(sss_config, "VAR_DIR", var), self.assertLogs("sss_scheduler", "INFO") as logs:
             agent = self.agent(cfg=cfg)
             agent.initialize()
             agent.release_resources()
-        for old, new in (("work", "works"), ("output", "outputs")):
-            self.assertFalse(os.path.exists(os.path.join(base, old)), old)
-            self.assertTrue(os.path.isdir(os.path.join(base, new)), new)
+        self.assertFalse(os.path.exists(os.path.join(base, "work")))
+        self.assertTrue(os.path.isdir(os.path.join(base, "works")))
         with open(os.path.join(base, "works", "lote.txt")) as f:
             self.assertEqual(f.read(), "dados", "o conteudo vai junto")
         self.assertTrue(os.path.isdir(other), "pasta fora de var/<nome>/ nao e tocada")
         renamed = [line for line in logs.output if "pasta renomeada" in line]
-        self.assertEqual(len(renamed), 2, renamed)
+        self.assertEqual(len(renamed), 1, renamed)
 
     def test_pasta_de_saida_na_subida(self):
         # CR-012 (README §8.12 passo 4): output_dir fora das pastas do sistema e existente.
@@ -377,17 +371,6 @@ class TestSteps(_Base):
 
 
 class TestStartupCheck(_Base):
-
-    def test_saida_em_gravacao_vira_falhou(self):
-        # CR-012 (README §8.13): queda durante a gravacao do zip; a pasta fica no disco.
-        self.repo_output.rows = {5: {"state": "WRITING", "agent_id": "agente_t", "content": b"PK"},
-                                  6: {"state": "WRITING", "agent_id": "outro", "content": b"PK"}}
-        with self.assertLogs("sss_scheduler", "WARNING") as logs:
-            self.agent().initialize()
-        self.assertEqual(self.repo_output.rows[5]["state"], "FAILED")
-        self.assertEqual(self.repo_output.rows[6]["state"], "WRITING", "so as deste agente")
-        self.assertTrue(any("1 saida(s) em gravacao" in x for x in logs.output))
-
 
     def _dir(self, tid, **states):
         dir_value = executor.prepare_directory(self.work, tid)

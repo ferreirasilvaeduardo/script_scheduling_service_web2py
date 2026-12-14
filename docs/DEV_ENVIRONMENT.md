@@ -181,7 +181,7 @@ python -m unittest tests.unit.core.test_cron_parser         # um arquivo
 |---|---|---|
 | `tests/unit/` | Sem banco real nem rede | `make test-unit` |
 | `tests/integration/oracle/` | Oracle real, só com `SSS_TEST_ORACLE=1` (sem a chave, tudo pulado) | `make test-integration` |
-| `tests/integration/process/` | Processos do sistema (spawn, sinais, ticket_files, launchers) | `make test-integration` |
+| `tests/integration/process/` | Processos do sistema (spawn, sinais, launchers) | `make test-integration` |
 | `tests/functional/` | A aplicação inteira, por requisição ou com o servidor real | `make test-functional` |
 | `tests/architecture/` | Regras lidas no código e nos documentos | `make test-architecture` |
 

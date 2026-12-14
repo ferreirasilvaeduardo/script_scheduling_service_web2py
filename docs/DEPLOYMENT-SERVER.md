@@ -318,12 +318,19 @@ sss_grava() {  # sss_grava <arquivo> <modo>: grava o stdin; se o arquivo já exi
 
 ```bash
 sss_grava instance/common.ini 0640 <<EOF
-; common.ini do servidor (CR-032, D18): [oracle] comum ao web e aos agentes. Senha no instance/secrets.cfg.
+; common.ini do servidor (CR-032 + Fases 2 e 3): [oracle] e [storage] comuns ao web e aos agentes. Senha no instance/secrets.cfg.
 [oracle]
 user = $SSS_DB_USER
 dsn = $DSN
 owner = $SSS_OWNER
 driver_mode = $SSS_DRIVER_MODE
+
+[storage]
+work_dir_retention_days = 365
+shared_base_dir = var/shared
+upload_max_size_mb = 15360
+output_base_dir = var/outputs
+output_retention_days = 730
 EOF
 cat instance/common.ini
 ```
@@ -366,7 +373,7 @@ allowed_origins = http://127.0.0.1:$PORT
 EOF
 ```
 
-`allowed_origins` é a URL que o navegador mostra. Com acesso por túnel ou proxy (passo 13) com outro endereço, use o endereço que o usuário digita.
+`allowed_origins` é a URL que o navegador mostra. Com acesso por túnel ou proxy (passo 13) com outro endereço, use o endereço que o usuário digita. Se a instância `web*` acessar o drive compartilhado de saídas por um ponto de montagem distinto do `common.ini`, adicione `[storage]` com `output_base_dir = /ponto/de/montagem/outputs` no `config.ini` dela.
 
 ### 8.4 Os agentes (`instance/<agente>/config.ini`)
 
@@ -387,7 +394,7 @@ done
 grep -H "environments" instance/*/config.ini
 ```
 
-Esperado: cada agente com o seu ambiente, como em `SSS_AGENTES`. Não escreva `agent_id`, `script_base_dir` nem pastas: tudo sai do nome (DEPLOYMENT §7.1).
+Esperado: cada agente com o seu ambiente, como em `SSS_AGENTES`. Não escreva `agent_id`, `script_base_dir` nem pastas: tudo sai do nome (DEPLOYMENT §7.1); quando omitido `[agent] output_dir`, o agente herda automaticamente `[storage] output_base_dir` (sobrescrevível com `[storage] output_base_dir = ...` ou `[agent] output_dir = ...` no `config.ini` do agente caso o ponto de montagem difira entre servidores).
 
 ### 8.5 `instance/env.sh` (isolamento de variáveis de runtime)
 
@@ -416,7 +423,7 @@ stat -c '%a %U %n' instance/env.sh            # esperado: 600 <SSS_CONTA> instan
 
 Um esquema por tipo: `tbsdev_` para o DEV e `tbsprd_` para o PROD. O `01_deploy` só cria objetos do seu prefixo. **Nunca rode aqui nada contra os esquemas de `SSS_OUTROS_PREFIXOS`** (aposentados, passo 0).
 
-Os comandos vão num arquivo `.sql`, e o `sqlplus` pede a senha no terminal (`-L`: uma tentativa só). Em cada tipo, primeiro a conferência de que o prefixo está vazio (esperado `0`; com as 19 tabelas já criadas, siga o passo 15.3 ou regenere o DDL oficial via `make sql` / `scripts/generate_sql.py`):
+Os comandos vão num arquivo `.sql`, e o `sqlplus` pede a senha no terminal (`-L`: uma tentativa só). Em cada tipo, primeiro a conferência de que o prefixo está vazio (esperado `0`; com as 18 tabelas — ou esquema anterior de 19 tabelas — já criadas, siga o passo 15.2 para recriação limpa ou 15.3 se reaproveitar sem mudança de esquema):
 
 ```bash
 . ~/sss_pacote/sss_vars.sh; sss_tipo DEV && cd "$R"            # depois, sss_tipo PROD
@@ -720,8 +727,8 @@ grep -n '^SCHEMA_VERSION' src/sss/core/sql_ident.py            # a versão do c�
 sqlplus -L "$SSS_DB_USER@$DSN" @$HOME/sss_registro/${P}_00_versao.sql    # sozinha; esperado: o mesmo número
 ```
 
-* **Outro número de tabelas, ou versão diferente:** **pare** e registre no passo 17. É um esquema incompleto ou de outra versão; a saída é a recriação abaixo, decidida pelo responsável.
-* **Recriar (opcional e explícito):** só com autorização e **depois do backup** das tabelas do prefixo (Data Pump do owner, pedido ao DBA; DEPLOYMENT §17). O `02` apaga os usuários, os cadastros, os **tickets e a auditoria** do prefixo `$P`. O roteiro é o do passo 15.2 (`02` e depois `01`/`99`).
+* **Outro número de tabelas (atual: 18 tabelas na Fase 3), ou versão diferente:** **pare** e siga a recriação limpa do passo 15.2 (`02_rollback` → `01_deploy` → `99_validate`), decidida pelo responsável.
+* **Recriar do zero (DEV e PROD — corte limpo da Fase 3):** com autorização e o código novo atualizado nos dois tipos (`15.1` sem o `start`), execute o passo `15.2` em DEV (`tbsdev_`) e depois em PROD (`tbsprd_`): `02_rollback_sss_<owner>_<prefixo>.sql` → `01_deploy_sss_<owner>_<prefixo>.sql` → `99_validate_deploy_<owner>_<prefixo>.sql`, conferindo **18 tabelas**, **0 falhas** no `99_validate` e removendo ou alinhando `[storage]` em `instance/common.ini` (`output_base_dir = var/outputs`, `output_retention_days = 730`) antes do `bin/sss-ctl.sh start`.
 
 **d. Seed:** o `01` já traz o seed (passo 9). Num esquema reaproveitado, confira os perfis:
 

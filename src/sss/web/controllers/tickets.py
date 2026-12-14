@@ -3,6 +3,8 @@
 
 CSRF e Origin de todo POST sao validados em app/security.py.
 """
+from urllib.parse import quote
+
 from sss.config import app_context
 from sss.services import ticket_service
 from sss.ui import ui_helpers
@@ -232,11 +234,11 @@ def detail():
 
 
 def output():
-    """Download do zip da pasta de saida (CR-012, README §8.13): GET, regra de leitura do log, so DISPONIVEL."""
+    """Download do zip da pasta de saida em streaming (Fase 3: disco compartilhado)."""
     _require_method("GET", "HEAD")
     ctx = _require_query()
     try:
-        ticket_id, size, parts = ticket_service.output_chunks(ctx, request.args(0), _client_ip())
+        ticket_id, parts = ticket_service.output_chunks(ctx, request.args(0), _client_ip())
     except RepoNotFound:
         _not_found(_MSG_NOT_FOUND)
     except RepoError:
@@ -245,9 +247,35 @@ def output():
         raise HTTP(503, _MSG_OUTPUT_FAILED, **response.headers)
     response.headers["Content-Type"] = "application/zip"
     response.headers["Content-Disposition"] = 'attachment; filename="ticket_%d_saida.zip"' % ticket_id
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return parts
+
+
+def output_file():
+    """Download individual de um arquivo da pasta de saida em streaming direto do disco."""
+    _require_method("GET", "HEAD")
+    ctx = _require_query()
+    name_arg = _text(request.get_vars.get("name"), 501)
+    try:
+        name, size, parts = ticket_service.output_file_chunks(
+            ctx, request.args(0), name_arg, _client_ip()
+        )
+    except RepoNotFound:
+        _not_found(_MSG_NOT_FOUND)
+    except RepoError:
+        _log.exception("falha ao iniciar o download de arquivo da saida (login=%s ticket=%r)",
+                       ctx["login"], request.args(0), extra={"action": "SAIDA_BAIXAR"})
+        raise HTTP(503, _MSG_OUTPUT_FAILED, **response.headers)
+    ascii_name = "".join(c if 32 <= ord(c) < 127 else "_" for c in name)
+    response.headers["Content-Type"] = "application/octet-stream"
+    response.headers["Content-Disposition"] = (
+        'attachment; filename="%s"; filename*=UTF-8\'\'%s'
+        % (ascii_name, quote(name.encode("utf-8"), safe=""))
+    )
     response.headers["Content-Length"] = str(size)
     response.headers["Cache-Control"] = "no-store"
-    # Iteravel: o nucleo web (web/app.py) o devolve ao WSGI como corpo em streaming, fatia a fatia.
+    response.headers["X-Content-Type-Options"] = "nosniff"
     return parts
 
 

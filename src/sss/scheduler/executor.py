@@ -7,8 +7,10 @@ avancada pelo laco do daemon. Saida do script direto no arquivo de log (sem pipe
 """
 import logging
 import os
+import re
 import shutil
 import signal
+import stat
 import time
 
 from sss.config import log_paths
@@ -352,6 +354,170 @@ def clean(execution):
         raise RuntimeError("ticket %s: pasta de trabalho inesperada" % execution.ticket_id)
     if os.path.isdir(dir_value):
         shutil.rmtree(dir_value)
+
+
+def cleanup_empty_output_dir(output_base_dir, ticket_output_dir):
+    """Remove ticket_<id> e pais vazios ate o nivel de ambiente quando nenhum arquivo foi gerado."""
+    if not output_base_dir or not ticket_output_dir:
+        return False
+    if os.path.islink(ticket_output_dir) or not os.path.isdir(ticket_output_dir):
+        return False
+    base_real = os_platform.final_path(output_base_dir)
+    real = os_platform.final_path(ticket_output_dir)
+    try:
+        if real == base_real or os.path.commonpath([real, base_real]) != base_real:
+            return False
+        entries = os.listdir(real)
+    except (OSError, ValueError):
+        return False
+    if entries:
+        return False
+    rel = os.path.relpath(real, base_real)
+    parts = rel.split(os.sep)
+    if len(parts) < 2:
+        return False
+    env_real = os.path.join(base_real, parts[0])
+    try:
+        os.rmdir(real)
+    except OSError:
+        return False
+    _prune_empty_parents(os.path.dirname(real), env_real)
+    return True
+
+
+def _prune_empty_parents(start_dir, stop_dir):
+    """Remove diretorios vazios subindo de start_dir ate parar antes de stop_dir."""
+    cur = os.path.abspath(start_dir)
+    stop = os.path.abspath(stop_dir)
+    while cur and cur != stop:
+        try:
+            if os.path.commonpath([cur, stop]) != stop:
+                break
+        except ValueError:
+            break
+        if os.path.islink(cur):
+            break
+        try:
+            os.rmdir(cur)
+        except OSError:
+            break
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+
+
+def _is_real_dir_entry(path):
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISDIR(st.st_mode)
+
+
+def _iter_real_dirs(parent, pattern=None):
+    try:
+        names = sorted(os.listdir(parent))
+    except OSError:
+        return []
+    out = []
+    for name in names:
+        if name in (".", "..") or "/" in name or "\\" in name:
+            continue
+        if pattern is not None and not pattern.fullmatch(name):
+            continue
+        full = os.path.join(parent, name)
+        if _is_real_dir_entry(full):
+            out.append((name, full))
+    return out
+
+
+def _output_tree_mtime(ticket_real):
+    """Maior mtime da pasta ticket_<id> e dos itens internos sem seguir symlinks."""
+    latest = os.lstat(ticket_real).st_mtime
+    for root, dirs, names in os.walk(ticket_real, followlinks=False):
+        dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
+        for entry in list(dirs) + list(names):
+            full = os.path.join(root, entry)
+            try:
+                st = os.lstat(full)
+            except OSError:
+                continue
+            if st.st_mtime > latest:
+                latest = st.st_mtime
+    return latest
+
+
+_RE_OUT_YEAR = re.compile(r"^\d{4}$")
+_RE_OUT_TWO = re.compile(r"^\d{2}$")
+_RE_OUT_TICKET = re.compile(r"^ticket_([1-9]\d{0,9})$")
+
+
+def purge_expired_output_dirs(
+    output_base_dir,
+    env_dirs,
+    retention_days,
+    now_wall=None,
+    active_ticket_ids=(),
+    plat=None,
+):
+    """Expurga pastas <output_base_dir>/<env>/.../ticket_<id> apos retention_days (padrao 730)."""
+    if not output_base_dir or not os.path.isdir(output_base_dir):
+        return []
+    days = max(1, int(retention_days))
+    cutoff = (time.time() if now_wall is None else float(now_wall)) - (days * 86400.0)
+    active = set(int(t) for t in (active_ticket_ids or ()))
+    platform = plat or os_platform
+    base_real = platform.final_path(output_base_dir)
+    removed = []
+    for env_dir in (env_dirs or ()):
+        if not env_dir or env_dir in (".", "..") or "/" in env_dir or "\\" in env_dir:
+            continue
+        env_cand = os.path.join(base_real, env_dir)
+        if not _is_real_dir_entry(env_cand):
+            continue
+        env_real = platform.final_path(env_cand)
+        try:
+            if env_real == base_real or os.path.commonpath([env_real, base_real]) != base_real:
+                continue
+        except ValueError:
+            continue
+        for _scr_name, scr_path in _iter_real_dirs(env_real):
+            for _y_name, y_path in _iter_real_dirs(scr_path, _RE_OUT_YEAR):
+                for _m_name, m_path in _iter_real_dirs(y_path, _RE_OUT_TWO):
+                    for _d_name, d_path in _iter_real_dirs(m_path, _RE_OUT_TWO):
+                        for _h_name, h_path in _iter_real_dirs(d_path, _RE_OUT_TWO):
+                            for _mi_name, mi_path in _iter_real_dirs(h_path, _RE_OUT_TWO):
+                                for t_name, t_path in _iter_real_dirs(mi_path, _RE_OUT_TICKET):
+                                    match = _RE_OUT_TICKET.fullmatch(t_name)
+                                    if not match:
+                                        continue
+                                    tid = int(match.group(1))
+                                    if tid in active:
+                                        continue
+                                    t_real = platform.final_path(t_path)
+                                    try:
+                                        if (
+                                            t_real == env_real
+                                            or os.path.commonpath([t_real, env_real]) != env_real
+                                        ):
+                                            continue
+                                        mtime = _output_tree_mtime(t_real)
+                                    except (OSError, ValueError):
+                                        continue
+                                    if mtime >= cutoff:
+                                        continue
+                                    try:
+                                        shutil.rmtree(t_real)
+                                        removed.append(tid)
+                                        _prune_empty_parents(mi_path, env_real)
+                                    except OSError as exc:
+                                        _log.warning(
+                                            "expurgo da saida do ticket %s falhou (%s)",
+                                            tid, exc.__class__.__name__,
+                                            extra={"ticket": tid, "action": "RETENCAO"},
+                                        )
+    return removed
 
 
 def purge_expired_work_dirs(

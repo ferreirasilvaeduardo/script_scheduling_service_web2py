@@ -54,16 +54,38 @@ _info = ui_helpers.status_info(_t['status'])
 {{if _t.get('output'):}}
 {{_s = _t['output']}}
 <section class="sss-card" aria-labelledby="title-output">
-  <h2 class="sss-card-title" id="title-output">Saída</h2>
+  <h2 class="sss-card-title sss-log-title" id="title-output">
+    <span>Saída</span>
+    {{if _s['can_download']:}}
+    <a class="btn btn-sm btn-primary" href="{{=URL(c='tickets', f='output', args=[_t['id']])}}" download="ticket_{{=_t['id']}}_saida.zip">Baixar tudo (.zip)</a>
+    {{pass}}
+  </h2>
   <div class="sss-card-body">
     <div class="alert alert-{{=_s['css_class']}} sss-alert mb-2" role="status">
       <p class="mb-1">{{=_s['happened']}}</p>
       <p class="mb-0">{{=_s['todo']}}</p>
     </div>
-    {{if _s['can_download']:}}
-    <a class="btn btn-sm btn-primary" href="{{=URL(c='tickets', f='output', args=[_t['id']])}}" download="ticket_{{=_t['id']}}_saida.zip">Baixar</a>
-    {{pass}}
   </div>
+  {{if _s.get('files'):}}
+  <div class="table-responsive">
+    <table class="table table-sm sss-table mb-0">
+      <thead><tr><th scope="col">Arquivo</th><th scope="col">Pasta</th><th scope="col">Tamanho</th><th scope="col"><span class="visually-hidden">Ações</span></th></tr></thead>
+      <tbody>
+        {{for _f in _s['files']:}}
+        <tr>
+          <th scope="row" class="sss-mono sss-break">{{=_f['base']}}</th>
+          <td class="sss-mono sss-break">{{=_f['folder'] or '-'}}</td>
+          <td>{{=_f['size_label']}}</td>
+          <td><a class="btn btn-sm btn-outline-primary" href="{{=URL(c='tickets', f='output_file', args=[_t['id']], vars=dict(name=_f['name']))}}" download>Baixar</a></td>
+        </tr>
+        {{pass}}
+      </tbody>
+    </table>
+  </div>
+  {{if _s.get('truncated_list'):}}
+  <div class="sss-card-body"><p class="sss-text-muted mb-0">Exibindo os primeiros {{=len(_s['files'])}} arquivos. Use <a href="{{=URL(c='outputs', f='files', vars=dict(ticket=_t['id']))}}">Saídas</a> ou <strong>Baixar tudo (.zip)</strong> para ver todos.</p></div>
+  {{pass}}
+  {{pass}}
 </section>
 {{pass}}
 

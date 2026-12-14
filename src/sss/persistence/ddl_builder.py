@@ -209,7 +209,6 @@ TABLE_COMMENTS = {
     "agents": "Registro, versao e sinais de vida dos daemons executores instalados",
     "audit": "Trilha de auditoria imutavel para conformidade e rastreabilidade",
     "control": "Linha unica de controle global com a versao do esquema instalada",
-    "ticket_output": "Zip da pasta de saida de cada ticket, gravado pelo agente (CR-012)",
     "upload_dirs": "Diretorios fisicos de Upload em disco gerenciados pela interface Web e injetados no sss_context.env (Fase 2)",
 }
 
@@ -390,16 +389,6 @@ COLUMN_COMMENTS = {
         "schema_version": "Numero da versao estrutural do banco de dados atualmente instalada",
         "version_applied_at": "Data e hora de aplicacao da versao de esquema atual",
         "version_applied_by": "Identificador de quem realizou a aplicacao do esquema",
-    },
-    "ticket_output": {
-        "id": "Identificador unico sequencial da saida (chave primaria)",
-        "ticket_id": "Ticket dono da saida (FK para tbsss_tickets, removida em cascata)",
-        "state": "Situacao do zip (WRITING, AVAILABLE, EXCEEDED, FAILED)",
-        "reason": "Motivo de EXCEEDED ou FAILED (FILES, BYTES, DEADLINE, ERROR)",
-        "agent_id": "Agente que executou o ticket e em cujo servidor a pasta de saida ficou",
-        "file_count": "Quantidade de arquivos no zip",
-        "size_bytes": "Tamanho do zip em bytes",
-        "content": "Zip da pasta de saida do script (BLOB)",
     },
     "upload_dirs": {
         "id": "Identificador unico sequencial do diretorio de Upload (chave primaria)",
@@ -771,14 +760,10 @@ def build_grants_by_role(owner, prefix, user_roles):
         commands.append("GRANT SELECT ON {}.{} TO {};".format(
             owner, schema["control"]["tabela"], usr_web
         ))
-        # Saida do ticket (CR-012): a web so le o zip para o download
-        commands.append("GRANT SELECT ON {}.{} TO {};".format(
-            owner, schema["ticket_output"]["tabela"], usr_web
-        ))
 
         # Sequences para web (todas exceto as das tabelas que a web nao insere)
         for ent, t in schema.items():
-            if ent not in ("agents", "control", "ticket_output"):
+            if ent not in ("agents", "control"):
                 commands.append("GRANT SELECT ON {}.{} TO {};".format(
                     owner, t["sequence"], usr_web
                 ))
@@ -814,12 +799,9 @@ def build_grants_by_role(owner, prefix, user_roles):
         commands.append("GRANT SELECT ON {}.{} TO {};".format(
             owner, schema["control"]["tabela"], usr_agt
         ))
-        commands.append("GRANT SELECT, INSERT, UPDATE ON {}.{} TO {};".format(
-            owner, schema["ticket_output"]["tabela"], usr_agt
-        ))
 
-        # Sequences do agente: tickets, respostas, agentes, auditoria e saida (CR-012)
-        for ent in ("tickets", "ticket_answer", "agents", "audit", "ticket_output"):
+        # Sequences do agente: tickets, respostas, agentes e auditoria
+        for ent in ("tickets", "ticket_answer", "agents", "audit"):
             commands.append("GRANT SELECT ON {}.{} TO {};".format(
                 owner, schema[ent]["sequence"], usr_agt
             ))
@@ -1321,7 +1303,6 @@ def build_seed_script(owner, prefix, admin_login=None, admin_name=None, admin_pa
 
 ROLLBACK_ENTITY_ORDER = (
     "upload_dirs",
-    "ticket_output",
     "ticket_answer",
     "tickets",
     "schedules",

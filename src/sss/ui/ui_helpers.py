@@ -3,8 +3,9 @@
 
 Funcoes puras: nao importam gluon.
 """
-from typing import Any
+import datetime
 import re
+from typing import Any
 
 # Nomes simples da situacao (README §2.4.2, §5.2.1); o codigo tecnico fica so como detalhe.
 _STATUS = {
@@ -239,22 +240,8 @@ MESSAGES = {
 }
 
 
-# Quadro Saida do detalhe do ticket (CR-012, README §8.13): o que aconteceu + o que fazer agora.
-OUTPUT_WRITING_LIMIT_S = 3600
-_OUTPUT_MESSAGES = {
-    "WRITING": (u"A saída está em preparação.", u"Atualize a página em alguns instantes."),
-    "STALLED": (u"A saída não foi concluída.",
-               u"Os arquivos ficaram temporariamente no servidor do agente {agent}. Peça a quem administra o servidor."),
-    "AVAILABLE": (u"O script deixou {count} na pasta de saída ({size}).", u"Use o botão Baixar para salvar o zip."),
-    "FILES": (u"A saída passou do limite de quantidade de arquivos e não foi empacotada.",
-                 u"Os arquivos ficaram temporariamente no servidor do agente {agent}. Peça a quem administra o servidor."),
-    "BYTES": (u"A saída passou do limite de tamanho e não foi empacotada.",
-              u"Os arquivos ficaram temporariamente no servidor do agente {agent}. Peça a quem administra o servidor."),
-    "FAILED": (u"A saída não foi gravada.",
-               u"Os arquivos ficaram temporariamente no servidor do agente {agent}. Peça a quem administra o servidor."),
-}
-_OUTPUT_CLASS = {"WRITING": "info", "STALLED": "warning", "AVAILABLE": "success", "FILES": "warning",
-                 "BYTES": "warning", "FAILED": "warning"}
+# Quadro Saida do detalhe do ticket (Fase 3: arquivos em disco compartilhado).
+OUTPUT_DETAIL_MAX_FILES = 100
 
 
 def readable_size(nbytes: Any) -> str:
@@ -269,26 +256,47 @@ def readable_size(nbytes: Any) -> str:
     return (u"%.1f MB" % (n / (1024.0 * 1024.0))).replace(".", ",")
 
 
-def output_panel(output, now):
-    """Quadro Saida (CR-012) a partir de output_get, ou None sem saida. Nunca leva o conteudo nem o caminho."""
-    if not output:
+def output_panel(files: Any) -> Any:
+    """Quadro Saida (Fase 3) a partir dos arquivos em disco, ou None quando vazio."""
+    entries = list(files or ())
+    if not entries:
         return None
-    state = output.get("state")
-    key = state
-    if state == "WRITING":
-        since = output.get("updated_at") or output.get("created_at")
-        if since is not None and now is not None and (now - since).total_seconds() > OUTPUT_WRITING_LIMIT_S:
-            key = "STALLED"
-    elif state == "EXCEEDED":
-        key = "BYTES" if output.get("reason") == "BYTES" else "FILES"
-    elif state not in _OUTPUT_MESSAGES:
-        key = "FAILED"
-    count = output.get("file_count")
-    values = {"agent": output.get("agent_id") or u"-", "size": readable_size(output.get("size_bytes")),
-               "count": (u"1 arquivo" if count == 1 else u"%s arquivos" % count)}
-    happened, todo = _OUTPUT_MESSAGES[key]
-    return {"state": state, "css_class": _OUTPUT_CLASS[key], "happened": happened.format(**values),
-            "todo": todo.format(**values), "can_download": state == "AVAILABLE"}
+    total_bytes = 0
+    listed = []
+    for idx, item in enumerate(entries):
+        if isinstance(item, dict):
+            size_val = int(item.get("size") or 0)
+            total_bytes += size_val
+            if idx < OUTPUT_DETAIL_MAX_FILES:
+                row = dict(item)
+                row.setdefault("size_label", readable_size(size_val))
+                listed.append(row)
+        else:
+            size_val = int(item.size)
+            total_bytes += size_val
+            if idx < OUTPUT_DETAIL_MAX_FILES:
+                listed.append({
+                    "name": item.name,
+                    "folder": item.folder,
+                    "base": item.base,
+                    "size": size_val,
+                    "size_label": readable_size(size_val),
+                    "date": datetime.datetime.fromtimestamp(item.mtime),
+                })
+    count = len(entries)
+    count_label = u"1 arquivo" if count == 1 else u"%d arquivos" % count
+    size_label = readable_size(total_bytes)
+    return {
+        "css_class": "success",
+        "file_count": count,
+        "total_bytes": total_bytes,
+        "size_label": size_label,
+        "happened": u"O script deixou %s na pasta de saída (%s)." % (count_label, size_label),
+        "todo": u"Baixe um arquivo específico abaixo ou use Baixar tudo (.zip).",
+        "files": listed,
+        "truncated_list": count > OUTPUT_DETAIL_MAX_FILES,
+        "can_download": True,
+    }
 
 
 def message(key_name, **values):
