@@ -1055,6 +1055,49 @@ RODADAS["20261211"] = dict(RODADAS["20261210"], **{
         u"encerramento (SSS_ADMIN_RESET=seed).",
     ],
 })
+
+RODADAS["20261213"] = dict(RODADAS["20261211"], **{
+    "commit": u"3076be9 + atualizacao do roteiro de homologacao (pacote 2612120530: "
+              u"instalacao limpa via sss-install.sh, autoload instance/env.sh, escolha de "
+              u"destino no modal de disparo, combo #auto-refresh 3..180s + Atualizar agora, "
+              u"Agendado p/ na fila, Saida + Log no topo do detalhe, Opcoes avancadas "
+              u"(interpretador), atalhos rapidos RBAC, Upload com troca automatica + indicador "
+              u"de envio + modos 0750/0640, parametros ate 100 chars, permissao minima os.R_OK "
+              u"e omissao nao bloqueante de diretorio de upload ausente)",
+    "instalacao": u"DEV do servidor brtlvlty3067sl (CentOS 6), pacote 2612120530, prefixo fixo "
+                  u"tbsdev_ (instalacao limpa via bin/sss-install.sh)",
+    "massa_propria": True,
+    "fase2": True,
+    "defeitos": [],
+    "observacoes": [
+        u"Homologacao completa do DEV no servidor brtlvlty3067sl (10.129.164.55) apos "
+        u"instalacao do zero via sss-install.sh do pacote 2612120530 (commit base 3076be9). "
+        u"Banco DEV com tbsdev_* (19 tabelas, 13 funcionalidades RBAC) e 15 scripts ativos "
+        u"(14 utilitarios do seed + 'Executor SQL, PL/SQL e Python', com "
+        u"SSS_ENTRADA_EXECUTOR_SQL_PL_SQL_E_PYTHON ativo). Marca %s." % STAMP,
+        u"Novas coberturas validadas na bateria (36 casos, 402/402 verificacoes OK, 114 "
+        u"figuras): atalhos rapidos no painel inicial por RBAC (CT-02); escolha entre "
+        u"'Criar e ver detalhe' e 'Criar e ir para a lista' em disparo imediato (CT-05/CT-06); "
+        u"combo #auto-refresh (0..180s), selo Ligada/Desligada e 'Atualizar agora' (CT-06); "
+        u"redirecionamento automatico para /tickets/index e etiqueta 'Agendado p/' no "
+        u"disparo agendado (CT-08); ajuda de SSS_ENTRADA_<NOME> e montagem em scripts "
+        u"(CT-16); maxlength=100 em codigo/flag de parametros (CT-15); modos explicitos "
+        u"0750/0640 sob umask 077 no Upload + troca automatica de diretorio e indicador de "
+        u"envio (CT-29/CT-33); e 'Opcoes avancadas (interpretador)' recolhido (CT-32).",
+        u"Na primeira passada (401/402 OK), apenas 1 assercao do roteiro no CT-23 falhou "
+        u"porque os 3 perfis do seed (ADMINISTRADOR, OPERADOR e CONSULTA) ja haviam sido "
+        u"editados pelo admin em 12/12/2026 11:00:11 ao liberar o script operacional (zero "
+        u"defeito de produto). Ajustado o CT-23 do capture_evidence.js para conferir o quadro "
+        u"Registro inalterado em um registro do seed sem edicao (ambiente CLONE2) quando "
+        u"CONSULTA ja estiver alterado, e repetido somente o CT-23 na mesma pasta "
+        u"(repeticao_ct23.log: 4/4 OK). Consolidado em results.json: 402/402 OK em 36 casos.",
+        u"Pasta scripts_ambiente/diagnostico/ implantada (com #! de interp_py36.py apontando "
+        u"para /portaloptrib/TESHUVA/sparta/python3.8/bin/python3.8) e massa de 2 GB gerada "
+        u"em DEV/var/shared/homolog_massa/.",
+        u"O admin comecou na senha inicial do seed, trocou no CT-01 e voltou a ela no "
+        u"encerramento (SSS_ADMIN_RESET=seed).",
+    ],
+})
 # Massa propria do roteiro (decisao 3.a, depois do 11966d7): o seed so tem ADMINISTRADOR, OPERADOR e CONSULTA
 # (admin, op.prod e consulta); o caso PREPARO do capture_evidence.js cria ou reaproveita, pela tela, o perfil
 # HOMOLOG_RESTRITO e o usuario homolog.restrito. As rodadas com "massa_propria": True recebem estes textos por

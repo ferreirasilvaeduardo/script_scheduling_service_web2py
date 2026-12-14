@@ -447,6 +447,12 @@ const PRF_RESTRITO = 'HOMOLOG_RESTRITO';
 const USR_RESTRITO = 'homolog.restrito';
 const RESTRITO_FUNCS = ['EXEC_SCRIPT', 'VIEW_LOGS', 'CANCEL_TICKET', 'DOWNLOAD_OUTPUT', 'UPLOAD_ACCESS'];
 const RESTRITO_ENVS = ['CLONE6', 'CLONE7', 'GFPREPROD'];
+const SEED_SCRIPTS = [
+    'zipar_arquivos', 'descompactar_zip', 'quebrar_arquivo', 'juntar_arquivos',
+    'converter_encoding', 'substituir_texto', 'remover_duplicadas', 'gerar_hash_arquivo',
+    'compactar_targz', 'descompactar_targz', 'contar_linhas_arquivo', 'filtrar_linhas',
+    'ordenar_arquivo', 'limpar_linhas_vazias',
+];
 
 // Id do perfil restrito (do state.json ou da lista filtrada, para repetir um caso sem o PREPARO na mesma pasta).
 async function restritoProfileId() {
@@ -524,7 +530,8 @@ CTS['PREPARO'] = async () => {
     // Escopo: 5 funcionalidades de operação (Fase 2), CLONE6, CLONE7 e GFPREPROD e os scripts do seed (os do OPERADOR)
     const opPrf = await idFromList('/admin_profiles/index?name=OPERADOR', 'OPERADOR', '/admin_profiles/form/');
     const scripts = opPrf ? await matrixChecked(opPrf, 'scrs') : [];
-    check('Scripts do seed lidos da matriz do OPERADOR (os 14 utilitários)', scripts.length === 14, scripts.join(', '));
+    check('Scripts do seed lidos da matriz do OPERADOR (os 14 utilitários presentes)',
+        SEED_SCRIPTS.every((s) => scripts.includes(s)), scripts.length + ' script(s): ' + scripts.join(', '));
     const mudou = await setMatrix(prf, { funcs: RESTRITO_FUNCS, ambs: RESTRITO_ENVS, scrs: scripts });
     if (mudou) await expectText(`Matriz do ${PRF_RESTRITO} salva pela tela`, 'Permissões salvas:');
     const funcs = await matrixChecked(prf, 'funcs');
@@ -695,10 +702,11 @@ CTS['CT-04'] = async () => {
     await go('/tickets/catalog');
     await expectText('Cartões com perguntas, última execução e botões', 'Rodar um script', 'Perguntas que faz', 'Última execução', 'Ver histórico');
     await expectNoText(`${USR_RESTRITO} (sem Regras de Agendamento): sem o botão Agendar`, 'Agendar');
+    const totalRestrito = await page.$$eval('li.sss-card-routine', (as) => as.length);
     await page.type('#search-routine', 'hash');
     await sleep(500);
     const visiveis = await page.$$eval('li.sss-card-routine', (as) => as.filter((a) => a.offsetParent !== null).map((a) => a.innerText.split('\n')[0]));
-    check('A busca filtra na hora', visiveis.length > 0 && visiveis.length < 14, visiveis.join(', '));
+    check('A busca filtra na hora', visiveis.length > 0 && visiveis.length < totalRestrito, visiveis.join(', '));
     await page.$eval('input[type="search"]', (e) => { e.value = 'xyz-nao-existe'; e.dispatchEvent(new Event('input', { bubbles: true })); });
     await sleep(500);
     await expectText('Sem resultado: "Nenhuma rotina corresponde à busca."', 'Nenhuma rotina corresponde à busca.');
@@ -707,8 +715,10 @@ CTS['CT-04'] = async () => {
     await snap(`Rodar um script (${USR_RESTRITO})`, { full: true });
     await login('admin');
     await go('/tickets/catalog');
+    const totalAdmin = await page.$$eval('li.sss-card-routine', (as) => as.length);
     const agendar = await page.$$eval('li.sss-card-routine a', (as) => as.filter((a) => a.innerText.trim() === 'Agendar').length);
-    check('admin: botão Agendar em cada cartão (CR-017c)', agendar === 14, agendar + ' botão(ões)');
+    check('admin: botão Agendar em cada cartão (CR-017c)', agendar === totalAdmin && agendar >= SEED_SCRIPTS.length,
+        `${agendar}/${totalAdmin} botão(ões)`);
     const sid = state.scripts && state.scripts.contar_linhas_arquivo;
     if (sid) {
         await go(`/tickets/history/${sid}`);
@@ -738,8 +748,9 @@ CTS['MASSA'] = async () => {
         return m;
     });
     saveState();
-    check('Scripts do seed nos cartões de Rodar um script do admin', Object.keys(state.scripts).length === 14,
-        Object.keys(state.scripts).join(', '));
+    check('Scripts do seed nos cartões de Rodar um script do admin',
+        SEED_SCRIPTS.every((s) => !!state.scripts[s]),
+        Object.keys(state.scripts).length + ' script(s): ' + Object.keys(state.scripts).join(', '));
     const plano = [
         ['ok_hml', USR_RESTRITO, 'contar_linhas_arquivo', 'GFPREPROD', { caminho_arquivo: FILE_CLIENTES }],
         ['erro_hml', USR_RESTRITO, 'contar_linhas_arquivo', 'GFPREPROD', { caminho_arquivo: FILE_INEXISTENTE }],
@@ -792,7 +803,8 @@ CTS['CT-05'] = async () => {
     check('Disparo sem script abre Rodar um script, onde o script é escolhido (CR-017b)', page.url().includes('/tickets/catalog'),
         page.url().replace(BASE_URL, ''));
     const nomes = await page.$$eval('li.sss-card-routine h3', (hs) => hs.map((h) => h.innerText.trim()));
-    check('Etapa 1: só scripts ativos autorizados ao perfil e homologados (os 14 utilitários)', nomes.length === 14, nomes.join(', '));
+    check('Etapa 1: scripts ativos autorizados ao perfil e homologados (os 14 utilitários presentes)',
+        SEED_SCRIPTS.every((s) => nomes.includes(s)), nomes.length + ' script(s): ' + nomes.join(', '));
     await snap('Etapa 1: escolha do script nos cartões', { full: true });
     await go(`/tickets/new?script_id=${state.scripts.gerar_hash_arquivo}`);
     const envs = await page.$$eval('a.sss-choice', (as) => as.map((a) => a.innerText.trim().split('\n')[0].trim()));
@@ -1664,10 +1676,27 @@ CTS['CT-23'] = async () => {
     await login('admin');
     const roPrf = await idFromList('/admin_profiles/index?name=CONSULTA', 'CONSULTA', '/admin_profiles/form/');
     await go(`/admin_profiles/form/${roPrf}`);
-    const r1 = await registroTexto();
+    let r1 = await registroTexto();
+    let registroDesc = 'Perfil do seed: criado pelo Sistema (instalação) e nunca alterado';
+    let snapDesc = 'Perfil nunca alterado';
     note('CONSULTA no lugar do perfil de operador do manual: a matriz do OPERADOR é alterada pelo CT-25 (MANAGE_USERS concedida e retirada), o que atualiza a última alteração do perfil.');
-    check('Perfil do seed: criado pelo Sistema (instalação) e nunca alterado', r1.includes('Sistema') && r1.includes('Nunca alterado'), r1);
-    await snap('Perfil nunca alterado', { selector: 'section[aria-labelledby="title-record"]' });
+    if (!r1.includes('Nunca alterado')) {
+        for (const envName of ['CLONE2', 'CLONE1', 'CLONE6', 'CLONE7']) {
+            const eid = await idFromList(`/admin_environments/index?name=${envName}`, envName, '/admin_environments/form/');
+            if (!eid) continue;
+            await go(`/admin_environments/form/${eid}`);
+            const rEnv = await registroTexto();
+            if (rEnv.includes('Sistema') && rEnv.includes('Nunca alterado')) {
+                r1 = rEnv;
+                registroDesc = `Registro do seed (${envName}): criado pelo Sistema (instalação) e nunca alterado`;
+                snapDesc = `Registro do seed nunca alterado (${envName})`;
+                note(`O perfil CONSULTA já havia sido alterado na instalação; quadro Registro inalterado conferido no ambiente do seed ${envName}.`);
+                break;
+            }
+        }
+    }
+    check(registroDesc, r1.includes('Sistema') && r1.includes('Nunca alterado'), r1);
+    await snap(snapDesc, { selector: 'section[aria-labelledby="title-record"]' });
     if (state.envNovo) {
         await go(`/admin_environments/form/${state.envNovo}`);
         const r2 = await registroTexto();
