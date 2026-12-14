@@ -1,7 +1,7 @@
 # Script Scheduling Service (SSS) — Manual do Usuário e Guia Prático de Operação
 
 > **Público-alvo:** Novos integrantes da equipe e operadores do dia a dia.
-> **Referência visual:** Todas as figuras citadas neste guia correspondem às **113 telas** e **36 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-11.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-11.md` — **386/386 verificações OK**, build `1.0.0-dev+2612111211`).
+> **Referência visual:** Todas as figuras citadas neste guia correspondem às **114 telas** e **36 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-14.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-14.md` — **406/406 verificações OK**, build `1.0.0-dev+2612141015`).
 
 ---
 
@@ -228,48 +228,48 @@ Localizar tickets na fila, acompanhar execuções em tempo real pelo visualizado
 
 ### Passo a Passo com Campos
 
-#### 4.1 Filtrando a lista de tickets (Figuras 19 a 22)
+#### 4.1 Filtrando a lista de tickets (Figuras 19 a 23)
 1. No cartão de **Filtros** no topo da tela **`Tickets`**, combine os critérios desejados:
    * **`Situação`** (múltipla escolha): `Esperando`, `Rodando`, `Deu certo`, `Deu erro`, `Cancelado`.
    * **`Ambiente`**: todos os ambientes do seu perfil ou um específico.
    * **`Script`**: todos ou uma rotina específica.
-   * **`Solicitante (login)`**: disponível para perfis com consulta ampla (em perfis restritos ao próprio usuário, esse filtro não aparece e qualquer login alheio na URL é ignorado — Figura 22).
+   * **`Solicitante (login)`**: disponível para perfis com consulta ampla (em perfis restritos ao próprio usuário, esse filtro não aparece e qualquer login alheio na URL é ignorado — Figura 23).
    * **`Criado de`** e **`Criado até`**: intervalo de datas.
    * **`Origem`**: `Manual` ou `Agendamento`.
 2. Clique em **`Filtrar`** (ou **`Limpar`** para voltar à lista padrão).
-3. Para acompanhar a fila sem apertar F5, escolha o intervalo desejado no combo **`Atualizar automaticamente`** (`Não atualizar`, `3`, `5`, `10`, `30`, `60`, `120` ou `180` segundos) no cabeçalho da tabela **`Fila de tickets`** — o selo ao lado indica **`Ligada (X s)`** ou **`Desligada`**, e o botão **`Atualizar agora`** permite recarregar a tabela manualmente a qualquer momento. Tickets agendados para data/hora futura exibem **`Agendado p/ DD/MM HH:MM`** abaixo do selo `Esperando` para diferenciá-los da fila imediata.
+3. Para acompanhar a fila sem apertar F5, escolha o intervalo desejado no combo **`Atualizar automaticamente`** (`Não atualizar`, `3`, `5`, `10`, `30`, `60`, `120` ou `180` segundos) no cabeçalho da tabela **`Fila de tickets`** — o selo ao lado indica **`Ligada (X s)`** ou **`Desligada`** (Figura 21), e o botão **`Atualizar agora`** permite recarregar a tabela manualmente a qualquer momento. Tickets agendados para data/hora futura exibem **`Agendado p/ DD/MM HH:MM`** abaixo do selo `Esperando` para diferenciá-los da fila imediata.
 4. Clique no número `#<id>` de qualquer ticket para abrir o detalhe completo.
 
-#### 4.2 Detalhe do ticket, fases e log em tempo real (Figuras 23 e 24)
+#### 4.2 Detalhe do ticket, fases e log em tempo real (Figuras 24 e 25)
 Na tela **`Ticket #<id>`**, as informações mais importantes para a operação aparecem logo no topo, seguidas pelos dados técnicos:
 1. **Explicação e linha do tempo:** mostra o selo da situação, duas frases diretas (**`O que aconteceu`** e **`O que fazer agora`**) e as etapas do pedido (criado, na fila, rodando, finalizado) com data e hora.
 2. **Saída (quando o script gera arquivos em `SSS_OUTPUT_DIR`):** aparece logo abaixo das etapas exibindo a contagem e o tamanho total no disco compartilhado, a lista de arquivos individuais com botão **`Baixar`** e o botão **`Baixar tudo (.zip)`** gerado sob demanda em streaming.
 3. **Log de execução (streaming):**
-   * Enquanto o ticket está **`Rodando`** (Figura 23), novas linhas chegam automaticamente a cada poucos segundos sem recarregar a página.
+   * Enquanto o ticket está **`Rodando`** (Figura 24), novas linhas chegam automaticamente a cada poucos segundos sem recarregar a página.
    * **`Seguir o final`** (marcado por padrão): mantém a rolagem presa na última linha recebida.
    * **`Pausar`** / retomar: congela a atualização momentaneamente para ler um trecho específico com calma.
    * **`Baixar log`**: faz o download imediato do arquivo `ticket_<id>.log` completo.
    * Se o script produzir muito texto além do limite gravado no banco, o quadro exibe um aviso amarelo informando que o log foi truncado na tela e que o arquivo integral permanece salvo no servidor do agente.
 4. **Respostas, Resumo, Comando executado, Reexecuções e Registro:** abaixo do log ficam a tabela de respostas enviadas (com sigilosos mascarados como `****`), o detalhe técnico (código de retorno, agente, PID, duração), o comando lógico montado com botão **`Copiar`** e o histórico de auditoria.
 
-#### 4.3 Cancelando um ticket (Figuras 25 e 26)
+#### 4.3 Cancelando um ticket (Figuras 26 e 27)
 1. Abra o detalhe de um ticket que esteja **`Esperando`** ou **`Rodando`**.
 2. No canto superior direito, clique no botão **`Cancelar este pedido`**.
-3. Na janela de confirmação (Figura 25), leia o efeito:
+3. Na janela de confirmação (Figura 26), leia o efeito:
    * Se ainda estiver **`Esperando`**: cancela imediatamente antes de começar.
    * Se já estiver **`Rodando`**: envia o pedido ao agente, que interrompe a execução em alguns segundos.
 4. Clique em **`Sim, cancelar`**.
 
-#### 4.4 Rodando novamente com as mesmas respostas — Reexecução (Figuras 27 e 28)
+#### 4.4 Rodando novamente com as mesmas respostas — Reexecução (Figuras 28 e 29)
 1. Abra o detalhe de um ticket já finalizado (`Deu certo`, `Deu erro` ou `Cancelado`).
 2. No canto superior direito, clique em **`Rodar de novo com as mesmas respostas`**.
-3. Na janela de confirmação (Figura 27), clique em **`Sim, rodar de novo`**.
-   * *Se o script não tiver parâmetros sigilosos nem alterações incompatíveis no cadastro:* um **novo ticket** é criado na hora (Figura 28), preservando intacto o ticket original e registrando o vínculo na seção **`Reexecuções`** (`Ticket original` ↔ `Reexecuções deste ticket`).
+3. Na janela de confirmação (Figura 28), clique em **`Sim, rodar de novo`**.
+   * *Se o script não tiver parâmetros sigilosos nem alterações incompatíveis no cadastro:* um **novo ticket** é criado na hora (Figura 29), preservando intacto o ticket original e registrando o vínculo na seção **`Reexecuções`** (`Ticket original` ↔ `Reexecuções deste ticket`).
    * *Se houver parâmetro sigiloso:* o SSS abre o formulário já preenchido com as respostas anteriores para você redigitar apenas os campos sigilosos e confirmar.
 
 ### O que esperar na tela
-* Em tickets que terminam com erro (Figura 24), o quadro superior explica em português simples o motivo (por exemplo, código de saída diferente de zero, tempo máximo excedido ou arquivo não encontrado) e orienta o próximo passo, destacando o log logo abaixo.
-* Após pedir o cancelamento (Figura 26), o quadro indica que o cancelamento foi solicitado e, assim que o agente encerra o processo, a situação muda para **`Cancelado`**.
+* Em tickets que terminam com erro (Figura 25), o quadro superior explica em português simples o motivo (por exemplo, código de saída diferente de zero, tempo máximo excedido ou arquivo não encontrado) e orienta o próximo passo, destacando o log logo abaixo.
+* Após pedir o cancelamento (Figura 27), o quadro indica que o cancelamento foi solicitado e, assim que o agente encerra o processo, a situação muda para **`Cancelado`**.
 * Usuários do perfil **Consulta** veem todo o detalhe e o log normalmente, mas os botões de cancelamento e reexecução não aparecem na tela.
 
 ---
@@ -286,7 +286,7 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos, al
 
 ---
 
-### 5.1 Tela "Upload" — Explorador de Arquivos em Disco (`OPERAÇÃO → Upload`, Figuras 104 a 112)
+### 5.1 Tela "Upload" — Explorador de Arquivos em Disco (`OPERAÇÃO → Upload`, Figuras 105 a 113)
 
 * **Objetivo:** navegar, organizar subpastas, enviar arquivos grandes de forma atômica, baixar arquivos individuais ou pastas compactadas em `.zip` e excluir itens diretamente no disco do servidor, com controle de acesso em duas camadas e trilha completa de auditoria.
 * **Caminho no Menu:** **`OPERAÇÃO`** → **`Upload`**
@@ -319,24 +319,24 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos, al
 
 ---
 
-### 5.2 Tela "Saídas" — Baixando relatórios e pacotes ZIP (Figuras 85 a 87)
+### 5.2 Tela "Saídas" — Baixando relatórios e pacotes ZIP (Figuras 86 a 88)
 
 * **Objetivo:** localizar e baixar os arquivos gravados pelos scripts em `SSS_OUTPUT_DIR`, navegando diretamente no disco compartilhado (`[storage] output_base_dir`) por ambiente, script, data e ticket (retenção padrão de **730 dias / 2 anos**).
 * **Caminho no Menu:** **`OPERAÇÃO`** → **`Saídas`**
 * **Passo a Passo com Campos:**
-  1. Selecione o **`Ambiente`** na lista (Figura 85 — apenas ambientes autorizados ao perfil; mostra quantas saídas existem e a data da última). Caso o diretório base de saídas esteja temporariamente indisponível no servidor Web, a tela exibe um aviso claro sem erro 500.
+  1. Selecione o **`Ambiente`** na lista (Figura 86 — apenas ambientes autorizados ao perfil; mostra quantas saídas existem e a data da última). Caso o diretório base de saídas esteja temporariamente indisponível no servidor Web, a tela exibe um aviso claro sem erro 500.
   2. Selecione o **`Script`** (pastas históricas de scripts renomeados ou removidos exibem o próprio `<slug>` da pasta como fallback, mantendo a navegação sem erro).
   3. Selecione o **`Dia`** da execução.
-  4. Na lista de **`Tickets`** do dia (Figura 86), para cada ticket com arquivos gravados você tem duas ações:
+  4. Na lista de **`Tickets`** do dia (Figura 87), para cada ticket com arquivos gravados você tem duas ações:
      * **`Baixar zip`** — gera e transfere o `.zip` completo da saída do ticket **em streaming** direto do disco (sem arquivo temporário no banco ou RAM excessiva).
-     * **`Ver arquivos`** (ou clique no `#<id>`) — abre a listagem dos arquivos regulares e subpastas existentes em disco dentro da pasta do ticket (Figura 87), permitindo baixar um arquivo individual específico direto do disco via botão **`Baixar`**.
+     * **`Ver arquivos`** (ou clique no `#<id>`) — abre a listagem dos arquivos regulares e subpastas existentes em disco dentro da pasta do ticket (Figura 88), permitindo baixar um arquivo individual específico direto do disco via botão **`Baixar`**.
 * **O que esperar na tela:**
   * A barra de navegação (trilha no topo: `Saídas / AMBIENTE / script / DD/MM/AAAA`) permite voltar rapidamente a qualquer nível.
   * Todos os downloads de saída (`.zip` ou arquivo individual) ficam registrados na **Auditoria** (`OUTPUT_DOWNLOAD`: quem baixou, qual ticket e quando).
 
 ---
 
-### 5.3 Cadastro Administrativo — "Diretórios de Upload" (`ADMINISTRAÇÃO → Diretórios de Upload`, Figuras 89 a 93)
+### 5.3 Cadastro Administrativo — "Diretórios de Upload" (`ADMINISTRAÇÃO → Diretórios de Upload`, Figuras 90 a 94)
 
 * **Objetivo:** cadastrar e gerenciar os diretórios físicos disponibilizados para a tela `OPERAÇÃO → Upload` e injetados automaticamente no contexto de execução dos scripts (`SSS_UPLOAD_*`).
 * **Caminho no Menu:** **`ADMINISTRAÇÃO`** → **`Diretórios de Upload`** (exige permissão **`MANAGE_UPLOAD_DIRS`**, concedida por padrão ao perfil `ADMINISTRADOR`).
@@ -369,11 +369,11 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 
 ### Passo a Passo com Campos
 
-#### 6.1 Criando ou editando uma regra automática (Figuras 53 a 57)
-1. Em **`Regras de Agendamento`** (Figura 56), clique em **`Nova regra`** (ou **`Editar`** em uma regra existente).
-2. **Etapa 1 — Escolha o script (Figura 53):** busque e clique no script que a regra vai rodar.
-3. **Etapa 2 — Escolha o ambiente (Figura 54):** selecione o ambiente de execução (se houver só um liberado, a tela avança direto).
-4. **Etapa 3 — Defina a recorrência e os parâmetros (Figura 55):**
+#### 6.1 Criando ou editando uma regra automática (Figuras 54 a 58)
+1. Em **`Regras de Agendamento`** (Figura 57), clique em **`Nova regra`** (ou **`Editar`** em uma regra existente).
+2. **Etapa 1 — Escolha o script (Figura 54):** busque e clique no script que a regra vai rodar.
+3. **Etapa 2 — Escolha o ambiente (Figura 55):** selecione o ambiente de execução (se houver só um liberado, a tela avança direto).
+4. **Etapa 3 — Defina a recorrência e os parâmetros (Figura 56):**
    * **`Nome da regra`**: identificador descritivo da rotina (até 60 caracteres).
    * **`Tipo de recorrência`**: escolha entre:
      * **Execução única** (`ONCE`) — informe **`Data e hora da execução`**.
@@ -382,23 +382,23 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
      * **Mensal** (`MONTHLY`) — informe **`Dia do mês`** (1 a 31; se o mês não tiver o dia, executa no último dia do mês) e **`Horário`**.
      * **Expressão CRON** (`CRON`) — informe os 5 campos (`minuto hora dia_mês mês dia_semana`, ex.: `*/15 8-18 * * 1-5` para rodar a cada 15 min das 8h às 18h, de segunda a sexta; clique em **`Sintaxe suportada`** para ajuda rápida).
    * **`Prioridade`**: prioridade dos tickets gerados pela regra (`1` é a mais alta).
-   * **Prévia automática (`Próximas execuções`):** conforme você preenche a recorrência, o quadro calcula e lista automaticamente as próximas datas/horários previstos em texto legível, permitindo conferir antes de salvar (Figura 55).
+   * **Prévia automática (`Próximas execuções`):** conforme você preenche a recorrência, o quadro calcula e lista automaticamente as próximas datas/horários previstos em texto legível, permitindo conferir antes de salvar (Figura 56).
    * **Cartão `Parâmetros`:** preencha as respostas fixas do questionário que serão usadas em cada execução automática.
 5. Clique em **`Incluir regra`** (ou **`Salvar alterações`** na edição).
-6. **Pausar ou retomar uma regra (Figura 57):** na lista de regras, clique em **`Pausar`** (abre janela de confirmação antes de pausar) ou **`Ativar`** quando quiser reativá-la.
+6. **Pausar ou retomar uma regra (Figura 58):** na lista de regras, clique em **`Pausar`** (abre janela de confirmação antes de pausar) ou **`Ativar`** quando quiser reativá-la.
 
 > **Importante:** Uma regra de agendamento executa sempre com as **permissões do responsável atual**. Se outro usuário editar e salvar a regra, a tela exibe um aviso claro de que ela passará a usar as permissões de quem salvou.
 
-#### 6.2 Consultando a Agenda dos próximos 7 dias (Figuras 58 e 59)
+#### 6.2 Consultando a Agenda dos próximos 7 dias (Figuras 59 e 60)
 1. No menu **`OPERAÇÃO`**, clique em **`Agenda`**.
 2. Filtre por **`Ambiente`** ou **`Script`**, se necessário.
-3. A tela exibe todas as execuções previstas para os **próximos 7 dias**, organizadas cronologicamente com data/hora, regra, script e ambiente (Figura 58).
-4. Quando o horário programado chega, o agente gera automaticamente um ticket na fila — identificável na tela **`Tickets`** pelo selo **`agend.`** (Figura 59) e pela origem `Agendamento #<id>` no detalhe.
+3. A tela exibe todas as execuções previstas para os **próximos 7 dias**, organizadas cronologicamente com data/hora, regra, script e ambiente (Figura 59).
+4. Quando o horário programado chega, o agente gera automaticamente um ticket na fila — identificável na tela **`Tickets`** pelo selo **`agend.`** (Figura 60) e pela origem `Agendamento #<id>` no detalhe.
 
 ### O que esperar na tela
-* Na criação/edição (Figura 55), qualquer erro de horário, data de fim anterior ao início ou sintaxe CRON inválida aparece imediatamente no quadro **`Próximas execuções`** e ao salvar.
-* Regras pausadas (Figura 57) deixam de gerar novos tickets, mas permanecem visíveis no histórico e podem ser reativadas a qualquer momento sem perder o questionário preenchido.
-* Na **`Agenda`** (Figura 58), regras pausadas não aparecem como execuções futuras, dando uma visão fiel do que realmente vai rodar nos próximos 7 dias.
+* Na criação/edição (Figura 56), qualquer erro de horário, data de fim anterior ao início ou sintaxe CRON inválida aparece imediatamente no quadro **`Próximas execuções`** e ao salvar.
+* Regras pausadas (Figura 58) deixam de gerar novos tickets, mas permanecem visíveis no histórico e podem ser reativadas a qualquer momento sem perder o questionário preenchido.
+* Na **`Agenda`** (Figura 59), regras pausadas não aparecem como execuções futuras, dando uma visão fiel do que realmente vai rodar nos próximos 7 dias.
 
 ---
 

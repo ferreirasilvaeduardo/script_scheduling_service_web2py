@@ -2076,6 +2076,18 @@ async function fetchInfo(url) {
     }, BASE_URL + url);
 }
 
+function findDirByName(baseDir, targetName) {
+    if (!dfs.existsSync(baseDir)) return null;
+    for (const ent of dfs.readdirSync(baseDir, { withFileTypes: true })) {
+        if (!ent.isDirectory()) continue;
+        const full = path.join(baseDir, ent.name);
+        if (ent.name === targetName) return full;
+        const nested = findDirByName(full, targetName);
+        if (nested) return nested;
+    }
+    return null;
+}
+
 CTS['CT-28'] = async () => {
     begin('CT-28', 'Fase 3: Saídas em disco compartilhado — navegação e download em streaming');
     const sid = await diagScript('diag_gerar_saida', path.join(DIAG, 'gerar_saida.sh'),
@@ -2089,9 +2101,20 @@ CTS['CT-28'] = async () => {
         if ((t.includes('Deu certo') && t.includes('Baixar')) || t.includes('Deu erro')) break;
         await sleep(3000);
     }
-    check(`Ticket #${tid} (diag_gerar_saida) deu certo e a saída ficou disponível`, t.includes('Deu certo') && t.includes('Baixar'));
+    check(`Ticket #${tid} (diag_gerar_saida) deu certo e a saída ficou disponível`,
+        t.includes('Deu certo') && t.includes('Baixar') && t.includes('Baixar tudo (.zip)'));
+    const ticketOutDir = findDirByName(path.join(APP, 'var', 'outputs', 'gfpreprod', 'diag_gerar_saida'), `ticket_${tid}`);
+    check('Preservação física pós-execução no disco compartilhado (resumo.txt e detalhes/relatório de testes.csv)',
+        !!(ticketOutDir && dfs.existsSync(path.join(ticketOutDir, 'resumo.txt')) &&
+            dfs.existsSync(path.join(ticketOutDir, 'detalhes', 'relatório de testes.csv'))),
+        ticketOutDir || 'pasta nao encontrada');
     const fTicket = await fetchInfo(`/tickets/output_file/${tid}?name=${encodeURIComponent('resumo.txt')}`);
     check('Download individual direto do detalhe do ticket: 200', fTicket.status === 200 && fTicket.nosniff === 'nosniff', `${fTicket.status}`);
+    const zTicket = await fetchInfo(`/tickets/output/${tid}`);
+    check('Download .zip em streaming direto do detalhe do ticket (/tickets/output): 200 PK',
+        zTicket.status === 200 && zTicket.ct === 'application/zip' &&
+            zTicket.head[0] === 0x50 && zTicket.head[1] === 0x4b && zTicket.nosniff === 'nosniff',
+        `${zTicket.status} ${zTicket.len} bytes`);
     await login('op.prod');
     await go('/default/index');
     await expectTextCI('Item Saídas no menu do op.prod (Baixar Saídas)', 'Saídas');
@@ -2124,6 +2147,10 @@ CTS['CT-28'] = async () => {
         'zip completo', 'relatório de testes.csv');
     await snap('Auditoria dos downloads de saída', { full: true });
     check('Script de diagnóstico desativado ao final', await deactivateScript(sid));
+    const slugStatus = await go('/outputs/index?environment=GFPREPROD&script=diag_gerar_saida');
+    const slugTxt = await text();
+    check('Fallback <slug> após desativar script: navegação histórica acessível (200)',
+        slugStatus === 200 && slugTxt.includes('diag_gerar_saida') && slugTxt.includes(diaBr), `${slugStatus}`);
     note('Nenhum script do seed grava na pasta de saída: o diag_gerar_saida (scripts_ambiente/diagnostico) foi cadastrado pela tela, rodado e desativado no próprio caso.');
 };
 

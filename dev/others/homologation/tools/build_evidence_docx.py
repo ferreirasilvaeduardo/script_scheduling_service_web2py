@@ -1098,6 +1098,42 @@ RODADAS["20261213"] = dict(RODADAS["20261211"], **{
         u"encerramento (SSS_ADMIN_RESET=seed).",
     ],
 })
+
+RODADAS["20261214"] = dict(RODADAS["20261213"], **{
+    "commit": u"1e18779 + atualizacao do CT-28 no roteiro (pacote local 2612141015: "
+              u"Fase 3 — Saidas 100% em disco compartilhado, zero BLOB, 18 tabelas, "
+              u"output_base_dir=var/outputs, output_retention_days=730, streaming ZIP/arquivo, "
+              u"fallback <slug> para scripts renomeados/removidos e regeneracao completa das DDLs)",
+    "instalacao": u"DEV do servidor brtlvlty3067sl (CentOS 6), pacote 2612141015, prefixo fixo "
+                  u"tbsdev_ (recriacao limpa do banco + instalacao limpa via bin/sss-install.sh)",
+    "massa_propria": True,
+    "fase2": True,
+    "fase3": True,
+    "defeitos": [],
+    "observacoes": [
+        u"Homologacao completa do DEV no servidor brtlvlty3067sl (10.129.164.55) apos "
+        u"recriacao limpa dos esquemas Oracle (tbsdev_/tbsprd_, 18 tabelas, zero BLOB, "
+        u"13 funcionalidades RBAC) e instalacao limpa do pacote 2612141015 via "
+        u"bin/sss-install.sh (commit 1e18779). Marca %s." % STAMP,
+        u"A bateria completa aprovou 36/36 casos e 406/406 verificacoes na primeira passada "
+        u"(0 falhas, 114 figuras capturadas), validando ponta a ponta a Fase 3 no CT-28: "
+        u"preservacao fisica de resumo.txt e detalhes/relatorio de testes.csv em "
+        u"var/outputs/gfpreprod/diag_gerar_saida/AAAA/MM/DD/HH/MI/ticket_<id>/ apos o fim "
+        u"do ticket, download individual e .zip em streaming direto do detalhe "
+        u"(/tickets/output/<id>) e da tela Operacao -> Saidas (/outputs/index), nome UTF-8, "
+        u"auditoria OUTPUT_DOWNLOAD e fallback <slug> mantendo a pasta historica navegavel "
+        u"(HTTP 200) mesmo apos desativacao do script diag_gerar_saida.",
+        u"Configuracao validada no 3067: instance/common.ini com driver_mode=cx_oracle, "
+        u"work_dir_retention_days=365, shared_base_dir=var/shared, upload_max_size_mb=15360, "
+        u"output_base_dir=var/outputs e output_retention_days=730; instance/env.sh (0600) "
+        u"com Python 3.8.5 Sparta, Oracle Client 12.2 e locale en_US.utf8.",
+        u"Pasta scripts_ambiente/diagnostico/ mantida no DEV do 3067 (com #! de "
+        u"interp_py36.py apontando para /portaloptrib/TESHUVA/sparta/python3.8/bin/python3.8) "
+        u"e massa de 2 GB gerada em DEV/var/shared/homolog_massa/.",
+        u"O admin comecou na senha inicial do seed, trocou no CT-01 e voltou a ela no "
+        u"encerramento (SSS_ADMIN_RESET=seed), sem scripts diag_* ou SSS_ENTRADA_DIAG_* ativos.",
+    ],
+})
 # Massa propria do roteiro (decisao 3.a, depois do 11966d7): o seed so tem ADMINISTRADOR, OPERADOR e CONSULTA
 # (admin, op.prod e consulta); o caso PREPARO do capture_evidence.js cria ou reaproveita, pela tela, o perfil
 # HOMOLOG_RESTRITO e o usuario homolog.restrito. As rodadas com "massa_propria": True recebem estes textos por
@@ -1177,6 +1213,17 @@ if MASSA_PROPRIA:
     ADAPTACAO.update(ADAPTACAO_MASSA_PROPRIA)
 if RODADA.get("fase2"):
     ADAPTACAO.update(ADAPTACAO_FASE2)
+if RODADA.get("fase3"):
+    ADAPTACAO["CT-28"] = (
+        u"Saídas 100% em disco compartilhado (Fase 3 — zero BLOB): o diagnóstico "
+        u"diagnostico/gerar_saida.sh (diag_gerar_saida, só GFPREPROD) grava resumo.txt e "
+        u"detalhes/relatório de testes.csv em SSS_OUTPUT_DIR ([storage] output_base_dir = "
+        u"var/outputs, retenção 730 dias); os arquivos permanecem preservados em disco após "
+        u"o término do ticket, com download individual e .zip em streaming pelo detalhe do "
+        u"ticket (/tickets/output/<id>) e pela tela Saídas (/outputs/index), auditoria "
+        u"OUTPUT_DOWNLOAD e navegação histórica acessível pelo fallback <slug> mesmo após "
+        u"desativação do script."
+    )
 RESSALVA = RODADA["ressalva"]
 DEFEITOS = RODADA["defeitos"]
 OBSERVACOES = RODADA["observacoes"]

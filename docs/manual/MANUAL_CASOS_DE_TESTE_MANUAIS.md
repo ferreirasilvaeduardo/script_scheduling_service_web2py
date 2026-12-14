@@ -1,9 +1,9 @@
 # Manual de Casos de Teste Manuais — Roteiro Passo a Passo de Homologação em DEV
 
-**Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev` (Fases 1, 2 e 3)
+**Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev+2612141015` (Fases 1, 2 e 3)
 **Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (18 tabelas · 13 funcionalidades RBAC)
 **URL Base no Navegador (Google Chrome via túnel):** `http://127.0.0.1:18000/script_scheduling_service/`
-**Referência Oficial de Evidências:** `docs/homologation/SSS_Homologation_Evidence_2026-12-11.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-11.md` (**36 casos · 386/386 verificações OK · 113 figuras**)
+**Referência Oficial de Evidências:** `docs/homologation/SSS_Homologation_Evidence_2026-12-14.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-14.md` (**36 casos · 406/406 verificações OK · 114 figuras**)
 
 ---
 
@@ -85,7 +85,7 @@ Criar (ou reaproveitar e normalizar) exclusivamente pela interface web o perfil 
 ### 6. Ações de Limpeza / Rollback
 * **Não desfazer agora:** o perfil e o usuário permanecem ativos durante toda a rodada e serão finalizados no caso `ENCERRAMENTO` (o usuário `homolog.restrito` será desativado e o perfil `HOMOLOG_RESTRITO` permanecerá cadastrado para reaproveitamento em futuras rodadas).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
+### 7. Referência à Evidência Oficial (14/12/2026)
 * **Figura 1** (`PREPARO_1.png`) — Matriz do perfil restrito `HOMOLOG_RESTRITO` (aba Ambientes).
 * **Figura 2** (`PREPARO_2.png`) — Usuário de teste `homolog.restrito` cadastrado no perfil restrito.
 
@@ -140,7 +140,7 @@ Validar redirecionamento inicial para login, faixa de identificação do ambient
 ### 6. Ações de Limpeza / Rollback
 * O `admin` permanece com `<SENHA_NOVA_ADMIN>` durante o restante da rodada (a devolução para `<SENHA_INICIAL>` ocorre no caso `ENCERRAMENTO`).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
+### 7. Referência à Evidência Oficial (14/12/2026)
 * **Figura 3** (`CT-01_1.png`) — Tela de login.
 * **Figura 4** (`CT-01_2.png`) — Mensagem genérica após senha incorreta.
 * **Figura 5** (`CT-01_3.png`) — Tela `Minha senha` com a confirmação divergente.
@@ -174,7 +174,7 @@ Confirmar que o Painel Inicial (`/default/index`) e a barra de navegação se ad
 ### 6. Ações de Limpeza / Rollback
 * Nenhuma (caso somente leitura).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
+### 7. Referência à Evidência Oficial (14/12/2026)
 * **Figura 6** (`CT-02_1.png`) — Painel inicial do `admin`.
 * **Figura 7** (`CT-02_2.png`) — Painel inicial do `op.prod`.
 * **Figura 8** (`CT-02_3.png`) — Painel inicial do `homolog.restrito`.
@@ -209,7 +209,7 @@ Validar a tela de autodiagnóstico de permissões (`/default/permissions`), conf
 ### 6. Ações de Limpeza / Rollback
 * Nenhuma (caso somente leitura).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
+### 7. Referência à Evidência Oficial (14/12/2026)
 * **Figura 10** (`CT-03_1.png`) — Tela `O que eu posso fazer` (`homolog.restrito`).
 
 ---
@@ -247,7 +247,7 @@ Criar pela interface web 5 tickets reais de perfis e ambientes distintos (inclui
 ### 6. Ações de Limpeza / Rollback
 * Nenhuma: os 5 tickets permanecem no histórico como massa base e evidência para os testes seguintes.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
+### 7. Referência à Evidência Oficial (14/12/2026)
 * Sem figura própria (os tickets `#1` a `#5` criados aqui aparecem nas telas dos **CT-04** a **CT-09**, **CT-21** e **CT-23**).
 
 ---
@@ -284,7 +284,7 @@ Validar a visualização dos cartões de rotinas, a busca instantânea no navega
 ### 6. Ações de Limpeza / Rollback
 * Nenhuma (caso somente leitura).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
+### 7. Referência à Evidência Oficial (14/12/2026)
 * **Figura 11** (`CT-04_1.png`) — `Rodar um script` (`homolog.restrito`).
 * **Figura 12** (`CT-04_2.png`) — Histórico do `contar_linhas_arquivo`.
 
@@ -332,7 +332,7 @@ Validar o fluxo completo em 3 etapas de criação de ticket (script → ambiente
 ### 6. Ações de Limpeza / Rollback
 * Nenhuma (o ticket criado serve de referência para o `CT-31`).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
+### 7. Referência à Evidência Oficial (14/12/2026)
 * **Figura 13** (`CT-05_1.png`) — Etapa 1: escolha do script nos cartões.
 * **Figura 14** (`CT-05_2.png`) — Etapa 2: escolha do ambiente.
 * **Figura 15** (`CT-05_3.png`) — Etapa 3: questionário.
@@ -385,11 +385,12 @@ Validar a fila de tickets (`/tickets/index`), coluna `Situação` com nomes simp
 ### 6. Ações de Limpeza / Rollback
 * Mantenha o ticket longo rodando para iniciar imediatamente o `CT-07` (ou cancele-o ao terminar o `CT-07` se ainda estiver executando).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
+### 7. Referência à Evidência Oficial (14/12/2026)
 * **Figura 19** (`CT-06_1.png`) — Lista de tickets (`admin`).
 * **Figura 20** (`CT-06_2.png`) — Filtro pela situação `Rodando`.
-* **Figura 21** (`CT-06_3.png`) — Lista de tickets do `homolog.restrito` (só ambientes do perfil).
-* **Figura 22** (`CT-06_4.png`) — Lista do `consulta` com login alheio na URL (ignorado).
+* **Figura 21** (`CT-06_3.png`) — Lista de tickets com atualização automática ligada (`3 s`).
+* **Figura 22** (`CT-06_4.png`) — Lista de tickets do `homolog.restrito` (só ambientes do perfil).
+* **Figura 23** (`CT-06_5.png`) — Lista do `consulta` com login alheio na URL (ignorado).
 
 ---
 
@@ -427,9 +428,9 @@ Validar a tela de detalhe de ticket em execução e encerrado com erro, o resumo
 ### 6. Ações de Limpeza / Rollback
 * Se o ticket longo do `CT-06` ainda estiver rodando, cancele-o pelo botão **Cancelar este pedido** (ou aguarde concluir) antes do `CT-08`.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 23** (`CT-07_1.png`) — Detalhe do ticket rodando, com log.
-* **Figura 24** (`CT-07_2.png`) — Detalhe de ticket que deu erro.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 24** (`CT-07_1.png`) — Detalhe do ticket rodando, com log.
+* **Figura 25** (`CT-07_2.png`) — Detalhe de ticket que deu erro.
 
 ---
 
@@ -471,9 +472,9 @@ Validar o cancelamento de um ticket em execução (`Rodando`), o comportamento i
 ### 6. Ações de Limpeza / Rollback
 * Nenhuma (os dois tickets já encerram como `Cancelado`).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 25** (`CT-08_1.png`) — Confirmação de cancelamento.
-* **Figura 26** (`CT-08_2.png`) — Ticket após o pedido de cancelamento.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 26** (`CT-08_1.png`) — Confirmação de cancelamento.
+* **Figura 27** (`CT-08_2.png`) — Ticket após o pedido de cancelamento.
 
 ---
 
@@ -514,9 +515,9 @@ Validar a reexecução direta de um ticket concluído (`Rodar de novo com as mes
 ### 6. Ações de Limpeza / Rollback
 * **Obrigatório (Passo 5):** remover o vínculo temporário `termo_busca` do script `gerar_hash_arquivo`, deixando apenas `arq_origem` e `tipo_hash`.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 27** (`CT-09_1.png`) — Confirmação de reexecução.
-* **Figura 28** (`CT-09_2.png`) — Ticket criado por reexecução.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 28** (`CT-09_1.png`) — Confirmação de reexecução.
+* **Figura 29** (`CT-09_2.png`) — Ticket criado por reexecução.
 
 ---
 
@@ -547,10 +548,10 @@ Confirmar que um usuário do perfil `CONSULTA` visualiza tickets e logs dos seus
 ### 6. Ações de Limpeza / Rollback
 * Nenhuma (caso somente leitura).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 29** (`CT-10_1.png`) — Lista de tickets do `consulta`.
-* **Figura 30** (`CT-10_2.png`) — Detalhe sem ações para o `consulta`.
-* **Figura 31** (`CT-10_3.png`) — Página de acesso negado (`403`) no disparo.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 30** (`CT-10_1.png`) — Lista de tickets do `consulta`.
+* **Figura 31** (`CT-10_2.png`) — Detalhe sem ações para o `consulta`.
+* **Figura 32** (`CT-10_3.png`) — Página de acesso negado (`403`) no disparo.
 
 ---
 
@@ -598,12 +599,12 @@ Validar o ciclo CRUD completo de ambientes (`/admin_environments/`): validação
 ### 6. Ações de Limpeza / Rollback
 * Garanta que `GFPREPROD` voltou marcado como **Ambiente de produção** e **Ativo**, e que `HOMOLOG_<AAAAMMDD>_<HHMM>` foi deixado **Inativo**.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 32** (`CT-11_1.png`) — Lista de ambientes.
-* **Figura 33** (`CT-11_2.png`) — Identificador com espaços recusado.
-* **Figura 34** (`CT-11_3.png`) — Nome de ambiente repetido recusado.
-* **Figura 35** (`CT-11_4.png`) — Ambiente com a caixa `Ambiente de produção`.
-* **Figura 36** (`CT-11_5.png`) — Confirmação de desativação de ambiente.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 33** (`CT-11_1.png`) — Lista de ambientes.
+* **Figura 34** (`CT-11_2.png`) — Identificador com espaços recusado.
+* **Figura 35** (`CT-11_3.png`) — Nome de ambiente repetido recusado.
+* **Figura 36** (`CT-11_4.png`) — Ambiente com a caixa `Ambiente de produção`.
+* **Figura 37** (`CT-11_5.png`) — Confirmação de desativação de ambiente.
 
 ---
 
@@ -646,12 +647,12 @@ Validar a listagem dos perfis do seed em português (`ADMINISTRADOR`, `OPERADOR`
 ### 6. Ações de Limpeza / Rollback
 * Garanta que a revisão da matriz do `HOMOLOG_RESTRITO` foi **cancelada** (sem salvar) e que o perfil temporário `HOMOLOG_<AAAAMMDD>_P<HHMM>` foi **desativado**.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 37** (`CT-12_1.png`) — Lista de perfis.
-* **Figura 38** (`CT-12_2.png`) — Desativação de perfil com usuários afetados.
-* **Figura 39** (`CT-12_3.png`) — Matriz de permissões (aba Ambientes).
-* **Figura 40** (`CT-12_4.png`) — Revisão das alterações da matriz.
-* **Figura 41** (`CT-12_5.png`) — Perfil incluído: matriz aberta na hora.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 38** (`CT-12_1.png`) — Lista de perfis.
+* **Figura 39** (`CT-12_2.png`) — Desativação de perfil com usuários afetados.
+* **Figura 40** (`CT-12_3.png`) — Matriz de permissões (aba Ambientes).
+* **Figura 41** (`CT-12_4.png`) — Revisão das alterações da matriz.
+* **Figura 42** (`CT-12_5.png`) — Perfil incluído: matriz aberta na hora.
 
 ---
 
@@ -684,8 +685,8 @@ Validar o relatório de auditoria de acessos (`/admin_profiles/who_can`) nas vis
 ### 6. Ações de Limpeza / Rollback
 * Nenhuma (caso somente leitura).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 42** (`CT-13_1.png`) — `Quem pode o quê`: perfis que podem rodar `contar_linhas_arquivo`.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 43** (`CT-13_1.png`) — `Quem pode o quê`: perfis que podem rodar `contar_linhas_arquivo`.
 
 ---
 
@@ -732,9 +733,9 @@ Validar o bloqueio automático de conta após 5 falhas consecutivas de login, o 
 ### 6. Ações de Limpeza / Rollback
 * Garanta que `consulta` foi **desbloqueado** e testado no login, e que `op.prod` permanece **Ativo** com `<SENHA_INICIAL>`.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 43** (`CT-14_1.png`) — Lista de usuários.
-* **Figura 44** (`CT-14_2.png`) — Edição de usuário.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 44** (`CT-14_1.png`) — Lista de usuários.
+* **Figura 45** (`CT-14_2.png`) — Edição de usuário.
 
 ---
 
@@ -776,10 +777,10 @@ Validar a listagem do Dicionário de Parâmetros (`/admin_parameters/`), a cria�
 ### 6. Ações de Limpeza / Rollback
 * O parâmetro `documento_cliente_hml` fica cadastrado sem vínculo com scripts como evidência (será reutilizado no `CT-24` para validar que `Valor sigiloso` não volta atrás).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 45** (`CT-15_1.png`) — Lista de parâmetros.
-* **Figura 46** (`CT-15_2.png`) — Parâmetro sigiloso.
-* **Figura 47** (`CT-15_3.png`) — Parâmetro usado por script ativo (sem `Desativar`, com aviso).
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 46** (`CT-15_1.png`) — Lista de parâmetros.
+* **Figura 47** (`CT-15_2.png`) — Parâmetro sigiloso.
+* **Figura 48** (`CT-15_3.png`) — Parâmetro usado por script ativo (sem `Desativar`, com aviso).
 
 ---
 
@@ -828,12 +829,12 @@ Validar as regras de segurança de caminho de arquivo de script (`path_file` rel
 ### 6. Ações de Limpeza / Rollback
 * **Obrigatório (Passo 6):** restaurar **Arquivo do script** de `contar_linhas_arquivo` para `utilitarios/contar_linhas_arquivo.sh`.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 48** (`CT-16_1.png`) — Lista de scripts.
-* **Figura 49** (`CT-16_2.png`) — Edição de script com caminho completo.
-* **Figura 50** (`CT-16_3.png`) — Script salvo com a nota de conferência pelo agente.
-* **Figura 51** (`CT-16_4.png`) — Homologação por ambiente.
-* **Figura 52** (`CT-16_5.png`) — Vínculo de parâmetros.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 49** (`CT-16_1.png`) — Lista de scripts.
+* **Figura 50** (`CT-16_2.png`) — Edição de script com caminho completo.
+* **Figura 51** (`CT-16_3.png`) — Script salvo com a nota de conferência pelo agente.
+* **Figura 52** (`CT-16_4.png`) — Homologação por ambiente.
+* **Figura 53** (`CT-16_5.png`) — Vínculo de parâmetros.
 
 ---
 
@@ -878,12 +879,12 @@ Validar criação de regra de agendamento em etapas (script → ambiente → rec
 ### 6. Ações de Limpeza / Rollback
 * **Deixe a regra ATIVA** para o `CT-18` (ela será pausada definitivamente no `ENCERRAMENTO`).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 53** (`CT-17_1.png`) — Nova regra: escolha do script.
-* **Figura 54** (`CT-17_2.png`) — Nova regra: escolha do ambiente.
-* **Figura 55** (`CT-17_3.png`) — Edição de regra com prévia.
-* **Figura 56** (`CT-17_4.png`) — Lista de regras de agendamento.
-* **Figura 57** (`CT-17_5.png`) — Confirmação de pausa.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 54** (`CT-17_1.png`) — Nova regra: escolha do script.
+* **Figura 55** (`CT-17_2.png`) — Nova regra: escolha do ambiente.
+* **Figura 56** (`CT-17_3.png`) — Edição de regra com prévia.
+* **Figura 57** (`CT-17_4.png`) — Lista de regras de agendamento.
+* **Figura 58** (`CT-17_5.png`) — Confirmação de pausa.
 
 ---
 
@@ -917,9 +918,9 @@ Validar a tela **OPERAÇÃO** → **Agenda** (`/schedules/agenda`), o link da re
 ### 6. Ações de Limpeza / Rollback
 * Nenhuma agora (a regra permanece ativa até o `CT-24` / `CT-27` e é pausada no `ENCERRAMENTO`).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 58** (`CT-18_1.png`) — Agenda dos próximos 7 dias.
-* **Figura 59** (`CT-18_2.png`) — Ticket criado pela regra de agendamento (selo `agend.`).
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 59** (`CT-18_1.png`) — Agenda dos próximos 7 dias.
+* **Figura 60** (`CT-18_2.png`) — Ticket criado pela regra de agendamento (selo `agend.`).
 
 ---
 
@@ -953,11 +954,11 @@ Validar a tela **ADMINISTRAÇÃO** → **Auditoria** (`/audit/index`) separada d
 ### 6. Ações de Limpeza / Rollback
 * Nenhuma (caso somente leitura).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 60** (`CT-19_1.png`) — Trilha de auditoria.
-* **Figura 61** (`CT-19_2.png`) — Filtro por ação `TICKET_CANCEL`.
-* **Figura 62** (`CT-19_3.png`) — Período acima do limite.
-* **Figura 63** (`CT-19_4.png`) — Exportação registrada na trilha.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 61** (`CT-19_1.png`) — Trilha de auditoria.
+* **Figura 62** (`CT-19_2.png`) — Filtro por ação `TICKET_CANCEL`.
+* **Figura 63** (`CT-19_3.png`) — Período acima do limite.
+* **Figura 64** (`CT-19_4.png`) — Exportação registrada na trilha.
 
 ---
 
@@ -976,7 +977,7 @@ Validar a tela dedicada **OPERAÇÃO** → **Agentes** (`/audit/agents`), exibin
 ### 4. Procedimento Passo a Passo (Ações na Tela)
 1. Clique em **OPERAÇÃO** → **Agentes**.
 2. Confira se o item **Agentes** aparece destacado como ativo no menu e o título da página é `Agentes`.
-3. Inspecione as 5 linhas (`agente0001` = `GFPREPROD`, `agente0002` = `CLONE2`, `agente0003` = `CLONE1`, `agente0004` = `CLONE6`, `agente0005` = `CLONE7`), verificando saúde `OK`, hostname `brtlvlty3067sl`, versão `1.0.0-dev+2612111211`, heartbeat e pasta base `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/scripts_ambiente`.
+3. Inspecione as 5 linhas (`agente0001` = `GFPREPROD`, `agente0002` = `CLONE2`, `agente0003` = `CLONE1`, `agente0004` = `CLONE6`, `agente0005` = `CLONE7`), verificando saúde `OK`, hostname `brtlvlty3067sl`, versão `1.0.0-dev+2612141015`, heartbeat e pasta base `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/scripts_ambiente`.
 4. Leia a legenda de saúde/limiares e aguarde ~10 segundos na página sem recarregar, observando o texto de atualização automática.
 
 ### 5. Resultado Esperado (Critérios de Aceite)
@@ -987,8 +988,8 @@ Validar a tela dedicada **OPERAÇÃO** → **Agentes** (`/audit/agents`), exibin
 ### 6. Ações de Limpeza / Rollback
 * Nenhuma (caso somente leitura).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 64** (`CT-20_1.png`) — Painel de agentes.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 65** (`CT-20_1.png`) — Painel de agentes.
 
 ---
 
@@ -1030,8 +1031,8 @@ Garantir que a autorização RBAC é aplicada estritamente no servidor (não ape
 ### 6. Ações de Limpeza / Rollback
 * Nenhuma (caso somente leitura).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 65** (`CT-21_1.png`) — Erro `404` em ticket fora do escopo.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 66** (`CT-21_1.png`) — Erro `404` em ticket fora do escopo.
 
 ---
 
@@ -1061,11 +1062,11 @@ Validar a adaptação automática ao tema escuro (`prefers-color-scheme: dark`),
 ### 6. Ações de Limpeza / Rollback
 * Feche o modo responsivo / emulação no DevTools do Chrome.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 66** (`CT-22_1.png`) — Tema escuro (detalhe do ticket).
-* **Figura 67** (`CT-22_2.png`) — Tema escuro (histórico com gráfico).
-* **Figura 68** (`CT-22_3.png`) — Painel inicial em `360 px`.
-* **Figura 69** (`CT-22_4.png`) — `Rodar um script` em `360 px`.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 67** (`CT-22_1.png`) — Tema escuro (detalhe do ticket).
+* **Figura 68** (`CT-22_2.png`) — Tema escuro (histórico com gráfico).
+* **Figura 69** (`CT-22_3.png`) — Painel inicial em `360 px`.
+* **Figura 70** (`CT-22_4.png`) — `Rodar um script` em `360 px`.
 
 ---
 
@@ -1097,10 +1098,10 @@ Validar as colunas de registro (`CR-006`) exibidas no quadro **Registro** nas te
 ### 6. Ações de Limpeza / Rollback
 * Nenhuma (caso somente leitura).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 70** (`CT-23_1.png`) — Perfil nunca alterado (`CONSULTA`).
-* **Figura 71** (`CT-23_2.png`) — Ambiente alterado pela tela.
-* **Figura 72** (`CT-23_3.png`) — Quadro `Registro` no detalhe do ticket.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 71** (`CT-23_1.png`) — Perfil nunca alterado (`CONSULTA`).
+* **Figura 72** (`CT-23_2.png`) — Ambiente alterado pela tela.
+* **Figura 73** (`CT-23_3.png`) — Quadro `Registro` no detalhe do ticket.
 
 ---
 
@@ -1148,10 +1149,10 @@ Validar as proteções anti-ReDoS no Dicionário de Parâmetros, a irreversibili
 ### 6. Ações de Limpeza / Rollback
 * Garanta que a regra `HOMOLOG_<AAAAMMDD>_DIARIA_<HHMM>` foi **reativada** ao final do Passo 4 (necessária ativa para os testes de aviso do `CT-27`).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 73** (`CT-24_1.png`) — Regex recusada no Dicionário de Parâmetros.
-* **Figura 74** (`CT-24_2.png`) — Quadro `Registro` visto pelo perfil `consulta`.
-* **Figura 75** (`CT-24_3.png`) — Quadros de atenção da tela de agentes.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 74** (`CT-24_1.png`) — Regex recusada no Dicionário de Parâmetros.
+* **Figura 75** (`CT-24_2.png`) — Quadro `Registro` visto pelo perfil `consulta`.
+* **Figura 76** (`CT-24_3.png`) — Quadros de atenção da tela de agentes.
 
 ---
 
@@ -1195,9 +1196,9 @@ Validar que um usuário não administrador com `MANAGE_USERS` não pode atribuir
 ### 6. Ações de Limpeza / Rollback
 * **Obrigatório:** confirmar que `MANAGE_USERS` foi removida do perfil `OPERADOR` e que a senha de `op.prod` permanece como `<SENHA_INICIAL>`.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 76** (`CT-25_1.png`) — Redefinição de senha de administrador recusada.
-* **Figura 77** (`CT-25_2.png`) — Solicitante mascarado para o perfil `consulta`.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 77** (`CT-25_1.png`) — Redefinição de senha de administrador recusada.
+* **Figura 78** (`CT-25_2.png`) — Solicitante mascarado para o perfil `consulta`.
 
 ---
 
@@ -1236,9 +1237,9 @@ Validar que um perfil com `EXEC_SCRIPT` mas sem `VIEW_LOGS` continua vendo o ite
 ### 6. Ações de Limpeza / Rollback
 * **Obrigatórios:** (1) devolver `VIEW_LOGS` ao perfil `HOMOLOG_RESTRITO` e (2) restaurar a homologação de `limpar_linhas_vazias` nos 5 ambientes.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 78** (`CT-26_1.png`) — Menu de quem só dispara scripts.
-* **Figura 79** (`CT-26_2.png`) — Disparo direto nas perguntas (um ambiente só).
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 79** (`CT-26_1.png`) — Menu de quem só dispara scripts.
+* **Figura 80** (`CT-26_2.png`) — Disparo direto nas perguntas (um ambiente só).
 
 ---
 
@@ -1286,12 +1287,12 @@ Validar que um usuário com `CANCEL_TICKET` sem `VIEW_LOGS` não enxerga nem can
 ### 6. Ações de Limpeza / Rollback
 * **Obrigatórios:** (1) `VIEW_LOGS` devolvido ao `HOMOLOG_RESTRITO`, (2) regex de `caminho_arquivo` limpa, (3) `path_file` de `contar_linhas_arquivo` restaurado para `utilitarios/contar_linhas_arquivo.sh` e (4) ticket `#<id_fila>` cancelado.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 80** (`CT-27_1.png`) — Ticket de outra pessoa sem `Consultar Tickets`: `404`.
-* **Figura 81** (`CT-27_2.png`) — Próprio ticket cancelado sem `Consultar Tickets`.
-* **Figura 82** (`CT-27_3.png`) — Parâmetro usado por regra ativa: aviso no formulário.
-* **Figura 83** (`CT-27_4.png`) — Aviso ao salvar: regra que vai ser pausada.
-* **Figura 84** (`CT-27_5.png`) — Aviso ao trocar o arquivo do script: tickets na fila.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 81** (`CT-27_1.png`) — Ticket de outra pessoa sem `Consultar Tickets`: `404`.
+* **Figura 82** (`CT-27_2.png`) — Próprio ticket cancelado sem `Consultar Tickets`.
+* **Figura 83** (`CT-27_3.png`) — Parâmetro usado por regra ativa: aviso no formulário.
+* **Figura 84** (`CT-27_4.png`) — Aviso ao salvar: regra que vai ser pausada.
+* **Figura 85** (`CT-27_5.png`) — Aviso ao trocar o arquivo do script: tickets na fila.
 
 ---
 
@@ -1333,19 +1334,19 @@ Validar a gravação e preservação dos arquivos deixados pelo script em `SSS_O
    * Abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Editar** em `diag_gerar_saida` → clique em **Desativar** → confirme (confirmando que a pasta histórica em **Saídas** permanece navegável pelo `<slug>` mesmo após desativar/renomear o script).
 
 ### 5. Resultado Esperado (Critérios de Aceite)
-* Ticket de `diag_gerar_saida` termina em **`Deu certo`** com os arquivos de `SSS_OUTPUT_DIR` preservados diretamente no disco compartilhado e exibidos no quadro **Saída** do detalhe.
-* `op.prod` navega por `GFPREPROD → diag_gerar_saida → <hoje> → #<id>`, baixa o `.zip` válido gerado em streaming (`application/zip`, cabeçalho `PK`) e baixa o CSV com acento preservado (`UTF-8`).
+* Ticket de `diag_gerar_saida` termina em **`Deu certo`** com os arquivos de `SSS_OUTPUT_DIR` preservados diretamente no disco compartilhado e exibidos no quadro **Saída** do detalhe (incluindo download individual e `.zip` em streaming via `/tickets/output/<id>`).
+* `op.prod` navega por `GFPREPROD → diag_gerar_saida → <hoje> → #<id>`, baixa o `.zip` válido gerado em streaming (`application/zip`, cabeçalho `PK`) e baixa o CSV com acento preservado (`UTF-8`), permanecendo acessível pelo fallback `<slug>` mesmo após desativar `diag_gerar_saida`.
 * Arquivo inexistente/fora da pasta do ticket e ticket inexistente retornam **HTTP 404**; `consulta` recebe **HTTP 403**.
 * Auditoria registra os eventos **`Download de saída`** (`OUTPUT_DOWNLOAD`) para `op.prod`.
 
 ### 6. Ações de Limpeza / Rollback
 * **Obrigatório (Passo 4):** **desativar** o script `diag_gerar_saida` ao final do teste para não alterar a contagem dos 14 utilitários do catálogo.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 85** (`CT-28_1.png`) — `Saídas`: ambientes.
-* **Figura 86** (`CT-28_2.png`) — `Saídas`: tickets do dia.
-* **Figura 87** (`CT-28_3.png`) — `Saídas`: arquivos em disco compartilhado.
-* **Figura 88** (`CT-28_4.png`) — Auditoria dos downloads de saída.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 86** (`CT-28_1.png`) — `Saídas`: ambientes.
+* **Figura 87** (`CT-28_2.png`) — `Saídas`: tickets do dia.
+* **Figura 88** (`CT-28_3.png`) — `Saídas`: arquivos em disco compartilhado.
+* **Figura 89** (`CT-28_4.png`) — Auditoria dos downloads de saída.
 
 ---
 
@@ -1396,12 +1397,12 @@ Validar o CRUD administrativo **`ADMINISTRAÇÃO → Diretórios de Upload`** (`
 ### 6. Ações de Limpeza / Rollback
 * Desative o diretório temporário `HOMOLOG_CONFIRM_CRIACAO_AUTOMATICA_<AAAAMMDD>` e mantenha `CARGA_FISCAL` ativo para o `CT-33`.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 89** (`CT-29_1.png`) — Diretórios de Upload: lista inicial.
-* **Figura 90** (`CT-29_2.png`) — Diretórios de Upload: validação de campos e existência física.
-* **Figura 91** (`CT-29_3.png`) — Diretórios de Upload: confirmação de criação física no servidor (`confirm_create`).
-* **Figura 92** (`CT-29_4.png`) — Diretórios de Upload: `CARGA_FISCAL` cadastrado.
-* **Figura 93** (`CT-29_5.png`) — Diretórios de Upload: edição e quadro Registro.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 90** (`CT-29_1.png`) — Diretórios de Upload: lista inicial.
+* **Figura 91** (`CT-29_2.png`) — Diretórios de Upload: validação de campos e existência física.
+* **Figura 92** (`CT-29_3.png`) — Diretórios de Upload: confirmação de criação física no servidor (`confirm_create`).
+* **Figura 93** (`CT-29_4.png`) — Diretórios de Upload: `CARGA_FISCAL` cadastrado.
+* **Figura 94** (`CT-29_5.png`) — Diretórios de Upload: edição e quadro Registro.
 
 ---
 
@@ -1439,8 +1440,8 @@ Validar que, na Fase 2, `SSS_WORK_DIR` está unificado em `var/agente0001/works/
 ### 6. Ações de Limpeza / Rollback
 * **Obrigatório (Passo 6):** **desativar** o script `diag_pasta_trabalho` ao final do teste.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 94** (`CT-30_1.png`) — Log do ticket com `SSS_WORK_DIR` persistente (e `sss_context.env` `0600` preservado no disco).
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 95** (`CT-30_1.png`) — Log do ticket com `SSS_WORK_DIR` persistente (e `sss_context.env` `0600` preservado no disco).
 
 ---
 
@@ -1473,10 +1474,10 @@ Confirmar a exibição da pasta base (`scripts_ambiente`) no painel **Agentes**,
 ### 6. Ações de Limpeza / Rollback
 * **Obrigatório (Passo 4):** **desativar** o script `diag_nao_existe` ao final do teste.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 95** (`CT-31_1.png`) — Painel de agentes com a pasta base dos scripts.
-* **Figura 96** (`CT-31_2.png`) — Detalhe do ticket com o caminho executado.
-* **Figura 97** (`CT-31_3.png`) — Caminho relativo para arquivo ausente (`PRECHECK_FAILED`).
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 96** (`CT-31_1.png`) — Painel de agentes com a pasta base dos scripts.
+* **Figura 97** (`CT-31_2.png`) — Detalhe do ticket com o caminho executado.
+* **Figura 98** (`CT-31_3.png`) — Caminho relativo para arquivo ausente (`PRECHECK_FAILED`).
 
 ---
 
@@ -1525,13 +1526,13 @@ Validar os 4 nomes de interpretador do cadastro (`python3`, `python`, `bash`, `s
 ### 6. Ações de Limpeza / Rollback
 * **Obrigatório (Passo 6):** **desativar os 5 scripts temporários** (`diag_interp_py36`, `diag_interp_info`, `diag_interp_sem_shebang`, `diag_interp_env`, `diag_interp_shebang_ausente`) ao final.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 98** (`CT-32_1.png`) — Disparo com o interpretador informado (caminho completo).
-* **Figura 99** (`CT-32_2.png`) — Detalhe: `#!` do Python 3.8.5, nada digitado.
-* **Figura 100** (`CT-32_3.png`) — Detalhe: nome digitado que não existe (pulado, vale o cadastro).
-* **Figura 101** (`CT-32_4.png`) — Detalhe: o digitado vence o `#!` existente.
-* **Figura 102** (`CT-32_5.png`) — Detalhe: `#!` inexistente ignorado, vale o cadastro (`python3`).
-* **Figura 103** (`CT-32_6.png`) — Detalhe: digitado inexistente, vale o `#!`.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 99** (`CT-32_1.png`) — Disparo com o interpretador informado (caminho completo).
+* **Figura 100** (`CT-32_2.png`) — Detalhe: `#!` do Python 3.8.5, nada digitado.
+* **Figura 101** (`CT-32_3.png`) — Detalhe: nome digitado que não existe (pulado, vale o cadastro).
+* **Figura 102** (`CT-32_4.png`) — Detalhe: o digitado vence o `#!` existente.
+* **Figura 103** (`CT-32_5.png`) — Detalhe: `#!` inexistente ignorado, vale o cadastro (`python3`).
+* **Figura 104** (`CT-32_6.png`) — Detalhe: digitado inexistente, vale o `#!`.
 
 ---
 
@@ -1588,16 +1589,16 @@ Validar o ciclo completo do módulo **Upload** (`/upload/index`), 100% em disco 
 ### 6. Ações de Limpeza / Rollback
 * **Obrigatório (Passo 7):** **desativar** `diag_upload_dirs` ao final da bateria (o diretório `SSS_ENTRADA_DIAG_UPLOAD_DIRS` é desativado automaticamente junto).
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 104** (`CT-33_1.png`) — Upload: visão inicial do File Explorer (`CARGA_FISCAL`).
-* **Figura 105** (`CT-33_2.png`) — Upload: navegação em subpasta com Breadcrumb e Subir um nível.
-* **Figura 106** (`CT-33_3.png`) — Upload: arquivo listado na subpasta.
-* **Figura 107** (`CT-33_4.png`) — Upload: proteção contra sobrescrita acidental.
-* **Figura 108** (`CT-33_5.png`) — Upload: confirmação modal antes de substituir arquivo.
-* **Figura 109** (`CT-33_6.png`) — Upload: exclusão de link simbólico preservando o alvo.
-* **Figura 110** (`CT-33_7.png`) — Log do ticket lendo `SSS_UPLOAD_DIRS` e `SSS_UPLOAD_CARGA_FISCAL_DIR`.
-* **Figura 111** (`CT-33_8.png`) — Upload: confirmação modal de exclusão.
-* **Figura 112** (`CT-33_9.png`) — Auditoria dos envios do módulo Upload.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 105** (`CT-33_1.png`) — Upload: visão inicial do File Explorer (`CARGA_FISCAL`).
+* **Figura 106** (`CT-33_2.png`) — Upload: navegação em subpasta com Breadcrumb e Subir um nível.
+* **Figura 107** (`CT-33_3.png`) — Upload: arquivo listado na subpasta.
+* **Figura 108** (`CT-33_4.png`) — Upload: proteção contra sobrescrita acidental.
+* **Figura 109** (`CT-33_5.png`) — Upload: confirmação modal antes de substituir arquivo.
+* **Figura 110** (`CT-33_6.png`) — Upload: exclusão de link simbólico preservando o alvo.
+* **Figura 111** (`CT-33_7.png`) — Log do ticket lendo `SSS_UPLOAD_DIRS` e `SSS_UPLOAD_CARGA_FISCAL_DIR`.
+* **Figura 112** (`CT-33_8.png`) — Upload: confirmação modal de exclusão.
+* **Figura 113** (`CT-33_9.png`) — Auditoria dos envios do módulo Upload.
 
 ---
 
@@ -1639,8 +1640,8 @@ Deixar o ambiente DEV do servidor 3067 limpo, seguro e pronto para operação no
 ### 6. Ações de Limpeza / Rollback
 * Este caso **é** a etapa final de limpeza da rodada. Os registros `HOMOLOG_<AAAAMMDD>_*` (tickets, ambiente inativo, perfil temporário inativo, regras pausadas e trilha de auditoria) permanecem no banco como evidência auditável. Ao encerrar o dia, pode fechar o terminal do túnel SSH (`Ctrl+C`) na sua estação.
 
-### 7. Referência à Evidência Oficial (11/12/2026)
-* **Figura 113** (`ENCERRAMENTO_1.png`) — Regras da homologação pausadas ao final.
+### 7. Referência à Evidência Oficial (14/12/2026)
+* **Figura 114** (`ENCERRAMENTO_1.png`) — Regras da homologação pausadas ao final.
 
 ---
 
