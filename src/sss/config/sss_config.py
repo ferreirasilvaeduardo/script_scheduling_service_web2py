@@ -108,11 +108,14 @@ _NO_OUTPUT_LIMIT = (
 )
 IGNORED_KEYS.update(dict((("agent", key), _NO_OUTPUT_LIMIT)
                          for key in ("output_max_bytes", "output_max_files", "saida_max_bytes", "saida_max_arquivos")))
-# CR-032 (D4, D14): sempre do [app] name; o secrets.cfg e o unico da pasta de cima (instance/secrets.cfg).
+# CR-032 (D4): agent_id e work_dir sempre do [app] name; secrets.cfg unico da pasta acima;
+# Fase 4: CLOB de log removido do Oracle (max_log_size_bytes ignorada com aviso).
 _DERIVED_REASON = "derivada do [app] name desde o CR-032"
 IGNORED_KEYS.update({("agent", "agent_id"): _DERIVED_REASON, ("agent", "work_dir"): _DERIVED_REASON,
                      ("agent", "files_dir"): "a Pasta de Arquivos foi removida na Fase 2; use o modulo Upload",
-                     ("logging", "log_dir"): _DERIVED_REASON,
+                     ("logging", "max_log_size_bytes"): (
+                         "logs de execucao ficam 100% em disco compartilhado, sem limite de CLOB no banco (Fase 4)"
+                     ),
                      ("secrets", "secrets_file"): "o secrets.cfg e o unico de instance/ desde o CR-032"})
 IGNORED_KEYS.update({("agent", "claim_batch_size"): _REMOVED_REASON,
                      ("agent", "max_parallel_hard_limit"): _REMOVED_REASON,
@@ -264,17 +267,19 @@ SCHEMA = collections.OrderedDict([
         ("extra_path", FieldDef("str", required=False, default=None)),
     ])),
     ("storage", collections.OrderedDict([
-        # Fases 2 e 3: retencao das pastas works e outputs, diretorios base e limite de Upload.
+        # Fases 2, 3 e 4: retencao das pastas works, outputs e logs, diretorios base e limite de Upload.
         ("work_dir_retention_days", FieldDef("int", required=False, min_val=1, max_val=3650, default=365)),
         ("shared_base_dir", FieldDef("path", required=False, default="var/shared")),
         ("upload_max_size_mb", FieldDef("int", required=False, min_val=1, max_val=1048576, default=15360)),
         ("output_base_dir", FieldDef("path", required=False, default="var/outputs")),
         ("output_retention_days", FieldDef("int", required=False, min_val=1, max_val=3650, default=730)),
+        ("log_base_dir", FieldDef("path", required=False, default="var/logs")),
+        ("log_retention_days", FieldDef("int", required=False, min_val=1, max_val=3650, default=730)),
     ])),
     ("logging", collections.OrderedDict([
+        ("log_dir", FieldDef("path", required=False, default=None)),
         ("level", FieldDef("enum", required=False, allowed_values=("DEBUG", "INFO", "WARN", "ERROR"), default="INFO")),
         ("app_log_max_bytes", FieldDef("int", required=False, min_val=1024, max_val=1073741824, default=10485760)),
-        ("max_log_size_bytes", FieldDef("int", required=False, min_val=1024, max_val=67108864, default=5242880)),
         ("max_local_log_size_bytes", FieldDef("int", required=False, min_val=1024, max_val=10737418240, default=52428800)),
     ])),
     ("web", collections.OrderedDict([
@@ -346,12 +351,13 @@ AgentConfig.__new__.__defaults__ = (False, "0027", None)
 class StorageConfig(_ItemAccessMixin, collections.namedtuple("StorageConfig", [
     "work_dir_retention_days", "shared_base_dir", "upload_max_size_mb",
     "output_base_dir", "output_retention_days",
+    "log_base_dir", "log_retention_days",
 ])):
     __slots__ = ()
 
 
 class LoggingConfig(_ItemAccessMixin, collections.namedtuple("LoggingConfig", [
-    "log_dir", "level", "app_log_max_bytes", "max_log_size_bytes", "max_local_log_size_bytes"
+    "log_dir", "level", "app_log_max_bytes", "max_local_log_size_bytes"
 ])):
     __slots__ = ()
 
@@ -545,18 +551,22 @@ LEGACY_DIR_NAMES = collections.OrderedDict([
 
 
 def default_storage_config() -> StorageConfig:
-    """Configuracao padrao da secao [storage] (Fases 2 e 3)."""
+    """Configuracao padrao da secao [storage] (Fases 2, 3 e 4)."""
     return StorageConfig(
         365,
         os.path.normpath(os.path.join(APP_DIR, "var", "shared")),
         15360,
         os.path.normpath(os.path.join(APP_DIR, "var", "outputs")),
         730,
+        os.path.normpath(os.path.join(APP_DIR, "var", "logs")),
+        730,
     )
 
 
 StorageConfig.__new__.__defaults__ = (
     os.path.normpath(os.path.join(APP_DIR, "var", "outputs")),
+    730,
+    os.path.normpath(os.path.join(APP_DIR, "var", "logs")),
     730,
 )
 Config.__new__.__defaults__ = (default_storage_config(),)
@@ -573,6 +583,14 @@ def resolve_shared_base_dir(value: Optional[str]) -> str:
 def resolve_output_base_dir(value: Optional[str]) -> str:
     """Resolve [storage] output_base_dir: relativo a raiz APP_DIR quando nao absoluto."""
     raw = (value or "var/outputs").strip()
+    if os.path.isabs(raw):
+        return os.path.normpath(raw)
+    return os.path.normpath(os.path.join(APP_DIR, raw))
+
+
+def resolve_log_base_dir(value: Optional[str]) -> str:
+    """Resolve [storage] log_base_dir e [logging] log_dir: relativo a APP_DIR quando nao absoluto."""
+    raw = (value or "var/logs").strip()
     if os.path.isabs(raw):
         return os.path.normpath(raw)
     return os.path.normpath(os.path.join(APP_DIR, raw))
@@ -766,9 +784,9 @@ def load(ini_path: str) -> "Config":
         raise ConfigError(section="app", key="name",
                           reason="O name (%s) deve ser o nome da pasta instance/%s/ (CR-028)"
                                  % (app_name, os.path.basename(folder)))
-    # CR-032 (D4): agent_id, work_dir e log_dir sempre do nome.
+    # CR-032 (D4) + Fase 4: agent_id e work_dir saem do [app] name;
+    # log_dir segue [logging] log_dir se preenchido ou [storage] log_base_dir (padrao var/logs).
     base = os.path.join(VAR_DIR, app_name)
-    data_sections["logging"]["log_dir"] = os.path.join(base, "logs")
     data_sections["agent"]["agent_id"] = app_name if role == "agent" else None
     data_sections["agent"]["work_dir"] = os.path.join(base, "works") if role == "agent" else None
     data_sections["storage"]["shared_base_dir"] = resolve_shared_base_dir(
@@ -776,6 +794,15 @@ def load(ini_path: str) -> "Config":
     )
     data_sections["storage"]["output_base_dir"] = resolve_output_base_dir(
         data_sections["storage"]["output_base_dir"]
+    )
+    data_sections["storage"]["log_base_dir"] = resolve_log_base_dir(
+        data_sections["storage"]["log_base_dir"]
+    )
+    explicit_log_dir = data_sections["logging"].get("log_dir")
+    data_sections["logging"]["log_dir"] = (
+        resolve_log_base_dir(explicit_log_dir)
+        if explicit_log_dir
+        else data_sections["storage"]["log_base_dir"]
     )
     if role != "web" and ("agent", "output_dir") not in present:
         data_sections["agent"]["output_dir"] = data_sections["storage"]["output_base_dir"]
@@ -1208,22 +1235,49 @@ def config_path(config: "Optional[str]" = None, name: "Optional[str]" = None) ->
     raise missing_process_error()
 
 
-def _raw_log_dir(ini_path):
-    """var/<name>/logs pelo [app] name lido sem validacao (CR-032, D4), so para registrar o CRITICAL de uma
-    configuracao invalida."""
+def _raw_instance_name(ini_path):
+    """[app] name lido sem validacao para isolar o CRITICAL de subida por instancia."""
     try:
         cp = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";", "#"))
         with open(ini_path, "r", encoding="utf-8") as f:
             cp.read_file(f)
         name = cp.get("app", "name", fallback="").strip()
-        return os.path.join(VAR_DIR, name, "logs") if _RE_PROCESS_NAME.match(name) else None
+        return name if _RE_PROCESS_NAME.match(name) else None
     except (OSError, ValueError, configparser.Error):
         return None
 
 
-def _abort(log_name, exc, log_dir):
+def _raw_log_dir(ini_path):
+    """[logging] log_dir ou [storage] log_base_dir (config.ini -> common.ini -> var/logs) sem validacao."""
+    try:
+        cp = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";", "#"))
+        with open(ini_path, "r", encoding="utf-8") as f:
+            cp.read_file(f)
+        explicit = cp.get("logging", "log_dir", fallback="").strip()
+        if explicit:
+            return resolve_log_base_dir(explicit)
+        base = cp.get("storage", "log_base_dir", fallback="").strip()
+        if base:
+            return resolve_log_base_dir(base)
+        common_file = common_path_for(ini_path)
+        if os.path.isfile(common_file):
+            common_cp = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";", "#"))
+            with open(common_file, "r", encoding="utf-8") as cf:
+                common_cp.read_file(cf)
+            c_base = common_cp.get("storage", "log_base_dir", fallback="").strip()
+            if c_base:
+                return resolve_log_base_dir(c_base)
+        return resolve_log_base_dir("var/logs")
+    except (OSError, ValueError, configparser.Error):
+        return None
+
+
+def _abort(log_name, exc, log_dir, instance_name=None):
     from sss.config import sss_logging
-    sss_logging.log_initial_critical(log_name, "Subida abortada: configuracao invalida: %s" % exc, log_dir)
+    sss_logging.log_initial_critical(
+        log_name, "Subida abortada: configuracao invalida: %s" % exc, log_dir,
+        instance_name=instance_name,
+    )
 
 
 def get_config(log_name=None, path=None):
@@ -1243,7 +1297,7 @@ def get_config(log_name=None, path=None):
             _CONFIG_CACHE = load(path)
         except ConfigError as exc:
             if log_name:
-                _abort(log_name, exc, _raw_log_dir(path))
+                _abort(log_name, exc, _raw_log_dir(path), instance_name=_raw_instance_name(path))
             raise
     return _CONFIG_CACHE
 
@@ -1270,7 +1324,7 @@ def get_secrets(log_name=None, role="web"):
             _SECRETS_CACHE = load_secrets(cfg.secrets.secrets_file, cfg=cfg, role=role)
         except ConfigError as exc:
             if log_name:
-                _abort(log_name, exc, cfg.logging.log_dir)
+                _abort(log_name, exc, cfg.logging.log_dir, instance_name=cfg.app.name)
             raise
     return _SECRETS_CACHE
 

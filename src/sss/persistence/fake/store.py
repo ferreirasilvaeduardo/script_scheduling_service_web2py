@@ -53,8 +53,6 @@ class FakeDataStore(object):
         self.control = collections.OrderedDict()
 
         self.seqs = collections.defaultdict(int)
-        # Simulacao do log_pump por ticket RUNNING do seed: {ticket_id: {...}} (protegido por lock_tickets).
-        self.log_simulated = {}
         # Agentes "vivos" do seed: o heartbeat acompanha o relogio a cada leitura (protegido por lock_agents).
         self.agents_hb_simulated = set()
 
@@ -164,7 +162,6 @@ class FakeDataStore(object):
                                     self.audit.clear()
                                     self.control.clear()
                                     self.seqs.clear()
-                                    self.log_simulated.clear()
                                     self.agents_hb_simulated.clear()
 
 

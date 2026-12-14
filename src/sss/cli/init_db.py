@@ -34,7 +34,8 @@ def _log_critical_config(msg, cfg=None):
     if logger.handlers or logging.getLogger().handlers:
         logger.critical(msg, extra={"agent": "-", "ticket": "-", "action": "CONFIG"})
     else:
-        sss_logging.log_initial_critical("sss_init_db", msg, log_dir)
+        inst = getattr(getattr(cfg, "app", None), "name", None) if cfg else None
+        sss_logging.log_initial_critical("sss_init_db", msg, log_dir, instance_name=inst)
 
 
 def _connect(cfg, user, password_value):

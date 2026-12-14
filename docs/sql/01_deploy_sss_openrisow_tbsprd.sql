@@ -250,9 +250,6 @@ CREATE TABLE openrisow.tbsprd_tickets (
     parent_ticket_id NUMBER(10),
     schedule_id NUMBER(10),
     submitted_params CLOB NOT NULL,
-    log_output CLOB,
-    log_offset_chars NUMBER(20) DEFAULT 0 NOT NULL,
-    log_truncated CHAR(1) DEFAULT 'N' NOT NULL,
     return_code NUMBER(6),
     scheduled_at DATE DEFAULT SYSDATE NOT NULL,
     started_at DATE,
@@ -263,7 +260,7 @@ CREATE TABLE openrisow.tbsprd_tickets (
     updated_at DATE,
     updated_by VARCHAR2(40 CHAR)
 )
-LOB (submitted_params, log_output) STORE AS SECUREFILE (CACHE);
+LOB (submitted_params) STORE AS SECUREFILE (CACHE);
 
 CREATE TABLE openrisow.tbsprd_ticket_answer (
     id NUMBER(10) NOT NULL,
@@ -480,11 +477,7 @@ ALTER TABLE openrisow.tbsprd_tickets ADD CONSTRAINT ck_tbsprd_tck_prio CHECK (pr
 
 ALTER TABLE openrisow.tbsprd_tickets ADD CONSTRAINT ck_tbsprd_tck_cancreq CHECK (cancel_requested IN ('Y','N'));
 
-ALTER TABLE openrisow.tbsprd_tickets ADD CONSTRAINT ck_tbsprd_tck_logtr CHECK (log_truncated IN ('Y','N'));
-
-ALTER TABLE openrisow.tbsprd_tickets ADD CONSTRAINT ck_tbsprd_tck_logoff CHECK (log_offset_chars >= 0);
-
-ALTER TABLE openrisow.tbsprd_tickets ADD CONSTRAINT ck_tbsprd_tck_reason CHECK (status_reason IS NULL OR status_reason IN ('EXIT_OK','EXIT_ERROR','KILLED_SIGNAL','TIMEOUT','NODE_OFFLINE','ORPHAN_PROCESS','FENCED','PRECHECK_FAILED','SPAWN_ERROR','LOG_LIMIT','SHUTDOWN','CANCEL_USER'));
+ALTER TABLE openrisow.tbsprd_tickets ADD CONSTRAINT ck_tbsprd_tck_reason CHECK (status_reason IS NULL OR status_reason IN ('EXIT_OK','EXIT_ERROR','KILLED_SIGNAL','TIMEOUT','NODE_OFFLINE','ORPHAN_PROCESS','FENCED','PRECHECK_FAILED','SPAWN_ERROR','SHUTDOWN','CANCEL_USER'));
 
 ALTER TABLE openrisow.tbsprd_tickets ADD CONSTRAINT ck_tbsprd_tck_upd CHECK ((updated_at IS NULL AND updated_by IS NULL) OR (updated_at IS NOT NULL AND updated_by IS NOT NULL));
 
@@ -1164,9 +1157,6 @@ COMMENT ON COLUMN openrisow.tbsprd_tickets.status_reason IS 'Codigo tecnico do m
 COMMENT ON COLUMN openrisow.tbsprd_tickets.parent_ticket_id IS 'Identificador do ticket pai em caso de reexecucao';
 COMMENT ON COLUMN openrisow.tbsprd_tickets.schedule_id IS 'Identificador da regra de agendamento de origem (se houver)';
 COMMENT ON COLUMN openrisow.tbsprd_tickets.submitted_params IS 'Copia fiel dos parametros de entrada fornecidos na solicitacao (CLOB)';
-COMMENT ON COLUMN openrisow.tbsprd_tickets.log_output IS 'Saida completa de execucao capturada de stdout/stderr (CLOB)';
-COMMENT ON COLUMN openrisow.tbsprd_tickets.log_offset_chars IS 'Controle tecnico de caracteres confirmados gravados no log';
-COMMENT ON COLUMN openrisow.tbsprd_tickets.log_truncated IS 'Indicador se o log excedeu o limite maximo de tamanho (Y/N)';
 COMMENT ON COLUMN openrisow.tbsprd_tickets.return_code IS 'Codigo de retorno do script (0=sucesso; negativo para fim forcado pelo SSS)';
 COMMENT ON COLUMN openrisow.tbsprd_tickets.scheduled_at IS 'Data e hora agendadas para o processamento';
 COMMENT ON COLUMN openrisow.tbsprd_tickets.started_at IS 'Data e hora efetivas do inicio da execucao pelo agente';

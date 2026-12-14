@@ -112,7 +112,8 @@ def _log_critical(msg, cfg=None):
 
     # Se nao houver handlers configurados na hierarquia, envia para arquivo/stderr via sss_logging
     if not logger.handlers and not logging.getLogger().handlers:
-        sss_logging.log_initial_critical("sss_db_conn", msg, log_dir)
+        inst = getattr(getattr(cfg, "app", None), "name", None) if cfg else None
+        sss_logging.log_initial_critical("sss_db_conn", msg, log_dir, instance_name=inst)
 
 
 def _run_probe_subprocess(candidate, cfg, password_value, user=None):

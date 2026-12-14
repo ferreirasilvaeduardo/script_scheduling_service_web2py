@@ -380,8 +380,7 @@ class TestAgentsDashboard(_Base):
             # Script 3 (cleanup_tmp) e BASH no cadastro; o snapshot diz outra coisa e e ignorado (CR-008, R-15).
             self.store.tickets[tid] = {"id": tid, "status": status, "environment": "PRODUCAO", "script_id": 3,
                                       "scheduled_at": self.now + datetime.timedelta(seconds=seconds),
-                                      "submitted_params": json.dumps({"interpreter": "SH"}),
-                                      "log_output": object()}
+                                      "submitted_params": json.dumps({"interpreter": "SH"})}
 
     def test_fila_exige_um_agente_no_ambiente_e_ignora_futuro(self):
         # CR-026: o agente atende qualquer interpretador; so o ambiente conta (o quadro mostra o do cadastro).
@@ -414,7 +413,7 @@ class TestAgentsDashboard(_Base):
                                       "process_id": pid, "agent_id": "agt-host01",
                                       "started_at": self.now - datetime.timedelta(seconds=seconds),
                                       "created_at": self.now - datetime.timedelta(days=5),
-                                      "log_output": object(), "submitted_params": object()}
+                                      "submitted_params": object()}
         before = dict(self.store.audit)
         items = self.agents.running_without_pid(self.now, 2)
         self.assertEqual([t["id"] for t in items], [6, 1])

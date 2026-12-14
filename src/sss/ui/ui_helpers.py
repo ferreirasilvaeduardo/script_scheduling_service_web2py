@@ -46,7 +46,6 @@ _REASONS = {
     "FENCED": u"O agente perdeu a conexão com o banco e interrompeu a execução para evitar duplicidade.",
     "PRECHECK_FAILED": u"A pré-validação do script falhou antes da execução.",
     "SPAWN_ERROR": u"Não foi possível iniciar o processo do script.",
-    "LOG_LIMIT": u"A saída do script excedeu o limite de log e a execução foi encerrada.",
     "SHUTDOWN": u"O agente foi desligado durante a execução.",
     "CANCEL_USER": u"Execução cancelada por solicitação do usuário.",
 }
@@ -72,8 +71,6 @@ _EXPLANATIONS = {
                         u"não tem a pasta base), ou ele não está liberado.",
                         u"Avise o administrador com o número deste ticket."),
     "SPAWN_ERROR": (u"O servidor não conseguiu iniciar o script.", u"Avise o administrador com o número deste ticket."),
-    "LOG_LIMIT": (u"O script escreveu mensagens demais e foi parado, para não lotar o disco.",
-                  u"Avise o responsável pelo script."),
     "SHUTDOWN": (u"O servidor foi desligado enquanto o script rodava.", u"Tente de novo."),
     "CANCEL_USER": (u"A execução foi cancelada a pedido.", None),
 }
@@ -168,7 +165,7 @@ REASON_NAMES = {
     "TIMEOUT": u"Passou do tempo máximo", "NODE_OFFLINE": u"Servidor parou de responder",
     "ORPHAN_PROCESS": u"Servidor reiniciado", "FENCED": u"Servidor sem contato com o banco",
     "PRECHECK_FAILED": u"Arquivo não encontrado ou não liberado", "SPAWN_ERROR": u"Não conseguiu iniciar",
-    "LOG_LIMIT": u"Mensagens demais", "SHUTDOWN": u"Servidor desligado",
+    "SHUTDOWN": u"Servidor desligado",
 }
 
 # Series do grafico do historico na ordem fixa de empilhamento (de baixo para cima).

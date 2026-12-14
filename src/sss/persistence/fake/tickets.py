@@ -1,38 +1,12 @@
 # -*- coding: utf-8 -*-
 """Implementacao em memoria do repositorio de tickets (README §2.5, §5, §10)."""
 import copy
-import datetime
 
-from sss.core import masking
 from sss.persistence.repo_errors import RepoNotFound, RepoViolation
 from sss.persistence.fake.store import paginate
 from sss.persistence.contracts.repo_tickets import RepoTickets
 
-
-_STAGES_SIMULATED = 50
-_STAGE_SECRET = 3
-_STAGE_HTML = 5
-
-
-def _mask_like_log_pump(text, sensitive):
-    # README §8.10: segredos carregados e valores de parametros sensiveis antes de anexar ao CLOB.
-    local = masking.Masker()
-    for _code, value in sensitive:
-        local.register(value)
-    return masking.MASKER.mask(local.mask(text))
-
-
-def _stage_lines(n, when, sensitive):
-    rows = ["[%s] etapa %d/%d processada\n" % (when, n, _STAGES_SIMULATED)]
-    if n == _STAGE_SECRET:
-        for code, value in sensitive:
-            rows.append("[%s] conectando com %s=%s\n" % (when, code, value))
-    elif n == _STAGE_HTML:
-        rows.append("[%s] saida bruta do script: <script>alert(1)</script> <b>negrito</b>\n" % when)
-    return rows
-
-
-_COLUMNS_CLOB = ("submitted_params", "log_output")
+_COLUMNS_CLOB = ("submitted_params",)
 
 
 def _without(record, columns):
@@ -120,8 +94,6 @@ class RepoTicketsFake(RepoTickets):
                 "parent_ticket_id": parent_id,
                 "schedule_id": ticket.get("schedule_id"),
                 "submitted_params": ticket.get("submitted_params", "{}"),
-                "log_output": ticket.get("log_output", ""),
-                "log_truncated": ticket.get("log_truncated", "N"),
                 "return_code": ticket.get("return_code"),
                 "scheduled_at": sched,
                 "started_at": ticket.get("started_at"),
@@ -171,8 +143,7 @@ class RepoTicketsFake(RepoTickets):
         with self._store.lock_tickets:
             if id not in self._store.tickets:
                 raise RepoNotFound("Ticket ID %s nao encontrado" % id)
-            # O log so sai em fatias por log_ler (contrato RepoTickets.obter).
-            return _without(self._store.tickets[id], ("log_output",))
+            return copy.deepcopy(self._store.tickets[id])
 
     def list(self, filters=None, page=1, size=20, environment_scope=None):
         """Lista tickets com paginacao, filtros e escopo de ambientes."""
@@ -312,58 +283,3 @@ class RepoTicketsFake(RepoTickets):
 
                 auditar(u"sinalizado")
                 return "SINALIZADO"
-
-    def log_read(self, id, offset, max_chars):
-        """Leitura incremental de log por offset e tamanho maximo."""
-        with self._store.lock_tickets:
-            if id not in self._store.tickets:
-                raise RepoNotFound("Ticket ID %s nao encontrado" % id)
-
-            t = self._store.tickets[id]
-            yes = self._store.log_simulated.get(id)
-            if yes is not None and t.get("status") == "RUNNING":
-                self._simular_log(t, yes)
-            log_output = t.get("log_output") or ""
-
-            # Valor nao numerico propaga ValueError/TypeError, como o bind NUMBER no Oracle.
-            off = int(offset)
-            if off < 0:
-                off = 0
-
-            mc = int(max_chars)
-            if mc < 1:
-                mc = 65536
-
-            text = log_output[off:off + mc]
-            new_offset = off + len(text)
-            terminal = t.get("status") in ("SUCCESS", "FAILED", "CANCELLED")
-            truncated = t.get("log_truncated") == "Y"
-
-            return (text, new_offset, terminal, truncated)
-
-    def _simular_log(self, t, sim):
-        """Emula o log_pump e a finalizacao pelo agente em funcao do relogio injetavel (somente FAKE)."""
-        now = self._store.now()
-        elapsed = int((now - t["started_at"]).total_seconds())
-        target = min(_STAGES_SIMULATED, max(0, elapsed // sim["step_s"]))
-        cancel = t.get("cancel_requested") == "Y"
-        if target <= sim["issued"] and not cancel:
-            return
-        rows = []
-        for n in range(sim["issued"] + 1, target + 1):
-            when = t["started_at"] + datetime.timedelta(seconds=n * sim["step_s"])
-            rows.extend(_stage_lines(n, when, sim["sensitive_codes"]))
-        sim["issued"] = target
-        if cancel:
-            rows.append("[%s] processo encerrado por cancelamento (SIGTERM)\n" % now)
-            t.update(status="CANCELLED", status_reason="CANCEL_USER", return_code=-1)
-        elif target >= _STAGES_SIMULATED:
-            rows.append("[%s] Script concluido com retorno 0.\n" % now)
-            t.update(status="SUCCESS", status_reason="EXIT_OK", return_code=0)
-        if t["status"] != "RUNNING":
-            t["finished_at"] = now
-            # A finalizacao e do agente dono (README §8.7); o heartbeat e o log nao gravam updated_*.
-            self._store.stamp_update(t, "SYSTEM:%s" % t.get("agent_id"))
-            self._store.log_simulated.pop(t["id"], None)
-        t["heartbeat_at"] = now
-        t["log_output"] = (t.get("log_output") or "") + _mask_like_log_pump("".join(rows), sim["sensitive_codes"])

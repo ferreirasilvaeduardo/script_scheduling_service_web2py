@@ -209,8 +209,8 @@ class RepoSchedulerQueue(object):
                 return False, "TETO", None
             started = db_conn.output_variable(cur, db_conn.TIPO_DATE)
             cur.execute("UPDATE " + self._tck + " SET status = 'RUNNING', agent_id = :agent_id, "
-                        "started_at = SYSDATE, heartbeat_at = SYSDATE, log_output = EMPTY_CLOB(), "
-                        "log_offset_chars = 0, updated_at = SYSDATE, updated_by = :actor "
+                        "started_at = SYSDATE, heartbeat_at = SYSDATE, "
+                        "updated_at = SYSDATE, updated_by = :actor "
                         "WHERE id = :ticket_id AND status = 'PENDING' AND cancel_requested = 'N' "
                         "RETURNING started_at INTO :started_at",
                         agent_id=agent_id, actor=system_actor(agent_id), ticket_id=int(ticket_id),
@@ -241,7 +241,7 @@ class RepoSchedulerQueue(object):
             cur.execute("SELECT id, script_id, environment, requested_by, status, priority, cancel_requested, "
                         "agent_id, process_id, process_start, script_path, interpreter_path, interpreter_used, parent_ticket_id, "
                         "schedule_id, "
-                        "scheduled_at, started_at, created_at, log_offset_chars, submitted_params FROM " + self._tck +
+                        "scheduled_at, started_at, created_at, submitted_params FROM " + self._tck +
                         " WHERE id = :id",
                         id=int(ticket_id))
             r = cur.fetchone()
@@ -250,7 +250,7 @@ class RepoSchedulerQueue(object):
             names = ("id", "script_id", "environment", "requested_by", "status", "priority", "cancel_requested",
                      "agent_id", "process_id", "process_start", "script_path", "interpreter_path", "interpreter_used",
                      "parent_ticket_id", "schedule_id",
-                     "scheduled_at", "started_at", "created_at", "log_offset_chars", "submitted_params")
+                     "scheduled_at", "started_at", "created_at", "submitted_params")
             data = dict(zip(names, r))
             data["submitted_params"] = _read_lob(data["submitted_params"])
             for key in ("status", "cancel_requested"):
@@ -368,7 +368,7 @@ class RepoSchedulerQueue(object):
             cur = conn.cursor()
             try:
                 cur.execute("UPDATE " + self._tck + " SET status = 'PENDING', agent_id = NULL, started_at = NULL, "
-                            "heartbeat_at = NULL, log_output = NULL, log_offset_chars = 0, "
+                            "heartbeat_at = NULL, "
                             "updated_at = SYSDATE, updated_by = :actor WHERE id = :ticket_id AND status = 'RUNNING' "
                             "AND agent_id = :agent_id AND process_id IS NULL AND cancel_requested = 'N'",
                             actor=actor, ticket_id=int(ticket_id), agent_id=agent_id)

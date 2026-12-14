@@ -173,10 +173,13 @@ class TestConfig(unittest.TestCase):
             ("ORACLE_HOME", "TNS_ADMIN", "NLS_LANG", "LD_LIBRARY_PATH")
         )
 
-        # [logging]
-        self.assertEqual(cfg.logging.log_dir, os.path.join(sss_config.VAR_DIR, "agente0001", "logs"))
+        # [logging] (Fase 4: padrao vem de [storage] log_base_dir = var/logs)
+        expected_log_dir = os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "logs"))
+        self.assertEqual(cfg.logging.log_dir, expected_log_dir)
         self.assertEqual(cfg.logging.level, "INFO")
         self.assertEqual(cfg.logging.app_log_max_bytes, 10485760)
+        self.assertEqual(cfg.storage.log_base_dir, expected_log_dir)
+        self.assertEqual(cfg.storage.log_retention_days, 730)
 
         # [web]
         self.assertEqual(cfg.web.session_idle_timeout_s, 1800)
@@ -371,18 +374,22 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(sss_config.load(ini_99).web.login_max_attempts, 99)
 
     def _patch_var_dir(self, folder=None):
-        """var/ do processo na pasta temporaria: o log nunca vai para o var/ real do DEV (CR-032, D4)."""
-        patcher = mock.patch.object(sss_config, "VAR_DIR", folder or self.tmp_dir)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        """APP_DIR/VAR_DIR na pasta temporaria: o log nunca vai para o var/ real do DEV (CR-032/Fase 4)."""
+        base = folder or self.tmp_dir
+        p1 = mock.patch.object(sss_config, "APP_DIR", base)
+        p2 = mock.patch.object(sss_config, "VAR_DIR", os.path.join(base, "var"))
+        p1.start()
+        p2.start()
+        self.addCleanup(p2.stop)
+        self.addCleanup(p1.stop)
 
     def _get_with_ini(self, ini, log_name="sss_web"):
         sss_config.reset_config_cache()
         self.addCleanup(sss_config.reset_config_cache)
         return sss_config.get_config(log_name, path=ini)
 
-    def _read_app_log(self, log_dir, log_name):
-        """CR-005 D6: o CRITICAL inicial fica em log_dir/app/AAAA/MM/DD/HH/MI/<log_name>_<PID>.log."""
+    def _read_app_log(self, log_dir, log_name, instance_name="web0001"):
+        """Fase 4: CRITICAL inicial fica em log_dir/internal/app/<instancia>/AAAA/MM/DD/HH/MI/<log_name>_<PID>.log."""
         expected = "%s_%d.log" % (log_name, os.getpid())
         found = []
         for root, _dirs, files in os.walk(log_dir):
@@ -391,29 +398,28 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(len(found), 1, found)
         self.assertEqual(os.path.basename(found[0]), expected)
         parts = os.path.relpath(os.path.dirname(found[0]), log_dir).split(os.sep)
-        self.assertEqual(parts[:2], ["internal", "app"])  # CR-009
-        self.assertEqual(len(parts), 7)
+        self.assertEqual(parts[:3], ["internal", "app", instance_name])
+        self.assertEqual(len(parts), 8)
         self.assertEqual(stat.S_IMODE(os.stat(found[0]).st_mode), 0o640)
         with open(found[0], encoding="utf-8") as f:
             return f.read()
 
     def test_configuracao_invalida_gera_critical_no_log(self):
         """CR-003 P2: CRITICAL com secao, chave e motivo no log da aplicacao quando log_dir e utilizavel."""
-        # CR-032 (D4): o log_dir e var/<name>/logs; o VAR_DIR vai para a pasta temporaria.
         self._patch_var_dir()
-        log_dir = os.path.join(self.tmp_dir, "web0001", "logs")
+        log_dir = os.path.join(self.tmp_dir, "var", "logs")
         os.makedirs(log_dir)
         ini = self._copy_and_edit_ini(changes={"web": {"login_max_attempts": "100"}})
         with self.assertRaises(sss_config.ConfigError):
             self._get_with_ini(ini)
-        content = self._read_app_log(log_dir, "sss_web")
+        content = self._read_app_log(log_dir, "sss_web", instance_name="web0001")
         self.assertIn(" CRITICAL ", content)
         self.assertIn("login_max_attempts", content)
         self.assertIn("[action=INICIO]", content)
         # Falha repetida no mesmo minuto e processo (nova requisicao) vai para o mesmo arquivo.
         with self.assertRaises(sss_config.ConfigError):
             self._get_with_ini(ini)
-        self.assertEqual(self._read_app_log(log_dir, "sss_web").count(" CRITICAL "), 2)
+        self.assertEqual(self._read_app_log(log_dir, "sss_web", instance_name="web0001").count(" CRITICAL "), 2)
 
     def test_configuracao_invalida_sem_log_dir_vai_para_stderr(self):
         """CR-003 P2: sem log_dir utilizavel, o CRITICAL vai para o stderr no mesmo formato."""
@@ -428,7 +434,7 @@ class TestConfig(unittest.TestCase):
     def test_segredos_invalidos_geram_critical_sem_valor(self):
         """CR-003 P2: falha em secrets.cfg vira CRITICAL sem nenhum valor de segredo."""
         self._patch_var_dir()
-        log_dir = os.path.join(self.tmp_dir, "agente0001", "logs")
+        log_dir = os.path.join(self.tmp_dir, "var", "logs")
         os.makedirs(log_dir)
         # CR-032 (D14): o secrets.cfg compartilhado fica na pasta de cima da do config (<tmp>/secrets.cfg).
         path_sec, tokens = self._create_temp_secrets(mode=0o600)
@@ -447,7 +453,7 @@ class TestConfig(unittest.TestCase):
         finally:
             if os.path.exists(path_sec):
                 os.chmod(path_sec, 0o600)
-        content = self._read_app_log(log_dir, "sss_web")
+        content = self._read_app_log(log_dir, "sss_web", instance_name="agente0001")
         self.assertIn(" CRITICAL ", content)
         for value in tokens.values():
             self.assertNotIn(value, content)
@@ -747,7 +753,22 @@ class TestConfigCR007(unittest.TestCase):
         self.assertEqual(self._load().agent.log_dir_min_free_mb, 1024)
         self.assertEqual(self._load(agent={"log_dir_min_free_mb": "0"}).agent.log_dir_min_free_mb, 0)
         self._refusal("log_dir_min_free_mb", agent={"log_dir_min_free_mb": "-1"})
-        self._refusal("max_log_size_bytes", logging={"max_log_size_bytes": str(64 * 1024 * 1024 + 1)})
+        self._refusal("log_retention_days", storage={"log_retention_days": "0"})
+        self._refusal("log_retention_days", storage={"log_retention_days": "3651"})
+        sss_config.pending_warnings()
+        cfg_ign = self._load(logging={"max_log_size_bytes": "5242880"})
+        self.assertFalse(hasattr(cfg_ign.logging, "max_log_size_bytes"))
+        self.assertTrue(any("max_log_size_bytes ignorada" in w for w in sss_config.pending_warnings()))
+        # Precedencia de log_dir (Fase 4): [logging] log_dir > [storage] log_base_dir
+        cfg_st_log = self._load(storage={"log_base_dir": "/mnt/sss_shared/logs", "log_retention_days": "90"})
+        self.assertEqual(cfg_st_log.storage.log_base_dir, "/mnt/sss_shared/logs")
+        self.assertEqual(cfg_st_log.storage.log_retention_days, 90)
+        self.assertEqual(cfg_st_log.logging.log_dir, "/mnt/sss_shared/logs")
+        cfg_ovr_log = self._load(
+            storage={"log_base_dir": "/mnt/sss_shared/logs"},
+            logging={"log_dir": "/mnt/sss_local/override_logs"},
+        )
+        self.assertEqual(cfg_ovr_log.logging.log_dir, "/mnt/sss_local/override_logs")
         self.assertEqual(self._load(agent={"queue_aging_min": "0"}).agent.queue_aging_min, 60, "CR-032: fixo")
 
     def test_cr026_interpreters_ignorado_com_aviso(self):
@@ -786,8 +807,9 @@ class TestConfigCR007(unittest.TestCase):
         web = sss_config.load(self._ini_text("[app]\nsss_env = PROD\nname = web0001\n" + self._ORACLE +
                                              "[web]\nallowed_origins = https://x\n"))
         var = sss_config.VAR_DIR
+        shared_logs = os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "logs"))
         self.assertEqual((web.app.role, web.app.name, web.logging.log_dir, web.agent.agent_id),
-                         ("web", "web0001", os.path.join(var, "web0001", "logs"), None))
+                         ("web", "web0001", shared_logs, None))
         self.assertEqual(web.agent.heartbeat_interval_s, 10, "o web usa os padroes do agente (fila, saude)")
         agent = sss_config.load(self._ini_text(
             "[app]\nsss_env = PROD\nname = agente0001\n" + self._ORACLE +
@@ -795,7 +817,7 @@ class TestConfigCR007(unittest.TestCase):
         base = os.path.join(var, "agente0001")
         self.assertEqual((agent.app.role, agent.agent.agent_id, agent.agent.work_dir, agent.logging.log_dir,
                           agent.agent.script_base_dir, agent.agent.output_dir),
-                         ("agent", "agente0001", os.path.join(base, "works"), os.path.join(base, "logs"),
+                         ("agent", "agente0001", os.path.join(base, "works"), shared_logs,
                           sss_config.SCRIPTS_DIR, None),
                          "output_dir escrito vazio desliga a funcao")
         self.assertEqual(agent.secrets.secrets_file, os.path.join(self.tmp_dir, "secrets.cfg"))
@@ -1014,7 +1036,7 @@ class TestConfigCR007(unittest.TestCase):
                     ("agent", "python_isolated"): False, ("agent", "child_umask"): "0027",
                     ("agent", "extra_path"): None,
                     ("logging", "level"): "INFO", ("logging", "app_log_max_bytes"): 10485760,
-                    ("logging", "max_log_size_bytes"): 5242880,
+                    ("logging", "log_dir"): os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "logs")),
                     ("logging", "max_local_log_size_bytes"): 52428800,
                     ("web", "session_idle_timeout_s"): 1800, ("web", "login_max_attempts"): 5,
                     ("web", "login_lockout_s"): 900, ("web", "log_poll_interval_s"): 3,
@@ -1022,7 +1044,9 @@ class TestConfigCR007(unittest.TestCase):
                     ("storage", "shared_base_dir"): os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "shared")),
                     ("storage", "upload_max_size_mb"): 15360,
                     ("storage", "output_base_dir"): os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "outputs")),
-                    ("storage", "output_retention_days"): 730}
+                    ("storage", "output_retention_days"): 730,
+                    ("storage", "log_base_dir"): os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "logs")),
+                    ("storage", "log_retention_days"): 730}
         for (sec, key), value in expected.items():
             self.assertEqual(getattr(getattr(cfg, sec), key), value, key)
         # Os obrigatorios: name, oracle (user, dsn, owner; prefixo e fixo por ambiente), environments,

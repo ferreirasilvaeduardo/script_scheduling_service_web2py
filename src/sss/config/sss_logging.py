@@ -84,7 +84,8 @@ class AppLogRotatingHandler(logging.handlers.BaseRotatingHandler):
     """
 
     def __init__(self, log_dir, process_name, max_bytes,
-                 encoding="utf-8", pid=None, delay=False, default_agent="-"):
+                 encoding="utf-8", pid=None, delay=False, default_agent="-",
+                 instance_name=None):
         self.log_dir = log_dir
         self.process_name = process_name[:-4] if process_name.endswith(".log") else process_name
         self.max_bytes = max_bytes
@@ -92,11 +93,12 @@ class AppLogRotatingHandler(logging.handlers.BaseRotatingHandler):
         self.pid = pid if pid is not None else os.getpid()
         self.encoding = encoding
         self._delay = delay
+        self.instance_name = instance_name
         self._warnings = []
 
         now = datetime.datetime.now()
         path_initial = log_paths.next_app_log_path(
-            self.log_dir, self.process_name, self.pid, now
+            self.log_dir, self.process_name, self.pid, now, instance_name=self.instance_name
         )
         _ensure_directory(os.path.dirname(path_initial), self._warnings)
 
@@ -147,7 +149,7 @@ class AppLogRotatingHandler(logging.handlers.BaseRotatingHandler):
             self.stream = None
         now = datetime.datetime.now()
         new_path = log_paths.next_app_log_path(
-            self.log_dir, self.process_name, self.pid, now
+            self.log_dir, self.process_name, self.pid, now, instance_name=self.instance_name
         )
         self.baseFilename = os.path.abspath(new_path)
         if not self.delay:
@@ -181,6 +183,9 @@ def configure(log_name, cfg):
     default_agent = "-"
     if hasattr(cfg, "agent") and hasattr(cfg.agent, "agent_id") and cfg.agent.agent_id:
         default_agent = cfg.agent.agent_id
+    instance_name = None
+    if hasattr(cfg, "app") and hasattr(cfg.app, "name") and cfg.app.name:
+        instance_name = cfg.app.name
 
     handler = AppLogRotatingHandler(
         log_dir=log_dir,
@@ -188,6 +193,7 @@ def configure(log_name, cfg):
         max_bytes=cfg.logging.app_log_max_bytes,
         encoding="utf-8",
         default_agent=default_agent,
+        instance_name=instance_name,
     )
 
     handler.setFormatter(SSSFormatter(FMT_SSS))
@@ -222,12 +228,13 @@ _LOGGERS = {}
 _LOGGERS_LOCK = threading.Lock()
 
 
-def log_initial_critical(log_name, message, log_dir=None, stream=None):
+def log_initial_critical(log_name, message, log_dir=None, stream=None, instance_name=None):
     """CRITICAL de falha na subida, antes de haver configuracao valida (README §12.1).
 
-    Grava no log da aplicacao do minuto atual (log_dir/internal/app/AAAA/MM/DD/HH/MI/<log_name>_<PID>.log,
-    README §13) quando log_dir existe e aceita escrita; senao, no stderr, sempre no formato do
-    README §13. Retorna o destino usado ('arquivo' ou 'stderr').
+    Grava no log da aplicacao do minuto atual
+    (log_dir/internal/app/<instance_name>/AAAA/MM/DD/HH/MI/<log_name>_<PID>.log,
+    README §13; Fase 4) quando log_dir existe e aceita escrita; senao, no stderr, sempre no
+    formato do README §13. Retorna o destino usado ('arquivo' ou 'stderr').
     """
     handler = None
     destination = "stderr"
@@ -236,7 +243,9 @@ def log_initial_critical(log_name, message, log_dir=None, stream=None):
     if log_dir and os.path.isdir(log_dir) and os.access(log_dir, os.W_OK):
         name = log_name[:-4] if log_name.endswith(".log") else log_name
         # Sem sufixo _<n>: falhas repetidas no mesmo minuto e processo vao para o mesmo arquivo.
-        path = log_paths.app_log_path(log_dir, name, os.getpid(), datetime.datetime.now())
+        path = log_paths.app_log_path(
+            log_dir, name, os.getpid(), datetime.datetime.now(), instance_name=instance_name
+        )
         try:
             _ensure_directory(os.path.dirname(path), warnings_value)
             file_new = not os.path.exists(path)

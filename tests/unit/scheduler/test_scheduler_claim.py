@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """Testes do laco do agente (F8.3c; README §5.6, §8.1-§8.7, §8.10, §8.11; CR-007 R-02 a R-04, R-24, R-28;
-CR-008 R-01, R-02, R-07, R-08, R-09, R-11, R-25, E4).
+CR-008 R-01, R-02, R-07, R-08, R-09, R-11, R-25, E4; Fase 4: logs 100% em disco).
 
-Plataforma, executor, env_builder e log_pump reais em DEV (scripts /bin/sh numa arvore temporaria travada);
-banco em memoria com o contrato do RepoSchedulerQueue e do RepoSchedulerLog e falhas injetaveis por metodo. A
+Plataforma, executor e env_builder reais em DEV (scripts /bin/sh numa arvore temporaria travada);
+banco em memoria com o contrato do RepoSchedulerQueue e falhas injetaveis por metodo. A
 unica espera e a do harness (Event.wait), injetada no laco: o dublê de time.sleep falha se o laco o chamar.
 """
 from tests.support import _testenv  # noqa: F401
@@ -22,7 +22,7 @@ import unittest
 from unittest import mock
 
 from sss.scheduler import executor
-from sss.scheduler import log_pump
+from sss.core import masking
 from sss.platform import path_guard
 from sss.platform import os_platform
 from sss.core import rbac
@@ -43,10 +43,11 @@ _Agent = collections.namedtuple("_Agent", (
     "schedule_batch_size", "shutdown_mode", "shutdown_grace_s",
     "script_base_dir", "extra_path"))
 _Agent.__new__.__defaults__ = (None, 50, "TERMINATE", 30, None, None)
-_Log = collections.namedtuple("_Log", "log_dir max_log_size_bytes max_local_log_size_bytes")
+_Log = collections.namedtuple("_Log", "log_dir max_local_log_size_bytes")
 _Storage = collections.namedtuple(
     "_Storage",
-    "work_dir_retention_days shared_base_dir upload_max_size_mb output_base_dir output_retention_days",
+    "work_dir_retention_days shared_base_dir upload_max_size_mb "
+    "output_base_dir output_retention_days log_base_dir log_retention_days",
 )
 _Cfg = collections.namedtuple("_Cfg", "agent logging app oracle secrets storage")
 _App = collections.namedtuple("_App", "name")
@@ -129,7 +130,7 @@ class _Db(object):
             "id": self.seq, "script_id": sid, "environment": AMB, "requested_by": "ana", "status": "PENDING",
             "priority": 2, "cancel_requested": "N", "agent_id": None, "process_id": None, "process_start": None,
             "parent_ticket_id": None, "schedule_id": schedule_id, "scheduled_at": None, "started_at": None,
-            "created_at": None, "log_offset_chars": 0, "submitted_params": json.dumps(snap), "log": "",
+            "created_at": None, "submitted_params": json.dumps(snap),
             "status_reason": None, "return_code": None, "updated_by": None}
         return self.seq
 
@@ -169,7 +170,7 @@ class _Db(object):
             if t["status"] != "PENDING" or t["cancel_requested"] != "N":
                 return False, "PERDIDO", None
             t.update(status="RUNNING", agent_id=agent_id, started_at=datetime.datetime(2026, 10, 20, 14, 5),
-                     log="", log_offset_chars=0, updated_by="SYSTEM:%s" % agent_id)
+                     updated_by="SYSTEM:%s" % agent_id)
             self.max_running = max(self.max_running, sum(1 for x in self.tickets.values() if x["status"] == "RUNNING"))
             return True, None, t["started_at"]
 
@@ -204,7 +205,7 @@ class _Db(object):
         t = self.tickets[tid]
         if t["status"] == "RUNNING" and t["agent_id"] == agent_id and t["process_id"] is None:
             if t["cancel_requested"] == "N":
-                t.update(status="PENDING", agent_id=None, log="", log_offset_chars=0)
+                t.update(status="PENDING", agent_id=None)
                 return "DEVOLVIDO"
             t.update(status="CANCELLED", status_reason="CANCEL_USER", return_code=-1)
             return "CANCELADO"
@@ -258,25 +259,6 @@ class _Db(object):
 
     def stop_agent(self, conn, agent_id, hostname, pid, mode):
         self.stopped_flag = mode
-        return True
-
-    # -- contrato do RepoSchedulerLog
-
-    def supplementary_unit(self, conn):
-        return self.unit
-
-    def append_chunk(self, conn, tid, agent_id, offset, chunk):
-        self._fail("append_chunk")
-        t = self.tickets[tid]
-        if t["status"] != "RUNNING" or t["agent_id"] != agent_id:
-            return "OWNERSHIP_LOST"
-        if t["log_offset_chars"] != offset:
-            return "ALREADY_WRITTEN"
-        t["log"] += chunk
-        t["log_offset_chars"] += log_pump.clob_units(chunk, self.unit)
-        return "WRITTEN"
-
-    def mark_truncated(self, conn, tid, agent_id):
         return True
 
 
@@ -372,24 +354,38 @@ class _Base(unittest.TestCase):
                     cancel_poll_interval_s=0.05, orchestrator_interval_s=0.05, max_parallel_jobs=4,
                     log_dir_min_free_mb=1, script_timeout_s=60, env_passthrough=())
         local = changes.pop("max_local_log_size_bytes", 10 * 1024 * 1024)
-        db_cap = changes.pop("max_log_size_bytes", 5 * 1024 * 1024)
         retention = changes.pop("work_dir_retention_days", 365)
         out_retention = changes.pop("output_retention_days", 730)
+        log_retention = changes.pop("log_retention_days", 730)
         base.update(changes)
-        return _Cfg(_Agent(**base), _Log(self.logs, db_cap, local), _App(base["agent_id"]),
+        return _Cfg(_Agent(**base), _Log(self.logs, local), _App(base["agent_id"]),
                     _Oracle("db:1521/x", 30000, "OWN_X", "pfx_"), None,
-                    _Storage(retention, "var/shared", 15360, base.get("output_dir") or self.root, out_retention))
+                    _Storage(retention, "var/shared", 15360,
+                             base.get("output_dir") or self.root, out_retention, self.logs, log_retention))
 
     def start_agent(self, **changes):
         secrets_value = Secrets("SenhaOracle#1", None, {AMB: EnvironmentSecret("app_dev", ENV_PASSWORD)})
         plat = changes.pop("plat", None)
         with mock.patch.object(sl.os, "geteuid", return_value=FAKE_AGENT):
             self.ag = sl.Agent(cfg=self.cfg(**changes), secrets=secrets_value, plat=plat, connection=self.connection,
-                                repo=self.db, repo_log=self.db, hostname="host-t", pid=os.getpid(),
+                                repo=self.db, hostname="host-t", pid=os.getpid(),
                                 repo_schedules=_EmptyAgenda())
             self.ag.initialize()
         self.ag.prepare_loop(lambda s: self._wait_s.wait(min(s, 0.02)))
         return self.ag
+
+    def _read_disk_log(self, tid):
+        prefix = "ticket_%d" % tid
+        found = []
+        for current, _dirs, files in os.walk(self.logs):
+            for name in files:
+                if name.startswith(prefix + "_") and name.endswith(".log"):
+                    found.append(os.path.join(current, name))
+                elif name == prefix + ".log.parcial":
+                    found.append(os.path.join(current, name))
+        self.assertTrue(found, "log nao encontrado em disco para ticket %d" % tid)
+        with open(sorted(found)[0], "r", encoding="utf-8", errors="replace") as fh:
+            return fh.read()
 
     def run_loop(self, until, limit=15):
         with mock.patch.object(time, "sleep", side_effect=AssertionError("time.sleep dentro do laco")):
@@ -417,12 +413,17 @@ class TestExecution(_Base):
         self.run_loop(self.finished(tid))
         self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
         t = self.db.tickets[tid]
-        self.assertNotIn("vazou_os_environ", t["log"])
-        self.assertNotIn("sha256", t["log"], "CR-011: sem hash")
-        self.assertIn("inicio\n", t["log"])
-        self.assertIn("connection=****\n", t["log"], "a connect string inteira e segredo do ticket (README §8.10)")
-        self.assertNotIn(ENV_PASSWORD, t["log"])
-        self.assertIn("%d\n" % tid, t["log"])
+        raw_log = self._read_disk_log(tid)
+        snap = json.loads(t["submitted_params"])
+        masked_log = masking.ticket_masker(
+            snapshot=snap, extra_secrets=[ENV_PASSWORD, "SenhaOracle#1"]
+        ).mask(raw_log)
+        self.assertNotIn("vazou_os_environ", raw_log)
+        self.assertNotIn("sha256", raw_log, "CR-011: sem hash")
+        self.assertIn("inicio\n", raw_log)
+        self.assertIn("connection=****\n", masked_log, "a connect string inteira e segredo na leitura Web")
+        self.assertNotIn(ENV_PASSWORD, masked_log)
+        self.assertIn("%d\n" % tid, raw_log)
         self.assertIsNotNone(t["process_id"])
         self.assertEqual(t["updated_by"], "SYSTEM:agente_t")
         ticket_dir = os.path.join(self.work, "ticket_%d" % tid)
@@ -444,7 +445,7 @@ class TestExecution(_Base):
         self.start_agent()
         self.run_loop(self.finished(tid))
         self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
-        self.assertIn("%s|%s\n" % (real, link), self.db.tickets[tid]["log"])
+        self.assertIn("%s|%s\n" % (real, link), self._read_disk_log(tid))
 
     def test_cr023_relativo_junto_da_base_e_caminho_gravado(self):
         # CR-023: o relativo vira base/<relativo>; o real vai para script_path junto com o PID.
@@ -456,7 +457,7 @@ class TestExecution(_Base):
         self.start_agent(script_base_dir=self.db.base)
         self.run_loop(self.finished(tid))
         self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
-        self.assertIn("%s|\n" % real, self.db.tickets[tid]["log"])
+        self.assertIn("%s|\n" % real, self._read_disk_log(tid))
         self.assertEqual(self.db.tickets[tid]["script_path"], real)
 
     def test_cr027_ordem_digitado_shebang_cadastro(self):
@@ -480,10 +481,10 @@ class TestExecution(_Base):
         used = dict((tid, self.db.tickets[tid]["interpreter_used"]) for tid in tids)
         self.assertEqual(used, {typed_over_shebang: bash, by_shebang: "/bin/sh", typed: sh, registered: bash,
                                 ignored: sh, missing_typed: sh, legacy: sh})
-        self.assertIn("[SSS] interpretador usado: /bin/sh", self.db.tickets[by_shebang]["log"])
-        self.assertIn("[SSS] #! ignorado: /nao/existe/sh nao encontrado", self.db.tickets[ignored]["log"])
+        self.assertIn("[SSS] interpretador usado: /bin/sh", self._read_disk_log(by_shebang))
+        self.assertIn("[SSS] #! ignorado: /nao/existe/sh nao encontrado", self._read_disk_log(ignored))
         self.assertIn("[SSS] interpretador informado nao encontrado neste servidor: interpretador_que_nao_existe",
-                      self.db.tickets[missing_typed]["log"])
+                      self._read_disk_log(missing_typed))
 
     def test_cr027_nenhum_interpretador_existe(self):
         # Digitado, #! e cadastro inexistentes (o PATH do agente nao tem bash): INTERPRETER_NOT_FOUND.
@@ -496,7 +497,7 @@ class TestExecution(_Base):
         self.assertEqual(self.final(nome)[:2], ("FAILED", "PRECHECK_FAILED"))
         self.assertIn("INTERPRETER_NOT_FOUND", "\n".join(logs.output))
         # CR-027 (decisao A do 027b): as tentativas puladas vem antes da recusa, uma linha [SSS] cada.
-        log = self.db.tickets[nome]["log"]
+        log = self._read_disk_log(nome)
         first = log.index("[SSS] interpretador informado nao encontrado neste servidor: interpretador_que_nao_existe")
         second = log.index("[SSS] #! ignorado: /nao/existe/sh nao encontrado")
         self.assertLess(first, second)
@@ -533,7 +534,7 @@ class TestExecution(_Base):
         self.start_agent()
         self.run_loop(self.finished(tid))
         self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
-        log = self.db.tickets[tid]["log"]
+        log = self._read_disk_log(tid)
         self.assertIn("dirs=CARGA_FISCAL,TABELAS_NGIN\n", log)
         self.assertIn("c1=%s\n" % up1, log)
         self.assertIn("c2=%s\n" % up2, log)
@@ -559,7 +560,7 @@ class TestExecution(_Base):
         with self.assertLogs("sss_scheduler", "WARNING") as logs:
             self.run_loop(self.finished(tid))
         self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
-        log = self.db.tickets[tid]["log"]
+        log = self._read_disk_log(tid)
         self.assertIn("aviso: diretorio de upload ausente no disco (omitido): CARGA_FISCAL", log)
         self.assertIn("dirs=TABELAS_NGIN\n", log)
         self.assertIn("ok=%s\n" % existing, log)
@@ -656,21 +657,10 @@ class TestExecution(_Base):
         self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
         alerts = [m for m in logs.output if "log local acima de" in m]
         self.assertEqual(len(alerts), 1, logs.output)
-        self.assertIn("fim-do-script", self.db.tickets[tid]["log"])
-        self.assertIn("[SSS] log local acima de 2 KB (alerta; o script continua)", self.db.tickets[tid]["log"])
-
-    def test_log_limit_chega_a_tela_com_o_log_do_banco_truncado(self):
-        # CR-036 (D8): o teto do banco (1 KB) vence antes do alerta (2 KB); a linha do alerta vai depois do marcador
-        tid = self.db.ticket(self.db.script("head -c 5000 /dev/zero | tr '\\000' x\nsleep 1\necho fim\n"))
-        self.start_agent(max_log_size_bytes=1024, max_local_log_size_bytes=2048)
-        with self.assertLogs("sss_scheduler", "WARNING"):
-            self.run_loop(self.finished(tid))
-        self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
-        log = self.db.tickets[tid]["log"]
-        self.assertIn(log_pump.MARKER, log)
-        self.assertIn("[SSS] log local acima de 2 KB (alerta; o script continua)", log)
-        self.assertGreater(log.index("log local acima de"), log.index(log_pump.MARKER), "depois do marcador")
-        self.assertEqual(log.count("log local acima de"), 1, "uma vez so")
+        disk_log = self._read_disk_log(tid)
+        self.assertIn("fim-do-script", disk_log)
+        self.assertIn("[SSS] log local acima de 2 KB (alerta; o script continua)", disk_log)
+        self.assertEqual(disk_log.count("log local acima de"), 1, "uma vez so")
 
     def test_ownership_lost_na_varredura(self):
         ready = os.path.join(self.root, "pronto")
@@ -714,7 +704,7 @@ class TestPrevalidation(_Base):
         self.start_agent(**start_agent)
         self.run_loop(self.finished(tid))
         self.assertEqual(self.final(tid), ("FAILED", "PRECHECK_FAILED", -4))
-        self.assertIn("[SSS] pre-validacao recusada: %s (agente agente_t)" % code, self.db.tickets[tid]["log"])
+        self.assertIn("[SSS] pre-validacao recusada: %s (agente agente_t)" % code, self._read_disk_log(tid))
         self.assertIsNone(self.db.tickets[tid]["process_id"])
 
     def test_script_dentro_da_saida_e_pasta_do_sss(self):
@@ -735,7 +725,7 @@ class TestPrevalidation(_Base):
         self.run_loop(lambda: all(self.finished(t)() for t in tids))
         for tid in tids:
             self.assertEqual(self.final(tid), ("FAILED", "PRECHECK_FAILED", -4))
-            self.assertIn("[SSS] pre-validacao recusada: UNSUPPORTED_VERSION", self.db.tickets[tid]["log"])
+            self.assertIn("[SSS] pre-validacao recusada: UNSUPPORTED_VERSION", self._read_disk_log(tid))
 
     def test_caminho_inexistente(self):
         sid = self.db.script("echo x\n")
@@ -777,7 +767,7 @@ class TestPrevalidation(_Base):
         with self.assertLogs("sss_scheduler", "ERROR"):
             self.run_loop(self.finished(tid))
         self.assertEqual(self.final(tid), ("FAILED", "PRECHECK_FAILED", -4))
-        self.assertIn("[SSS] DB_ERROR: ORA-01031", self.db.tickets[tid]["log"])
+        self.assertIn("[SSS] DB_ERROR: ORA-01031", self._read_disk_log(tid))
 
 
 class TestPending(_Base):
@@ -827,7 +817,7 @@ class TestPending(_Base):
             self.run_loop(self.finished(tid))
         self.assertEqual(self.final(tid), ("FAILED", "SPAWN_ERROR", -4))
         self.assertEqual(self.db.calls["register_pid"], 0)
-        self.assertIn("[SSS] falha ao iniciar: OSError (agente agente_t)", self.db.tickets[tid]["log"])
+        self.assertIn("[SSS] falha ao iniciar: OSError (agente agente_t)", self._read_disk_log(tid))
 
     def test_reconciliacao_de_ticket_fora_do_mapa(self):
         sid = self.db.script("echo x\n")
@@ -880,7 +870,7 @@ class TestCycles(_Base):
         self.start_agent()
         self.run_loop(lambda: all(self.finished(t)() for t in tids), limit=30)
         for t in tids:
-            self.assertEqual(self.db.tickets[t]["log"].count("linha "), 400)
+            self.assertEqual(self._read_disk_log(t).count("linha "), 400)
 
     def test_parada_pelo_stop(self):
         ready = os.path.join(self.root, "pronto")

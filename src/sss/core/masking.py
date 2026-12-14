@@ -11,8 +11,8 @@ MASK = "****"
 MIN_LENGTH = 4
 
 # usuario/senha@dsn -> usuario/****@dsn. O lookbehind impede tentar a partir do meio de uma sequencia de
-# caracteres do usuario: sem ele, uma linha longa sem '/' custava tempo quadratico (F8.2, log_pump). O
-# resultado e o mesmo, porque o match mais a esquerda sempre comeca no inicio da sequencia.
+# caracteres do usuario: sem ele, uma linha longa sem '/' custava tempo quadratico (F8.2). O resultado e o
+# mesmo, porque o match mais a esquerda sempre comeca no inicio da sequencia.
 _RE_CONNECT = re.compile(r"(?<![A-Za-z0-9_$#.])([A-Za-z0-9_$#.]+)/([^\s/@]+)@(?=\S)")
 _FILTER_MARK = "_sss_filtro_masking"
 _RE_TOKEN_FINAL = re.compile(r"\S+\Z")
@@ -43,6 +43,11 @@ class Masker(object):
     @property
     def regex(self):
         return self._regex
+
+    def snapshot_secrets(self):
+        """Tupla dos segredos registrados neste mascarador."""
+        with self._lock:
+            return tuple(self._secrets)
 
     def mask(self, text):
         """Mascara segredos registrados e senhas em connect strings."""
@@ -147,6 +152,26 @@ MASKER = Masker()
 def register_secret(value):
     """Registra um segredo no mascarador global do processo."""
     MASKER.register(value)
+
+
+def ticket_masker(base_masker=None, snapshot=None, extra_secrets=None):
+    """Mascarador proprio do ticket: segredos carregados e respostas sensitive='Y' do snapshot."""
+    m = Masker()
+    base = MASKER if base_masker is None else base_masker
+    if base is not None:
+        if hasattr(base, "snapshot_secrets"):
+            for value in base.snapshot_secrets():
+                m.register(value)
+        elif isinstance(base, (list, tuple, set, frozenset)):
+            for value in base:
+                m.register(value)
+    for value in extra_secrets or ():
+        m.register(value)
+    snap = snapshot or {}
+    answers = snap.get("answers") or {}
+    for code in snap.get("sensitive") or ():
+        m.register(answers.get(code))
+    return m
 
 
 def install_filter_on_handlers(masker=None):

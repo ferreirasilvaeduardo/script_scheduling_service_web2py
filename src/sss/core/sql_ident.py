@@ -597,9 +597,6 @@ def _build_table_registry():
             ('parent_ticket_id', {'name': 'parent_ticket_id', 'tipo': 'NUMBER(10)', 'not_null': False, 'default': None}),
             ('schedule_id', {'name': 'schedule_id', 'tipo': 'NUMBER(10)', 'not_null': False, 'default': None}),
             ('submitted_params', {'name': 'submitted_params', 'tipo': 'CLOB', 'not_null': True, 'default': None}),
-            ('log_output', {'name': 'log_output', 'tipo': 'CLOB', 'not_null': False, 'default': None}),
-            ('log_offset_chars', {'name': 'log_offset_chars', 'tipo': 'NUMBER(20)', 'not_null': True, 'default': '0'}),
-            ('log_truncated', {'name': 'log_truncated', 'tipo': 'CHAR(1)', 'not_null': True, 'default': "'N'"}),
             ('return_code', {'name': 'return_code', 'tipo': 'NUMBER(6)', 'not_null': False, 'default': None}),
             ('scheduled_at', {'name': 'scheduled_at', 'tipo': 'DATE', 'not_null': True, 'default': 'SYSDATE'}),
             ('started_at', {'name': 'started_at', 'tipo': 'DATE', 'not_null': False, 'default': None}),
@@ -620,9 +617,7 @@ def _build_table_registry():
             ('stat', {'sufixo': 'stat', 'expr': "status IN ('PENDING','RUNNING','SUCCESS','FAILED','CANCELLED')"}),
             ('prio', {'sufixo': 'prio', 'expr': "priority BETWEEN 1 AND 4"}),
             ('cancreq', {'sufixo': 'cancreq', 'expr': "cancel_requested IN ('Y','N')"}),
-            ('logtr', {'sufixo': 'logtr', 'expr': "log_truncated IN ('Y','N')"}),
-            ('logoff', {'sufixo': 'logoff', 'expr': 'log_offset_chars >= 0'}),
-            ('reason', {'sufixo': 'reason', 'expr': "status_reason IS NULL OR status_reason IN ('EXIT_OK','EXIT_ERROR','KILLED_SIGNAL','TIMEOUT','NODE_OFFLINE','ORPHAN_PROCESS','FENCED','PRECHECK_FAILED','SPAWN_ERROR','LOG_LIMIT','SHUTDOWN','CANCEL_USER')"}),
+            ('reason', {'sufixo': 'reason', 'expr': "status_reason IS NULL OR status_reason IN ('EXIT_OK','EXIT_ERROR','KILLED_SIGNAL','TIMEOUT','NODE_OFFLINE','ORPHAN_PROCESS','FENCED','PRECHECK_FAILED','SPAWN_ERROR','SHUTDOWN','CANCEL_USER')"}),
         ])),
         ('indices', OrderedDict([
             ('scr', {'sufixo': 'scr', 'colunas': ('script_id', 'environment', 'status'), 'expr': None, 'fbi': False}),
@@ -639,7 +634,7 @@ def _build_table_registry():
             ('occur', {'sufixo': 'occur', 'colunas': (), 'expr': FBI_TCK_OCCUR_EXPR, 'fbi': True, 'unico': True}),
         ])),
         ('trigger_bu', None),
-        ('colunas_lob', ('submitted_params', 'log_output')),
+        ('colunas_lob', ('submitted_params',)),
     ])
 
     # 14. Ticket x Resposta

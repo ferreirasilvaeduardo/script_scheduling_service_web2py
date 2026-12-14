@@ -5,6 +5,7 @@ O servidor e a autoridade: script, ambiente e homologacao sao sempre recarregado
 repositorio e reautorizados com rbac.can_execute. Valores de parametros nunca vao para
 o log; so codigos de campo.
 """
+import codecs
 import collections
 import datetime
 import json
@@ -12,7 +13,10 @@ import re
 import shlex
 import threading
 
+from sss.config import log_paths
+from sss.core import masking
 from sss.core import params_compiler
+from sss.platform import log_area
 from sss.platform import output_area
 from sss.platform import path_guard
 from sss.core import rbac
@@ -246,13 +250,16 @@ def _display_argv(snap):
 class TicketService(object):
     """Servico de disparo com dependencias injetadas (repositorios, arvore de scripts e log)."""
 
-    def __init__(self, catalog, tickets, log, audit=None, output_base_dir=None):
+    def __init__(self, catalog, tickets, log, audit=None, output_base_dir=None,
+                 log_base_dir=None, masker=None):
         self._catalog = catalog
         self._tickets = tickets
         self._log = log
         # CR-020a: o download da saida pelo detalhe do ticket grava OUTPUT_DOWNLOAD, como a tela de Saidas.
         self._audit = audit
         self._output_base_dir = output_base_dir
+        self._log_base_dir = log_base_dir
+        self._masker = masking.MASKER if masker is None else masker
 
     # ------------------------------------------------------------ autorizacao
 
@@ -1021,7 +1028,6 @@ class TicketService(object):
             # CR-004 U2 (README §5.7): frase "o que aconteceu / o que fazer" e barra de etapas.
             "explanation": ui_helpers.ticket_explanation(ticket, now, timeout_s),
             "steps": ui_helpers.ticket_steps(ticket, now),
-            "log_truncated": ticket.get("log_truncated") == "Y",
             "snapshot": snapshot,
             "display_argv": argv,
             "display_command": " ".join(shlex.quote(str(t)) for t in argv) if argv else None,
@@ -1041,21 +1047,81 @@ class TicketService(object):
 
     # ------------------------------------------------------------------ log
 
-    def read_log(self, ctx, ticket_id, offset):
-        """Bloco do log a partir de offset (caracteres, base 0), no maximo LOG_MAX_CHARS.
+    def _locate_ticket_log(self, ticket, snap=None):
+        when = ticket.get("started_at")
+        env = ticket.get("environment")
+        if not self._log_base_dir or when is None or not env:
+            return None
+        if snap is None:
+            snap = _snapshot(ticket)
+        script_name = (snap or {}).get("script_name")
+        if not script_name:
+            try:
+                script_name = self._catalog.scripts_get(ticket["script_id"])["name"]
+            except RepoNotFound:
+                script_name = None
+        try:
+            env_dir = log_paths.environment_dir(env)
+        except ValueError:
+            return None
+        scr_dir = log_paths.script_dir(script_name, ticket.get("script_id"))
+        yyyy, mm, dd, hh, mi = log_paths.minute_parts(when)
+        return log_area.resolve_ticket_log(
+            self._log_base_dir, env_dir, scr_dir, yyyy, mm, dd, hh, mi,
+            ticket["id"], pid=ticket.get("process_id"),
+        )
 
-        Retorna {text, next_offset, terminal, truncated, status}. Lanca InvalidOffset e
+    @staticmethod
+    def _trim_secret_boundary(raw, masker):
+        nl = raw.rfind(b"\n")
+        if nl >= 0:
+            return raw[:nl + 1]
+        hold = max(masker.max_len, masking.MAX_HELD_TOKEN, 0)
+        cut = len(raw) - hold
+        if cut <= 0:
+            return raw
+        while cut > 0 and 0x80 <= raw[cut] <= 0xBF:
+            cut -= 1
+        return raw[:cut] if cut > 0 else raw
+
+    def read_log(self, ctx, ticket_id, offset):
+        """Bloco do log em disco a partir de offset (bytes, base 0), no maximo LOG_MAX_CHARS bytes.
+
+        Retorna {text, next_offset, terminal, status, has_more, unavailable}. Lanca InvalidOffset e
         RepoNotFound (inexistente ou fora do escopo do perfil).
         """
         off = _offset(offset)
         ticket = self._visible_ticket(ctx, ticket_id, "LOG_LER")
-        text, next_value, terminal, truncated = self._tickets.log_read(ticket["id"], off, LOG_MAX_CHARS)
         status = ticket["status"]
-        if terminal and status not in TERMINAL_STATUSES:
-            # O ticket terminou entre a checagem de escopo e a leitura.
+        terminal = status in TERMINAL_STATUSES
+        if not log_area.is_base_available(self._log_base_dir):
+            return {"text": "", "next_offset": off, "terminal": bool(terminal),
+                    "status": status, "has_more": False, "unavailable": True}
+        snap = _snapshot(ticket)
+        log_path = self._locate_ticket_log(ticket, snap=snap)
+        if log_path is None:
+            return {"text": "", "next_offset": off, "terminal": bool(terminal),
+                    "status": status, "has_more": False, "unavailable": False}
+        masker = masking.ticket_masker(self._masker, snap)
+        try:
+            raw, next_value, has_more = log_area.read_slice(self._log_base_dir, log_path, off, LOG_MAX_CHARS)
+        except log_area.LogNotFound:
+            return {"text": "", "next_offset": off, "terminal": bool(terminal),
+                    "status": status, "has_more": False, "unavailable": False}
+        except log_area.LogAreaError:
+            raise RepoError("falha na leitura do log")
+        if has_more and raw:
+            trimmed = self._trim_secret_boundary(raw, masker)
+            if len(trimmed) < len(raw):
+                raw = trimmed
+                next_value = off + len(raw)
+                has_more = True
+        text = masker.mask(raw.decode("utf-8", "replace"))
+        if not terminal and not has_more:
             status = self._tickets.get(ticket["id"])["status"]
+            terminal = status in TERMINAL_STATUSES
         return {"text": text, "next_offset": next_value, "terminal": bool(terminal),
-                "truncated": bool(truncated), "status": status}
+                "status": status, "has_more": bool(has_more), "unavailable": False}
 
     def output_chunks(self, ctx, ticket_id, ip=None):
         """Valida o escopo (regra do log) e arquivos em disco; retorna (id, gerador .zip)."""
@@ -1109,7 +1175,7 @@ class TicketService(object):
         return output_browse_service.download_name(name), size, output_area.stream_file(handle)
 
     def log_chunks(self, ctx, ticket_id):
-        """Valida o escopo e retorna (id, gerador de blocos do log integral via log_ler).
+        """Valida o escopo e retorna (id, gerador de blocos do log integral em disco).
 
         A validacao ocorre antes do streaming; uma falha de leitura no meio encerra o
         gerador com DOWNLOAD_INTERRUPTED_MARKER, para o arquivo nao parecer completo.
@@ -1118,20 +1184,33 @@ class TicketService(object):
         tid = ticket["id"]
         self._log.info("download de log (login=%s ticket=%s)", ctx.get("login"), tid,
                        extra={"action": "LOG_BAIXAR"})
+        snap = _snapshot(ticket)
+        log_path = self._locate_ticket_log(ticket, snap=snap)
+        if log_path is None:
+            return tid, iter(())
+        try:
+            handle, _size = log_area.open_log_file(self._log_base_dir, log_path)
+        except log_area.LogNotFound:
+            return tid, iter(())
+        except log_area.LogAreaError:
+            raise RepoError("falha na leitura do log para download")
+        masker = masking.ticket_masker(self._masker, snap)
 
         def gerar():
-            off = 0
-            while True:
-                try:
-                    text, off, _terminal, _truncated = self._tickets.log_read(tid, off, LOG_MAX_CHARS)
-                except RepoError:
-                    self._log.exception("falha na leitura do log para download (ticket=%s offset=%s)", tid, off,
-                                        extra={"action": "LOG_BAIXAR"})
-                    yield DOWNLOAD_INTERRUPTED_MARKER
-                    return
-                if not text:
-                    return
-                yield text
+            decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+            stream = masking.StreamMasker(masker)
+            try:
+                for raw in log_area.stream_bytes(handle, LOG_MAX_CHARS):
+                    safe = stream.feed(decoder.decode(raw))
+                    if safe:
+                        yield safe
+                tail = stream.feed(decoder.decode(b"", final=True)) + stream.finalize()
+                if tail:
+                    yield tail
+            except OSError:
+                self._log.exception("falha na leitura do log para download (ticket=%s)", tid,
+                                    extra={"action": "LOG_BAIXAR"})
+                yield DOWNLOAD_INTERRUPTED_MARKER
 
         return tid, gerar()
 
@@ -1254,6 +1333,8 @@ def _service():
                 log=sss_logging.get_logger("sss_web", cfg),
                 audit=factory.get("audit"),
                 output_base_dir=cfg.storage.output_base_dir,
+                log_base_dir=cfg.logging.log_dir,
+                masker=masking.MASKER,
             )
         return _default
 

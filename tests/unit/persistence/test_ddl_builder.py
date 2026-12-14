@@ -187,13 +187,13 @@ class TestDdlBuilder(unittest.TestCase):
 
         # LOB Securefile (padrao)
         self.assertIn("LOB (params_json) STORE AS SECUREFILE (CACHE)", tables["tbsss_schedules"])
-        self.assertIn("LOB (submitted_params, log_output) STORE AS SECUREFILE (CACHE)", tables["tbsss_tickets"])
+        self.assertIn("LOB (submitted_params) STORE AS SECUREFILE (CACHE)", tables["tbsss_tickets"])
 
         # Fallback Basicfile
         ddl_basic = ddl_builder.build_ddl_statements(self.owner, self.prefixo, lob_storage="BASICFILE")
         tables_basic = {item.name: item.sql for item in ddl_basic if item.kind == "TABLE"}
         self.assertIn("LOB (params_json) STORE AS BASICFILE", tables_basic["tbsss_schedules"])
-        self.assertIn("LOB (submitted_params, log_output) STORE AS BASICFILE", tables_basic["tbsss_tickets"])
+        self.assertIn("LOB (submitted_params) STORE AS BASICFILE", tables_basic["tbsss_tickets"])
 
     def test_cr008_sessao_epoch_pid_daemon_log_offset(self):
         """Valida campos adicionados e ajustados pelo CR-008."""
@@ -208,10 +208,12 @@ class TestDdlBuilder(unittest.TestCase):
         # tbsss_agents.daemon_pid
         self.assertIn("daemon_pid NUMBER(10)", tables["tbsss_agents"])
 
-        # tbsss_tickets.log_offset_chars e ck
-        self.assertIn("log_offset_chars NUMBER(20) DEFAULT 0 NOT NULL", tables["tbsss_tickets"])
-        self.assertIn("ck_tbsss_tck_logoff", constraints)
-        self.assertIn("log_offset_chars >= 0", constraints["ck_tbsss_tck_logoff"])
+        # tbsss_tickets sem colunas de CLOB de log (Fase 4)
+        self.assertNotIn("log_output", tables["tbsss_tickets"])
+        self.assertNotIn("log_offset_chars", tables["tbsss_tickets"])
+        self.assertNotIn("log_truncated", tables["tbsss_tickets"])
+        self.assertNotIn("ck_tbsss_tck_logoff", constraints)
+        self.assertNotIn("ck_tbsss_tck_logtr", constraints)
 
 
 class TestGrantsByRole(unittest.TestCase):

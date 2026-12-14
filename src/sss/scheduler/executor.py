@@ -5,6 +5,7 @@ Unico chamador de os_platform.start_process. Nao conhece o SO (tudo vem de plata
 Nenhuma funcao espera: o encerramento e uma maquina de estados (request_stop/advance_stop)
 avancada pelo laco do daemon. Saida do script direto no arquivo de log (sem pipe de saida, AGENTS §3.2).
 """
+import json
 import logging
 import os
 import re
@@ -334,12 +335,89 @@ def record_result(execution, status, reason, rc):
 
 
 def append_local_line(execution, text):
-    """Acrescenta uma linha [SSS] ao arquivo de log local (do agente), antes do flush final (CR-012)."""
+    """Acrescenta uma linha [SSS] ao arquivo de log local do ticket em execucao (CR-012)."""
     fd = os.open(execution.log_path, os.O_WRONLY | os.O_APPEND)
     try:
         _sss_line(fd, text)
     finally:
         os.close(fd)
+
+
+def local_log_exceeded(execution, limit_bytes):
+    """True se o arquivo de log do ticket ultrapassou max_local_log_size_bytes (alerta)."""
+    if execution is None or not execution.log_path:
+        return False
+    try:
+        return os.path.getsize(execution.log_path) > int(limit_bytes)
+    except OSError:
+        return False
+
+
+def _script_name_from_ticket(ticket):
+    raw = ticket.get("submitted_params")
+    if raw:
+        try:
+            snap = json.loads(raw)
+            if isinstance(snap, dict) and snap.get("script_name"):
+                return snap["script_name"]
+        except (TypeError, ValueError):
+            pass
+    sid = ticket.get("script_id")
+    return "script_%s" % sid if sid is not None else "script"
+
+
+def _find_existing_ticket_log(folder, ticket_id, pid=None):
+    tid = int(ticket_id)
+    if pid is not None and int(pid) > 0:
+        exact = os.path.join(folder, log_paths.run_log_name(tid, int(pid)))
+        if os.path.isfile(exact) and not os.path.islink(exact):
+            return exact
+    prefix = "ticket_%d_" % tid
+    candidates = []
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return None
+    for name in names:
+        if name.startswith(prefix) and name.endswith(".log"):
+            suf = name[len(prefix):-4]
+            if suf.isdigit():
+                path = os.path.join(folder, name)
+                if os.path.isfile(path) and not os.path.islink(path):
+                    candidates.append((int(suf), path))
+    if candidates:
+        candidates.sort()
+        return candidates[-1][1]
+    partial = os.path.join(folder, log_paths.partial_log_name(tid))
+    if os.path.isfile(partial) and not os.path.islink(partial):
+        return partial
+    return None
+
+
+def append_ticket_sss_line(log_dir, ticket, text):
+    """Grava linha(s) [SSS] diretamente no arquivo de log do ticket em disco compartilhado (Fase 4)."""
+    if not log_dir or not ticket or not text:
+        return False
+    tid = ticket.get("id")
+    env = ticket.get("environment")
+    when = ticket.get("started_at") or ticket.get("created_at") or ticket.get("scheduled_at")
+    if tid is None or not env or when is None:
+        return False
+    script_id = ticket.get("script_id")
+    script_name = _script_name_from_ticket(ticket)
+    folder = log_paths.run_log_dir(log_dir, env, script_name, when, script_id)
+    log_paths.ensure_directory(folder)
+    pid = ticket.get("process_id")
+    target = _find_existing_ticket_log(folder, tid, pid)
+    if target is None:
+        target = os.path.join(folder, log_paths.run_log_name(int(tid), pid or 0))
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(target, flags, 0o600)
+    try:
+        _sss_line(fd, text)
+    finally:
+        os.close(fd)
+    return True
 
 
 def clean(execution):
@@ -451,6 +529,91 @@ def _output_tree_mtime(ticket_real):
 _RE_OUT_YEAR = re.compile(r"^\d{4}$")
 _RE_OUT_TWO = re.compile(r"^\d{2}$")
 _RE_OUT_TICKET = re.compile(r"^ticket_([1-9]\d{0,9})$")
+_RE_LOG_FILE = re.compile(r"^ticket_([1-9]\d{0,9})(?:_(\d+)\.log|\.log\.parcial)$")
+
+
+def purge_expired_log_dirs(
+    log_base_dir,
+    env_dirs,
+    retention_days,
+    now_wall=None,
+    active_ticket_ids=(),
+    plat=None,
+):
+    """Expurga logs <log_base_dir>/<env>/.../ticket_<id>_*.log apos retention_days (Fase 4; padrao 730)."""
+    if not log_base_dir or not os.path.isdir(log_base_dir):
+        return []
+    days = max(1, int(retention_days))
+    cutoff = (time.time() if now_wall is None else float(now_wall)) - (days * 86400.0)
+    active = set(int(t) for t in (active_ticket_ids or ()))
+    platform = plat or os_platform
+    base_real = platform.final_path(log_base_dir)
+    removed = []
+    for env_dir in (env_dirs or ()):
+        if (
+            not env_dir
+            or env_dir == log_paths.INTERNAL_DIR
+            or env_dir in (".", "..")
+            or "/" in env_dir
+            or "\\" in env_dir
+        ):
+            continue
+        env_cand = os.path.join(base_real, env_dir)
+        if not _is_real_dir_entry(env_cand):
+            continue
+        env_real = platform.final_path(env_cand)
+        try:
+            if env_real == base_real or os.path.commonpath([env_real, base_real]) != base_real:
+                continue
+        except ValueError:
+            continue
+        for _scr_name, scr_path in _iter_real_dirs(env_real):
+            for _y_name, y_path in _iter_real_dirs(scr_path, _RE_OUT_YEAR):
+                for _m_name, m_path in _iter_real_dirs(y_path, _RE_OUT_TWO):
+                    for _d_name, d_path in _iter_real_dirs(m_path, _RE_OUT_TWO):
+                        for _h_name, h_path in _iter_real_dirs(d_path, _RE_OUT_TWO):
+                            for _mi_name, mi_path in _iter_real_dirs(h_path, _RE_OUT_TWO):
+                                removed_here = False
+                                try:
+                                    entries = sorted(os.listdir(mi_path))
+                                except OSError:
+                                    continue
+                                for entry in entries:
+                                    match = _RE_LOG_FILE.fullmatch(entry)
+                                    if not match:
+                                        continue
+                                    tid = int(match.group(1))
+                                    if tid in active:
+                                        continue
+                                    fpath = os.path.join(mi_path, entry)
+                                    try:
+                                        st = os.lstat(fpath)
+                                    except OSError:
+                                        continue
+                                    if not stat.S_ISREG(st.st_mode):
+                                        continue
+                                    try:
+                                        f_real = platform.final_path(fpath)
+                                        if os.path.commonpath([f_real, env_real]) != env_real:
+                                            continue
+                                    except (OSError, ValueError):
+                                        continue
+                                    if st.st_mtime >= cutoff:
+                                        continue
+                                    try:
+                                        os.unlink(f_real)
+                                        if tid not in removed:
+                                            removed.append(tid)
+                                        removed_here = True
+                                    except OSError as exc:
+                                        _log.warning(
+                                            "expurgo do log do ticket %s falhou (%s)",
+                                            tid, exc.__class__.__name__,
+                                            extra={"ticket": tid, "action": "RETENCAO"},
+                                        )
+                                if removed_here:
+                                    _prune_empty_parents(mi_path, env_real)
+    return removed
 
 
 def purge_expired_output_dirs(

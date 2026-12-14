@@ -17,3 +17,5 @@ shared_base_dir = var/shared      ; diretorio base padrao para caminhos relativo
 upload_max_size_mb = 15360        ; teto de upload HTTP no modulo Upload (15360 MiB = 15 GiB)
 output_base_dir = var/outputs     ; diretorio base compartilhado de saidas (SSS_OUTPUT_DIR e leitura pelo Web)
 output_retention_days = 730       ; retencao (dias) das saidas em disco (730 = 2 anos)
+log_base_dir = var/logs           ; diretorio base compartilhado de logs (execucao e internos)
+log_retention_days = 730          ; retencao (dias) dos logs de execucao em disco (730 = 2 anos)

@@ -248,8 +248,8 @@ Na tela **`Ticket #<id>`**, as informações mais importantes para a operação 
    * Enquanto o ticket está **`Rodando`** (Figura 24), novas linhas chegam automaticamente a cada poucos segundos sem recarregar a página.
    * **`Seguir o final`** (marcado por padrão): mantém a rolagem presa na última linha recebida.
    * **`Pausar`** / retomar: congela a atualização momentaneamente para ler um trecho específico com calma.
-   * **`Baixar log`**: faz o download imediato do arquivo `ticket_<id>.log` completo.
-   * Se o script produzir muito texto além do limite gravado no banco, o quadro exibe um aviso amarelo informando que o log foi truncado na tela e que o arquivo integral permanece salvo no servidor do agente.
+   * **`Baixar log`**: faz o download imediato em streaming do arquivo `ticket_<id>.log` completo direto do disco compartilhado (`[storage] log_base_dir`), já com os dados sigilosos mascarados como `****`.
+   * Os logs são lidos diretamente do disco compartilhado (sem armazenamento ou truncamento em CLOB no banco). Caso o diretório compartilhado de logs esteja temporariamente inacessível no servidor Web, o quadro exibe um aviso claro sem erro na página.
 4. **Respostas, Resumo, Comando executado, Reexecuções e Registro:** abaixo do log ficam a tabela de respostas enviadas (com sigilosos mascarados como `****`), o detalhe técnico (código de retorno, agente, PID, duração), o comando lógico montado com botão **`Copiar`** e o histórico de auditoria.
 
 #### 4.3 Cancelando um ticket (Figuras 26 e 27)
@@ -409,7 +409,7 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 O SSS adota o **modelo em dois canais** no processo filho executado pelo agente:
 
 1. **Arquivo de contexto (`sss_context.env`, apontado pela variável `SSS_CONTEXT_FILE`):** gravado com permissão restrita `0600` em `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>/sss_context.env`) e **preservado após o término do ticket** junto com a pasta de trabalho até o prazo de retenção configurado em `[storage] work_dir_retention_days` (padrão **365 dias**, com expurgo automático periódico no agente). Contém **apenas metadados e diretórios não sensíveis** no formato POSIX `CHAVE='valor'`:
-   * Identificação e execução: `SSS_TICKET_ID`, `SSS_REQUESTED_BY`, `SSS_ENVIRONMENT`, `SSS_AGENT_ID`, `SSS_SCRIPT_ID`, `SSS_SCRIPT_NAME`, `SSS_SCRIPT_FILE`, `SSS_LOG_DIR`, `SSS_LOG_FILE`, etc.
+   * Identificação e execução: `SSS_TICKET_ID`, `SSS_REQUESTED_BY`, `SSS_ENVIRONMENT`, `SSS_AGENT_ID`, `SSS_SCRIPT_ID`, `SSS_SCRIPT_NAME`, `SSS_SCRIPT_FILE`, `SSS_LOG_DIR` (`[storage] log_base_dir`, retenção padrão de **730 dias** na Fase 4), `SSS_LOG_FILE`, etc.
    * Trabalho e saída: `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>`, retenção padrão de **365 dias**) e `SSS_OUTPUT_DIR` (`<output_base_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>`, mantida diretamente em disco compartilhado após o término do ticket com retenção padrão de **730 dias**, sem empacotamento em BLOB).
    * Diretórios de Upload ativos (`tbsss_upload_dirs`): `SSS_UPLOAD_DIRS` (lista CSV dos códigos ativos existentes no disco, ex.: `CARGA_FISCAL,TABELAS_NGIN`) e `SSS_UPLOAD_<CODE>_DIR` para cada diretório ativo encontrado (ex.: `SSS_UPLOAD_CARGA_FISCAL_DIR='/caminho/completo/carga_fiscal'`). Caso algum diretório ativo não exista no disco do agente, o agente registra um aviso no log e na nota do ticket e omite apenas esse diretório do `sss_context.env`, sem bloquear a execução.
    * **Nunca leia essas variáveis diretamente de `os.environ`**: elas são entregues exclusivamente via `SSS_CONTEXT_FILE`.

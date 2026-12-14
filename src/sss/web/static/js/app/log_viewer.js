@@ -33,7 +33,7 @@
       pause: dom.ref(root, 'pause'),
       pauseLabel: dom.ref(root, 'pauseLabel'),
       statusText: dom.ref(root, 'statusText'),
-      truncated: dom.ref(root, 'truncated'),
+      unavailable: dom.ref(root, 'unavailable'),
       discarded: dom.ref(root, 'discarded')
     };
     var url = root.getAttribute('data-url-chunk');
@@ -45,7 +45,7 @@
       text: '',
       offset: 0,
       status: initialStatus,
-      truncated: root.getAttribute('data-truncated') === 'Y',
+      unavailable: false,
       discarded: false,
       follow: true,
       paused: false,
@@ -76,7 +76,7 @@
         badgeClass = next;
       }
       dom.setText(el.badgeLabel, info ? info.label : state.status);
-      dom.show(el.truncated, state.truncated);
+      dom.show(el.unavailable, state.unavailable);
       dom.show(el.discarded, state.discarded);
       el.pause.disabled = state.finished;
       dom.setText(el.pauseLabel, state.paused ? 'Retomar' : 'Pausar');
@@ -167,8 +167,12 @@
           return;
         }
         state.status = data.status;
-        state.truncated = data.truncated === true;
-        full = data.text.length >= maxChars;
+        state.unavailable = data.unavailable === true;
+        full = typeof data.has_more === 'boolean' ? data.has_more : data.text.length >= maxChars;
+        if (state.unavailable && (data.terminal === true || TERMINAL_STATUSES[data.status])) {
+          finish('Diretório de logs indisponível no servidor web.');
+          return;
+        }
         if ((data.terminal === true || TERMINAL_STATUSES[data.status]) && !full) {
           // Situacao terminal desde a abertura (se mudasse, a pagina ja teria recarregado acima).
           finish('Log completo.');

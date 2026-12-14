@@ -60,7 +60,6 @@ class TestLastRuns(_Base):
                     expected[t["script_id"]] = t
         r = self.tickets.last_runs([1, 2, 3, 4], ["HOMOLOGACAO"])
         self.assertEqual(dict((k, v["id"]) for k, v in r.items()), dict((k, v["id"]) for k, v in expected.items()))
-        self.assertNotIn("log_output", list(r.values())[0])
         only_mine = self.tickets.last_runs([1, 2, 3, 4], None, "op.prod")
         for sid, u in only_mine.items():
             self.assertEqual(self.tickets.get(u["id"])["requested_by"], "op.prod")

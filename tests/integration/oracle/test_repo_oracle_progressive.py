@@ -640,12 +640,10 @@ class TestOracleTickets(unittest.TestCase):
         self.assertTrue(self.tck._sql["CANCEL_READ"].endswith("WHERE id = :id FOR UPDATE WAIT 5"))
 
     def test_listagens_e_leituras_do_cr004_sem_clob(self):
-        """Nenhuma listagem le CLOB; obter traz submitted_params mas nunca log_output."""
+        """Nenhuma listagem le CLOB; obter traz submitted_params."""
         for template in ("_SQL_LIST", "_SQL_COUNT", "_SQL_LAST", "_SQL_HISTORY", "_SQL_ANSWERS"):
             sql = getattr(sys.modules[RepoTicketsOracle.__module__], template)
-            self.assertNotIn("log_output", sql, template)
             self.assertNotIn("submitted_params", sql, template)
-        self.assertNotIn("log_output", self.tck._sql["GET"])
         self.assertIn("submitted_params", self.tck._sql["GET"])
         self.assertIn("ROW_NUMBER() OVER (PARTITION BY t.script_id ORDER BY t.created_at DESC, t.id DESC)",
                       sys.modules[RepoTicketsOracle.__module__]._SQL_LAST)
@@ -802,12 +800,11 @@ class TestOracleTickets(unittest.TestCase):
             now = self.tck.now()
             self.assertEqual(now.microsecond, 0)
 
-            # 1. criar: ticket + respostas; created_by = solicitante; obter sem log_output.
+            # 1. criar: ticket + respostas; created_by = solicitante.
             t1 = self.tck.create(dict(base), [{"parameter_id": prm1, "answer_value": "a"},
                                              {"parameter_id": prm2, "answer_value": "b"}])
             ids.append(t1)
             reg = self.tck.get(t1)
-            self.assertNotIn("log_output", reg)
             self.assertEqual(reg["submitted_params"], base["submitted_params"])
             self.assertEqual((reg["status"], reg["created_by"], reg["updated_at"]), ("PENDING", login, None))
             self.assertEqual([r["answer_value"] for r in self.tck.answers(t1)], ["a", "b"])
@@ -845,25 +842,12 @@ class TestOracleTickets(unittest.TestCase):
             with self.assertRaises(repo_errors.RepoNotFound):
                 self.tck.request_cancel(999999999, "teste_tck", mark_ip)
 
-            # 4. log_ler por locator: base 0 na API, offset alem do fim, negativo e max_chars < 1.
-            log = "".join("linha %03d ção\n" % i for i in range(40))
-            t4 = self.tck.create(dict(base, status="SUCCESS", log_output=log, finished_at=now), [])
-            ids.append(t4)
-            text, next_value, terminal, truncated = self.tck.log_read(t4, 0, 20)
-            self.assertEqual((text, next_value, terminal, truncated), (log[:20], 20, True, False))
-            self.assertEqual(self.tck.log_read(t4, 20, 20)[0], log[20:40])
-            self.assertEqual(self.tck.log_read(t4, -5, 10)[:2], (log[:10], 10))
-            self.assertEqual(self.tck.log_read(t4, len(log) + 5, 10)[:2], ("", len(log) + 5))
-            self.assertEqual(self.tck.log_read(t4, 0, 0)[0], log)
-            self.assertEqual(self.tck.log_read(t1, 0, 10)[:3], ("", 0, True))
-
-            # 5. Leituras: listar sem CLOB, ultima execucao e historico (os mais recentes, crescente).
+            # 4. Leituras: listar sem CLOB, ultima execucao e historico (os mais recentes, crescente).
             items = self.tck.list({"script_id": script_id, "created_from": now}, size=50)
             mine = [i["id"] for i in items["items"] if i["id"] in ids]
             self.assertEqual(sorted(mine, reverse=True), mine)
             self.assertEqual(set(mine), set(ids))
             for item in items["items"]:
-                self.assertNotIn("log_output", item)
                 self.assertNotIn("submitted_params", item)
             self.assertIn("total_capped", items)
             only_cancelled = self.tck.list({"script_id": script_id, "status": ["CANCELLED"],
@@ -1186,7 +1170,6 @@ class TestOracleAuditAgents(unittest.TestCase):
         self.assertIn("WHERE status = 'PENDING' AND " + sql_ident.FBI_TCK_QUEUE_START + " <= :now", self.agt._sql["QUEUE"])
         self.assertIn("JOIN " + self.agt._idents["scr"] + " s ON s.id = g.script_id", self.agt._sql["QUEUE"])
         for name in ("TICKETS_RUNNING", "QUEUE", "RUNNING_NO_PID"):
-            self.assertNotIn("log_output", self.agt._sql[name])
             self.assertNotIn("submitted_params", self.agt._sql[name])
 
     def test_registrar_sem_corte_e_ator_obrigatorio_antes_do_sql(self):
@@ -1295,7 +1278,6 @@ class TestOracleAuditAgents(unittest.TestCase):
 
             running = self.agt.tickets_running(mark)
             self.assertEqual([t["id"] for t in running], [t_run])
-            self.assertNotIn("log_output", running[0])
             self.assertNotIn("submitted_params", running[0])
             without_pid = [t for t in self.agt.running_without_pid(now, 2) if t["id"] == t_run]
             self.assertEqual(sorted(without_pid[0]), ["agent_id", "environment", "id", "script_id", "started_at"])

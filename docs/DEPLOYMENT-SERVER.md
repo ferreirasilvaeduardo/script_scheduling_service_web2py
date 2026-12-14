@@ -331,6 +331,8 @@ shared_base_dir = var/shared
 upload_max_size_mb = 15360
 output_base_dir = var/outputs
 output_retention_days = 730
+log_base_dir = var/logs
+log_retention_days = 730
 EOF
 cat instance/common.ini
 ```
@@ -373,7 +375,7 @@ allowed_origins = http://127.0.0.1:$PORT
 EOF
 ```
 
-`allowed_origins` é a URL que o navegador mostra. Com acesso por túnel ou proxy (passo 13) com outro endereço, use o endereço que o usuário digita. Se a instância `web*` acessar o drive compartilhado de saídas por um ponto de montagem distinto do `common.ini`, adicione `[storage]` com `output_base_dir = /ponto/de/montagem/outputs` no `config.ini` dela.
+`allowed_origins` é a URL que o navegador mostra. Com acesso por túnel ou proxy (passo 13) com outro endereço, use o endereço que o usuário digita. Se a instância `web*` acessar os drives compartilhados de saídas ou logs por pontos de montagem distintos do `common.ini`, adicione `[storage]` com `output_base_dir = /ponto/de/montagem/outputs` e/ou `log_base_dir = /ponto/de/montagem/logs` no `config.ini` dela (ou `[logging] log_dir = ...`).
 
 ### 8.4 Os agentes (`instance/<agente>/config.ini`)
 
@@ -394,7 +396,7 @@ done
 grep -H "environments" instance/*/config.ini
 ```
 
-Esperado: cada agente com o seu ambiente, como em `SSS_AGENTES`. Não escreva `agent_id`, `script_base_dir` nem pastas: tudo sai do nome (DEPLOYMENT §7.1); quando omitido `[agent] output_dir`, o agente herda automaticamente `[storage] output_base_dir` (sobrescrevível com `[storage] output_base_dir = ...` ou `[agent] output_dir = ...` no `config.ini` do agente caso o ponto de montagem difira entre servidores).
+Esperado: cada agente com o seu ambiente, como em `SSS_AGENTES`. Não escreva `agent_id`, `script_base_dir` nem pastas: tudo sai do nome (DEPLOYMENT §7.1); quando omitido `[agent] output_dir`, o agente herda `[storage] output_base_dir`, e quando omitido `[logging] log_dir`, herda `[storage] log_base_dir` (ambos sobrescrevíveis no `config.ini` do agente caso os pontos de montagem difiram entre servidores).
 
 ### 8.5 `instance/env.sh` (isolamento de variáveis de runtime)
 
@@ -727,8 +729,8 @@ grep -n '^SCHEMA_VERSION' src/sss/core/sql_ident.py            # a versão do c�
 sqlplus -L "$SSS_DB_USER@$DSN" @$HOME/sss_registro/${P}_00_versao.sql    # sozinha; esperado: o mesmo número
 ```
 
-* **Outro número de tabelas (atual: 18 tabelas na Fase 3), ou versão diferente:** **pare** e siga a recriação limpa do passo 15.2 (`02_rollback` → `01_deploy` → `99_validate`), decidida pelo responsável.
-* **Recriar do zero (DEV e PROD — corte limpo da Fase 3):** com autorização e o código novo atualizado nos dois tipos (`15.1` sem o `start`), execute o passo `15.2` em DEV (`tbsdev_`) e depois em PROD (`tbsprd_`): `02_rollback_sss_<owner>_<prefixo>.sql` → `01_deploy_sss_<owner>_<prefixo>.sql` → `99_validate_deploy_<owner>_<prefixo>.sql`, conferindo **18 tabelas**, **0 falhas** no `99_validate` e removendo ou alinhando `[storage]` em `instance/common.ini` (`output_base_dir = var/outputs`, `output_retention_days = 730`) antes do `bin/sss-ctl.sh start`.
+* **Outro número de tabelas (atual: 18 tabelas nas Fases 3 e 4), ou versão diferente:** **pare** e siga a recriação limpa do passo 15.2 (`02_rollback` → `01_deploy` → `99_validate`), decidida pelo responsável.
+* **Recriar do zero (DEV e PROD — corte limpo da Fase 4):** com autorização e o código novo atualizado nos dois tipos (`15.1` sem o `start`), execute o passo `15.2` em DEV (`tbsdev_`) e depois em PROD (`tbsprd_`): `02_rollback_sss_<owner>_<prefixo>.sql` → `01_deploy_sss_<owner>_<prefixo>.sql` → `99_validate_deploy_<owner>_<prefixo>.sql`, conferindo **18 tabelas** (sem CLOB de log em `tbsss_tickets`), **0 falhas** no `99_validate` e removendo ou alinhando `[storage]` em `instance/common.ini` (`output_base_dir = var/outputs`, `output_retention_days = 730`, `log_base_dir = var/logs`, `log_retention_days = 730`) antes do `bin/sss-ctl.sh start`.
 
 **d. Seed:** o `01` já traz o seed (passo 9). Num esquema reaproveitado, confira os perfis:
 

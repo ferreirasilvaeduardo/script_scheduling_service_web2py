@@ -622,17 +622,6 @@ class BaseRepoContractTest(object):
         self.assertEqual((items_a["total"], items_b["total"]), (3, 2))
         self.assertEqual(tck.list(filters=filters, environment_scope=[], page=1, size=50)["total"], 0)
 
-    def test_11_log_ler_incremental(self):
-        c = self.m.scenario()
-        tck = self.obter_repo("tickets")
-        log = "".join("linha %02d do log\n" % i for i in range(10))
-        tid = self.m.ticket(**dict(c["ticket_base"], status="RUNNING", log_output=log,
-                                   started_at=datetime.datetime(2026, 1, 1, 8, 0)))
-        text, next_off, terminal, truncated = tck.log_read(tid, offset=0, max_chars=20)
-        self.assertEqual((text, next_off, terminal, truncated), (log[:20], 20, False, False))
-        text2, next_off2, _, _ = tck.log_read(tid, offset=next_off, max_chars=20)
-        self.assertEqual((text2, next_off2), (log[20:40], 40))
-
     # ------------------------------------------------------------------
     # Colunas de registro (CR-006, README §10, AGENTS §4.15)
     # ------------------------------------------------------------------
@@ -847,19 +836,6 @@ class TestRepoContractFake(unittest.TestCase, BaseRepoContractTest):
             changed = pid in (swapped[0]["parameter_id"], swapped[1]["parameter_id"])
             self.assertEqual(after[pid]["updated_by"], "carla" if changed else line["updated_by"])
         self.assertEqual(cat.scripts_get(sid)["updated_by"], "carla")
-
-    def test_12f_finalizacao_simulada_e_do_agente(self):
-        tck = self.obter_repo("tickets")
-        store = tck._store
-        before = tck.get(11)
-        future = store.now() + datetime.timedelta(days=1)
-        store.set_clock(lambda: future)
-        tck.log_read(11, offset=0, max_chars=10)
-        after = tck.get(11)
-        self.assertEqual(after["status"], "SUCCESS")
-        self.assertEqual(after["updated_by"], "SYSTEM:%s" % before["agent_id"])
-        self.assertEqual(after["updated_at"], future)
-        self.assertEqual(after["created_by"], before["created_by"])
 
 
 class _OracleContract(object):
@@ -1142,18 +1118,6 @@ class TestFailFastRegression(unittest.TestCase):
         self.assertEqual((page["page"], page["size"]), (1, 20))
         page = usr.list(page="0", size="-5")
         self.assertEqual((page["page"], page["size"]), (1, 20))
-
-    def test_log_ler_rejeita_entrada_nao_numerica(self):
-        repo_factory.configure({"app": {"data_backend": "FAKE"}})
-        tck = repo_factory.get("tickets")
-        with self.assertRaises(ValueError):
-            tck.log_read(11, offset="x", max_chars=20)
-        with self.assertRaises(TypeError):
-            tck.log_read(11, offset=None, max_chars=20)
-        with self.assertRaises(ValueError):
-            tck.log_read(11, offset=0, max_chars="muito")
-        self.assertEqual(tck.log_read(11, offset=-3, max_chars=5)[0],
-                         tck.log_read(11, offset=0, max_chars=5)[0])
 
 
 class TestLogicalConstraintName(unittest.TestCase):

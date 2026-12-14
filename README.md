@@ -197,10 +197,10 @@ As telas novas do CR-004 são **somente de consulta**: não gravam nada, não au
   * `params_json` com as respostas resolvidas completas (§7.6).
 * **Relógio do FAKE:** `store.now()` (hora local sem microssegundos) simula o `SYSDATE` e é o único uso permitido de `datetime.now()` (AGENTS §6).
 * **Simulação de execução no FAKE (somente DEV):** não há daemon. Um ticket `RUNNING` do seed avança e termina quando o log é lido pelo visualizador (`_simular_log`); a finalização simulada grava `updated_*` com `SYSTEM:<agente>` do ticket (§10). Isso é só demonstração e não tem equivalente no Oracle.
-* **Leituras de tickets sem CLOB (F7.3, TICKETS), nos dois backends:**
-  * `RepoTickets.list` nunca devolve `log_output` nem `submitted_params`.
-  * `RepoTickets.get` devolve o `submitted_params` (o snapshot que o detalhe mostra), mas nunca o `log_output`. O log só sai em fatias por `log_read` (AGENTS §4.13, §8.10).
-* **Exceção documentada (F7.3, AGENDAMENTOS):** `RepoSchedules.list` traz o `params_json` (CLOB pequeno com as respostas da regra), porque o service avalia cada regra com ele (tela de regras e Agenda). Ler por `get` faria uma consulta por regra ativa. Nenhuma listagem traz `log_output`.
+* **Leituras de tickets sem CLOB (F7.3 / Fase 4), nos dois backends:**
+  * `RepoTickets.list` nunca devolve `submitted_params`.
+  * `RepoTickets.get` devolve o `submitted_params` (o snapshot que o detalhe mostra). Os logs de execução são lidos diretamente do disco compartilhado via `log_area.py` e `TicketService.read_log`/`log_chunks` (AGENTS §4.13, §8.10).
+* **Exceção documentada (F7.3, AGENDAMENTOS):** `RepoSchedules.list` traz o `params_json` (CLOB pequeno com as respostas da regra), porque o service avalia cada regra com ele (tela de regras e Agenda). Ler por `get` faria uma consulta por regra ativa. Nenhuma listagem traz CLOB de ticket.
 * **Concorrência das transições no FAKE:** as transições web de ticket rodam sob o lock do agregado, então o FAKE nunca chega a perder uma corrida. O tratamento de `rowcount = 0` (`RepoConflict`) nessas transições só é exercitado pela parte Oracle do `test_repo_contract.py` (`tests/integration/oracle/test_repo_contract_oracle.py`, F7.3).
 * **Exceções de contrato** (`src/sss/persistence/repo_errors.py`): `RepoError`, `RepoNotFound`, `RepoConflict`, `RepoViolation` e `RepoUnavailable`.
   * `RepoViolation.constraint` traz o **nome lógico**, sempre com `tbsss_` (`sql_ident.LOGICAL_PREFIX`), qualquer que seja o prefixo físico: o Oracle devolve no `ORA-` o nome físico (`uk_tbsdev_env_name`), e `translate_oracle_error` o leva a `uk_tbsss_env_name` (`sql_ident.logical_object_name`); `constraint_name`/`trigger_name` dos repositórios já montam o nome lógico. Regras de aplicação (`sss_*`) passam iguais. É o nome que os serviços de cadastro traduzem para o campo, no FAKE e no Oracle (batimento de 30/10/2026: antes, com `ssdev_` ou `s3dev_`, o nome repetido caía na mensagem genérica).
@@ -330,6 +330,7 @@ bin/
       path_guard.py           # validação de interpretador e script (§8.5)
       upload_area.py          # [Fase 2] operações POSIX em disco do módulo Upload (traversal, upload atômico, symlinks seguros)
       output_area.py          # [Fase 3] leitura, navegação e streaming ZIP/arquivo em disco compartilhado das saídas (§5.9, §8.13)
+      log_area.py             # [Fase 4] resolução, leitura fatiada e streaming de logs de execução em disco compartilhado (§8.10)
     persistence/              # [CR-022b4] conexão Oracle, DDL, contratos e as implementações Oracle e FAKE
       db_conn.py              # [F7.0/F7.2] seleção do driver (Thin → Thick → cx_Oracle), adaptador, binds, mapa de erros, pool, conexão dedicada do daemon
       ddl_builder.py          # [F7.1] DDL e seed Oracle 11gR2 a partir do registro de sql_ident
@@ -352,9 +353,8 @@ bin/
                               # é feita pelo próprio repositório, na operação que recebe audit= (não existe audit.py)
     scheduler/                # [CR-022b6] agente (daemon); não importa ui, services nem a camada web
       scheduler_loop.py       # [F8.3] laço principal do daemon
-      executor.py             # [F8.1] spawn, timeout, kill, finalização e expurgo de works/outputs por retenção
+      executor.py             # [F8.1] spawn, timeout, kill, finalização e expurgo de works/outputs/logs por retenção
       env_builder.py          # [F8.1] montagem do ambiente limpo e sss_context.env (§8.6)
-      log_pump.py             # [F8.2] arquivo local -> CLOB com mascaramento (§8.10)
       schedule_expansion.py   # [F8.4b] desdobro das regras de agendamento em tickets (§7)
     web/                      # [CR-022b7] camada web; as URLs não dependem destas pastas
       framework/              # [CR-021d1/d2] núcleo web próprio (WSGI, request, multipart, response, sessão assinada, rotas, templates); só biblioteca padrão
@@ -414,11 +414,11 @@ docs/
   prompts/                    # histórico: prompts com que as fases F0 a F9 foram construídas (caminhos de antes do CR-022a)
   homologation/               # manual de homologação (UI Freeze, histórico) e evidências reais do DEV e do PROD (desde 2026-10-22)
 var/                          # [CR-028] dados, fora do git e preservados pela atualização:
-  <nome>/logs/                #   log_dir de cada processo (web e agentes)
   <web>/tmp/                  #   temporário dos envios do web (CR-037)
-  <agente>/works/ logs/                           # pastas de trabalho e logs de cada agente (CR-032; Fase 2: sem inputs/ nem script_works/)
-  outputs/                                        # [Fase 3] base padrão [storage] output_base_dir (disco compartilhado entre web e agentes)
-  shared/                                         # base padrão [storage] shared_base_dir para Diretórios de Upload (Fase 2)
+  <agente>/works/             #   pastas de trabalho de cada agente (CR-032; Fase 2: sem inputs/ nem script_works/)
+  logs/                       #   [Fase 4] base padrão [storage] log_base_dir (logs de execução e internal/app/<instância>/)
+  outputs/                    #   [Fase 3] base padrão [storage] output_base_dir (disco compartilhado entre web e agentes)
+  shared/                     #   base padrão [storage] shared_base_dir para Diretórios de Upload (Fase 2)
   update/<data>/              #   pacotes de retorno do sss-update.sh
 scripts_ambiente/             # [CR-028] scripts dos ambientes (script_base_dir padrão); versionada: exemplos e utilitários do seed.
                               # Fora do pacote (tools/package.py); o make package gera à parte o utilitarios.tar.gz
@@ -468,7 +468,7 @@ password = ...
 * **Conta do agente (CR-032, D7):** o script roda com a mesma conta do agente, que é a dona do `secrets.cfg` (`0600`). Metadados e diretórios não sensíveis chegam via arquivo `sss_context.env` (`SSS_CONTEXT_FILE`, §8.6); a credencial do ambiente (`SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD`) e parâmetros `sensitive = 'Y'` (`SSS_PARAM_<CODE_UPPER>`) chegam exclusivamente em memória no `os.environ` do filho (`child_env`, §8.6), nunca em `argv` nem no `sss_context.env`. Risco aceito: um script que leia arquivos do disco consegue ler o `secrets.cfg`, porque a conta é a mesma.
 
 * `tbsss_environments.connection` armazena **somente o DSN** (Easy Connect `host[:porta]/servico` ou alias TNS), nunca credenciais. A CK `ck_tbsss_env_connection` rejeita qualquer valor contendo `@`.
-* Valores de segredo carregados são registrados no módulo `masking.py`. Eles são substituídos por `****` em todo log do daemon, do web e no `log_output`.
+* Valores de segredo carregados são registrados no módulo `masking.py`. Eles são substituídos por `****` em todo log da aplicação e em tempo real na leitura/download Web do log de execução (Fase 4).
   * Valores com menos de 4 caracteres não são registrados, porque mascará-los apagaria trechos comuns do texto. Segredos reais devem ter 12 caracteres ou mais (§4.2); o risco está aceito no §14.
 
 ### 4.2 Autenticação e sessão web
@@ -788,7 +788,7 @@ Todo `detail` passa pelo `masking.py`, inclusive os de vínculos de parâmetros,
 | `PENDING → CANCELLED` | Web | `WHERE status = 'PENDING'` |
 | `RUNNING → SUCCESS / FAILED / CANCELLED` | Agente dono | `WHERE status = 'RUNNING' AND agent_id = :agent_id` |
 | `RUNNING → FAILED (NODE_OFFLINE)` | Qualquer outro agente | `heartbeat_at` defasado (§8.8) |
-| `RUNNING → PENDING` (devolução, CR-007, R-03) | Agente dono | `WHERE status = 'RUNNING' AND agent_id = :agent_id AND process_id IS NULL AND cancel_requested = 'N'`, e só quando o script nunca foi iniciado: sem `.sss_proc` **e** sem `.sss_spawn` (§8.7; CR-008, R-01 e R-02), e por erro de rede ou prazo do banco (CR-008, R-07). Limpa `agent_id`, `started_at`, `heartbeat_at` e `log_output` |
+| `RUNNING → PENDING` (devolução, CR-007, R-03) | Agente dono | `WHERE status = 'RUNNING' AND agent_id = :agent_id AND process_id IS NULL AND cancel_requested = 'N'`, e só quando o script nunca foi iniciado: sem `.sss_proc` **e** sem `.sss_spawn` (§8.7; CR-008, R-01 e R-02), e por erro de rede ou prazo do banco (CR-008, R-07). Limpa `agent_id`, `started_at` e `heartbeat_at` |
 | `RUNNING → CANCELLED` (devolução com cancelamento pedido, CR-008, R-02) | Agente dono | Mesmas condições da devolução, mas com `cancel_requested = 'Y'`: em vez de voltar à fila, o ticket é finalizado `CANCELLED`/`CANCEL_USER`/`-1`, com `finished_at = SYSDATE` e `updated_by = 'SYSTEM:<agent_id>'` |
 
 Os estados `SUCCESS`, `FAILED` e `CANCELLED` são **terminais e imutáveis**. Toda transição é um `UPDATE` condicional. Se `rowcount = 0`, a transição perdeu a corrida e o código deve tratar o caso, nunca ignorá-lo.
@@ -808,13 +808,12 @@ Os estados `SUCCESS`, `FAILED` e `CANCELLED` são **terminais e imutáveis**. To
 | `FAILED` | `FENCED` | `-2` |
 | `FAILED` | `PRECHECK_FAILED` | `-4` |
 | `FAILED` | `SPAWN_ERROR` | `-4` |
-| `FAILED` | `LOG_LIMIT` | `-5` (só tickets anteriores ao CR-036: desde então o log grande só alerta) |
 | `FAILED` | `SHUTDOWN` | `-6` |
 | `CANCELLED` | `CANCEL_USER` | `-1` |
 
 * `OWNERSHIP_LOST` é um **evento de log** do agente. Ele nunca é gravado no ticket, que já foi finalizado por outro nó.
 * `Popen.returncode` negativo (morte por sinal) é convertido para `128 + abs(returncode)`.
-* **Motivo técnico no log (CR-007, R-18):** antes de gravar `PRECHECK_FAILED` ou `SPAWN_ERROR`, o agente anexa ao `log_output` a linha `[SSS] pre-validacao recusada: <código> (agente <agent_id>)` ou `[SSS] falha ao iniciar: <classe do erro> (agente <agent_id>)`, sem o caminho do arquivo. Códigos da pré-validação: os do `path_guard` (§8.5), `INVALID_JSON`, `INVALID_STRUCTURE`, `INVALID_ARGS`, `UNSUPPORTED_VERSION`, `INTERPRETER_NOT_ALLOWED`, `SCRIPT_INACTIVE`, `NOT_HOMOLOGATED`, `ENVIRONMENT_INACTIVE`, `NO_PERMISSION` e `REGISTRATION_CHANGED`. Um erro inesperado antes do spawn também vira `PRECHECK_FAILED`: erro de banco que não é de rede nem de prazo grava `[SSS] DB_ERROR: <ORA-nnnnn>`; qualquer outro grava `[SSS] pre-validacao recusada: <classe do erro> (agente <agent_id>)`. O mesmo vale para as finalizações pelo startup check, com `[SSS] <motivo>: <detalhe>`.
+* **Motivo técnico no log (CR-007, R-18 / Fase 4):** antes de gravar `PRECHECK_FAILED` ou `SPAWN_ERROR`, o agente anexa diretamente ao arquivo de log em disco (`executor.append_ticket_sss_line`) a linha `[SSS] pre-validacao recusada: <código> (agente <agent_id>)` ou `[SSS] falha ao iniciar: <classe do erro> (agente <agent_id>)`, sem o caminho do arquivo. Códigos da pré-validação: os do `path_guard` (§8.5), `INVALID_JSON`, `INVALID_STRUCTURE`, `INVALID_ARGS`, `UNSUPPORTED_VERSION`, `INTERPRETER_NOT_ALLOWED`, `SCRIPT_INACTIVE`, `NOT_HOMOLOGATED`, `ENVIRONMENT_INACTIVE`, `NO_PERMISSION` e `REGISTRATION_CHANGED`. Um erro inesperado antes do spawn também vira `PRECHECK_FAILED`: erro de banco que não é de rede nem de prazo grava `[SSS] DB_ERROR: <ORA-nnnnn>`; qualquer outro grava `[SSS] pre-validacao recusada: <classe do erro> (agente <agent_id>)`. O mesmo vale para as finalizações pelo startup check, com `[SSS] <motivo>: <detalhe>`.
 
 #### 5.2.1 Explicação ao usuário (CR-004)
 
@@ -851,7 +850,6 @@ Os filtros da lista de tickets usam os mesmos nomes. A auditoria, o CSV e o banc
 | `FENCED` | "O servidor perdeu contato com o banco de dados e parou o script por segurança." | "Tente de novo em alguns minutos." |
 | `PRECHECK_FAILED` | "O script não pôde começar: o servidor não encontrou o arquivo (ou, com caminho relativo, não tem a pasta base), ou ele não está liberado." | "Avise o administrador com o número deste ticket." (o código do motivo fica no fim do log) |
 | `SPAWN_ERROR` | "O servidor não conseguiu iniciar o script." | "Avise o administrador com o número deste ticket." |
-| `LOG_LIMIT` (tickets anteriores ao CR-036) | "O script escreveu mensagens demais e foi parado, para não lotar o disco." | "Avise o responsável pelo script." |
 | `SHUTDOWN` | "O servidor foi desligado enquanto o script rodava." | "Tente de novo." |
 | `CANCEL_USER` | "A execução foi cancelada a pedido." | — |
 | Motivo desconhecido | "Terminou com um motivo que o sistema não conhece ({código})." | "Avise o suporte com o número deste ticket." |
@@ -879,11 +877,11 @@ O catálogo fica num único lugar do código (`ui_helpers.py`), consumido pelas 
    ```sql
    INSERT INTO {owner}.{prefixo}tickets (id, script_id, environment, requested_by, source_ip, agent_id, process_id,
           process_start, script_path, interpreter_path, status, priority, cancel_requested, status_reason,
-          parent_ticket_id, schedule_id, submitted_params, log_output, log_truncated, return_code, scheduled_at,
+          parent_ticket_id, schedule_id, submitted_params, return_code, scheduled_at,
           started_at, heartbeat_at, finished_at, created_at, created_by, updated_at, updated_by)
    VALUES (:id, :script_id, :environment, :requested_by, :source_ip, :agent_id, :process_id,
           :process_start, :script_path, :interpreter_path, :status, :priority, :cancel_requested, :status_reason,
-          :parent_ticket_id, :schedule_id, :submitted_params, :log_output, :log_truncated, :return_code,
+          :parent_ticket_id, :schedule_id, :submitted_params, :return_code,
           NVL(:scheduled_at, SYSDATE), :started_at, :heartbeat_at, :finished_at, SYSDATE, :actor, NULL, NULL)
    ```
 
@@ -1040,7 +1038,7 @@ O topo do detalhe (`tickets/detail/<id>`) responde "o que está acontecendo?" an
 * **Leitura do catálogo (CR-018c):** os cartões, o disparo, "O que eu posso fazer" e a nova regra montam os ambientes de cada script a partir de um retrato único do catálogo por tela (`ticket_service._catalog_view`: a lista de ambientes e a de scripts, que traz a homologação em lote), sem ler a homologação e os ambientes script a script. A decisão continua em `rbac.can_execute`, ambiente a ambiente. Um script além do teto da listagem (1.000, o mesmo limite da matriz, §4.3.B.1) tem a homologação lida só para ele. Os vínculos de parâmetros (as perguntas de cada cartão) continuam lidos por script.
 * Uma busca no topo filtra os cartões por nome, descrição, grupo, categoria e etapa (`stage`), no navegador (componente `scriptSearch`, `src/sss/web/static/js/app/components.js`). A lista completa já vem do servidor. Os cartões ficam agrupados por grupo, como no disparo.
 * O **escopo da última execução** é o mesmo da lista de tickets (§4.3.C): com `VIEW_LOGS`, os tickets dos ambientes autorizados (admin: todos); sem `VIEW_LOGS`, só os próprios.
-* **Contrato (leitura nova):** `RepoTickets.last_runs(script_ids, environment_scope=None, requester=None)` devolve `{script_id: {id, status, status_reason, created_at, finished_at}}` com o ticket mais recente (`created_at DESC, id DESC`) de cada script no escopo. No Oracle, a consulta vai por índice (`ix_tbsss_tck_scr` com escopo de ambiente, ou `ix_tbsss_tck_usr`/`ix_tbsss_tck_hist` com solicitante; `docs/explain/TICKETS.md`) e usa um `ROW_NUMBER()` por script, que é sintaxe 11gR2 e não carrega `log_output`.
+* **Contrato (leitura nova):** `RepoTickets.last_runs(script_ids, environment_scope=None, requester=None)` devolve `{script_id: {id, status, status_reason, created_at, finished_at}}` com o ticket mais recente (`created_at DESC, id DESC`) de cada script no escopo. No Oracle, a consulta vai por índice (`ix_tbsss_tck_scr` com escopo de ambiente, ou `ix_tbsss_tck_usr`/`ix_tbsss_tck_hist` com solicitante; `docs/explain/TICKETS.md`) e usa um `ROW_NUMBER()` por script, que é sintaxe 11gR2.
 * O menu Operação tem um único item para rodar, "Rodar um script" (`EXEC_SCRIPT`), que abre esta tela (CR-017b). A funcionalidade correspondente se chama "Rodar Scripts" (CR-018b), e o disparo abre pelos cartões.
 * **Agendar (CR-017c):** para quem tem `MANAGE_SCHEDULES`, cada cartão traz o botão "Agendar", que abre a nova regra já com o script (§7.6). O cartão só existe com `can_execute`, a mesma regra que o agendamento exige.
 
@@ -1290,7 +1288,7 @@ JSON serializado com `json.dumps(obj, ensure_ascii=False, sort_keys=True)`:
 * **Parâmetros sensíveis** (`sensitive = 'Y'`):
   * Os valores são listados em `"sensitive"` (por `code`).
   * **Não entram em `argv` (linha de comando / `ps`), nem no `sss_context.env`:** quando respondidos (não vazios/`None`), são injetados **exclusivamente em memória** no `os.environ` do processo filho como `SSS_PARAM_<CODE_UPPER>` (§8.6; `CHECKBOX` como `"1"`/`"0"`).
-  * Ficam mascarados nos logs do daemon, no `log_output` e nos resumos exibidos na UI, pelo mascarador do próprio ticket (§8.10).
+  * Ficam mascarados nos logs da aplicação e na exibição/download Web em tempo real (§8.10).
   * Se um valor sensível aparecer também no `argv` (por exemplo, repetido em parâmetro não sensível), o token segue mascarado como `****` no `argv` exibido. Na dúvida, o sistema prefere mascarar a mais.
   * **Continuam visíveis no banco (snapshot / `tbsss_ticket_answer`) e legíveis via `/proc/<pid>/environ` pela mesma conta de SO do agente (§4.1, CR-032).** Por isso, continua **proibido** cadastrar parâmetro destinado a credencial de acesso de ambiente, que deve vir de `secrets.cfg` (§8.6).
 
@@ -1446,10 +1444,10 @@ Para cada regra travada, na **mesma transação** (que já detém o lock da linh
 
      ```sql
      INSERT INTO {owner}.{prefixo}tickets (id, script_id, environment, requested_by, source_ip, status,
-            priority, cancel_requested, schedule_id, submitted_params, log_offset_chars,
-            log_truncated, scheduled_at, created_at, created_by)
+            priority, cancel_requested, schedule_id, submitted_params,
+            scheduled_at, created_at, created_by)
      VALUES (:id, :script_id, :environment, :requested_by, NULL, 'PENDING', :priority, 'N',
-            :schedule_id, :params, 0, 'N', :scheduled_at, SYSDATE, :actor)
+            :schedule_id, :params, :scheduled_at, SYSDATE, :actor)
 
      INSERT INTO {owner}.{prefixo}ticket_answer (id, ticket_id, parameter_id, answer_value,
             created_at, created_by, updated_at, updated_by)
@@ -1735,8 +1733,6 @@ Não há filtro por pasta (CR-005) nem por pasta base (CR-023): o claim não olh
    UPDATE {owner}.{prefixo}tickets
       SET status = 'RUNNING', agent_id = :agent_id,
           started_at = SYSDATE, heartbeat_at = SYSDATE,
-          log_output = EMPTY_CLOB(),
-          log_offset_chars = 0,
           updated_at = SYSDATE, updated_by = :actor
     WHERE id = :ticket_id AND status = 'PENDING' AND cancel_requested = 'N'
    RETURNING started_at INTO :started_at
@@ -1957,9 +1953,9 @@ SELECT id, cancel_requested
   * **roda sempre**, mesmo sem tickets: o `executemany` vazio é pulado, o `UPDATE` do agente não (R-28);
   * o heartbeat é rotina técnica: não grava `updated_*` no ticket nem no agente (§10, CR-006).
 * **Timeout:** `timeout = tbsss_scripts.timeout_s` ou, se nulo, `script_timeout_s`. Ao expirar, o agente inicia o encerramento escalonado do grupo (máquina de estados, §8.9) e, quando ele termina, finaliza com `FAILED`, `TIMEOUT` e `-3`.
-* **Finalização** (processo terminado, detectado por `Popen.poll()`, ou encerramento concluído por timeout, cancelamento ou `SHUTDOWN`; o `LOG_LIMIT` não encerra mais, CR-036):
-  1. **encerrar o grupo** do ticket (CR-007, R-02): mesmo que o processo principal tenha saído sozinho, o agente sinaliza o grupo (SIGTERM, prazo, SIGKILL) antes do flush. Havendo processos remanescentes, WARN `NETOS_ENCERRADOS`. `ESRCH` (grupo vazio) é o caso normal;
-  2. flush final do log;
+* **Finalização** (processo terminado, detectado por `Popen.poll()`, ou encerramento concluído por timeout, cancelamento ou `SHUTDOWN`):
+  1. **encerrar o grupo** do ticket (CR-007, R-02): mesmo que o processo principal tenha saído sozinho, o agente sinaliza o grupo (SIGTERM, prazo, SIGKILL). Havendo processos remanescentes, WARN `NETOS_ENCERRADOS`. `ESRCH` (grupo vazio) é o caso normal;
+  2. fechar o descritor local do arquivo de log (o arquivo integral permanece em `<log_base_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log`);
   3. gravar `.sss_result` (`status`, `status_reason`, `return_code`) no `work_dir/ticket_<id>/` (R-01);
   4. `UPDATE ... SET status, status_reason, return_code, finished_at = SYSDATE, updated_at = SYSDATE, updated_by = :actor WHERE id = :id AND agent_id = :agent_id AND status = 'RUNNING'`, com `:actor = 'SYSTEM:<agent_id>'`. Toda finalização de ticket pelo agente (timeout, `SHUTDOWN`, `ORPHAN_PROCESS`, `SPAWN_ERROR`, `PRECHECK_FAILED`) grava `updated_*` do mesmo jeito (§10, CR-006);
   5. `COMMIT`. Com erro de banco no passo 4 ou 5, o ticket fica em **finalização pendente** (R-03): continua no heartbeat, e o `UPDATE` é tentado de novo a cada `cancel_poll_interval_s` até `rowcount = 1` (concluído) ou `0` (`OWNERSHIP_LOST`; o resultado local fica só no log). `finished_at` é o `SYSDATE` do `UPDATE` bem-sucedido, e pode ficar depois do fim real do script quando a finalização ficou pendente (o fim real fica no log do agente: o primeiro WARNING `finalizacao pendente` do ticket; sem pendência, a linha `ticket finalizado`);
@@ -2025,70 +2021,21 @@ O relógio de referência é sempre o `SYSDATE` do banco, nunca o relógio do n�
 * A medição usa `time.monotonic()`, imune a ajuste de relógio.
 * **Implementação (F8.4c):** `Agent._check_fence` roda a cada iteração, depois de cada ciclo e entre as chamadas do claim e do desdobro. O encerramento pedido pelo fence finaliza `FAILED`/`FENCED`/`-2`; quem já tinha terminado ou estava sendo encerrado por outro motivo (timeout, cancelamento) fica com o resultado próprio, gravado no `.sss_result` (CR-008, R-12). Em modo cercado, os ciclos rápido e do orquestrador não usam o banco (claim, desdobro, varredura e `NODE_OFFLINE` suspensos); o heartbeat continua tentando e, ao ser confirmado, encerra o modo cercado (WARN `FENCED encerrado`), e as finalizações pendentes seguem pelo laço normal.
 
-### 8.10 Coleta de log (`log_pump.py`)
+### 8.10 Logs de execução em disco compartilhado (`log_area.py`, Fase 4)
 
-* A cada `heartbeat_interval_s` e no flush final:
-  * **orçamento (CR-008, R-11):** a rodada para ao gastar `heartbeat_interval_s / 2` (§8.1), com rodízio entre tickets; o flush final de um ticket não tem orçamento, mas só um flush final roda por iteração do laço;
-  * o agente lê os bytes novos do arquivo a partir do offset local;
-  * decodifica com `utf-8`, `errors='replace'`, sem cortar caracteres multibyte (o resto incompleto fica para o próximo ciclo);
-  * aplica o **mascarador do ticket** (CR-007, R-25): uma instância de `masking.Masker` por ticket, com os segredos carregados, o `PADRAO_VALOR_RUN_CONEXAO_BD` (= `SSS_ENVIRONMENT_CONNECTION`) do ambiente e os valores das `answers` cujos códigos estão em `sensitive` no snapshot. O mesmo mascarador filtra as linhas do log da aplicação que tratam do ticket;
-  * anexa ao CLOB em blocos de até 8.000 caracteres:
-
-```sql
-DECLARE
-  v_lob CLOB;
-  v_offset NUMBER(20);
-  v_tamanho NUMBER(20) := LENGTH(:chunk);
-BEGIN
-  SELECT log_output, log_offset_chars
-    INTO v_lob, v_offset
-    FROM {owner}.{prefixo}tickets
-   WHERE id = :ticket_id AND agent_id = :agent_id AND status = 'RUNNING'
-     FOR UPDATE WAIT 5;
-  IF DBMS_LOB.GETLENGTH(v_lob) <> v_offset THEN
-    RAISE_APPLICATION_ERROR(-20002, 'LOG_OFFSET_DIVERGENTE');
-  ELSIF v_offset = :expected_offset THEN
-    DBMS_LOB.WRITEAPPEND(v_lob, v_tamanho, :chunk);
-    UPDATE {owner}.{prefixo}tickets
-       SET log_offset_chars = v_offset + v_tamanho
-     WHERE id = :ticket_id AND agent_id = :agent_id
-       AND status = 'RUNNING' AND log_offset_chars = v_offset;
-    IF SQL%ROWCOUNT <> 1 THEN
-      RAISE_APPLICATION_ERROR(-20002, 'LOG_OFFSET_DIVERGENTE');
-    END IF;
-    :result := 'WRITTEN';
-  ELSIF v_offset = :expected_offset + v_tamanho
-        AND DBMS_LOB.COMPARE(v_lob, :chunk, v_tamanho,
-                             :expected_offset + 1, 1) = 0 THEN
-    :result := 'ALREADY_WRITTEN';
-  ELSE
-    RAISE_APPLICATION_ERROR(-20002, 'LOG_OFFSET_DIVERGENTE');
-  END IF;
-EXCEPTION
-  WHEN NO_DATA_FOUND THEN
-    :result := 'OWNERSHIP_LOST';
-END;
-```
-
-  * `log_offset_chars` é a posição confirmada em **caracteres CLOB**, não bytes UTF-8. Cada ticket tem no máximo um bloco de log em voo por vez. `:expected_offset` é a posição conhecida pela bomba antes do bloco.
-  * O chamador confirma a transação. Se o `COMMIT` tiver desfecho desconhecido, mantém o bloco pendente e reapresenta exatamente o mesmo offset e bloco numa conexão nova. O SQL devolve `ALREADY_WRITTEN` somente se o offset avançou exatamente pelo tamanho do bloco e o conteúdo nessa posição for idêntico; devolve `WRITTEN` se o bloco ainda não foi anexado. Assim, a repetição não reaplica o `WRITEAPPEND`.
-  * `NO_DATA_FOUND` devolve `OWNERSHIP_LOST` (`OWNERSHIP_LOST`). Offset divergente ou conteúdo diferente é erro de integridade: não repetir nem descartar o bloco; interromper o pump daquele ticket e registrar ERROR com contexto.
-  * A gravação do log (`log_output` e `log_truncated`) é rotina técnica e não grava `updated_*` (§10, CR-006).
-* **Limites:**
-  * O teto do CLOB é medido em **bytes UTF-8 do texto já enviado** (`len(texto.encode('utf-8'))` acumulado pelo agente), e o corte é feito em fronteira de caractere.
-  * `max_log_size_bytes` limita o total de bytes UTF-8 no CLOB, **incluindo** o marcador final `[SSS] log truncado no banco; arquivo integral no agente`. Ao detectar conteúdo além do teto, o agente conserva um prefixo que caiba em `max_log_size_bytes - bytes_do_marcador`, grava `log_truncated = 'Y'` e anexa o marcador uma única vez; o total, marcador incluído, nunca excede o teto. O pump mantém em buffer o sufixo necessário para decidir entre enviar o conteúdo integral (se o processo terminar sem exceder o teto) e truncar com marcador.
-  * O arquivo local tem um limite de alerta, `max_local_log_size_bytes` (CR-036, D1): ao passar dele, o agente grava uma vez no log do ticket `[SSS] log local acima de <n> MB (alerta; o script continua)` (em KB com limite abaixo de 1 MB) e um WARNING no log do agente; **o script continua** até terminar. A linha também chega à tela quando o log no banco já foi truncado (`max_log_size_bytes`, 5 MB no padrão, vence antes dos 50 MB): ela vai depois do marcador de truncado, por fora do teto (CR-036, D8). O disco fica protegido pelo `log_dir_min_free_mb`, que segura os tickets novos na fila (§8.2), e pela partição própria do `var/` (DEPLOYMENT §4.3). O status `LOG_LIMIT` só existe em tickets anteriores ao CR-036.
-  * **Arquivo local sem máscara:** o arquivo é escrito pelo próprio script e não é mascarado. Ele pertence ao usuário do agente (`0600`), fica só no agente e é apagado na limpeza manual (§11.3).
-* **UI `VIEW_LOGS`:** polling a cada `log_poll_interval_s`.
-  * O cliente envia o offset já recebido, e o servidor lê pelo locator (`lob.read(offset, amount)`).
-    * O offset da API web conta **caracteres a partir de 0**. O repositório Oracle converte para a posição 1 do LOB (`offset + 1`).
-    * Cada leitura devolve até 65.536 caracteres.
-  * O texto é exibido só por `textContent`.
-  * A latência esperada é de cerca de `heartbeat_interval_s`.
-  * A tela mantém no máximo cerca de 5 milhões de caracteres. Ao passar desse limite, descarta o início e mantém os últimos 4 milhões, com um aviso. O log completo fica disponível no **download**, que é feito em streaming.
+* **Gravação direta em disco no agente:**
+  * Desde a Fase 4, o banco Oracle **não armazena nem trafega** logs de execução (as antigas colunas CLOB e de controle de log foram removidas de `tbsss_tickets`). O agente direciona `stdout`/`stderr` do processo filho e mensagens de controle `[SSS]` diretamente para `<log_dir>/<ambiente>/<pasta_script>/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log` (`0600`).
+  * O arquivo permanece em disco compartilhado (`[storage] log_base_dir`, padrão `var/logs`, sobrescrevível por instância ou via `[logging] log_dir`) e passa por expurgo automático periódico conforme `[storage] log_retention_days` (padrão `730` dias, §8.14).
+* **Limite de alerta local:**
+  * `max_local_log_size_bytes` (padrão 50 MiB, CR-036 D1): ao passar dele, o agente anexa uma vez ao arquivo do ticket `[SSS] log local acima de <n> MB (alerta; o script continua)` (em KB com limite abaixo de 1 MB) e registra um `WARNING` no log do agente; **o script continua** até terminar. O disco fica protegido pelo `log_dir_min_free_mb`, que segura os tickets novos na fila (§8.2).
+* **Leitura Web, mascaramento em tempo real e download (`ticket_service.py` + `log_area.py`):**
+  * A camada Web localiza o arquivo correspondente em `<log_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log` usando primitivas POSIX seguras (`realpath` + `commonpath` + `O_NOFOLLOW`, contra *path traversal*).
+  * Se `log_base_dir` estiver indisponível no servidor Web (montagem pendente), `read_log` devolve `{unavailable: true}` e a interface exibe aviso sem erro 500.
+  * **Mascaramento em tempo real:** na leitura incremental (`logs/chunk`) e no download (`logs/download`), `masking.ticket_masker` (com segredos de `secrets.cfg`, credencial do ambiente e respostas `sensitive = 'Y'` do snapshot) mascara segredos em trânsito antes de responder ao navegador (respeitando limites de tokens multibyte UTF-8 e linhas inteiras no fim da fatia).
+  * **UI `VIEW_LOGS`:** polling a cada `log_poll_interval_s` enviando o offset em **bytes** a partir de `0`, lendo blocos de até 65.536 bytes (`has_more` indica se há mais bytes disponíveis além do bloco lido). O texto é exibido só por `textContent`.
+  * A tela mantém no máximo cerca de 5 milhões de caracteres. Ao passar desse limite, descarta o início e mantém os últimos 4 milhões, com um aviso. O log completo e mascarado fica disponível no **download** em streaming (`StreamMasker`).
   * Em erro transitório, o polling continua com intervalo três vezes maior. Sessão expirada interrompe o polling e pede um novo login.
-* **Lista de tickets:** ordenada por `created_at DESC`. A tela se atualiza sozinha a cada 10 s, valor fixo no código e fora do `config.ini`. A ordem da fila de execução (§5.3) é aplicada só pelo daemon.
-* Os logs de execução (§8.4, passo 3) ficam até a limpeza manual (§11.3, CR-030).
+* **Lista de tickets:** ordenada por `created_at DESC`. A tela se atualiza sozinha conforme o seletor escolhido pelo usuário (ou a cada 10 s por padrão). A ordem da fila de execução (§5.3) é aplicada só pelo daemon.
 
 ### 8.11 Graceful shutdown do daemon
 
@@ -2163,14 +2110,15 @@ Canal opcional para o script devolver arquivos ao usuário diretamente em **disc
   * ambos os downloads auditam `OUTPUT_DOWNLOAD` (`entity = 'tbsss_tickets'`, `entity_id = ticket_id`) antes de iniciar a resposta.
 * **Quadro Saída no detalhe do ticket (§5.7; `ui_helpers.output_panel`):** consulta o disco via `web_output_base_dir`. Se houver arquivos regulares em `ticket_<id>/`, exibe a contagem, o tamanho total (`ui_helpers.readable_size`), a lista dos arquivos (até 100 no detalhe) com botão **Baixar** por arquivo e o botão **Baixar tudo (.zip)**. Se a pasta não existir ou estiver vazia, o quadro não é exibido.
 
-### 8.14 Persistência e retenção de `SSS_WORK_DIR` e `SSS_OUTPUT_DIR` (Fases 2 e 3)
+### 8.14 Persistência e retenção de `SSS_WORK_DIR`, `SSS_OUTPUT_DIR` e Logs (Fases 2, 3 e 4)
 
-Na Fase 2, a pasta de trabalho do ticket foi unificada em `var/<agente>/works/ticket_<id>/` (exposta ao script como `SSS_WORK_DIR` no `sss_context.env`), substituindo a antiga `script_works/`. Na Fase 3, as saídas permanecem em disco compartilhado (`SSS_OUTPUT_DIR`) sob `[storage] output_base_dir`.
+Na Fase 2, a pasta de trabalho do ticket foi unificada em `var/<agente>/works/ticket_<id>/` (exposta ao script como `SSS_WORK_DIR` no `sss_context.env`), substituindo a antiga `script_works/`. Na Fase 3, as saídas permaneceram em disco compartilhado (`SSS_OUTPUT_DIR`) sob `[storage] output_base_dir`. Na Fase 4, os logs de execução passaram a operar 100% em disco compartilhado sob `[storage] log_base_dir` (ou `[logging] log_dir`).
 
-* **Conteúdo preservado:** após o encerramento do ticket, `work_dir/ticket_<id>/` mantém `sss_context.env` (`0600`) e `exec/` (`HOME`/`cwd`), enquanto `<output_base_dir>/.../ticket_<id>/` mantém os arquivos gravados pelo script em `SSS_OUTPUT_DIR`.
+* **Conteúdo preservado:** após o encerramento do ticket, `work_dir/ticket_<id>/` mantém `sss_context.env` (`0600`) e `exec/` (`HOME`/`cwd`), `<output_base_dir>/.../ticket_<id>/` mantém os arquivos gravados pelo script em `SSS_OUTPUT_DIR`, e `<log_base_dir>/.../ticket_<id>_<PID>.log` mantém o log integral de execução.
 * **Expurgo periódico de `works` (`executor.purge_expired_work_dirs`):** varre `var/<agente>/works/ticket_*` e remove recursivamente pastas concluídas cujo `mtime` seja anterior a `now - work_dir_retention_days` (padrão `[storage] work_dir_retention_days = 365`).
 * **Expurgo periódico de `outputs` (`executor.purge_expired_output_dirs`, Fase 3):** varre `<output_base_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_*` nos ambientes atendidos pelo agente e remove recursivamente pastas concluídas cujo `mtime` seja anterior a `now - output_retention_days` (padrão `[storage] output_retention_days = 730`, 2 anos), limpando diretórios pai de minuto/hora/dia/mês/ano que ficarem vazios.
-* **Proteção contra concorrência:** nenhum dos dois expurgos remove pastas cujo `ticket_id` esteja em execução ativa no agente (`executions`, `stopping`, `preserved`) ou com marcador `.sss_spawn` ativo sem `.sss_result`, nem segue links simbólicos.
+* **Expurgo periódico de logs de execução (`executor.purge_expired_log_dirs`, Fase 4):** varre `<log_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>_*.log` (e `.log.parcial`) exclusivamente nos ambientes atendidos pelo agente (nunca tocando em `internal/`) e remove arquivos concluídos cujo `mtime` seja anterior a `now - log_retention_days` (padrão `[storage] log_retention_days = 730`, 2 anos), limpando diretórios pai de minuto/hora/dia/mês/ano que ficarem vazios.
+* **Proteção contra concorrência:** nenhum dos três expurgos remove dados cujo `ticket_id` esteja em execução ativa no agente (`executions`, `stopping`, `preserved`) ou com marcador `.sss_spawn` ativo sem `.sss_result`, nem segue links simbólicos.
 
 ### 8.15 Diretórios de Upload no Agente e `sss_context.env` (Fase 2)
 
@@ -2277,7 +2225,7 @@ END;
   * **Ator:** o mesmo domínio de `tbsss_audit.actor`: o login da sessão; `SYSTEM:<agent_id>` no daemon; `SYSTEM:init_db` no `init_db.py`; `SYSTEM:seed` no seed FAKE. `init_db` e `seed` não podem ser usados como `agent_id` (§8.12).
   * **Quem grava:** sempre a aplicação, no mesmo SQL da operação. Nenhum `UPDATE` toca `created_*`. O repositório recebe o ator por `auditoria['actor']` ou, nas operações sem auditoria, pelo parâmetro `actor=`. Sem ator, a operação é recusada com `RepoViolation`, sem gravar nada (também no FAKE). Como `created_by` não tem `DEFAULT`, uma inserção manual precisa se identificar.
   * **Alteração de negócio** (grava `updated_*`): edição de cadastro; desativar e reativar; matriz de permissões (grava no perfil); homologação e vínculo de parâmetros (gravam no script); desbloquear, redefinir senha e trocar a própria senha; editar, pausar e retomar agendamento; pausa e conclusão automáticas do desdobro (§7.5); toda transição de status do ticket e o pedido de cancelamento (§5.6, §8.3, §8.7 a §8.9, §8.12); registro e parada do agente (§8.11, §8.12).
-  * **Rotina técnica** (não grava `updated_*`): heartbeat do ticket e do agente; gravação do log (`log_output`, `log_truncated`); registro do PID (§8.4); contadores e bloqueio automático do login e o rehash da senha (§4.2); avanço de `next_run_at`, `last_run_at` e `last_ticket_id` no desdobro.
+  * **Rotina técnica** (não grava `updated_*`): heartbeat do ticket e do agente; registro do PID (§8.4); contadores e bloqueio automático do login e o rehash da senha (§4.2); avanço de `next_run_at`, `last_run_at` e `last_ticket_id` no desdobro.
   * **Vínculos:** `profile_feature`, `profile_env`, `profile_script` e `script_env` são gravados por **diferença** (só insere os novos e só apaga os removidos), e quem fica mantém o `created_*`. `script_param` é apagado e reinserido, porque a UK `(script_id, sort_order)` não permite trocar a ordem com `UPDATE`, mas cada parâmetro que continua leva o `created_*` anterior, e o `updated_*` dele só muda se `sort_order`, `required` ou `default_value_override` mudar.
   * **Tickets e agendamentos:** `tickets.created_by` é o login do solicitante na criação manual e na reexecução, e `SYSTEM:<agent_id>` no desdobro; o `ticket_answer` recebe o mesmo `created_by` do ticket. `agendamentos.created_by` guarda o criador original; `user_id` continua sendo quem salvou por último (§7.6).
   * As quatro colunas **não** entram na `version` do formulário, no `esperado` do repositório nem no `detail` da auditoria. A trilha completa continua na auditoria (§4.4). As colunas guardam só a criação e a **última** alteração, mas não são purgadas.
@@ -2310,7 +2258,7 @@ END;
   * Se a versão divergir ou o `rowcount` for 0, o resultado é `RepoConflict`, sem alteração nem auditoria. A mensagem é a de conflito de edição do §2.4.2: "Outra pessoa mudou este registro enquanto você editava. Recarregue a página para ver a versão nova e faça a sua alteração de novo."
   * A linha de auditoria é gravada na mesma operação (transação) do `INSERT` ou `UPDATE`.
 * **Listagens com `total` limitado (CR-007, R-29):** o `COUNT` das listagens paginadas para em 10.001 (`ROWNUM <= 10001` no Oracle, o mesmo limite no FAKE). Acima de 10.000, a tela mostra "mais de 10.000 registros" e a paginação não oferece "Última". O repositório devolve `total_capped = True` nesse caso.
-* **LOBs (CR-007, R-29; Fase 3):** todo LOB (os CLOBs `tbsss_tickets.submitted_params`, `tbsss_tickets.log_output` e `tbsss_schedules.params_json`; não há mais coluna `BLOB` após a Fase 3) tem cláusula de armazenamento explícita (`SECUREFILE (CACHE)` ou `BASICFILE`, §11.1). Num banco AL32UTF8, o CLOB guarda AL16UTF16, cerca de 2 bytes por caractere: a fórmula de dimensionamento está no `DEPLOYMENT.md`.
+* **LOBs (CR-007, R-29; Fases 3 e 4):** todo LOB (os CLOBs `tbsss_tickets.submitted_params` e `tbsss_schedules.params_json`; não há mais `BLOB` nem `CLOB` de log após as Fases 3 e 4) tem cláusula de armazenamento explícita (`SECUREFILE (CACHE)` ou `BASICFILE`, §11.1). Num banco AL32UTF8, o CLOB guarda AL16UTF16, cerca de 2 bytes por caractere: a fórmula de dimensionamento está no `DEPLOYMENT.md`.
 * **Edição de agendamento:** ao salvar uma alteração, `user_id` passa a ser o **editor**, que precisa ter `can_execute` vigente para o script e o ambiente da regra. A regra sempre roda sob os privilégios de quem a definiu por último, o que impede um usuário de reaproveitar privilégios de outro editando a regra dele. A alteração é auditada com o `user_id` anterior e o novo. Script e ambiente da regra não mudam na edição (§7.6).
 
 ### 1. `tbsss_environments`
@@ -2567,9 +2515,7 @@ END;
   * `ck_tbsss_tck_stat (status IN ('PENDING','RUNNING','SUCCESS','FAILED','CANCELLED'))`
   * `ck_tbsss_tck_prio (priority BETWEEN 1 AND 4)`
   * `ck_tbsss_tck_cancreq (cancel_requested IN ('Y','N'))`
-  * `ck_tbsss_tck_logtr (log_truncated IN ('Y','N'))`
-  * `ck_tbsss_tck_logoff (log_offset_chars >= 0)` (offset CLOB não negativo)
-  * `ck_tbsss_tck_reason (status_reason IS NULL OR status_reason IN ('EXIT_OK','EXIT_ERROR','KILLED_SIGNAL','TIMEOUT','NODE_OFFLINE','ORPHAN_PROCESS','FENCED','PRECHECK_FAILED','SPAWN_ERROR','LOG_LIMIT','SHUTDOWN','CANCEL_USER'))`
+  * `ck_tbsss_tck_reason (status_reason IS NULL OR status_reason IN ('EXIT_OK','EXIT_ERROR','KILLED_SIGNAL','TIMEOUT','NODE_OFFLINE','ORPHAN_PROCESS','FENCED','PRECHECK_FAILED','SPAWN_ERROR','SHUTDOWN','CANCEL_USER'))`
   * `ck_tbsss_tck_upd` (colunas de registro, CR-006)
 * **Colunas:**
   * `id`
@@ -2590,9 +2536,6 @@ END;
   * `parent_ticket_id NUMBER(10)`
   * `schedule_id NUMBER(10)`
   * `submitted_params CLOB NOT NULL`
-  * `log_output CLOB`
-  * `log_offset_chars NUMBER(20) DEFAULT 0 NOT NULL` (posição confirmada em caracteres CLOB, independente do teto em bytes UTF-8)
-  * `log_truncated CHAR(1) DEFAULT 'N' NOT NULL`
   * `return_code NUMBER(6)`
   * `scheduled_at DATE DEFAULT SYSDATE NOT NULL`
   * `started_at DATE`
@@ -2602,7 +2545,7 @@ END;
   * `created_by VARCHAR2(40 CHAR) NOT NULL` (CR-006)
   * `updated_at DATE` (CR-006)
   * `updated_by VARCHAR2(40 CHAR)` (CR-006)
-* **Armazenamento:** `LOB (submitted_params, log_output) STORE AS SECUREFILE (CACHE)`, que exige tablespace ASSM e `COMPATIBLE >= 11.1`. `init_db.py --lob-basicfile` aplica o fallback BASICFILE.
+* **Armazenamento:** `LOB (submitted_params) STORE AS SECUREFILE (CACHE)`, que exige tablespace ASSM e `COMPATIBLE >= 11.1`. `init_db.py --lob-basicfile` aplica o fallback BASICFILE.
 
 ### 14. `tbsss_ticket_answer`
 * PK `pk_tbsss_ticket_answer` · UK `uk_tbsss_tans_tck_prm (ticket_id, parameter_id)`
@@ -2780,14 +2723,14 @@ END;
 
 ### 11.3 Limpeza manual (retenção; CR-030)
 
-O SSS **não apaga nada sozinho no banco**: não há purge automático de tickets nem de auditoria (CR-030). No disco, o agente executa o expurgo periódico automático das pastas `var/<agente>/works/ticket_*` (`[storage] work_dir_retention_days`, padrão 365 dias, Fase 2) e das pastas de saída `<output_base_dir>/.../ticket_*` (`[storage] output_retention_days`, padrão 730 dias, Fase 3, §8.14). Tickets, auditoria e logs remanescentes ficam até limpeza manual ou cron da conta que roda o SSS (sugestão: tickets 180 dias, auditoria 730 dias, logs 30 dias).
+O SSS **não apaga nada sozinho no banco**: não há purge automático de tickets nem de auditoria (CR-030). No disco, o agente executa o expurgo periódico automático das pastas `var/<agente>/works/ticket_*` (`[storage] work_dir_retention_days`, padrão 365 dias, Fase 2), das pastas de saída `<output_base_dir>/.../ticket_*` (`[storage] output_retention_days`, padrão 730 dias, Fase 3, §8.14) e dos arquivos de log de execução `<log_base_dir>/<ambiente>/.../ticket_<id>_*.log` (`[storage] log_retention_days`, padrão 730 dias, Fase 4, §8.14). Tickets, auditoria e logs internos da aplicação (`internal/app/`) ficam até limpeza manual ou cron da conta que roda o SSS (sugestão: tickets 180 dias, auditoria 730 dias, logs internos 30 dias).
 
 **Banco (o DBA, ou a conta do SSS quando ela é a dona do esquema).** Os exemplos são do PROD (`openrisow.tbsprd_*`). No DEV, troque `tbsprd_` por `tbsdev_`; troque `openrisow` se o owner for outro. Rode fora do horário de pico; cada bloco apaga em lotes de 1.000, com `COMMIT` por lote:
 
 ```sql
 -- 1. Tickets terminais com mais de 180 dias. As respostas (tbsprd_ticket_answer) saem em
---    cascata; o log do ticket (log_output) sai com a linha; o parent_ticket_id dos que
---    ficam vira NULL pela FK (fk_tbsprd_tck_parent, SET NULL).
+--    cascata; os logs de execução em disco seguem [storage] log_retention_days (730 dias);
+--    o parent_ticket_id dos que ficam vira NULL pela FK (fk_tbsprd_tck_parent, SET NULL).
 BEGIN
   LOOP
     DELETE FROM openrisow.tbsprd_tickets
@@ -2817,17 +2760,17 @@ END;
 * A auditoria registra quem fez as alterações do sistema; apagá-la é decisão da empresa (CR-007, R-22).
 * Perfis e usuários que saíram do seed (§11.1) continuam no banco em uso: o `MERGE` não os remove. Desative-os pela tela ou apague-os à mão, com o mesmo cuidado.
 
-**Arquivos (a conta que roda o SSS, na `<RAIZ>`).** Os logs dos tickets e os logs da aplicação ficam em pastas de minuto `.../AAAA/MM/DD/HH/MI/`, sempre no 7º nível abaixo de `var/<nome>/logs` (`<ambiente>/<script>/AAAA/MM/DD/HH/MI` ou `internal/app/AAAA/MM/DD/HH/MI`). As pastas de saída em `<output_base_dir>` já têm limpeza automática pelo agente conforme `[storage] output_retention_days` (padrão 730 dias). Para limpeza antecipada ou de logs:
+**Arquivos (a conta que roda o SSS, na `<RAIZ>`).** Os logs dos tickets e os logs da aplicação ficam em pastas de minuto `.../AAAA/MM/DD/HH/MI/` abaixo de `[storage] log_base_dir` (padrão `var/logs`, ou `[logging] log_dir` se definido): os de execução em `<ambiente>/<script>/AAAA/MM/DD/HH/MI` (com expurgo automático pelo agente conforme `log_retention_days`, padrão 730 dias) e os da aplicação em `internal/app/<instância>/AAAA/MM/DD/HH/MI`. As pastas de saída em `<output_base_dir>` também têm limpeza automática pelo agente conforme `[storage] output_retention_days` (padrão 730 dias). Para limpeza antecipada ou de logs internos da aplicação:
 
 ```bash
 cd /portaloptrib/TESHUVA/SSS/<TIPO>/script_scheduling_service
-D=30    # dias a guardar para logs
-# 1. conferir: so lista as pastas de minuto com mais de D dias
-find var/*/logs -mindepth 7 -maxdepth 7 -type d -mtime +$D -print
+D=30    # dias a guardar para logs internos
+# 1. conferir: so lista as pastas de minuto com mais de D dias em internal/app/<instancia>/
+find var/logs/internal/app -mindepth 6 -maxdepth 6 -type d -mtime +$D -print
 # 2. apagar essas pastas
-find var/*/logs -mindepth 7 -maxdepth 7 -type d -mtime +$D -exec rm -rf {} +
-# 3. apagar as pastas de ano, mes, dia e hora que ficaram vazias (as de ambiente e de script ficam)
-find var/*/logs -mindepth 3 -type d -empty -delete
+find var/logs/internal/app -mindepth 6 -maxdepth 6 -type d -mtime +$D -exec rm -rf {} +
+# 3. apagar as pastas de ano, mes, dia e hora que ficaram vazias
+find var/logs/internal/app -mindepth 2 -type d -empty -delete
 ```
 
 * Uma pasta de minuto só é criada quando o processo começa a gravar nela, e um ticket nunca roda mais que o tempo máximo (`timeout_s` do script ou `script_timeout_s`, 168 h no padrão). Use `D` maior que esse tempo (com o padrão, mais de 7 dias) para nunca atingir um ticket em andamento.
@@ -2844,7 +2787,7 @@ find var/*/logs -mindepth 3 -type d -empty -delete
 
 **Sem config padrão (CR-029):** todo comando (`run_web`, `run_scheduler`, `health`, `init_db`, `check_env`, os launchers e o `sss-stop.sh`) recebe o processo (`--name <nome>`, ou o nome nos launchers) ou `--config <arquivo>`; sem nenhum dos dois, sai com código 2 e lista os processos de `instance/`. O `generate_sql` aceita os dois, mas também roda sem eles. O owner vem de `--owner`, do config ou do padrão `OPENRISOW`. O prefixo vem de `--prefix`, do config ou do padrão do ambiente (`sss_config.table_prefix()`, pela regra do `[oracle] table_prefix` abaixo), nessa ordem. O `--prefix` só aceita `tbsdev_` ou `tbsprd_`; outro valor sai com código 2, sem gravar nada. Com `--config`/`--name` de um arquivo inválido, também sai com código 2 sem gerar nada (batimento A4). O formato único (um arquivo com `[web]` e `[agent]`) é recusado desde o CR-032 (D4).
 
-**Config por processo (CR-028) e mínimo (CR-026):** um `config.ini` por processo, em `instance/<nome>/`, só com as chaves obrigatórias e as que dependem do servidor. As demais têm padrão (tabela abaixo) e só entram no arquivo quando o valor for outro. O papel vem do próprio arquivo (D4): com `[web]` e sem `[agent]`, é o web; com `[agent]` e sem `[web]`, o agente; com as duas, ou nenhuma, o arquivo é recusado (CR-032, D4). Na Fase 2, o `name` de todo agente **deve iniciar com `agente`** (`agente0001`, `agente_fiscal`) e o de toda instância web **deve iniciar com `web`** (`web0001`, `web0002`); violação aborta o boot imediatamente. Com `[app] name`, as pastas saem do nome (D5): `log_dir` = `var/<nome>/logs`; no agente, `work_dir` = `var/<nome>/works`, `script_base_dir` = `scripts_ambiente` e `agent_id` = o nome (na Fase 3, `output_dir` quando omitido herda `[storage] output_base_dir`, padrão `var/outputs`, compartilhado entre agentes e web). Em `instance/<pasta>/config.ini`, o `name` precisa ser o nome da pasta: um `instance/agente0002/` copiado sem trocar o `name` é recusado na subida e pelo `sss-stop.sh`. Modelos em `instance/exemplos/`.
+**Config por processo (CR-028) e mínimo (CR-026):** um `config.ini` por processo, em `instance/<nome>/`, só com as chaves obrigatórias e as que dependem do servidor. As demais têm padrão (tabela abaixo) e só entram no arquivo quando o valor for outro. O papel vem do próprio arquivo (D4): com `[web]` e sem `[agent]`, é o web; com `[agent]` e sem `[web]`, o agente; com as duas, ou nenhuma, o arquivo é recusado (CR-032, D4). Na Fase 2, o `name` de todo agente **deve iniciar com `agente`** (`agente0001`, `agente_fiscal`) e o de toda instância web **deve iniciar com `web`** (`web0001`, `web0002`); violação aborta o boot imediatamente. Com `[app] name`, as pastas de trabalho saem do nome (D5): no agente, `work_dir` = `var/<nome>/works`, `script_base_dir` = `scripts_ambiente` e `agent_id` = o nome; `output_dir` quando omitido herda `[storage] output_base_dir` (padrão `var/outputs`, Fase 3) e `log_dir` quando omitido herda `[storage] log_base_dir` (padrão `var/logs`, Fase 4), ambos compartilhados entre agentes e web. Em `instance/<pasta>/config.ini`, o `name` precisa ser o nome da pasta: um `instance/agente0002/` copiado sem trocar o `name` é recusado na subida e pelo `sss-stop.sh`. Modelos em `instance/exemplos/`.
 
 **`[agent]` parcial no web (revisão do CR-028, A1; CR-032):** dos valores de `[agent]` que o web usa, só `misfire_policy` (aviso de ocorrência perdida na tela de agendamentos) continua configurável; os tempos de saúde e os ajustes do desdobro ficaram fixos no código (CR-032). Quem muda o `misfire_policy` nos agentes (por exemplo, `SKIP` na restauração do banco, DEPLOYMENT §17) escreve o mesmo valor num `[agent]` do config do web, que só aceita essa chave (as fixas geram aviso) e continua com o papel web.
 
@@ -2864,6 +2807,8 @@ shared_base_dir = var/shared      ; base padrão para caminhos relativos em Dire
 upload_max_size_mb = 15360        ; teto de upload HTTP no módulo Upload (15 GiB)
 output_base_dir = var/outputs     ; [Fase 3] diretório base compartilhado de saídas (sobrescrevível por instância)
 output_retention_days = 730       ; [Fase 3] retenção das pastas de saída (2 anos)
+log_base_dir = var/logs           ; [Fase 4] diretório base compartilhado de logs (sobrescrevível por instância)
+log_retention_days = 730          ; [Fase 4] retenção dos logs de execução (2 anos)
 ```
 
 `instance/web0001/config.ini`:
@@ -2893,7 +2838,7 @@ Toda chave é validada por tipo e faixa na inicialização (`sss_config.py`). Ch
 
 | Seção | Chave | Obrigatória | Padrão | Faixa / formato |
 |---|---|---|---|---|
-| `[app]` | `name` (CR-028, CR-032, Fase 2) | sim | — | nome do processo, igual ao da pasta `instance/<nome>/`, obrigatório iniciar com `agente` no agente (`^agente[a-z0-9_-]{0,24}$`) e com `web` no web (`^web[a-z0-9_-]{0,27}$`), diferente de `init_db`, `seed` e `purge`. Dele saem o `agent_id` (o próprio nome), `log_dir` (`var/<nome>/logs`), `work_dir` (`var/<nome>/works`) e, quando não escritas, `script_base_dir` (e `output_dir` herda `[storage] output_base_dir`) |
+| `[app]` | `name` (CR-028, CR-032, Fase 2) | sim | — | nome do processo, igual ao da pasta `instance/<nome>/`, obrigatório iniciar com `agente` no agente (`^agente[a-z0-9_-]{0,24}$`) e com `web` no web (`^web[a-z0-9_-]{0,27}$`), diferente de `init_db`, `seed` e `purge`. Dele saem o `agent_id` (o próprio nome), `work_dir` (`var/<nome>/works`), `internal/app/<nome>/` e, quando não escritas, `script_base_dir`, `output_dir` (herda `[storage] output_base_dir`) e `log_dir` (herda `[storage] log_base_dir`) |
 | `[oracle]` | `user` | sim | — | não vazio; pode ser o `owner` (CR-032, D11: ambiente com um usuário de banco só) |
 | `[oracle]` | `dsn` | sim | — | não vazio |
 | `[oracle]` | `owner` | sim | — | `^[A-Za-z][A-Za-z0-9_]{0,29}$` |
@@ -2913,7 +2858,7 @@ Toda chave é validada por tipo e faixa na inicialização (`sss_config.py`). Ch
 | `[agent]` | `extra_path` | não | vazio | diretórios absolutos separados por `:` anexados ao `PATH` dos scripts filhos (além de `/usr/bin:/bin`, `/usr/local/bin`, `$ORACLE_HOME/bin` e a pasta do Python do agente) |
 | `[logging]` | `level` | não | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` |
 | `[logging]` | `app_log_max_bytes` | não | `10485760` | 1.024 a 1.073.741.824 (troca de arquivo do log da aplicação, §13) |
-| `[logging]` | `max_log_size_bytes` | não | `5242880` | 1.024 a 67.108.864 (64 MiB, CR-007, R-29: teto do log de um ticket no banco) |
+| `[logging]` | `log_dir` (Fase 4) | não | herda `[storage] log_base_dir` | caminho absoluto (normalizado na leitura); se omitida, herda `[storage] log_base_dir` (padrão `var/logs`) |
 | `[logging]` | `max_local_log_size_bytes` | não | `52428800` | 1.024 a 10.737.418.240; limite de **alerta** do log local do ticket (CR-036, D1: o script continua) |
 | `[web]` | `allowed_origins` | sim | — | lista CSV de URLs, validada contra `Origin`/`Referer` |
 | `[web]` | `session_idle_timeout_s`, `login_lockout_s` | não | `1800`, `900` | 1 a 86.400 |
@@ -2925,8 +2870,10 @@ Toda chave é validada por tipo e faixa na inicialização (`sss_config.py`). Ch
 | `[storage]` | `upload_max_size_mb` (Fase 2) | não | `15360` | 1 a 1.048.576 MiB (padrão 15 GiB); teto de upload HTTP em `upload/send` com sessão logada (sem login ou demais rotas: 10 MiB / 413; §5.10) |
 | `[storage]` | `output_base_dir` (Fase 3) | não | `var/outputs` | diretório base compartilhado de saídas (resolvido contra a raiz quando relativo), sobrescrevível no `config.ini` de qualquer instância `web*` ou `agente*` (§8.13) |
 | `[storage]` | `output_retention_days` (Fase 3) | não | `730` | 1 a 3.650 dias (padrão 2 anos); prazo de retenção das pastas de saída `<output_base_dir>/.../ticket_<id>/` concluídas (§8.14) |
+| `[storage]` | `log_base_dir` (Fase 4) | não | `var/logs` | diretório base compartilhado de logs (resolvido contra a raiz quando relativo), sobrescrevível no `config.ini` de qualquer instância `web*` ou `agente*` (§8.10, §13) |
+| `[storage]` | `log_retention_days` (Fase 4) | não | `730` | 1 a 3.650 dias (padrão 2 anos); prazo de retenção dos logs de execução `<log_base_dir>/<ambiente>/.../ticket_<id>_<PID>.log` concluídos (§8.14) |
 
-**Derivadas, não são mais chaves (CR-032, D4 e D14; uma linha antiga só gera aviso):** `[agent] agent_id` e `work_dir`, `[logging] log_dir` (do `name`) e `[secrets] secrets_file`: o arquivo de segredos é um só por servidor, `instance/secrets.cfg` (na pasta de cima da do `config.ini`); um `secrets.cfg` antigo dentro de `instance/<nome>/` ainda é lido, com aviso para mover. Não existe mais o formato único: um arquivo com `[web]` e `[agent]` (ou sem nenhum dos dois) é recusado.
+**Derivadas, não são mais chaves (CR-032, D4 e D14; uma linha antiga só gera aviso):** `[agent] agent_id` e `work_dir`, e `[secrets] secrets_file`: o arquivo de segredos é um só por servidor, `instance/secrets.cfg` (na pasta de cima da do `config.ini`); um `secrets.cfg` antigo dentro de `instance/<nome>/` ainda é lido, com aviso para mover. Não existe mais o formato único: um arquivo com `[web]` e `[agent]` (ou sem nenhum dos dois) é recusado. (Na Fase 4, `[logging] log_dir` voltou a ser chave opcional de sobrescrita sobre `[storage] log_base_dir`.)
 
 **Fixas no código desde o CR-032 (uma linha antiga só gera aviso):** `[oracle] pool_min = 1` e `pool_max = 4`; `[agent] schedule_batch_size = 50`, `orchestrator_interval_s = 10`, `cancel_poll_interval_s = 2`, `heartbeat_interval_s = 10`, `fence_timeout_s = 90`, `node_offline_timeout_s = 180`, `kill_grace_s = 5`, `shutdown_mode = TERMINATE`, `shutdown_grace_s = 30`, `misfire_tolerance_s = 300`, `cron_horizon_days = 1461`, `queue_aging_min = 60`, `child_locale = C.UTF-8`; `[web] log_poll_interval_s = 3`, `max_threads = 16` e `socket_timeout_s = 30`. **Retiradas no CR-032, sem efeito:** `[agent] claim_batch_size` e `max_parallel_hard_limit`, e `[oracle] oracle_client_lib_dir` (o Instant Client vem do `ldconfig`/`LD_LIBRARY_PATH`).
 
@@ -2940,10 +2887,10 @@ Toda chave é validada por tipo e faixa na inicialização (`sss_config.py`). Ch
 
 **Falha de configuração (web e daemon):**
 * A subida é abortada com um registro **CRITICAL** contendo a seção, a chave e o motivo, sem nunca o valor de um segredo.
-* O CRITICAL vai para o log da aplicação do minuto atual (§13, `<log_name>` `sss_web` ou `sss_scheduler`) sempre que o `log_dir` do processo (`var/<nome>/logs`, tirado do `[app] name` mesmo que outras chaves estejam inválidas) existe e aceita escrita. Falhas repetidas no mesmo minuto e no mesmo processo vão para o mesmo arquivo (sem sufixo `_<n>`). Sem `log_dir` utilizável, vai para o stderr do processo, no mesmo formato do §13.
+* O CRITICAL vai para o log da aplicação do minuto atual (§13, `<log_name>` `sss_web` ou `sss_scheduler`, sob `internal/app/<name>/AAAA/MM/DD/HH/MI/`) sempre que o `log_dir` configurado (ou o padrão `[storage] log_base_dir` = `var/logs`) existe e aceita escrita. Falhas repetidas no mesmo minuto e no mesmo processo vão para o mesmo arquivo (sem sufixo `_<n>`). Sem `log_dir` utilizável, vai para o stderr do processo, no mesmo formato do §13.
 * No nó web, a requisição recebe a página de erro genérica (500), sem o detalhe.
 
-**Chave que saiu nunca impede a subida** (CR-036, D6 + Fases 2 e 3): toda chave retirada é **ignorada** com um aviso "apague a linha", inclusive as mais antigas (`[app] data_backend`, `[agent] script_owner_uids` e `[agent] ambientes_exigem_hash`), as de retenção (com `[logging] saida_retention_days`) e as seções `[retention]` e `[retencao]` (CR-030), `[agent] interpreters` e `interpretadores` (CR-026), as do CR-032, `[agent] files_dir`, `input_dir`, `entrada_dir`, `script_work_dir`, `[web] input_upload_max_bytes` e `files_upload_max_bytes` (aposentadas na Fase 2), `[oracle] table_prefix` e `output_max_bytes`/`output_max_files` com os nomes antigos `saida_max_bytes`/`saida_max_arquivos` (ignoradas com aviso da Fase 3, pois as saídas ficam em disco compartilhado). A seção `[secrets]` inteira também só gera aviso. Continuam recusadas na subida a chave **renomeada** (§2.8, `sss_config.RENAMED_KEYS`), com o nome novo, para o valor não se perder, a seção renomeada (`[ambiente:<X>]`, hoje `[environment:<X>]`) e qualquer chave desconhecida da seção. Assim, a atualização não derruba um processo com a linha antiga (`sss_config.IGNORED_KEYS` e `IGNORED_SECTIONS`). O aviso (`WARNING ... [action=INICIO] config.ini: chave [agent] interpreters ignorada ...`) vai para o log da aplicação do web e do agente (CR-026f: guardado pelo `load()` e gravado quando o log é configurado); no `health.py`, para o stderr. O histórico das chaves por CR fica nos documentos de `docs/architecture/`.
+**Chave que saiu nunca impede a subida** (CR-036, D6 + Fases 2, 3 e 4): toda chave retirada é **ignorada** com um aviso "apague a linha", inclusive as mais antigas (`[app] data_backend`, `[agent] script_owner_uids` e `[agent] ambientes_exigem_hash`), as de retenção (com `[logging] saida_retention_days`) e as seções `[retention]` e `[retencao]` (CR-030), `[agent] interpreters` e `interpretadores` (CR-026), as do CR-032, `[agent] files_dir`, `input_dir`, `entrada_dir`, `script_work_dir`, `[web] input_upload_max_bytes` e `files_upload_max_bytes` (aposentadas na Fase 2), `[oracle] table_prefix`, `output_max_bytes`/`output_max_files` com os nomes antigos `saida_max_bytes`/`saida_max_arquivos` (Fase 3) e `[logging] max_log_size_bytes` (ignorada com aviso da Fase 4, pois os logs ficam em disco compartilhado). A seção `[secrets]` inteira também só gera aviso. Continuam recusadas na subida a chave **renomeada** (§2.8, `sss_config.RENAMED_KEYS`), com o nome novo, para o valor não se perder, a seção renomeada (`[ambiente:<X>]`, hoje `[environment:<X>]`) e qualquer chave desconhecida da seção. Assim, a atualização não derruba um processo com a linha antiga (`sss_config.IGNORED_KEYS` e `IGNORED_SECTIONS`). O aviso (`WARNING ... [action=INICIO] config.ini: chave [agent] interpreters ignorada ...`) vai para o log da aplicação do web e do agente (CR-026f: guardado pelo `load()` e gravado quando o log é configurado); no `health.py`, para o stderr. O histórico das chaves por CR fica nos documentos de `docs/architecture/`.
 
 ### 12.2 Launchers
 
@@ -2989,8 +2936,8 @@ O `sss-scheduler.sh` aceita só a linha do daemon: o nome do processo, `--config
 
 * **Pasta de ambiente no topo (CR-009):** todo log fica sob uma pasta de ambiente em `log_dir`: a do ambiente do ticket nos logs de execução dos scripts (obrigatória, §8.4 passo 3) ou `internal` nos logs sem ambiente, os da aplicação. O nome de ambiente `INTERNAL` é reservado (§10, tabela 1).
 * **Logs da aplicação (CR-005, D6):**
-  * Caminho: **`log_dir/internal/app/AAAA/MM/DD/HH/MI/<log_name>_<PID>.log`**. O `<log_name>` é o do processo: `sss_web` (nó web), `sss_scheduler` (daemon) e `sss_init_db` (CLI, só no modo real: `--dry-run` e `--generate-sql` respondem só na tela; batimento A6). O `<PID>` é o do próprio processo. Ex.: `log_dir/internal/app/2026/10/16/08/54/sss_web_4321.log`.
-  * O arquivo nasce na pasta do minuto em que o processo sobe, pelo relógio local do processo (com o `TZ` do launcher). Cada processo (cada worker do WSGI) tem o próprio arquivo.
+  * Caminho: **`log_dir/internal/app/<instância>/AAAA/MM/DD/HH/MI/<log_name>_<PID>.log`** (quando o processo não tem `name` configurado, omite `<instância>/`). O `<log_name>` é o do processo: `sss_web` (nó web), `sss_scheduler` (daemon) e `sss_init_db` (CLI, só no modo real: `--dry-run` e `--generate-sql` respondem só na tela; batimento A6). O `<PID>` é o do próprio processo. Ex.: `log_dir/internal/app/web0001/2026/10/16/08/54/sss_web_4321.log`.
+  * O arquivo nasce na pasta do minuto em que o processo sobe, pelo relógio local do processo (com o `TZ` do launcher). Cada processo tem o próprio arquivo isolado por `<instância>`, evitando colisão quando web e agentes compartilham `log_base_dir`.
   * **Troca por tamanho:** ao atingir `app_log_max_bytes`, o processo fecha o arquivo e abre um novo na pasta do minuto **atual**. Se já existir um arquivo com o mesmo nome (mesmo minuto e mesmo PID), o novo ganha o sufixo `_<n>`: `sss_web_4321_2.log`.
   * **Sem retenção automática (CR-030):** o processo não apaga nada. As pastas antigas saem na limpeza manual (§11.3).
   * **Falhas do próprio log** (`chmod` ou fechamento do arquivo anterior) não interrompem o processo: viram uma linha `WARNING` no próprio arquivo, com `[action=LOG]`, antes do registro seguinte.
@@ -3074,12 +3021,12 @@ O `sss-scheduler.sh` aceita só a linha do daemon: o nome do processo, `--config
 | Conteúdo da pasta de saída sem mascaramento (CR-012 / Fase 3, §8.13): um segredo gravado pelo script em `SSS_OUTPUT_DIR` fica disponível em disco e pode ser baixado | Escrito pelo próprio script; download só para quem lê o log do ticket ou tem `DOWNLOAD_OUTPUT`; homologação e revisão do script |
 | Saídas em disco compartilhado (Fase 3): montagem ausente no servidor web torna a navegação e o download temporariamente indisponíveis | Aviso claro na tela `OPERAÇÃO → Saídas` sem erro 500; retenção automática de `[storage] output_retention_days` (padrão 730 dias) e limpeza periódica pelo agente (§8.14) |
 | A pasta de trabalho (`works`) permanece no disco do agente até o expurgo por retenção (`work_dir_retention_days`, padrão 365 dias) | Expurgo automático periódico (`executor.purge_expired_work_dirs`, §8.14); sem trava de claim |
-| Arquivo local do log de execução sem máscara (§8.10) | Escrito pelo próprio script; arquivo do usuário do agente (`0600`), só no agente, até a limpeza manual (§11.3) |
+| Arquivo de log em disco com `0600` (Fase 4) | Escrito diretamente pelo script; mascaramento em tempo real na leitura/download Web (`masking.ticket_masker`); arquivo do usuário do agente (`0600`) com expurgo automático (`log_retention_days = 730`, §8.14) |
 | Processo órfão com identidade desconhecida (Unix sem leitura de identidade) não é encerrado automaticamente (§8.12) | WARN `ORFAO_SEM_IDENTIDADE` para intervenção; o ticket é finalizado `ORPHAN_PROCESS` |
-| Script que escreve log sem parar (§8.10): desde o CR-036 (D1) o teto do log local só alerta, e um script pode encher o `log_dir` | `log_dir` em partição própria com alerta de uso (`DEPLOYMENT.md` §4.3), claim suspenso com pouco espaço livre (`log_dir_min_free_mb`, CR-008 R-25; só segura os tickets novos) e o WARNING `log local acima de <n> MB` para o monitoramento |
+| Script que escreve log sem parar (§8.10): desde o CR-036 (D1) o teto do log local só alerta, e um script pode encher o `log_dir` | `log_dir` em partição própria ou compartilhada com alerta de uso (`DEPLOYMENT.md` §4.3), claim suspenso com pouco espaço livre (`log_dir_min_free_mb`, CR-008 R-25; só segura os tickets novos), WARNING `log local acima de <n> MB` para monitoramento e expurgo periódico (`log_retention_days`, padrão 730 dias) |
 | Diretórios de Upload em disco (`tbsss_upload_dirs`, Fase 2) sem limpeza automática: envios pela tela vão até `[storage] upload_max_size_mb` (15 GiB padrão) | partição própria com alerta de uso (DEPLOYMENT §4.3 e §19); controle por `ALLOW_DELETE` e limpeza operacional |
 | Regex gravada antes do CR-007 fora do subconjunto seguro (§6.2) | Continua valendo até a próxima gravação do parâmetro, que exige a correção; a revisão dos parâmetros com regex faz parte da implantação do CR-007 |
-| Banco com charset `AL32UTF8`: o CLOB conta um caractere fora do BMP (emoji) como 2 posições, e a leitura da tela (`VIEW_LOGS`, offset em caracteres) ainda não foi validada nesse charset (revisão F8.0–F8.2). O GFPR é `WE8ISO8859P15` (o caractere vira `¿` e conta 1) | O agente mede a unidade no banco (`RepoSchedulerLog.supplementary_unit`) e o pump grava no offset certo; validar a tela num banco `AL32UTF8` antes de produção nesse charset |
+| Logs em disco compartilhado (Fase 4): montagem ausente no servidor web torna leitura/download de logs temporariamente indisponíveis | Aviso claro na tela do ticket sem erro 500; retenção automática de `[storage] log_retention_days` (padrão 730 dias) e limpeza periódica pelo agente (§8.14) |
 | Host do agente fora do ar sem religar: o startup check não roda e um processo que tenha sobrevivido nele não é encerrado | O ticket vira `NODE_OFFLINE`; a operação recupera o host antes de religá-lo, e o startup check limpa na religação |
 
 ## 15. Diagramas

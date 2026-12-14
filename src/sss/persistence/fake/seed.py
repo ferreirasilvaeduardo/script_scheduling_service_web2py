@@ -14,32 +14,14 @@ from sss.core import sql_ident
 # Contas de demonstracao que permanecem sem senha utilizavel mesmo em DEV.
 _NO_PASSWORD_DEV = ("inativo", "bloqueado")
 
-# Marcador final do log truncado no banco (README §8.10).
-MARKER_TRUNCATED = "[SSS] log truncado no banco; arquivo integral no agente\n"
-
-# Segundos por etapa do log simulado dos RUNNING (o 16 nao tem log, ver _TICKET_NO_PID): na carga ja decorreram 5 min desde started_at;
-# o ticket 13 termina ~100 s depois e os demais entre 15 e 25 min depois.
-_STEP_LOG_S = {11: 24, 12: 30, 13: 8, 14: 36, 15: 30, 16: 36}
-_LINES_LOG_LARGE = 27000
 # Idade inicial do heartbeat congelado do agt-host02: com os limiares padrao (10/90/180 s) ele
 # comeca DELAYED, fica AT_RISK ~1 min depois e OFFLINE ~2,5 min depois (README §13).
 _HB_FROZEN_S = 30
-_TICKET_LOG_LARGE = 17
 # Quadros de atencao da tela de agentes (CR-007, R-18): o ticket 4 (sh em HOMOLOGACAO) ja venceu e
 # so o agt-host02 atende HOMOLOGACAO, entao aparece em "Fila sem atendente" quando ele sai de DELAYED;
-# o RUNNING 16 foi reservado sem PID ("Rodando sem PID", sem log simulado).
+# o RUNNING 16 foi reservado sem PID ("Rodando sem PID").
 _TICKET_QUEUE_NO_SERVER = 4
 _TICKET_NO_PID = 16
-
-
-def _large_log(start):
-    # ~2 MB em UTF-8, com acentos, para exercitar a leitura por offset e o download.
-    rows = []
-    for i in range(1, _LINES_LOG_LARGE + 1):
-        when = start + datetime.timedelta(seconds=i // 100)
-        rows.append(u"[%s] lote %06d/%06d: registros validados \u2014 situa\u00e7\u00e3o OK\n"
-                      % (when, i, _LINES_LOG_LARGE))
-    return u"".join(rows)
 
 
 def _compiler_links(store, script_id):
@@ -400,11 +382,9 @@ def load_seed(store, force=False, dev_password=None):
                                     sreason = None
                                     ret_code = None
                                     cancel_req = "N"
-                                    trunc = "N"
                                     started = None
                                     heartbeat = None
                                     finished = None
-                                    log_out = ""
 
                                     if tid <= 10:
                                         status = "PENDING"
@@ -420,14 +400,6 @@ def load_seed(store, force=False, dev_password=None):
                                         if tid != _TICKET_NO_PID:
                                             pid_proc = 2000 + tid
                                             pstart = 1700000000 + tid
-                                            log_out = "[%s] Script %s iniciado em %s.\nEtapa 1 concluida com sucesso.\n" % (
-                                                str(started), scr["name"], env
-                                            )
-                                            store.log_simulated[tid] = {
-                                                "step_s": _STEP_LOG_S[tid],
-                                                "issued": 0,
-                                                "sensitive_codes": list(sensitive_by_script.get(script_id, [])),
-                                            }
                                     elif tid <= 28:
                                         status = "SUCCESS"
                                         sreason = "EXIT_OK"
@@ -439,9 +411,6 @@ def load_seed(store, force=False, dev_password=None):
                                         agent_id = "agt-host01"
                                         pid_proc = 3000 + tid
                                         pstart = 1700000000 + tid
-                                        log_out = "[%s] Script concluido com retorno 0.\n" % str(finished)
-                                        if tid == _TICKET_LOG_LARGE:
-                                            log_out = _large_log(started) + log_out
                                     elif tid <= 36:
                                         status = "FAILED"
                                         sched = base_dt - datetime.timedelta(hours=tid * 2)
@@ -458,17 +427,10 @@ def load_seed(store, force=False, dev_password=None):
                                             32: ("PRECHECK_FAILED", -4),
                                             33: ("KILLED_SIGNAL", 137),
                                             34: ("SPAWN_ERROR", -4),
-                                            35: ("LOG_LIMIT", -5),
+                                            35: ("ORPHAN_PROCESS", -2),
                                             36: ("SHUTDOWN", -6),
                                         }
                                         sreason, ret_code = failures_map.get(tid, ("EXIT_ERROR", 1))
-                                        if sreason == "LOG_LIMIT":
-                                            trunc = "Y"
-                                        log_out = "[%s] Falha na execucao: %s (code=%s)\n" % (
-                                            str(finished), sreason, ret_code
-                                        )
-                                        if trunc == "Y":
-                                            log_out += MARKER_TRUNCATED
                                     else:
                                         status = "CANCELLED"
                                         sreason = "CANCEL_USER"
@@ -476,7 +438,6 @@ def load_seed(store, force=False, dev_password=None):
                                         cancel_req = "Y"
                                         sched = base_dt - datetime.timedelta(hours=tid)
                                         finished = sched + datetime.timedelta(minutes=1)
-                                        log_out = "Cancelado pelo usuario antes ou durante o processamento.\n"
 
                                     parent_id = None
                                     if tid == 25:
@@ -488,7 +449,7 @@ def load_seed(store, force=False, dev_password=None):
                                     if tid in (31, 32, 33, 34, 35):
                                         sch_id = tid - 30
 
-                                    # Snapshot v3 e respostas compilados de verdade (README §6.5, §2.5).
+                                    # Snapshot e respostas compilados de verdade (README §6.5, §2.5).
                                     if script_id not in compiled:
                                         compiled[script_id] = _compile_seed(
                                             store, script_id, base_dt - datetime.timedelta(minutes=30))
@@ -510,8 +471,6 @@ def load_seed(store, force=False, dev_password=None):
                                         "parent_ticket_id": parent_id,
                                         "schedule_id": sch_id,
                                         "submitted_params": snapshot_json,
-                                        "log_output": log_out,
-                                        "log_truncated": trunc,
                                         "return_code": ret_code,
                                         "scheduled_at": sched,
                                         "started_at": started,

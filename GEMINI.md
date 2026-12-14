@@ -20,7 +20,7 @@ Ordem de leitura: `AGENTS.md`, depois `README.md`.
 O mesmo bloco está no `CLAUDE.md` e no `GEMINI.md`; a fonte de cada regra é a seção citada.
 
 - **Compatibilidade:** Python 3.6 estrito. Não use sintaxes modernas proibidas (dataclasses, walrus operator, pos-only args, f-string com `=` do 3.8). F-strings simples são permitidas, porque existem no 3.6 (AGENTS §2.1; CR-034, D8).
-- **Banco de Dados Oracle:** SQL 11gR2 estrito, com binds obrigatórios e nomes físicos só por `sql_ident` (AGENTS §3.1 e §4). Prefixo de tabela fixo por ambiente, não parametrizado pelo config: `tbsdev_` no DEV e `tbsprd_` no PROD, pela regra de `sss_config.install_env()`/`table_prefix()` (nas instalações, a pasta `<TIPO>`; `SSS_ENV` e `SSS_INSTALL_TYPE` só nos testes). O esquema atual (Fases 2 e 3, `SCHEMA_VERSION = 1`) tem 18 tabelas (com `tbsss_upload_dirs`, sem tabela/BLOB de saída).
+- **Banco de Dados Oracle:** SQL 11gR2 estrito, com binds obrigatórios e nomes físicos só por `sql_ident` (AGENTS §3.1 e §4). Prefixo de tabela fixo por ambiente, não parametrizado pelo config: `tbsdev_` no DEV e `tbsprd_` no PROD, pela regra de `sss_config.install_env()`/`table_prefix()` (nas instalações, a pasta `<TIPO>`; `SSS_ENV` e `SSS_INSTALL_TYPE` só nos testes). O esquema atual (Fases 2, 3 e 4, `SCHEMA_VERSION = 1`) tem 18 tabelas (com `tbsss_upload_dirs`, sem tabela/BLOB de saída e sem colunas CLOB/controle de log em `tbsss_tickets`).
 - **Governança de Instâncias (Fase 2):** todo identificador de agente deve iniciar com `agente` (`agente*`) e toda instância web com `web` (`web*`), validado no boot.
 - **Perfis e Acesso (RBAC):** Os 3 perfis padrão homologados têm nomes em português: `ADMINISTRADOR`, `OPERADOR` e `CONSULTA` (13 funcionalidades no catálogo, com `UPLOAD_ACCESS` e `MANAGE_UPLOAD_DIRS`). Usuários padrão do seed: `admin`, `op.prod` e `consulta` (perfil `OPERATOR_HML` e usuário `op.hml` foram aposentados).
 - **Scripts:** as ferramentas de homologação ficam em `dev/others/homologation/tools/`; em `<RAIZ>/scripts_ambiente/` ficam os scripts dos ambientes (exemplos, `utilitarios/` do seed e `diagnostico/` usados pelos casos de homologação).
@@ -39,9 +39,9 @@ O mesmo bloco está no `CLAUDE.md` e no `GEMINI.md`; a fonte de cada regra é a 
 ### 2.1 Segredos e PII (`AGENTS.md` §3.3)
 
 - **Proibido em git, código, `config.ini`, banco, testes ou fixtures:** senhas, hashes reais, `cookie_key`, tokens ou chaves privadas. Modelos usam `CHANGE_ME`.
-- **Arquivos (`CR-032` + Fases 2 e 3):** um `instance/secrets.cfg` por servidor (modo `0600`, dono = usuário do processo) e um `instance/common.ini` com `[oracle]` e `[storage]` (`work_dir_retention_days = 365`, `shared_base_dir = var/shared`, `upload_max_size_mb = 15360`, `output_base_dir = var/outputs`, `output_retention_days = 730` — sobrescrevíveis por instância `web*`/`agente*`). Seções de segredos: `[oracle] password`, `[web] cookie_key` (só o web) e `[environment:<NOME>] password` (só o agente). A seção do outro papel é ignorada.
+- **Arquivos (`CR-032` + Fases 2, 3 e 4):** um `instance/secrets.cfg` por servidor (modo `0600`, dono = usuário do processo) e um `instance/common.ini` com `[oracle]` e `[storage]` (`work_dir_retention_days = 365`, `shared_base_dir = var/shared`, `upload_max_size_mb = 15360`, `output_base_dir = var/outputs`, `output_retention_days = 730`, `log_base_dir = var/logs`, `log_retention_days = 730` — sobrescrevíveis por instância `web*`/`agente*`). Seções de segredos: `[oracle] password`, `[web] cookie_key` (só o web) e `[environment:<NOME>] password` (só o agente). A seção do outro papel é ignorada.
 - **Senhas de usuário:** só `src/sss/core/security.py`: PBKDF2-HMAC-SHA256, sal de 16 bytes, **200.000** iterações, comparação com `hmac.compare_digest`. Troca e redefinição de senha, desativação e troca de perfil incrementam `session_epoch`.
-- **Mascaramento (`src/sss/core/masking.py`):** todo segredo carregado é registrado (mínimo de 4 caracteres); logs, mensagens de erro e `log_output` passam pelo filtro.
+- **Mascaramento (`src/sss/core/masking.py`):** todo segredo carregado é registrado (mínimo de 4 caracteres); logs da aplicação e mensagens de erro passam pelo filtro na gravação, e logs de execução de tickets passam pelo mascaramento em tempo real (`ticket_masker`) na leitura e download Web.
 - **Proibido em logs, HTML ou URL:** senhas, `cookie_key`, hashes de senha, token CSRF, cabeçalho `Cookie` e valores de parâmetros `sensitive = 'Y'`.
 
 ### 2.2 Web (`AGENTS.md` §3.4)
@@ -61,11 +61,11 @@ O mesmo bloco está no `CLAUDE.md` e no `GEMINI.md`; a fonte de cada regra é a 
 - **Transações e locks:** `autocommit = False`; toda escrita termina em `COMMIT` ou `ROLLBACK` explícito. `FOR UPDATE WAIT n` (n ≤ 5), ou `FOR UPDATE SKIP LOCKED` no desdobro de agendamentos e no NODE_OFFLINE. Timeout de lock, deadlock e *call timeout* vão em WARN sem stack trace.
 - **Concorrência:** toda transição de estado é `UPDATE` condicional com checagem de `rowcount` (ignorar é defeito).
 - **Fila (`CR-013`):** a seleção de candidatos (`candidates` em `persistence/oracle/scheduler_queue.py`) lê só a janela de `ix_tbsss_tck_queue`, índice baseado em função `(status, environment, priority, GREATEST(scheduled_at, created_at), id, script_id)` (`sql_ident.FBI_TCK_QUEUE_EXPR`); a query repete a expressão textualmente (`FBI_TCK_QUEUE_START`). Proibido `SELECT *` fora do envelope de paginação. Toda FK tem índice com a FK na liderança.
-- **LOBs e Saídas:** `log_output` (`CLOB`) cresce por `DBMS_LOB.WRITEAPPEND`, até `max_log_size_bytes` (padrão 5 MiB, máximo 64 MiB), com o marcador `[SSS] log truncado no banco; arquivo integral no agente` (`src/sss/scheduler/log_pump.py`). Na Fase 3, não há mais BLOB de saída no banco: `SSS_OUTPUT_DIR` permanece em disco compartilhado (`output_base_dir`) e é servido em streaming direto pela web (`src/sss/platform/output_area.py`).
+- **LOBs, Saídas e Logs:** apenas `submitted_params` e `params_json` permanecem como `CLOB`. Na Fase 3, não há mais BLOB de saída no banco: `SSS_OUTPUT_DIR` permanece em disco compartilhado (`output_base_dir`) e é servido em streaming direto pela web (`src/sss/platform/output_area.py`). Na Fase 4, os logs de execução deixam de ir ao banco: o agente grava diretamente em `<log_base_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log` (`0600`) e a web lê, mascara e faz download em streaming direto do disco (`src/sss/platform/log_area.py`).
 - **Status do ticket:** `PENDING`, `RUNNING`, `SUCCESS`, `FAILED`, `CANCELLED`.
-- **Colunas de registro (`CR-006`):** 16 das 18 tabelas têm `created_at`, `created_by`, `updated_at`, `updated_by`; `tbsss_audit` só tem `created_at` e `tbsss_control` nenhuma. `updated_*` só muda em alteração de negócio (heartbeat, log, PID e contadores não gravam). Ator obrigatório.
+- **Colunas de registro (`CR-006`):** 16 das 18 tabelas têm `created_at`, `created_by`, `updated_at`, `updated_by`; `tbsss_audit` só tem `created_at` e `tbsss_control` nenhuma. `updated_*` só muda em alteração de negócio (heartbeat, PID e contadores não gravam). Ator obrigatório.
 - **Auditoria:** a ação auditável passa `audit=` ao repositório, gravada na mesma transação.
-- **Versão do esquema:** `SCHEMA_VERSION = 1` (Fases 2 e 3 em corte limpo com 18 tabelas e os 6 scripts oficiais `01_deploy`/`02_rollback`/`99_validate` em `docs/sql/`). Mudanças futuras após produção com usuários incrementam `sql_ident.SCHEMA_VERSION` e trazem migração `m0002_*` em `src/sss/cli/migrations/`.
+- **Versão do esquema:** `SCHEMA_VERSION = 1` (Fases 2, 3 e 4 em corte limpo com 18 tabelas e os 6 scripts oficiais `01_deploy`/`02_rollback`/`99_validate` em `docs/sql/`). Mudanças futuras após produção com usuários incrementam `sql_ident.SCHEMA_VERSION` e trazem migração `m0002_*` em `src/sss/cli/migrations/`.
 - **SQL gerado em ASCII (decisão 16 A):** `ddl_builder.ascii_sql` converte acentos em `UNISTR`; `docs/sql/*.sql` só tem bytes ≤ 127.
 
 ### 2.4 Camada Web e Repositórios (`AGENTS.md` §5)
@@ -76,7 +76,7 @@ O mesmo bloco está no `CLAUDE.md` e no `GEMINI.md`; a fonte de cada regra é a 
 
 ### 2.5 Logging e Robustez (`AGENTS.md` §6)
 
-- **Caminhos de log só por `src/sss/config/log_paths.py`:** aplicação em `log_dir/internal/app/AAAA/MM/DD/HH/MI/<log_name>_<PID>[_<n>].log` (troca por tamanho, sem expurgo automático desde o `CR-030`); execução em `log_dir/<ambiente>/<pasta do script>/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log`.
+- **Caminhos de log só por `src/sss/config/log_paths.py`:** aplicação em `log_dir/internal/app/<instância>/AAAA/MM/DD/HH/MI/<log_name>_<PID>[_<n>].log` (troca por tamanho, sem expurgo automático desde o `CR-030`); execução em `log_dir/<ambiente>/<pasta do script>/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log` (`0600`, expurgo periódico conforme `[storage] log_retention_days`, padrão 730 dias).
 - **Laço do agente (`src/sss/scheduler/scheduler_loop.py`):** thread única, sem espera dentro das operações, nada bloqueia além de `call_timeout_ms`; fence conferido a cada iteração e após cada chamada ao banco; claim e desdobro param ao gastar `heartbeat_interval_s / 2`. Exceção documentada: `os_platform.stop_ticket` pode aguardar até `kill_grace_s` (5 s) na reconciliação.
 - **Relógios:** regra de negócio e agendamento usam o `SYSDATE` do Oracle; prazos internos usam `time.monotonic()`. Proibido `datetime.now()` em agendamento, heartbeat ou timeout.
 - **Exceções:** todo `except` registra contexto e stack trace; proibido `except:` ou `except Exception: pass` silenciosos.
@@ -125,7 +125,7 @@ RELATÓRIO DE EXECUÇÃO
 Uma camada só importa as que estão abaixo dela, sempre com import qualificado (`from sss.<camada> import <módulo>`): `platform` < `core` < `config` < `persistence` < `ui` < `services` < `web`; o `scheduler` fica acima de `persistence` e não importa `ui`, `services` nem `web`; o `cli` fica no topo.
 
 ```text
-platform     upload_area, output_area, path_guard, os_platform/ (posix)
+platform     upload_area, output_area, log_area, path_guard, os_platform/ (posix)
 core         cron_parser, masking, params_compiler, rbac, recurrence, security, sql_ident
 config       app_context, log_paths, sss_config, sss_logging
 persistence  db_conn, ddl_builder, repo_errors, repo_factory, contracts/, oracle/, fake/
@@ -133,7 +133,7 @@ ui           ui_helpers, ui_menu
 services     admin_crud, admin_*_service (incl. admin_upload_dirs_service), agents, audit,
              auth, output_browse, permissions, schedules, ticket, upload_explorer (*_service)
 web          framework/, app/, controllers/, templates/, static/
-scheduler    scheduler_loop, executor, env_builder, log_pump, schedule_expansion
+scheduler    scheduler_loop, executor, env_builder, schedule_expansion
 cli          run_web, run_scheduler, init_db, generate_sql, check_env, health,
              probe_driver, migrations/  -> invocados por scripts/<nome>.py
 ```

@@ -69,7 +69,7 @@ class TestStatusInfo(unittest.TestCase):
 class TestReasonDescription(unittest.TestCase):
 
     REASONS = ("EXIT_OK", "EXIT_ERROR", "KILLED_SIGNAL", "TIMEOUT", "NODE_OFFLINE", "ORPHAN_PROCESS", "FENCED",
-               "PRECHECK_FAILED", "SPAWN_ERROR", "LOG_LIMIT", "SHUTDOWN", "CANCEL_USER")
+               "PRECHECK_FAILED", "SPAWN_ERROR", "SHUTDOWN", "CANCEL_USER")
 
     def test_catalogo_completo_do_readme(self):
         texts = [ui_helpers.reason_description(m) for m in self.REASONS]

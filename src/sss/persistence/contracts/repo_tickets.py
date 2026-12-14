@@ -25,15 +25,15 @@ class RepoTickets(object):
     def get(self, id):
         """Retorna dict com dados do ticket pelo ID ou lanca RepoNotFound.
 
-        Traz submitted_params (snapshot) e as colunas de registro, mas nunca log_output: o log so e
-        lido em fatias por log_ler (README §8.10, AGENTS §4.13).
+        Traz submitted_params (snapshot) e as colunas de registro; o log fica 100% em disco
+        compartilhado (Fase 4).
         """
         raise NotImplementedError
 
     def list(self, filters=None, page=1, size=20, environment_scope=None):
         """Lista tickets com paginacao e formato {'items': [...], 'total': n, 'page': p, 'size': t}.
 
-        Os itens nunca trazem CLOB (sem log_output e sem submitted_params; AGENTS §4.13).
+        Os itens nunca trazem CLOB (sem submitted_params; AGENTS §4.13).
 
         Ordem: created_at DESC, id DESC. Chaves de filtros (todas opcionais, combinadas com E):
         status (lista), environment, script_id, requested_by (igualdade exata), source
@@ -48,7 +48,7 @@ class RepoTickets(object):
 
         Retorna {script_id: {id, status, status_reason, created_at, finished_at}}; scripts sem ticket no
         escopo ficam de fora. environment_scope None nao restringe; solicitante restringe ao login.
-        Nunca le log_output (Oracle: ROW_NUMBER() por script sobre ix_tbsss_tck_scr).
+        Sem LOB (Oracle: ROW_NUMBER() por script sobre ix_tbsss_tck_scr).
         """
         raise NotImplementedError
 
@@ -71,8 +71,4 @@ class RepoTickets(object):
         TICKET_CANCEL, inclusive as sem efeito, com detalhe 'resultado: <cancelado | sinalizado |
         ja sinalizado | sem efeito: ticket encerrado>'. Lanca RepoNotFound se nao existir.
         """
-        raise NotImplementedError
-
-    def log_read(self, id, offset, max_chars):
-        """Leitura incremental de log, retornando (texto, new_offset, terminal, truncado)."""
         raise NotImplementedError

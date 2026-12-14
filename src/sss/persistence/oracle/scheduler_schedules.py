@@ -194,10 +194,10 @@ class RepoSchedulerSchedules(object):
             db_conn.set_input_types(cur, scheduled_at=db_conn.TIPO_DATE, params=db_conn.TIPO_CLOB)
             try:
                 cur.execute("INSERT INTO " + self._tck + " (id, script_id, environment, requested_by, source_ip, status,"
-                            " priority, cancel_requested, schedule_id, submitted_params, log_offset_chars,"
-                            " log_truncated, scheduled_at, created_at, created_by)"
+                            " priority, cancel_requested, schedule_id, submitted_params,"
+                            " scheduled_at, created_at, created_by)"
                             " VALUES (:id, :script_id, :environment, :requested_by, NULL, 'PENDING', :priority, 'N',"
-                            " :schedule_id, :params, 0, 'N', :scheduled_at, SYSDATE, :actor)",
+                            " :schedule_id, :params, :scheduled_at, SYSDATE, :actor)",
                             {"id": int(ticket_id), "script_id": int(rule["script_id"]), "environment": rule["environment"],
                              "requested_by": ticket["requested_by"], "priority": int(ticket["priority"]),
                              "schedule_id": int(rule["id"]), "params": ticket["submitted_params"],

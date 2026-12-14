@@ -167,8 +167,8 @@ class TestWithoutDb(unittest.TestCase):
         self.assertEqual(self.repo.claim(conn, 7, 3, "PRD", AGENT), (True, None, start))
         self.assertEqual((conn.commits, conn.rollbacks), (1, 0))
         upd, binds = [x for x in conn.executed if "RETURNING" in x[0]][0]
-        for snippet in ("status = 'RUNNING'", "log_output = EMPTY_CLOB()", "log_offset_chars = 0",
-                       "updated_at = SYSDATE, updated_by = :actor", "status = 'PENDING' AND cancel_requested = 'N'"):
+        for snippet in ("status = 'RUNNING'",
+                        "updated_at = SYSDATE, updated_by = :actor", "status = 'PENDING' AND cancel_requested = 'N'"):
             self.assertIn(snippet, upd)
         self.assertEqual(binds["actor"], ACTOR)
         # Ordem de locks (README §8.3): scripts antes de tickets.

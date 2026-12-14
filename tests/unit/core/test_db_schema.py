@@ -304,11 +304,11 @@ class TestDbSchema(unittest.TestCase):
                              "README §10 diverge do registro em {}".format(entity))
 
     def test_colunas_lob_declaradas(self):
-        """Verifica catalogacao de colunas LOB (somente CLOB; Fase 3 removeu BLOB de saidas)."""
+        """Verifica catalogacao de colunas LOB (Fase 3 e Fase 4 removeram BLOB/CLOB de saida e log)."""
         self.assertEqual(TABLES["schedules"]["colunas_lob"], ("params_json",))
         self.assertEqual(
             TABLES["tickets"]["colunas_lob"],
-            ("submitted_params", "log_output"),
+            ("submitted_params",),
         )
         self.assertEqual(TABLES["upload_dirs"]["colunas_lob"], ())
         for ent, defn in TABLES.items():

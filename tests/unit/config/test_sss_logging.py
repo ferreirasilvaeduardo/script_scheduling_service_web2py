@@ -22,17 +22,17 @@ class TestSSSLogging(unittest.TestCase):
         self.tmp_dir = tempfile.mkdtemp(prefix="sss_test_logging_")
         self.addCleanup(shutil.rmtree, self.tmp_dir, True)
 
-    def _create_cfg(self, log_dir, max_bytes=1048576, level="INFO"):
+    def _create_cfg(self, log_dir, max_bytes=1048576, level="INFO", instance_name=None):
         logging_dict = {
             "log_dir": log_dir,
             "level": level,
             "app_log_max_bytes": max_bytes,
-            "max_log_size_bytes": 5242880,
             "max_local_log_size_bytes": 52428800,
         }
         logging_cfg = sss_config.LoggingConfig(**logging_dict)
         cfg = mock.MagicMock()
         cfg.logging = logging_cfg
+        cfg.app.name = instance_name
         cfg.agent.agent_id = "srv-test-01"
         return cfg
 
@@ -220,6 +220,18 @@ class TestSSSLogging(unittest.TestCase):
         # get_logger tambem devolve o mesmo singleton
         logger3 = sss_logging.get_logger("sss_web", cfg)
         self.assertIs(logger1, logger3)
+
+    def test_handler_isola_caminho_por_instancia(self):
+        """Fase 4: com app.name preenchido, log interno fica em internal/app/<instancia>/AAAA/MM/DD/HH/MI/."""
+        log_dir = os.path.join(self.tmp_dir, "logs")
+        cfg = self._create_cfg(log_dir, instance_name="web0001")
+        logger = sss_logging.configure("sss_web_inst", cfg)
+        self.addCleanup(lambda: [h.close() for h in list(logger.handlers)])
+        logger.info("Log isolado por instancia")
+        log_path = logger.handlers[0].baseFilename
+        parts = os.path.relpath(os.path.dirname(log_path), log_dir).split(os.sep)
+        self.assertEqual(parts[:3], ["internal", "app", "web0001"])
+        self.assertEqual(len(parts), 8)
 
 
 if __name__ == "__main__":

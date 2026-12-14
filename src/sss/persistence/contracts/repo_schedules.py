@@ -14,7 +14,7 @@ class RepoSchedules(object):
         """Lista agendamentos paginados com formato {'items': [...], 'total': n, 'page': p, 'size': t}.
 
         Ordem: next_run ASC, id ASC. Os itens trazem parametros_json (excecao documentada no
-        README §2.5: o service avalia cada regra com ele); nenhuma listagem traz log_output.
+        README §2.5: o service avalia cada regra com ele).
         """
         raise NotImplementedError
 

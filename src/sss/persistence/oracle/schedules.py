@@ -10,7 +10,7 @@ tbsss_schedules com a mesma semantica do repo_fake/schedules.py (README §2.5):
 - colunas de registro (CR-006, R-g): created_* e o criador original; alterar, pausar e retomar
   gravam updated_* com o ator;
 - listar traz parametros_json (CLOB pequeno com as respostas): excecao documentada no README §2.5,
-  porque o service avalia cada regra com ele; log_output nunca entra em listagem.
+  porque o service avalia cada regra com ele.
 """
 import datetime
 import re

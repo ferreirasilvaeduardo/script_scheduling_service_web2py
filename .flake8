@@ -57,7 +57,6 @@ per-file-ignores =
     src/sss/persistence/oracle/catalog.py: E127,E128,E501
     src/sss/persistence/oracle/health.py: E127,E128,E501
     src/sss/persistence/oracle/rbac.py: E501,F401
-    src/sss/persistence/oracle/scheduler_log.py: E501
     src/sss/persistence/oracle/scheduler_queue.py: E127,E128,E501
     src/sss/persistence/oracle/scheduler_schedules.py: E127,E501
     src/sss/persistence/oracle/schedules.py: E127,E128,E501
@@ -70,7 +69,6 @@ per-file-ignores =
     src/sss/platform/path_guard.py: E501
     src/sss/scheduler/env_builder.py: E127,E501
     src/sss/scheduler/executor.py: E127,E128,E501
-    src/sss/scheduler/log_pump.py: E501,F401
     src/sss/scheduler/schedule_expansion.py: E127,E128,E501
     src/sss/scheduler/scheduler_loop.py: E127,E128,E303,E501
     src/sss/services/admin_crud.py: E127,E128,E501
@@ -114,7 +112,6 @@ per-file-ignores =
     tests/integration/oracle/test_ddl_builder_oracle.py: E501
     tests/integration/oracle/test_ha_real_agents.py: E127,E501,E741
     tests/integration/oracle/test_health_oracle.py: E127,E128,E501
-    tests/integration/oracle/test_log_pump_oracle.py: E128,E501
     tests/integration/oracle/test_repo_contract_oracle.py: E501
     tests/integration/oracle/test_repo_oracle_progressive.py: E127,E128,E303,E501
     tests/integration/oracle/test_scheduler_ha_oracle.py: E127,E128,E501
@@ -146,7 +143,6 @@ per-file-ignores =
     tests/unit/persistence/test_seed_fake.py: E127,E501
     tests/unit/platform/test_path_guard.py: E127,E303,E501
     tests/unit/scheduler/test_env_builder.py: E127,E501
-    tests/unit/scheduler/test_log_pump.py: E127,E128,E501
     tests/unit/scheduler/test_scheduler_claim.py: E127,E128,E306,E501,F401
     tests/unit/scheduler/test_scheduler_ha.py: E127,E128,E501,E741
     tests/unit/scheduler/test_scheduler_init.py: E127,E128,E303,E501

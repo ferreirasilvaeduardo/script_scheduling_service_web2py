@@ -121,19 +121,13 @@ class _Repo(object):
         return True
 
     def get_ticket(self, conn, tid):
-        return {"id": tid, "log_offset_chars": 0}
-
-
-class _RepoLog(object):
-    def __init__(self):
-        self.rows = []
-
-    def supplementary_unit(self, conn):
-        return 1
-
-    def append_chunk(self, conn, tid, agent_id, offset, chunk):
-        self.rows.append((tid, chunk))
-        return "WRITTEN"
+        return {
+            "id": tid,
+            "environment": "DEV",
+            "script_name": "script_orfao",
+            "started_at": datetime.datetime(2026, 10, 20, 12, 0),
+            "process_id": 1000 + int(tid),
+        }
 
 
 def _alive(pid):
@@ -155,7 +149,6 @@ class _Base(unittest.TestCase):
         os.mkdir(self.work, 0o700)
         os.mkdir(self.logs, 0o750)
         self.repo = _Repo()
-        self.repo_log = _RepoLog()
         self.connection = _Connection()
         self.popens = []
         self.agents = []
@@ -186,7 +179,7 @@ class _Base(unittest.TestCase):
 
     def agent(self, cfg=None, plat=None, **kw):
         ag = sl.Agent(cfg=cfg or self.cfg(), secrets=object(), plat=plat, connection=kw.pop("connection", self.connection),
-                       repo=self.repo, repo_log=self.repo_log, hostname="host-t", pid=os.getpid(), **kw)
+                       repo=self.repo, hostname="host-t", pid=os.getpid(), **kw)
         self.agents.append(ag)
         return ag
 
@@ -215,7 +208,6 @@ class TestSteps(_Base):
         with self.assertLogs("sss_scheduler", "INFO") as logs:
             ag = self.agent().initialize()
         self.assertEqual(ag.agent_db_id, 42)
-        self.assertEqual(ag.supplementary_unit, 1)
         self.assertEqual(ag.active_environments, ["DEV"])
         self.assertIsNotNone(ag.last_hb_ok)
         text = "\n".join(logs.output)
@@ -396,7 +388,14 @@ class TestStartupCheck(_Base):
         self.repo.running = [{"id": 5, "process_id": p.pid, "process_start": None, "cancel_requested": "N"}]
         ag, _logs = self._start_agent()
         self.assertIn(("finalize", 5, "FAILED", "ORPHAN_PROCESS", -2), self.repo.calls)
-        self.assertTrue(self.repo_log.rows[0][1].startswith("[SSS] ORPHAN_PROCESS: "))
+        found = []
+        for root, _dirs, files in os.walk(self.logs):
+            for fname in files:
+                if fname.startswith("ticket_5_") and fname.endswith(".log"):
+                    found.append(os.path.join(root, fname))
+        self.assertEqual(len(found), 1, found)
+        with open(found[0], "r", encoding="utf-8") as fh:
+            self.assertTrue(fh.read().startswith("[SSS] ORPHAN_PROCESS: "))
         self.assertIn(5, ag.stopping, "o laco termina o encerramento e so entao limpa")
         self.assertTrue(os.path.isdir(dir_value))
         ex = ag.stopping[5]

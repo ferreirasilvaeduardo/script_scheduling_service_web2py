@@ -266,22 +266,22 @@ Os arquivos precisam apenas de permissão mínima de leitura (ex.: `0644`, `0755
 
 ### 6.2 Onde ficam os logs (CR-005)
 
-* **Log da aplicação:** `log_dir/internal/app/AAAA/MM/DD/HH/MI/sss_web_<PID>.log` (CR-009; até o F8.2 era `log_dir/app/...`, que pode ser apagada à mão). O arquivo nasce na pasta do minuto em que o processo sobe e troca para um novo, na pasta do minuto atual, ao atingir `app_log_max_bytes`. Nada é apagado pelo processo (CR-030; limpeza manual, README §11.3). Para seguir o arquivo mais recente:
+* **Log da aplicação:** `log_dir/internal/app/<instância>/AAAA/MM/DD/HH/MI/sss_web_<PID>.log` (Fase 4: isolado por instância sob `[storage] log_base_dir` = `var/logs`, ou `[logging] log_dir`). O arquivo nasce na pasta do minuto em que o processo sobe e troca para um novo, na pasta do minuto atual, ao atingir `app_log_max_bytes`. Logs internos não são apagados pelo processo (CR-030; limpeza manual, README §11.3). Para seguir o arquivo mais recente:
 
   ```bash
-  LOG_DIR=/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/web0001/logs   # derivado do nome (CR-032)
-  tail -f "$(find "$LOG_DIR/internal/app" -name 'sss_web_*.log' -type f -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)"
+  LOG_DIR=/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/logs
+  tail -f "$(find "$LOG_DIR/internal/app/web0001" -name 'sss_web_*.log' -type f -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)"
   ```
 
   A ordem é pela última escrita (`%T@`), e não pelo nome: com dois processos no mesmo minuto, a ordem do nome segue o texto do PID e pode apontar o arquivo errado.
-* **Log de execução de cada ticket** (agente, a partir do F8): `log_dir/<ambiente>/<pasta do script>/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log` (README §8.4; CR-009).
+* **Log de execução de cada ticket** (agente): `log_dir/<ambiente>/<pasta do script>/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log` (README §8.4, §8.10; CR-009; expurgo periódico automático após `[storage] log_retention_days = 730` dias).
 
 ### 6.3 Agente em DEV (a partir do F8, CR-007)
 
 * **Config enxuto (CR-026, CR-028):** o `instance/agente0001/config.ini` do DEV só tem as chaves obrigatórias e as que fogem do padrão (`name = agente0001`, `environments`, `max_parallel_jobs`, `env_passthrough` e `level = DEBUG`; a pasta base dos scripts fica no padrão, `<RAIZ>/scripts_ambiente`); o do `web0001`, `name`, `level` e `allowed_origins`; o `[oracle]` dos dois fica no `instance/common.ini` (CR-032, D18). As pastas saem do nome. Não há `[agent] interpreters`: o agente procura `python3`, `bash`... no `PATH` do terminal que o subiu. O agente sobe pelo nome: `PYTHON=~/.pyenv/versions/3.6.15/bin/python3 bin/sss-scheduler.sh agente0001`. Para parar, `bin/sss-stop.sh agente0001` ou `SIGTERM` no PID do agente: ele encerra pela máquina de estados (README §8.11).
 * **Pasta de trabalho dos scripts (`SSS_WORK_DIR`, Fase 2):** no DEV é `var/agente0001/works/ticket_<id>/` (unificada com o `work_dir` do agente; fora do git; preservada após o fim do ticket junto com `sss_context.env` e `exec/` e expurgada automaticamente pelo agente após `[storage] work_dir_retention_days`, padrão 365 dias).
 * **DEV igual ao PROD (CR-032, D7, D8, D11):** os scripts rodam com a conta do agente, sem `sudo` nem helper, no DEV e no PROD; não há `sss_env` nem papel monitor. As linhas antigas (`sss_env`, `exec_users`, `exec_work_dir`, `helper_path`, `[monitor]`) só geram aviso.
-* `cron_horizon_days` é fixo em 1.461 desde o CR-032 (uma linha antiga só gera aviso); `max_log_size_bytes` vai até 64 MiB e o prefixo de tabela é fixo por ambiente (`tbsdev_` em DEV, `tbsprd_` em PROD; `table_prefix` no config é ignorado com aviso).
+* `cron_horizon_days` é fixo em 1.461 desde o CR-032 (uma linha antiga só gera aviso); na Fase 4, `[storage] log_base_dir = var/logs` e `log_retention_days = 730` substituem o antigo CLOB de log (`[logging] max_log_size_bytes` é ignorado com aviso) e o prefixo de tabela é fixo por ambiente (`tbsdev_` em DEV, `tbsprd_` em PROD; `table_prefix` no config é ignorado com aviso).
 * **CR-008:** `[web] session_max_hours` (padrão 12) e `[agent] log_dir_min_free_mb` (padrão 1.024; 0 desliga) são opcionais. `[oracle] user` pode ser igual ao `owner` (CR-032, D11). O `scripts/health.py` usa os segredos e a conta do processo do `--name` (CR-032, D8).
 
 ---

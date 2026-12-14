@@ -4,8 +4,8 @@
 tbsss_tickets e tbsss_ticket_answer com a mesma semantica do repo_fake/tickets.py (README §2.5):
 - SQL estatico com binds; os modelos ficam nas constantes abaixo e recebem, uma vez por instancia,
   somente identificadores qualificados por sql_ident (owner e prefixo validados);
-- listagens e leituras do CR-004 nunca selecionam CLOB; obter traz submitted_params, nunca
-  log_output, que so sai em fatias por log_ler (locator, offset base 0 na API e base 1 no LOB);
+- listagens e leituras do CR-004 nunca selecionam CLOB; obter traz submitted_params (Fase 4:
+  o log de execucao fica 100% em disco compartilhado, sem CLOB de log);
 - cancelamento com os dois UPDATEs literais do README §5.6 e o residuo PENDING com cancel_requested
   = 'Y' (CR-008, R-02), travando so a linha do proprio ticket (nao altera a ordem de locks do §8.3);
 - binds de DATE declarados como TIPO_DATE (README §7.5) e "agora" pelo SYSDATE do banco.
@@ -17,16 +17,14 @@ from sss.persistence.contracts.repo_tickets import RepoTickets
 
 _LIMIT_TOTAL = 10001
 _BATCH_IN = 500
-_LOG_MAX_CHARS = 65536
 _STATUS = ("PENDING", "RUNNING", "SUCCESS", "FAILED", "CANCELLED")
-_TERMINAL = ("SUCCESS", "FAILED", "CANCELLED")
 
 # Colunas sem CLOB (listagens); obter acrescenta submitted_params.
 _COLS_TCK = ("id", "script_id", "environment", "requested_by", "source_ip", "agent_id", "process_id",
              "process_start", "script_path", "interpreter_path", "interpreter_used", "status", "priority",
              "cancel_requested",
              "status_reason",
-             "parent_ticket_id", "schedule_id", "log_offset_chars", "log_truncated", "return_code",
+             "parent_ticket_id", "schedule_id", "return_code",
              "scheduled_at", "started_at", "heartbeat_at", "finished_at",
              "created_at", "created_by", "updated_at", "updated_by")
 _COLS_ANS = ("id", "ticket_id", "parameter_id", "answer_value",
@@ -77,12 +75,12 @@ _SQL_INSERT = (
     "process_start, script_path, interpreter_path, status, priority, cancel_requested, status_reason, "
     "parent_ticket_id, "
     "schedule_id, "
-    "submitted_params, log_output, log_truncated, return_code, scheduled_at, started_at, "
+    "submitted_params, return_code, scheduled_at, started_at, "
     "heartbeat_at, finished_at, created_at, created_by, updated_at, updated_by) "
     "VALUES (:id, :script_id, :environment, :requested_by, :source_ip, :agent_id, :process_id, "
     ":process_start, :script_path, :interpreter_path, :status, :priority, :cancel_requested, :status_reason, "
     ":parent_ticket_id, "
-    ":schedule_id, :submitted_params, :log_output, :log_truncated, :return_code, "
+    ":schedule_id, :submitted_params, :return_code, "
     "NVL(:scheduled_at, SYSDATE), :started_at, :heartbeat_at, :finished_at, SYSDATE, :actor, NULL, NULL)"
 )
 _SQL_INSERT_ANS = (
@@ -100,7 +98,6 @@ _SQL_CANCEL_PENDING = (
     "WHERE id = :id AND status = 'PENDING'"
 )
 _SQL_CANCEL_READ = "SELECT status, cancel_requested FROM {tck} WHERE id = :id FOR UPDATE WAIT 5"
-_SQL_LOG = "SELECT status, log_truncated, log_output FROM {tck} WHERE id = :id"
 
 
 def _read_lob(value):
@@ -192,7 +189,7 @@ class RepoTicketsOracle(BaseRepoOracle, RepoTickets):
             return db_conn.db_now(conn)
 
     def get(self, id, conn=None):
-        """Ticket pela PK, com submitted_params e sem log_output (que sai por log_ler)."""
+        """Ticket pela PK, com submitted_params."""
         with self.read_context(conn=conn) as c:
             cur = c.cursor()
             try:
@@ -339,34 +336,6 @@ class RepoTicketsOracle(BaseRepoOracle, RepoTickets):
             finally:
                 cur.close()
 
-    def log_read(self, id, offset, max_chars, conn=None):
-        """Fatia do log por locator: offset base 0 na API, offset + 1 no LOB, ate 65.536 caracteres."""
-        with self.read_context(conn=conn) as c:
-            cur = c.cursor()
-            try:
-                cur.execute(self._sql["LOG"], {"id": int(id)})
-                row = cur.fetchone()
-                if not row:
-                    raise repo_errors.RepoNotFound("Ticket ID %s nao encontrado" % id)
-                status, log_truncated, lob = row
-                # Valor nao numerico propaga ValueError/TypeError, como no FAKE.
-                off = int(offset)
-                if off < 0:
-                    off = 0
-                mc = int(max_chars)
-                if mc < 1:
-                    mc = _LOG_MAX_CHARS
-                text = ""
-                if lob is not None:
-                    if hasattr(lob, "read"):
-                        if off < lob.size():
-                            text = lob.read(off + 1, mc) or ""
-                    else:
-                        text = lob[off:off + mc]
-            finally:
-                cur.close()
-        return (text, off + len(text), (status or "").strip() in _TERMINAL, (log_truncated or "").strip() == "Y")
-
     # -------------------------------------------------------------------------
     # Gravacoes
     # -------------------------------------------------------------------------
@@ -421,14 +390,13 @@ class RepoTicketsOracle(BaseRepoOracle, RepoTickets):
                 "parent_ticket_id": int(parent_id) if parent_id is not None else None,
                 "schedule_id": int(sch_id) if sch_id is not None else None,
                 "submitted_params": ticket.get("submitted_params", "{}"),
-                "log_output": ticket.get("log_output") or None,
-                "log_truncated": ticket.get("log_truncated", "N"), "return_code": ticket.get("return_code"),
+                "return_code": ticket.get("return_code"),
                 "actor": actor_clean,
             }
             for field in _DATES_TCK:
                 binds[field] = ticket.get(field)
             kinds = dict((field, db_conn.TIPO_DATE) for field in _DATES_TCK)
-            kinds.update(submitted_params=db_conn.TIPO_CLOB, log_output=db_conn.TIPO_CLOB)
+            kinds["submitted_params"] = db_conn.TIPO_CLOB
             cur = c.cursor()
             try:
                 db_conn.set_input_types(cur, **kinds)

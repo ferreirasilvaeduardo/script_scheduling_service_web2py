@@ -149,13 +149,25 @@ def run_log_path(log_dir, environment, script_name, started_at, ticket_id, pid=N
 
 
 # ---------------------------------------------------------------------------
-# 2. Logs da aplicacao (CR-005 D6, R-c, R-d, R-e, README §13)
-#    log_dir/internal/app/AAAA/MM/DD/HH/MI/<log_name>_<PID>[_<n>].log (CR-009: sem ambiente)
+# 2. Logs da aplicacao (CR-005 D6, R-c, R-d, R-e, README §13; Fase 4: <instance_name>)
+#    log_dir/internal/app/<instance_name>/AAAA/MM/DD/HH/MI/<log_name>_<PID>[_<n>].log
 # ---------------------------------------------------------------------------
 
-def app_log_dir(log_dir, dt):
+def _safe_instance_dir(instance_name):
+    """Subpasta segura do nome da instancia para isolar logs internos no disco compartilhado."""
+    raw = (instance_name or "").strip()
+    if not raw:
+        return None
+    cleaned = _RE_OUTSIDE.sub("_", raw).strip("._")
+    return cleaned or None
+
+
+def app_log_dir(log_dir, dt, instance_name=None):
     """Diretorio de log da aplicacao no minuto de dt (relogio local do processo)."""
     year, month, day, hour, minute = minute_parts(dt)
+    inst = _safe_instance_dir(instance_name)
+    if inst:
+        return os.path.join(log_dir, INTERNAL_DIR, APP_DIR, inst, year, month, day, hour, minute)
     return os.path.join(log_dir, INTERNAL_DIR, APP_DIR, year, month, day, hour, minute)
 
 
@@ -167,15 +179,15 @@ def app_log_name(process_name, pid, seq=None):
     return '%s_%s.log' % (base, pid)
 
 
-def app_log_path(log_dir, process_name, pid, dt, seq=None):
+def app_log_path(log_dir, process_name, pid, dt, seq=None, instance_name=None):
     """Caminho completo do arquivo de log da aplicacao no minuto dt."""
-    directory = app_log_dir(log_dir, dt)
+    directory = app_log_dir(log_dir, dt, instance_name=instance_name)
     return os.path.join(directory, app_log_name(process_name, pid, seq))
 
 
-def next_app_log_path(log_dir, process_name, pid, dt):
+def next_app_log_path(log_dir, process_name, pid, dt, instance_name=None):
     """Gera o proximo caminho disponivel para log da aplicacao, aplicando sufixo _<n> se colidir."""
-    directory = app_log_dir(log_dir, dt)
+    directory = app_log_dir(log_dir, dt, instance_name=instance_name)
     path = os.path.join(directory, app_log_name(process_name, pid))
     if not os.path.exists(path):
         return path

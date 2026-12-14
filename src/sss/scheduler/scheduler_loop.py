@@ -23,7 +23,6 @@ from sss.persistence import db_conn
 from sss.scheduler import schedule_expansion
 from sss.scheduler import env_builder
 from sss.scheduler import executor
-from sss.scheduler import log_pump
 from sss.core import params_compiler
 from sss.config import log_paths
 from sss.platform import os_platform
@@ -32,7 +31,6 @@ from sss.core import rbac
 from sss.config import sss_config
 from sss.persistence.oracle.scheduler_schedules import RepoSchedulerSchedules
 from sss.persistence.oracle.scheduler_queue import DuplicateAgent, RegistrationLost, RepoSchedulerQueue
-from sss.persistence.oracle.scheduler_log import RepoSchedulerLog
 
 _log = logging.getLogger("sss_scheduler")
 
@@ -52,7 +50,6 @@ EXIT_REGISTRATION_LOST = 20
 # Motivos de encerramento -> (status, status_reason, return_code) do README §5.2.
 _FINAL = {
     "TIMEOUT": ("FAILED", "TIMEOUT", -3),
-    "LOG_LIMIT": ("FAILED", "LOG_LIMIT", -5),
     "CANCEL": ("CANCELLED", "CANCEL_USER", -1),
     "SHUTDOWN": ("FAILED", "SHUTDOWN", -6),
     "SPAWN_ERROR": ("FAILED", "SPAWN_ERROR", -4),
@@ -108,7 +105,7 @@ def _read_state(folder, name, plat):
 class Agent(object):
     """Daemon de um no agente. inicializar() executa os passos 1 a 9 do README §8.12, em ordem."""
 
-    def __init__(self, cfg=None, secrets=None, plat=None, connection=None, repo=None, repo_log=None,
+    def __init__(self, cfg=None, secrets=None, plat=None, connection=None, repo=None,
                  clock=None, wall_clock=None, hostname=None, pid=None, load_config=None,
                  load_secrets=None, repo_schedules=None):
         self.cfg = cfg
@@ -116,7 +113,6 @@ class Agent(object):
         self.plat = plat or os_platform
         self.connection = connection
         self.repo = repo
-        self.repo_log = repo_log
         self.repo_schedules = repo_schedules
         self.expansion = None
         self.clock = clock or time.monotonic
@@ -129,7 +125,6 @@ class Agent(object):
         self.lock = None
         self.agent_db_id = None
         self.last_hb_ok = None
-        self.supplementary_unit = 2
         self.active_environments = []
         # Startup check: grupos ainda em encerramento (o laco avanca e limpa) e pastas preservadas.
         self.stopping = {}
@@ -341,8 +336,6 @@ class Agent(object):
             conn = self._conn()
             if self.repo is None:
                 self.repo = RepoSchedulerQueue.from_config(self.cfg)
-            if self.repo_log is None:
-                self.repo_log = RepoSchedulerLog.from_config(self.cfg)
             if self.repo_schedules is None:
                 self.repo_schedules = RepoSchedulerSchedules.from_config(self.cfg)
             now_db = db_conn.db_now(conn)
@@ -352,7 +345,6 @@ class Agent(object):
                 self.log.warning("relogio local diverge do SYSDATE em %d s (README §7.1)", divergence)
             db_conn.check_schema_version(conn, owner=self.cfg.oracle.owner.strip(),
                                             prefix=self.cfg.oracle.table_prefix.strip())
-            self.supplementary_unit = self.repo_log.supplementary_unit(conn)
         except StartupFailure:
             raise
         except Exception as exc:  # noqa: BLE001 - driver, versao do esquema ou leitura: CRITICAL
@@ -483,7 +475,7 @@ class Agent(object):
             log.warning("grupo do ticket em encerramento na subida (pid %s)", process.pid)
 
     def _finalize(self, tid, status, reason, rc, log, detail):
-        """Finaliza o ticket RUNNING deste agente com a linha [SSS] no log (README §5.2)."""
+        """Finaliza o ticket RUNNING deste agente com a linha [SSS] no log em disco (README §5.2; Fase 4)."""
         conn = self._conn()
         self._linha_sss(conn, tid, "%s: %s (agente %s)" % (reason, detail, self.agent_id))
         if not self.repo.finalize(conn, tid, self.agent_id, status, reason, rc):
@@ -493,18 +485,22 @@ class Agent(object):
         else:
             log.error("ticket finalizado na subida: %s/%s (%s)", status, reason, detail)
 
-    def _linha_sss(self, conn, tid, text):
-        ticket = self.repo.get_ticket(conn, tid)
-        if ticket is None:
+    def _linha_sss(self, conn, tid, text, ticket=None):
+        target = ticket
+        if target is None and conn is not None:
+            try:
+                target = self.repo.get_ticket(conn, tid)
+            except Exception as exc:  # noqa: BLE001 - leitura pontual; a finalizacao segue
+                _log.warning("leitura do ticket para linha [SSS] falhou (%s)", exc.__class__.__name__,
+                             extra={"agent": self.agent_id, "ticket": tid, "action": "LOG"})
+                return
+        if target is None:
             return
         try:
-            self.repo_log.append_chunk(conn, tid, self.agent_id, int(ticket.get("log_offset_chars") or 0),
-                                 "[SSS] %s\n" % text)
-            conn.commit()
-        except Exception as exc:  # noqa: BLE001 - a linha e informativa; a finalizacao segue
-            conn.rollback()
+            executor.append_ticket_sss_line(self.cfg.logging.log_dir, target, text)
+        except OSError as exc:  # a linha e informativa; a finalizacao segue
             _log.warning("linha [SSS] nao gravada no log do ticket (%s)", exc.__class__.__name__,
-                         extra={"agent": self.agent_id, "ticket": tid, "action": "STARTUP"})
+                         extra={"agent": self.agent_id, "ticket": tid, "action": "LOG"})
 
     def _clean_dir(self, tid, folder):
         execution = executor.Execution(tid, folder, None)
@@ -520,16 +516,15 @@ class Agent(object):
     # ======================================================================
 
     def prepare_loop(self, wait):
-        """Estado do laco: mapa local, bombas do log, rodada do pump e os tres prazos.
+        """Estado do laco: mapa local, controle de retencao e os tres prazos.
 
         esperar(segundos): a unica espera do daemon, entre iteracoes (no maximo 1 s); o run_scheduler injeta a
         real e os testes, um duble. Nenhuma operacao do laco espera (CR-007, R-04)."""
-        agent = self.cfg.agent
         self.executions = {}
-        self.pumps = {}
         self.pending_returns = set()
         self._next_work_purge = 0.0
         self._next_output_purge = 0.0
+        self._next_log_purge = 0.0
         # Parada (README §8.11; F8.4d): _stopping suspende claim e desdobro.
         self._stopping = False
         self._terminating = False
@@ -538,12 +533,10 @@ class Agent(object):
         self.fenced = False
         self._clock_ref = None          # (SYSDATE, monotonico) do ultimo SYSDATE lido
         self._node_offline_suspended_until = None
-        self.round = log_pump.Round(self.pumps, self.clock, agent.heartbeat_interval_s / 2.0)
         self._wait = wait
         now = self.clock()
         self.deadlines = {"rapido": now, "heartbeat": now, "orquestrador": now}
         self._last_disk_warning = None
-        self._fixed_masker = [v for v in self._secret_values() if v]
         self.exit_code = 0
         return self
 
@@ -617,7 +610,7 @@ class Agent(object):
 
     def _start_drain(self):
         """DRAIN: para claim e desdobro e aguarda os filhos por ate shutdown_grace_s, mantendo heartbeat,
-        varredura, log pump, saida e fence pelo laco normal (CR-007, R-04)."""
+        varredura, saida e fence pelo laco normal (CR-007, R-04)."""
         self._stopping = True
         self._drain_until = self.clock() + self.cfg.agent.shutdown_grace_s
         self.log.warning("DRAIN: parada pedida; sem claim nem desdobro, aguardando %d execucao(oes) por ate %d s",
@@ -690,7 +683,7 @@ class Agent(object):
     # ---------------------------------------------------- toda iteracao
 
     def _iteration(self):
-        """Maquinas de encerramento, coleta dos processos que terminaram e no maximo um flush final."""
+        """Maquinas de encerramento, coleta dos processos que terminaram e finalizacao."""
         now = self.clock()
         for tid, ex in list(self.stopping.items()):
             if executor.advance_stop(ex, now):
@@ -700,7 +693,6 @@ class Agent(object):
                         executor.record_result(ex, "FAILED", "ORPHAN_PROCESS", -2)
                     except OSError:
                         pass
-        flush_done = False
         for tid, item in sorted(self.executions.items()):
             ex = item.execution
             if item.phase == _Item.RODANDO:
@@ -712,8 +704,8 @@ class Agent(object):
                 if executor.advance_stop(ex, now):
                     item.phase = _Item.FINALIZAR
                 continue
-            if item.phase == _Item.FINALIZAR and not flush_done:
-                flush_done = self._finalize_execution(item)
+            if item.phase == _Item.FINALIZAR:
+                self._finalize_execution(item)
 
     def _stop(self, item, reason):
         """Pede o encerramento do grupo (SIGTERM, prazo, SIGKILL) sem esperar. motivo None: saida natural."""
@@ -738,25 +730,15 @@ class Agent(object):
         return executor.translate_return(rc, self.plat.NAME)
 
     def _finalize_execution(self, item):
-        """Passos 2 a 6 da finalizacao (README §8.7). True se fez um flush final nesta iteracao."""
+        """Passos finais de encerramento (README §8.7; Fase 4: log integral ja esta em disco)."""
         conn = self._conn()
         if conn is None:
             return False
-        flushed = False
-        if item.pump is not None and not item.flush_ok:
-            flushed = True
-            outcome = log_pump.final_flush(item.pump, conn, self.repo_log, self.agent_id)
-            if outcome == log_pump.UNCERTAIN_CONNECTION:
-                self.connection.close()
-                return True
-            if outcome == log_pump.OWNERSHIP_LOST:
-                item.reason = "OWNERSHIP_LOST"
-            item.flush_ok = True
         if item.reason == "OWNERSHIP_LOST":
             item.log.error("OWNERSHIP_LOST: o ticket ja nao e deste agente; nenhum status gravado",
                            extra={"action": "FINALIZAR"})
             self._remove(item)
-            return flushed
+            return False
         if item.result is None:
             item.result = self._result(item)
             executor.record_result(item.execution, *item.result)
@@ -767,7 +749,7 @@ class Agent(object):
                 item.log.warning("finalizacao pendente (%s)", exc.__class__.__name__, extra={"action": "FINALIZAR"})
             item.finalize_pending = True
             self.connection.notify_error(exc)
-            return flushed
+            return False
         if wrote:
             item.log.info("ticket finalizado: %s/%s rc=%s", *item.result, extra={"action": "FINALIZAR"})
             if item.output_dir and item.output_base:
@@ -780,11 +762,10 @@ class Agent(object):
             item.log.error("OWNERSHIP_LOST na finalizacao: o resultado fica so no log local",
                            extra={"action": "FINALIZAR"})
         self._remove(item)
-        return flushed
+        return True
 
     def _remove(self, item):
         self.executions.pop(item.tid, None)
-        self.pumps.pop(item.tid, None)
         # Fase 2: work_dir/ticket_<id>/ (exec/ e sss_context.env) fica preservada ate retencao.
 
     def _clean(self, tid, folder, execution=None):
@@ -890,19 +871,52 @@ class Agent(object):
                           retention_days, len(removed), extra={"action": "RETENCAO"})
         return removed
 
+    def _purge_expired_log_dirs(self, force=False):
+        """Rotina periodica de expurgo de logs de execucao em disco por retencao (Fase 4; padrao 730 dias)."""
+        now = self.clock()
+        if not force and now < getattr(self, "_next_log_purge", 0.0):
+            return []
+        self._next_log_purge = now + WORK_DIR_PURGE_INTERVAL_S
+        base_dir = self.cfg.logging.log_dir
+        if not base_dir:
+            return []
+        storage = getattr(self.cfg, "storage", None)
+        retention_days = storage.log_retention_days if storage is not None else 730
+        active_ids = self._active_ticket_ids_for_purge()
+        if active_ids is None:
+            return []
+        env_dirs = []
+        for env in getattr(self.cfg.agent, "environments", ()):
+            try:
+                env_dirs.append(log_paths.environment_dir(env))
+            except ValueError:
+                continue
+        removed = executor.purge_expired_log_dirs(
+            base_dir, env_dirs, retention_days,
+            now_wall=self.wall_clock(), active_ticket_ids=active_ids, plat=self.plat,
+        )
+        if removed:
+            self.log.info("expurgo de logs (%d dias): %d arquivo(s) removido(s)",
+                          retention_days, len(removed), extra={"action": "RETENCAO"})
+        return removed
+
     def _check_limits(self):
         now = self.clock()
+        limit_bytes = self.cfg.logging.max_local_log_size_bytes
         for item in list(self.executions.values()):
             if item.phase != _Item.RODANDO:
                 continue
             if item.timeout_s and now - item.start > item.timeout_s:
                 self._stop(item, "TIMEOUT")
-            elif item.pump is not None and not item.log_limit_warned and item.pump.local_exceeded():
+            elif (
+                not item.log_limit_warned
+                and executor.local_log_exceeded(item.execution, limit_bytes)
+            ):
                 self._warn_log_limit(item)
 
     def _warn_log_limit(self, item):
-        """CR-036 (D1): log local acima de max_local_log_size_bytes so alerta, uma vez por ticket; o script
-        continua (antes, FAILED/LOG_LIMIT). O disco segue protegido pelo log_dir_min_free_mb do claim."""
+        """CR-036 (D1): log em disco acima de max_local_log_size_bytes so alerta, uma vez por ticket;
+        o script continua. O disco segue protegido pelo log_dir_min_free_mb do claim."""
         item.log_limit_warned = True
         limit_bytes = self.cfg.logging.max_local_log_size_bytes
         # abaixo de 1 MB (o minimo da chave e 1.024 bytes), em KB, para nao sair "acima de 0 MB"
@@ -911,9 +925,6 @@ class Agent(object):
         item.log.warning("log local acima de %s (max_local_log_size_bytes): alerta, o script continua",
                          limit, extra={"action": "LOG"})
         note = "log local acima de %s (alerta; o script continua)" % limit
-        # CR-036 (D8): com o log do banco ja truncado, a linha tambem vai para la, depois do marcador
-        if item.pump is not None:
-            item.pump.add_note(note)
         try:
             executor.append_local_line(item.execution, note)
         except OSError as exc:  # a linha e informativa; o ticket segue
@@ -975,7 +986,7 @@ class Agent(object):
             if item.finalize_pending and item.phase == _Item.FINALIZAR:
                 self._finalize_execution(item)
 
-    # ---------------------------------------------------- heartbeat e pump
+    # ---------------------------------------------------- heartbeat
 
     def _heartbeat_cycle(self):
         conn = self._conn()
@@ -993,16 +1004,6 @@ class Agent(object):
             elif item is not None:
                 item.reason = "OWNERSHIP_LOST"
             self.pending_returns.discard(tid)
-        res = self.round.run(conn, self.repo_log, self.agent_id)
-        for tid in res.ownership_lost:
-            item = self.executions.get(tid)
-            if item is None:
-                continue
-            if item.phase == _Item.RODANDO:
-                self._stop(item, "OWNERSHIP_LOST")
-            item.reason = "OWNERSHIP_LOST"
-        if res.uncertain_connection:
-            self.connection.close()
 
     # ---------------------------------------------------- orquestrador e claim
 
@@ -1019,6 +1020,7 @@ class Agent(object):
         self._claims()
         self._purge_expired_work_dirs()
         self._purge_expired_output_dirs()
+        self._purge_expired_log_dirs()
 
     def _node_offline(self):
         """Deteccao de no offline (README §8.8; F8.4c): so com o proprio heartbeat em dia (menos de
@@ -1238,10 +1240,9 @@ class Agent(object):
         """Finaliza o ticket que nao chegou a iniciar (PRECHECK_FAILED ou CANCELLED), com a linha [SSS]."""
         conn = self._conn()
         if sss_line:
-            self._linha_sss(conn, item.tid, sss_line)
+            self._linha_sss(conn, item.tid, sss_line, ticket=item.ticket)
         item.result = result
         item.phase = _Item.FINALIZAR
-        item.flush_ok = True
         self._finalize_execution_without_process(item)
 
     def _finalize_execution_without_process(self, item):
@@ -1269,7 +1270,7 @@ class Agent(object):
             work_dir_ticket = executor.prepare_directory(agent.work_dir, item.tid, startup_concluido=True)
             fd, path = executor.open_log(self.cfg.logging.log_dir, ticket["environment"], snap["script_name"],
                                              item.started_at, item.tid, snap.get("script_id"))
-        except Exception as exc:  # noqa: BLE001 - CR-007 R-17: sem arquivo de log, a causa vai para o CLOB
+        except Exception as exc:  # noqa: BLE001 - CR-007 R-17: sem arquivo de log, registra e tenta [SSS] em disco
             item.log.error("falha antes do spawn: %s", exc, extra={"action": "SPAWN"})
             return self._finalize_without_spawn(item, _FINAL["SPAWN_ERROR"], "falha ao iniciar: %s (agente %s)" % (
                 exc.__class__.__name__, self.agent_id))
@@ -1278,7 +1279,6 @@ class Agent(object):
             executor.sss_line(fd, note)
         executor.sss_line(fd, "interpretador usado: %s" % item.interpreter_used)
         timeout = context["script"].get("timeout_s") or agent.script_timeout_s
-        connection = None
         output_spec = None
         output_folder = None
         output_base = agent.output_dir
@@ -1302,10 +1302,9 @@ class Agent(object):
             )
             context_content = env_builder.format_context(context_vars)
             context_file = env.get(env_builder.CONTEXT_FILE_VAR)
-            connection = env.get(env_builder.CONNECTION_VAR)
         except Exception as exc:  # noqa: BLE001 - CR-007 R-17: SPAWN_ERROR
             ex = executor.failure_before_spawn(fd, item.tid, exc, label, work_dir_ticket)
-            return self._after_start(item, ex, snap, connection)
+            return self._after_start(item, ex)
         raw_umask = getattr(agent, "child_umask", None)
         child_umask = int(str(raw_umask), 8) if raw_umask else None
         ex = executor.start(
@@ -1318,17 +1317,11 @@ class Agent(object):
             item.output_base = output_base
             item.output_dir = output_folder
         item.timeout_s = timeout
-        self._after_start(item, ex, snap, connection)
+        self._after_start(item, ex)
 
-    def _after_start(self, item, ex, snap, connection):
+    def _after_start(self, item, ex):
         item.execution = ex
         item.start = self.clock()
-        if ex.log_path:
-            item.pump = log_pump.Pump(
-                ex.log_path, item.tid, log_pump.ticket_masker(self._fixed_masker, connection, snap),
-                self.cfg.logging.max_log_size_bytes, self.cfg.logging.max_local_log_size_bytes, 0,
-                self.supplementary_unit)
-            self.pumps[item.tid] = item.pump
         if ex.spawn_error and not ex.failed_after_spawn:
             item.reason = "SPAWN_ERROR"
             item.phase = _Item.FINALIZAR
@@ -1406,12 +1399,10 @@ class _Item(object):
         self.phase = _Item.RESERVADO
         self.ticket = None
         self.execution = None
-        self.pump = None
         self.reason = None
         self.result = None
         self.start = None
         self.timeout_s = None
-        self.flush_ok = False
         self.pid_pending = False
         self.pid_warned = False
         self.log_limit_warned = False  # CR-036 (D1): alerta do log local acima do limite, uma vez

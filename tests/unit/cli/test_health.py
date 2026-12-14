@@ -301,7 +301,6 @@ class TestSqlRepoHealth(unittest.TestCase):
             sql = self.repo.sql(name)
             self.assertTrue(sql.startswith("SELECT "), name)
             self.assertNotIn("submitted_params", sql)
-            self.assertNotIn("log_output", sql)
             self.assertNotIn("*", sql.replace("COUNT(*)", ""), name)
 
     def test_tela_de_agentes_usa_o_mesmo_sql(self):

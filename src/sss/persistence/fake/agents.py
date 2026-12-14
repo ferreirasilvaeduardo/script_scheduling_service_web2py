@@ -33,7 +33,7 @@ class RepoAgentsFake(RepoAgents):
             running.sort(key=lambda x: x["id"])
             # Sem CLOB, como no Oracle (contrato RepoAgents.tickets_running).
             return [dict((k, copy.deepcopy(v)) for k, v in t.items()
-                         if k not in ("submitted_params", "log_output")) for t in running]
+                         if k != "submitted_params") for t in running]
 
     def unattended_queue(self, now, thresholds):
         """Agrupa por ambiente e interpretador a fila vencida cujo ambiente nenhum agente saudavel atende."""

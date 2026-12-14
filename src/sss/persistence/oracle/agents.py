@@ -25,7 +25,7 @@ _COLS_AGT = ("id", "code", "hostname", "daemon_pid", "version", "environments", 
 # Mesmas colunas sem CLOB do listar de tickets (contrato RepoTickets.listar).
 _COLS_TCK = ("id", "script_id", "environment", "requested_by", "source_ip", "agent_id", "process_id",
              "process_start", "status", "priority", "cancel_requested", "status_reason",
-             "parent_ticket_id", "schedule_id", "log_offset_chars", "log_truncated", "return_code",
+             "parent_ticket_id", "schedule_id", "return_code",
              "scheduled_at", "started_at", "heartbeat_at", "finished_at",
              "created_at", "created_by", "updated_at", "updated_by")
 _COLS_NO_PID = saude_sql.COLS_NO_PID

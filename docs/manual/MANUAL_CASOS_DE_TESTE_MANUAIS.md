@@ -400,7 +400,7 @@ Validar a fila de tickets (`/tickets/index`), coluna `Situação` com nomes simp
 `CT-07 — Detalhe do ticket e visualizador de log`
 
 ### 2. Objetivo
-Validar a tela de detalhe de ticket em execução e encerrado com erro, o resumo com `Último sinal do servidor`, o download de arquivo `.log`, a proteção contra XSS na exibição do log (marcação HTML escapada como texto puro) e o marcador final `Log completo.` em tickets encerrados.
+Validar a tela de detalhe de ticket em execução e encerrado com erro, o resumo com `Último sinal do servidor`, a leitura incremental e o download em streaming do arquivo `.log` diretamente do disco compartilhado (`[storage] log_base_dir`, sem CLOB no banco, com mascaramento em tempo real), a proteção contra XSS na exibição do log (marcação HTML escapada como texto puro) e o marcador final `Log completo.` em tickets encerrados.
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/tickets/detail/<id>`

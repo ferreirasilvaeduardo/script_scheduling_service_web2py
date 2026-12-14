@@ -210,6 +210,8 @@ shared_base_dir = var/shared
 upload_max_size_mb = 15360
 output_base_dir = var/outputs
 output_retention_days = 730
+log_base_dir = var/logs
+log_retention_days = 730
 EOF
     chmod 0640 "${R}/instance/common.ini"
 

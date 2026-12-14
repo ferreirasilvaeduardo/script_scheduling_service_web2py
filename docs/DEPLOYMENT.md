@@ -88,7 +88,8 @@ O `health.py` usa a conta do processo do `--name` (CR-032, D8: não há papel mo
 | `<RAIZ>/instance/secrets.cfg` | Segredos do servidor, um arquivo só (CR-032, D14) | `0600` | — |
 | `<RAIZ>/instance/env.sh` | Variáveis de runtime do servidor (Oracle 12c, Python 3.8 e locale; opcional, preservado na atualização, §10.5) | `0600` | — |
 | `<RAIZ>/instance/<nome>/config.ini` | Configuração do processo (sem segredos) | `0640` | — |
-| `<RAIZ>/var/<nome>/logs` | Logs da aplicação e dos scripts | `0750` | do nome |
+| `<RAIZ>/var/<nome>/works` / `tmp` | Trabalho do agente (`works`: trava, `.stop`, pastas dos tickets) e temporário multipart do web (`tmp`) | `0700` | do nome |
+| `<RAIZ>/var/logs` | Base padrão (`[storage] log_base_dir`) de logs em disco compartilhado (execução `730` dias + internos `internal/app/<instância>/`) | `0750` | `[storage] log_base_dir` (ou `[logging] log_dir`) |
 | `<RAIZ>/var/<agente>/works` | Trabalho do agente (trava, `.stop`, pastas dos tickets) | `0700` | do nome |
 | `<RAIZ>/var/outputs` | Base padrão (`[storage] output_base_dir`) das saídas em disco compartilhado (CR-012 / Fase 3; retenção padrão `730` dias) | `0755`; abaixo, `0700` | `[storage] output_base_dir` (ou `[agent] output_dir`) |
 | `<RAIZ>/var/shared` | Base padrão (`[storage] shared_base_dir`) para caminhos relativos em Diretórios de Upload (`tbsss_upload_dirs`, Fase 2; README §5.10 e §5.11) | `0750` | `[storage] shared_base_dir` |
@@ -238,7 +239,7 @@ Regras:
 7. **Webs com nome e porta próprios.** Dois webs no mesmo servidor precisam de portas diferentes (`web0001:0.0.0.0:18000`, `web0002:0.0.0.0:18001` no keepalive); o `[web] allowed_origins` de cada um traz a URL pela qual os usuários chegam a ele.
 
 * **Trava de instância em pasta de rede:** a trava (`flock` em `var/<nome>/works/sss-<nome>.lock`) pode não valer entre máquinas num NFS. Com nomes únicos e a regra 2, isso não acontece; se acontecer (o mesmo nome em dois servidores), o banco barra o `agent_id` duplicado, mas a instância recusada já terá apagado um `.stop` pendente do agente legítimo e regravado o PID na trava: confira a regra 2 antes de pedir uma parada.
-* **Desempenho:** os logs dos tickets e o log da aplicação são gravados em `var/`; numa pasta de rede lenta, prefira um `var/` com boa latência (§4.3).
+* **Desempenho:** os logs dos tickets e o log da aplicação ficam sob `[storage] log_base_dir` (padrão `var/logs`, ou `[logging] log_dir`); numa pasta de rede lenta, prefira boa latência (§4.3).
 
 ### 4.2 Conta do sistema operacional
 
@@ -246,7 +247,7 @@ O SSS **recusa rodar como root** (os launchers saem com código 1 e o agente com
 
 ### 4.3 Partição dos logs (CR-008, R-25)
 
-A pasta `<RAIZ>/var/` (onde ficam os `log_dir` de cada processo, `var/<nome>/logs`) fica de preferência num **sistema de arquivos próprio**, separado de `/`, e dimensionado para os dias de logs que você guarda até a limpeza manual (§12).
+A pasta compartilhada de logs (`[storage] log_base_dir`, padrão `<RAIZ>/var/logs`, ou `[logging] log_dir`) e a `<RAIZ>/var/` ficam de preferência num **sistema de arquivos próprio**, separado de `/`, dimensionado para a retenção de logs de execução (`log_retention_days = 730` dias) e saída (`output_retention_days = 730` dias).
 
 O agente para de fazer claim com menos de `[agent] log_dir_min_free_mb` livres (padrão 1.024 MB; linha `DISCO_LOG` no log, §15). O monitoramento corporativo deve alertar antes, por exemplo com 80% de uso.
 
@@ -315,11 +316,12 @@ O seed cria os usuários de homologação `admin`, `op.prod` e `consulta` com a 
 * **Data Guard:** serviço iniciado só no primário (`role = PRIMARY`) e os dois endereços (primário e standby) em `ADDRESS_LIST` com `FAILOVER=on`, `CONNECT_TIMEOUT=5` e `RETRY_COUNT=1` (5 × 2 × 2 = 20 s).
 * `CONNECT_TIMEOUT` e `RETRY_COUNT` no descritor valem a partir do cliente 19c (Thick e cx_Oracle); no modo Thin, o SSS usa `tcp_connect_timeout`.
 
-### 5.5 Dimensionamento dos LOBs (CR-007, R-29; CR-012)
+### 5.5 Dimensionamento dos LOBs e Disco Compartilhado (CR-007, R-29; Fases 3 e 4)
 
-* **Log no banco:** num banco AL32UTF8, o CLOB guarda cerca de **2 bytes por caractere**. Estimativa do segmento LOB de `tbsss_tickets` (prefixo lógico; físico `tbsdev_`/`tbsprd_`): `tickets por dia × caracteres médios do log × 2 × dias guardados até a limpeza × 1,3`. Exemplo: 2.000 × 50.000 × 2 × 180 × 1,3 ≈ 47 GB. O teto por ticket é `max_log_size_bytes` (até 64 MiB).
-* **Saída dos scripts (Fase 3 — zero BLOB):** os arquivos deixados pelo script em `SSS_OUTPUT_DIR` ficam diretamente em disco compartilhado (`[storage] output_base_dir`, padrão `var/outputs`), sem armazenamento em `BLOB` no Oracle (a antiga tabela de saída foi removida na Fase 3) e com expurgo periódico automático em disco conforme `[storage] output_retention_days` (padrão `730` dias / 2 anos). Dimensione a partição compartilhada conforme o volume diário esperado × retenção.
-* Depois da limpeza manual (§12), o espaço volta ao segmento, não ao tablespace. Para devolvê-lo, o DBA usa `ALTER TABLE ... MOVE LOB` ou redefinição online numa janela.
+* **Banco Oracle (zero CLOB de log / zero BLOB de saída):** desde as Fases 3 e 4, o banco guarda **apenas** os CLOBs pequenos de JSON (`tbsss_tickets.submitted_params` e `tbsss_schedules.params_json`). Não há mais CLOB de log de execução nem BLOB de arquivos de saída no Oracle.
+* **Logs em disco compartilhado (Fase 4 — zero CLOB):** os logs de execução dos tickets (`ticket_<id>_<PID>.log`, `0600`) permanecem diretamente em disco compartilhado (`[storage] log_base_dir`, padrão `var/logs`, sobrescrevível por instância ou via `[logging] log_dir`), com leitura, mascaramento em tempo real e streaming na Web (`log_area.py`) e expurgo periódico automático pelo agente após `[storage] log_retention_days` (padrão `730` dias / 2 anos).
+* **Saída dos scripts (Fase 3 — zero BLOB):** os arquivos deixados pelo script em `SSS_OUTPUT_DIR` ficam diretamente em disco compartilhado (`[storage] output_base_dir`, padrão `var/outputs`), sem armazenamento em `BLOB` no Oracle (a antiga tabela de saída foi removida na Fase 3) e com expurgo periódico automático em disco conforme `[storage] output_retention_days` (padrão `730` dias / 2 anos). Dimensione as partições compartilhadas conforme o volume diário esperado × retenção.
+* Depois da limpeza manual de tickets (§12), o espaço de `submitted_params` volta ao segmento, não ao tablespace. Para devolvê-lo, o DBA usa `ALTER TABLE ... MOVE LOB` ou redefinição online numa janela.
 
 ---
 
@@ -393,7 +395,7 @@ Um `secrets.cfg` antigo dentro de `instance/<nome>/` ainda é lido, com um aviso
 
 ## 8. Pastas dos processos
 
-O web e o agente criam na subida as pastas que faltarem (CR-032, D12): `var/<nome>/logs` (`0750`); o agente, `var/<agente>/works` (`0700`), `outputs` e a pasta base `scripts_ambiente` (`0755`; só o agente a cria); o web, `var/<web>/tmp` (`0700`), o temporário de envios multipart acima de 1 MiB, criado se faltar (sem a recusa com código 13). Os diretórios físicos cadastrados em `tbsss_upload_dirs` (módulo Upload, Fase 2) precisam existir previamente no disco e ser acessíveis tanto pelo web quanto pelos agentes (§4.1). Uma pasta existente que não possa ser usada (arquivo no lugar, sem escrita, pasta do sistema) recusa a subida (código 13, §15). Não há helper de execução, `sudoers` nem usuário de execução (CR-032, D7): os scripts rodam com a conta do agente, em `var/<agente>/works/ticket_<id>/exec`, preservada junto com `sss_context.env` até o expurgo por retenção (`[storage] work_dir_retention_days`, padrão 365 dias).
+O web e o agente criam na subida as pastas que faltarem (CR-032, D12 + Fases 2 a 4): `log_dir` (`[logging] log_dir` ou `[storage] log_base_dir`, padrão `var/logs`, modo `0750`); o agente, `var/<agente>/works` (`0700`), `outputs` (`[storage] output_base_dir`) e a pasta base `scripts_ambiente` (`0755`; só o agente a cria); o web, `var/<web>/tmp` (`0700`), o temporário de envios multipart acima de 1 MiB, criado se faltar (sem a recusa com código 13). Os diretórios físicos cadastrados em `tbsss_upload_dirs` (módulo Upload, Fase 2) precisam existir previamente no disco e ser acessíveis tanto pelo web quanto pelos agentes (§4.1). Uma pasta existente que não possa ser usada (arquivo no lugar, sem escrita, pasta do sistema) recusa a subida (código 13, §15). Não há helper de execução, `sudoers` nem usuário de execução (CR-032, D7): os scripts rodam com a conta do agente, em `var/<agente>/works/ticket_<id>/exec`, preservada junto com `sss_context.env` até o expurgo por retenção (`[storage] work_dir_retention_days`, padrão 365 dias).
 
 ---
 
@@ -440,7 +442,7 @@ bin/sss-scheduler.sh agente0001            # instance/agente0001/config.ini (CR-
 ```
 
 * O launcher aceita o nome do processo ou `--config <arquivo>`. Sem nada, o `run_scheduler.py` sai com código 2 e lista os processos de `instance/` (CR-029: não há config padrão); qualquer outro argumento também sai com código 2.
-* Subida bem-sucedida, no log da aplicação (`var/<nome>/logs/internal/app/AAAA/MM/DD/HH/MI/sss_scheduler_<PID>.log`):
+* Subida bem-sucedida, no log da aplicação (`<log_dir>/internal/app/<nome>/AAAA/MM/DD/HH/MI/sss_scheduler_<PID>.log`):
   ```text
   INFO ... [action=INICIO] interpretadores no PATH do agente: python -> /usr/bin/python (3.12.3); python3 -> /usr/bin/python3 (3.12.3)
   INFO ... [action=INICIO] tempos do fencing: fence_timeout_s=90 node_offline_timeout_s=180
@@ -549,10 +551,10 @@ Depois:
 
 ## 12. Limpeza manual (README §11.3; CR-030)
 
-O SSS executa limpeza periódica automática no agente apenas para as pastas de trabalho (`var/<agente>/works/ticket_*`, `[storage] work_dir_retention_days = 365`) e pastas de saída (`<output_base_dir>/.../ticket_*`, `[storage] output_retention_days = 730`). Tickets, auditoria e logs exigem limpeza manual (README §11.3):
+O SSS executa limpeza periódica automática no agente para as pastas de trabalho (`var/<agente>/works/ticket_*`, `[storage] work_dir_retention_days = 365`), pastas de saída (`<output_base_dir>/.../ticket_*`, `[storage] output_retention_days = 730`) e arquivos de log de execução (`<log_base_dir>/<ambiente>/.../ticket_<id>_*.log`, `[storage] log_retention_days = 730`). Tickets, auditoria, logs internos (`internal/app/`) e saídas padrão `.out` exigem limpeza manual (README §11.3):
 
 * **Banco:** o SQL comentado, em lotes, para tickets terminais e auditoria. Roda o DBA, ou a conta do SSS quando ela é a dona do esquema (§4.0).
-* **Arquivos:** os `find` para as pastas de minuto de `var/<nome>/logs`, primeiro só listando e depois apagando, e para os `.out` dos processos e os pacotes de retorno do `sss-update.sh`. As pastas `var/<agente>/works/ticket_*` (365 dias) e `<output_base_dir>/.../ticket_*` (730 dias) têm expurgo automático periódico no agente conforme os parâmetros de `[storage]`.
+* **Arquivos:** os `find` para as pastas de minuto de `<log_base_dir>/internal/app/` (primeiro só listando e depois apagando) e para os `.out` em `var/<nome>/logs/` e os pacotes de retorno do `sss-update.sh`. As pastas `var/<agente>/works/ticket_*` (365 dias), `<output_base_dir>/.../ticket_*` (730 dias) e `<log_base_dir>/<ambiente>/.../ticket_*` (730 dias) têm expurgo automático periódico no agente conforme os parâmetros de `[storage]`.
 * **Diretórios de Upload (`tbsss_upload_dirs`, Fase 2):** gerenciados pela operação (`OPERAÇÃO → Upload`) ou limpeza manual no servidor; acompanhe o espaço das partições utilizadas (§4.3).
 * **Pelo cron** da conta que roda o SSS, como no exemplo do §4.0. Comece listando (`-print`) e só depois troque por `-exec rm -rf {} +`.
 
@@ -598,34 +600,34 @@ CRITICAL: ambiente CLONE1 ativo sem nenhum agente saudavel
 
 | Log | Caminho | Modo |
 |---|---|---|
-| Aplicação (web, agente, `init_db`) | `log_dir/internal/app/AAAA/MM/DD/HH/MI/<nome>_<PID>.log`, com `<nome>` = `sss_web`, `sss_scheduler` ou `sss_init_db` | `0640` |
+| Aplicação (web, agente, `init_db`) | `log_dir/internal/app/<instância>/AAAA/MM/DD/HH/MI/<nome>_<PID>.log`, com `<nome>` = `sss_web`, `sss_scheduler` ou `sss_init_db` | `0640` |
 | Execução de cada ticket | `log_dir/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log` (ambiente e script em minúsculo, sem acento) | `0600` |
 | Saída padrão dos processos | `var/<nome>/logs/<nome>.out`, pelo keepalive (§10.6) | — |
 
-Com o config por processo (CR-028), o `log_dir` é `<RAIZ>/var/<nome>/logs`: os logs do web ficam em `var/web0001/logs`, e os de cada agente (inclusive os dos tickets) em `var/agente0001/logs`.
+Na Fase 4, o `log_dir` padrão é `[storage] log_base_dir` (`<RAIZ>/var/logs`), compartilhado entre instâncias web e agentes (sobrescrevível por instância via `[storage] log_base_dir` ou `[logging] log_dir`); cada processo isola seus logs internos em `internal/app/<instância>/`. As saídas `.out`/`keepalive.log`/`health.txt` dos launchers permanecem locais em `var/<nome>/logs/`.
 
 * O arquivo nasce na pasta do minuto em que o processo sobe e troca por tamanho (`app_log_max_bytes`) para a pasta do minuto atual. Com o mesmo nome no mesmo minuto, ganha o sufixo `_<n>`.
-* **Sem retenção automática (CR-030):** nenhum processo apaga log. A limpeza é manual (§12, README §11.3).
+* **Retenção:** logs de execução (`<log_dir>/<ambiente>/...`) têm expurgo automático periódico pelo agente conforme `[storage] log_retention_days` (padrão `730` dias). Logs internos (`internal/app/`) não são apagados sozinhos (§12, README §11.3).
 * Formato: `data-hora-ISO NÍVEL [pid=…] [agent=…] [ticket=…] [action=…] mensagem`. Os segredos saem como `****`.
 
 ### 14.2 Achar o log certo
 
 ```bash
 # log da aplicação mais recente de um processo
-# na <RAIZ>; L = a pasta de logs do processo
-L=var/agente0001/logs
-find $L/internal/app -name 'sss_scheduler_*.log' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-
+# na <RAIZ>; L = log_dir compartilhado (padrao var/logs) e N = nome da instancia
+L=var/logs; N=agente0001
+find $L/internal/app/$N -name 'sss_scheduler_*.log' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-
 # todas as linhas de um ticket no log do agente
-grep -h "\[ticket=1000929\]" $(find $L/internal/app -name 'sss_scheduler_*.log')
-# o log de execução do ticket (procure em var/*/logs se não souber o agente)
+grep -h "\[ticket=1000929\]" $(find $L/internal/app/$N -name 'sss_scheduler_*.log')
+# o log de execução do ticket (direto no log_dir compartilhado)
 find $L -path $L/internal -prune -o -name 'ticket_1000929_*' -print
 # falhas de subida
-grep -h "Subida abortada" $(find var/*/logs/internal/app -name '*.log')
+grep -h "Subida abortada" $(find $L/internal/app -name '*.log')
 ```
 
 ### 14.3 Linhas `[SSS]` no log do ticket
 
-Linhas de alerta (CR-036), no arquivo de log local do ticket e na tela (a do log grande vai depois do marcador de truncado, D8): `[SSS] log local acima de <n> MB (alerta; o script continua)` e `[SSS] empacotamento da saida levou mais de 120 s (alerta; agente <id>)`; e, na saída, `[SSS] saida nao empacotada: falha (agente <id>)`. Toda finalização sem execução (pré-validação, falha ao iniciar, cancelamento antes do início) grava no log do ticket uma linha `[SSS] <evento>: <código> (agente <id>)`, visível na tela do ticket. Exemplo: `[SSS] pre-validacao recusada: NOT_FOUND (agente srv-linux-prod-01)`.
+Linha de alerta (CR-036), gravada uma vez no arquivo de log do ticket em disco: `[SSS] log local acima de <n> MB (alerta; o script continua)`. Toda finalização sem execução (pré-validação, falha ao iniciar, cancelamento antes do início) também grava diretamente no arquivo de log do ticket em disco uma linha `[SSS] <evento>: <código> (agente <id>)`, visível na tela do ticket. Exemplo: `[SSS] pre-validacao recusada: NOT_FOUND (agente agente0001)`.
 
 ### 14.4 Saída padrão do nó web
 
@@ -703,7 +705,6 @@ Procure a linha indicada no log da aplicação do processo (§14.2). As mensagen
 | ↳ `REGISTRATION_CHANGED`, `SCRIPT_INACTIVE`, `NOT_HOMOLOGATED`, `ENVIRONMENT_INACTIVE`, `NO_PERMISSION` | | O cadastro mudou entre o disparo e a execução | Confira o cadastro e dispare de novo |
 | ↳ `DB_ERROR: ORA-nnnnn` | `falha antes do spawn: DB_ERROR: ...` | Erro de banco na pré-validação | Veja o código ORA |
 | `FAILED` / `SPAWN_ERROR` | `falha antes do spawn: <erro>` e `[SSS] falha ao iniciar: <erro> (agente X)` | Não foi possível criar o log ou o processo (disco, permissão) | Veja o erro; confira o §8 |
-| `FAILED` / `LOG_LIMIT` (só tickets anteriores ao CR-036) | `encerramento pedido: LOG_LIMIT` | O log local passou de `max_local_log_size_bytes`; desde o CR-036 isso só gera o alerta `log local acima de <n> MB` e o script continua | Reduza a saída do script ou aumente o limite de alerta |
 | `FAILED` / `TIMEOUT` | `encerramento pedido: TIMEOUT` | Passou do `timeout_s` do script (ou `script_timeout_s`) | Ajuste o cadastro |
 | `FAILED` / `FENCED` | `FENCED: ...` (§15.3) | O agente perdeu o banco durante a execução | §15.3 |
 | `FAILED` / `NODE_OFFLINE` | No **outro** agente: `NODE_OFFLINE: ticket(s) N marcado(s) (heartbeat de outro agente vencido ha mais de 180 s)` | O agente dono caiu (ex.: `kill -9`, servidor desligado) | Religue o agente; o filho que ficou vivo é encerrado na religação |
@@ -803,6 +804,11 @@ Do mais novo para o mais antigo. Quem vem de uma versão anterior aplica na orde
   * Atualizar uma instalação com outro prefixo (`s3dev_`, `s3prd_`, `ssdev_`, `tbsss_`...) faz a subida do agente falhar com **código 15** (`banco: <erro>`, com `ORA-00942` na tabela de controle `<owner>.tbsdev_control`/`tbsprd_control`) até haver as tabelas `tbsdev_`/`tbsprd_` no owner. O procedimento está no `docs/DEPLOYMENT-SERVER.md`, seção "Migração para o prefixo fixo (a75e3c1)".
   * **Uma instalação por tipo por owner:** dois DEV (ou dois PROD) no mesmo owner dividiriam as mesmas tabelas.
 
+* **Fase 4: Logs 100% em disco compartilhado (corte limpo — zero CLOB de log).**
+  * Esquema consolidado em **18 tabelas** (`SCHEMA_VERSION = 1`): remove as antigas colunas CLOB/controle de log e `'LOG_LIMIT'` de `tbsss_tickets`, e regenera os 6 scripts oficiais em `docs/sql/` (`tbsdev_` e `tbsprd_`).
+  * Novas chaves em `[storage]` (`instance/common.ini`, sobrescrevíveis em qualquer instância `web*` ou `agente*`): `log_base_dir = var/logs` e `log_retention_days = 730` (2 anos por padrão). Se `[logging] log_dir` estiver preenchido no `config.ini` da instância, prevalece sobre `[storage] log_base_dir`. `[logging] max_log_size_bytes` passa a ser ignorada com aviso.
+  * Logs internos da aplicação passam a ser isolados por instância (`<log_dir>/internal/app/<nome_instancia>/AAAA/MM/DD/HH/MI/`), evitando colisão quando web e agentes compartilham `log_base_dir`. A leitura, o mascaramento em tempo real (`ticket_masker`) e o download Web operam diretamente em disco (`src/sss/platform/log_area.py`), e o agente faz expurgo periódico de logs de execução vencidos (`log_retention_days = 730`).
+  * **Retorno:** bancos zerados com o `02` → `01` da Fase 4 devem recriar o esquema da versão anterior caso haja rollback completo de versão.
 * **Fase 3: Saídas 100% em disco compartilhado (corte limpo — zero BLOB).**
   * Esquema atualizado para **18 tabelas** (`SCHEMA_VERSION = 1`): remove completamente a tabela de saídas em BLOB no Oracle e regenera os 6 scripts oficiais em `docs/sql/` (`01_deploy_sss_<owner>_<prefixo>.sql`, `02_rollback_sss_<owner>_<prefixo>.sql` e `99_validate_deploy_<owner>_<prefixo>.sql` para `tbsdev_` e `tbsprd_`).
   * Novas chaves em `[storage]` (`instance/common.ini`, sobrescrevíveis em qualquer instância `web*` ou `agente*`): `output_base_dir = var/outputs` e `output_retention_days = 730` (2 anos por padrão). Se `[agent] output_dir` estiver omitido, o agente herda `[storage] output_base_dir`; se escrito vazio (`output_dir =`), desliga `SSS_OUTPUT_DIR`; se preenchido, sobrescreve para aquele agente.
@@ -815,7 +821,7 @@ Do mais novo para o mais antigo. Quem vem de uma versão anterior aplica na orde
   * O script recebe `SSS_WORK_DIR` (`var/<agente>/works/ticket_<id>/`, preservada até `work_dir_retention_days`), `SSS_UPLOAD_DIRS` e `SSS_UPLOAD_<CODE>_DIR` no `sss_context.env` (`SSS_CONTEXT_FILE`). A tela `OPERAÇÃO → Upload` opera diretamente em disco (§4.1, §8).
   * **Retorno:** o pacote de retorno; as funcionalidades novas ficam no banco, sem efeito na versão anterior (os perfis podem desmarcá-las).
 * **CR-036: alertas no lugar de bloqueios (sem mudança de esquema).**
-  * Log local do ticket acima de `max_local_log_size_bytes`: só alerta (`[SSS] log local acima de <n> MB`); o script continua. Novos tickets não terminam mais em `FAILED/LOG_LIMIT`.
+  * Log local do ticket acima de `max_local_log_size_bytes`: só alerta (`[SSS] log local acima de <n> MB`); o script continua. (Na Fase 4, o código legado de encerramento por limite de log no banco foi removido de vez.)
   * Os scripts herdam o limite de arquivos abertos da conta (antes, fixo em 1024); o *core dump* continua desligado.
   * A saída não tem mais limite de tamanho nem de arquivos: todo zip vai ao banco (§5.5; acompanhe o tablespace). `output_max_bytes` e `output_max_files` no `config.ini` só geram aviso; apague as linhas.
   * O prazo de 120 s do empacotamento e o da entrega de um arquivo da tela Entrada só alertam; o zip e a gravação terminam. Uma entrega travada (disco ou NFS pendurado) segura as seguintes até a parada do agente: o WARNING `entrega <id> passou de 120 s` é o sinal para investigar.
