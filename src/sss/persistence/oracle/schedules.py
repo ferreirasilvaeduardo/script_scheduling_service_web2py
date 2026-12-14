@@ -9,7 +9,7 @@ tbsss_schedules com a mesma semantica do repo_fake/schedules.py (README §2.5):
   rowcount = 0 vira RepoConflict; binds de DATE como TIPO_DATE (README §7.5), sem microssegundos;
 - colunas de registro (CR-006, R-g): created_* e o criador original; alterar, pausar e retomar
   gravam updated_* com o ator;
-- listar traz parametros_json (CLOB pequeno com as respostas): excecao documentada no README §2.5,
+- listar traz params_json (VARCHAR2(4000 CHAR) com as respostas): excecao documentada no README §2.5,
   porque o service avalia cada regra com ele.
 """
 import datetime
@@ -105,12 +105,6 @@ def _equal(current_value, expected):
     return current_value == expected
 
 
-def _read_lob(value):
-    if value is not None and hasattr(value, "read"):
-        return value.read()
-    return value
-
-
 class RepoSchedulesOracle(BaseRepoOracle, RepoSchedules):
     """Repositorio de agendamentos com SQL Oracle 11gR2."""
 
@@ -193,9 +187,7 @@ class RepoSchedulesOracle(BaseRepoOracle, RepoSchedules):
                 raise repo_errors.RepoViolation("Referencia inexistente (%s)" % constraint, constraint=constraint)
 
     def _linha(self, row):
-        reg = self.tuple_to_dict(_COLS, row[:len(_COLS)])
-        reg["params_json"] = _read_lob(reg["params_json"])
-        return reg
+        return self.tuple_to_dict(_COLS, row[:len(_COLS)])
 
     def _uma(self, conn, sql, binds):
         cur = conn.cursor()
@@ -216,7 +208,6 @@ class RepoSchedulesOracle(BaseRepoOracle, RepoSchedules):
     @staticmethod
     def _tipos(cur):
         kinds = dict((c, db_conn.TIPO_DATE) for c in _DATES)
-        kinds["params_json"] = db_conn.TIPO_CLOB
         db_conn.set_input_types(cur, **kinds)
 
     def _auditar(self, conn, audit, id, default_action=None, default_detail=None, actor=None):

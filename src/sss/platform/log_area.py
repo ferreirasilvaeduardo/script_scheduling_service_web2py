@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Operacoes POSIX em disco compartilhado para logs de tickets (Fase 4; zero CLOB no banco).
+"""Operacoes POSIX em disco compartilhado para logs de tickets (Fase 4; sem log no banco).
 
 So biblioteca padrao, Python 3.6.0+, mypy estrito e <= 99 colunas.
 Localiza ticket_<id>_*.log sob log_base_dir, protege contra path traversal e symlinks

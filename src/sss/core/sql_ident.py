@@ -197,7 +197,6 @@ def _build_table_registry():
         ])),
         ('indices', OrderedDict()),
         ('trigger_bu', {'sufixo': 'bu', 'coluna_imutavel': 'name'}),
-        ('colunas_lob', ()),
     ])
 
     # 2. Perfis
@@ -226,7 +225,6 @@ def _build_table_registry():
         ])),
         ('indices', OrderedDict()),
         ('trigger_bu', None),
-        ('colunas_lob', ()),
     ])
 
     # 3. Funcionalidades
@@ -253,7 +251,6 @@ def _build_table_registry():
         ])),
         ('indices', OrderedDict()),
         ('trigger_bu', None),
-        ('colunas_lob', ()),
     ])
 
     # 4. Perfil x Funcionalidade
@@ -280,7 +277,6 @@ def _build_table_registry():
             ('fea', {'sufixo': 'fea', 'colunas': ('feature_id',), 'expr': None, 'fbi': False}),
         ])),
         ('trigger_bu', None),
-        ('colunas_lob', ()),
     ])
 
     # 5. Perfil x Ambiente
@@ -307,7 +303,6 @@ def _build_table_registry():
             ('env', {'sufixo': 'env', 'colunas': ('environment_id',), 'expr': None, 'fbi': False}),
         ])),
         ('trigger_bu', None),
-        ('colunas_lob', ()),
     ])
 
     # 6. Scripts
@@ -347,7 +342,6 @@ def _build_table_registry():
         ])),
         ('indices', OrderedDict()),
         ('trigger_bu', None),
-        ('colunas_lob', ()),
     ])
 
     # 7. Perfil x Script
@@ -374,7 +368,6 @@ def _build_table_registry():
             ('scr', {'sufixo': 'scr', 'colunas': ('script_id',), 'expr': None, 'fbi': False}),
         ])),
         ('trigger_bu', None),
-        ('colunas_lob', ()),
     ])
 
     # 8. Script x Ambiente
@@ -401,7 +394,6 @@ def _build_table_registry():
             ('env', {'sufixo': 'env', 'colunas': ('environment_id',), 'expr': None, 'fbi': False}),
         ])),
         ('trigger_bu', None),
-        ('colunas_lob', ()),
     ])
 
     # 9. Usuarios
@@ -441,7 +433,6 @@ def _build_table_registry():
             ('prf', {'sufixo': 'prf', 'colunas': ('profile_id',), 'expr': None, 'fbi': False}),
         ])),
         ('trigger_bu', {'sufixo': 'bu', 'coluna_imutavel': 'login'}),
-        ('colunas_lob', ()),
     ])
 
     # 10. Parametros
@@ -477,7 +468,6 @@ def _build_table_registry():
         ])),
         ('indices', OrderedDict()),
         ('trigger_bu', None),
-        ('colunas_lob', ()),
     ])
 
     # 11. Script x Parametro
@@ -511,7 +501,6 @@ def _build_table_registry():
             ('prm', {'sufixo': 'prm', 'colunas': ('parameter_id',), 'expr': None, 'fbi': False}),
         ])),
         ('trigger_bu', None),
-        ('colunas_lob', ()),
     ])
 
     # 12. Agendamentos
@@ -532,7 +521,7 @@ def _build_table_registry():
             ('run_time', {'name': 'run_time', 'tipo': 'VARCHAR2(5 CHAR)', 'not_null': False, 'default': None}),
             ('week_days', {'name': 'week_days', 'tipo': 'VARCHAR2(20 CHAR)', 'not_null': False, 'default': None}),
             ('month_day', {'name': 'month_day', 'tipo': 'NUMBER(2)', 'not_null': False, 'default': None}),
-            ('params_json', {'name': 'params_json', 'tipo': 'CLOB', 'not_null': False, 'default': None}),
+            ('params_json', {'name': 'params_json', 'tipo': 'VARCHAR2(4000 CHAR)', 'not_null': False, 'default': None}),
             ('start_date', {'name': 'start_date', 'tipo': 'DATE', 'not_null': True, 'default': None}),
             ('end_date', {'name': 'end_date', 'tipo': 'DATE', 'not_null': False, 'default': None}),
             ('next_run_at', {'name': 'next_run_at', 'tipo': 'DATE', 'not_null': True, 'default': None}),
@@ -567,7 +556,6 @@ def _build_table_registry():
             ('next', {'sufixo': 'next', 'colunas': ('active', 'next_run_at', 'id'), 'expr': None, 'fbi': False}),
         ])),
         ('trigger_bu', None),
-        ('colunas_lob', ('params_json',)),
     ])
 
     # 13. Tickets
@@ -596,7 +584,7 @@ def _build_table_registry():
             ('status_reason', {'name': 'status_reason', 'tipo': 'VARCHAR2(30 CHAR)', 'not_null': False, 'default': None}),
             ('parent_ticket_id', {'name': 'parent_ticket_id', 'tipo': 'NUMBER(10)', 'not_null': False, 'default': None}),
             ('schedule_id', {'name': 'schedule_id', 'tipo': 'NUMBER(10)', 'not_null': False, 'default': None}),
-            ('submitted_params', {'name': 'submitted_params', 'tipo': 'CLOB', 'not_null': True, 'default': None}),
+            ('submitted_params', {'name': 'submitted_params', 'tipo': 'VARCHAR2(4000 CHAR)', 'not_null': True, 'default': None}),
             ('return_code', {'name': 'return_code', 'tipo': 'NUMBER(6)', 'not_null': False, 'default': None}),
             ('scheduled_at', {'name': 'scheduled_at', 'tipo': 'DATE', 'not_null': True, 'default': 'SYSDATE'}),
             ('started_at', {'name': 'started_at', 'tipo': 'DATE', 'not_null': False, 'default': None}),
@@ -634,39 +622,9 @@ def _build_table_registry():
             ('occur', {'sufixo': 'occur', 'colunas': (), 'expr': FBI_TCK_OCCUR_EXPR, 'fbi': True, 'unico': True}),
         ])),
         ('trigger_bu', None),
-        ('colunas_lob', ('submitted_params',)),
     ])
 
-    # 14. Ticket x Resposta
-    r['ticket_answer'] = OrderedDict([
-        ('entity', 'ticket_answer'),
-        ('fisico', 'ticket_answer'),
-        ('abrev', 'tans'),
-        ('rotulo', 'Ticket x Resposta'),
-        ('colunas', OrderedDict([
-            ('id', {'name': 'id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
-            ('ticket_id', {'name': 'ticket_id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
-            ('parameter_id', {'name': 'parameter_id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
-            ('answer_value', {'name': 'answer_value', 'tipo': 'VARCHAR2(500 CHAR)', 'not_null': False, 'default': None}),
-            ('created_at', {'name': 'created_at', 'tipo': 'DATE', 'not_null': True, 'default': 'SYSDATE'}),
-        ])),
-        ('pk', {'colunas': ('id',), 'sufixo': None}),
-        ('uks', OrderedDict([
-            ('tck_prm', {'sufixo': 'tck_prm', 'colunas': ('ticket_id', 'parameter_id')}),
-        ])),
-        ('fks', OrderedDict([
-            ('tck', {'sufixo': 'tck', 'colunas': ('ticket_id',), 'ref_tabela': 'tickets', 'ref_colunas': ('id',), 'on_delete': 'CASCADE'}),
-            ('prm', {'sufixo': 'prm', 'colunas': ('parameter_id',), 'ref_tabela': 'parameters', 'ref_colunas': ('id',), 'on_delete': None}),
-        ])),
-        ('cks', OrderedDict()),
-        ('indices', OrderedDict([
-            ('prm', {'sufixo': 'prm', 'colunas': ('parameter_id',), 'expr': None, 'fbi': False}),
-        ])),
-        ('trigger_bu', None),
-        ('colunas_lob', ()),
-    ])
-
-    # 15. Agentes
+    # 14. Agentes
     r['agents'] = OrderedDict([
         ('entity', 'agents'),
         ('fisico', 'agents'),
@@ -699,10 +657,9 @@ def _build_table_registry():
         ])),
         ('indices', OrderedDict()),
         ('trigger_bu', None),
-        ('colunas_lob', ()),
     ])
 
-    # 16. Auditoria
+    # 15. Auditoria
     r['audit'] = OrderedDict([
         ('entity', 'audit'),
         ('fisico', 'audit'),
@@ -728,10 +685,9 @@ def _build_table_registry():
             ('actor', {'sufixo': 'actor', 'colunas': ('actor',), 'expr': None, 'fbi': False}),
         ])),
         ('trigger_bu', None),
-        ('colunas_lob', ()),
     ])
 
-    # 17. Controle (CR-007, D4): linha unica com a versao do esquema (CR-030: sem a concessao do purge).
+    # 16. Controle (CR-007, D4): linha unica com a versao do esquema (CR-030: sem a concessao do purge).
     r['control'] = OrderedDict([
         ('entity', 'control'),
         ('fisico', 'control'),
@@ -752,10 +708,9 @@ def _build_table_registry():
         ])),
         ('indices', OrderedDict()),
         ('trigger_bu', None),
-        ('colunas_lob', ()),
     ])
 
-    # 18. Diretorios de Upload (Fase 2): 100% em disco, sem BLOB e sem vinculo por script.
+    # 17. Diretorios de Upload (Fase 2): 100% em disco e sem vinculo por script.
     r['upload_dirs'] = OrderedDict([
         ('entity', 'upload_dirs'),
         ('fisico', 'upload_dirs'),
@@ -789,7 +744,6 @@ def _build_table_registry():
             ('active', {'sufixo': 'active', 'colunas': ('active', 'code'), 'expr': None, 'fbi': False}),
         ])),
         ('trigger_bu', None),
-        ('colunas_lob', ()),
     ])
 
     for entity, defn in r.items():
@@ -943,7 +897,6 @@ def names(prefix, tables=None):
             ('cks', cks),
             ('indices', indexes),
             ('colunas', defn.get('colunas', OrderedDict())),
-            ('colunas_lob', defn.get('colunas_lob', ())),
             ('trigger_extra', defn.get('trigger_bu')),
         ])
         result[entity] = info

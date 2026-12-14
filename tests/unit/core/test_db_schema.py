@@ -37,8 +37,8 @@ from sss.core.sql_ident import (
 class TestDbSchema(unittest.TestCase):
     """Bateria de testes de schema do modelo Oracle 11gR2."""
 
-    def test_dezoito_tabelas_exatas(self):
-        """Verifica presenca e contagem exata das 18 tabelas do README §10 (Fase 3: sem tabela de saida)."""
+    def test_dezessete_tabelas_exatas(self):
+        """Verifica presenca e contagem exata das 17 tabelas do README §10 (Fase 5)."""
         entities_expected = [
             "environments",
             "profiles",
@@ -53,13 +53,12 @@ class TestDbSchema(unittest.TestCase):
             "script_param",
             "schedules",
             "tickets",
-            "ticket_answer",
             "agents",
             "audit",
             "control",
             "upload_dirs",
         ]
-        self.assertEqual(len(TABLES), 18, "Devem existir exatamente 18 tabelas (Fase 3)")
+        self.assertEqual(len(TABLES), 17, "Devem existir exatamente 17 tabelas (Fase 5)")
         self.assertEqual(list(TABLES.keys()), entities_expected)
 
     def test_reproducao_exata_readme_9_2(self):
@@ -79,7 +78,6 @@ class TestDbSchema(unittest.TestCase):
             ("script_param", "sprm", "sq_tbsss_script_param", "tr_tbsss_sprm_bi", "pk_tbsss_script_param"),
             ("schedules", "sch", "sq_tbsss_schedules", "tr_tbsss_sch_bi", "pk_tbsss_schedules"),
             ("tickets", "tck", "sq_tbsss_tickets", "tr_tbsss_tck_bi", "pk_tbsss_tickets"),
-            ("ticket_answer", "tans", "sq_tbsss_ticket_answer", "tr_tbsss_tans_bi", "pk_tbsss_ticket_answer"),
             ("agents", "agt", "sq_tbsss_agents", "tr_tbsss_agt_bi", "pk_tbsss_agents"),
             ("audit", "aud", "sq_tbsss_audit", "tr_tbsss_aud_bi", "pk_tbsss_audit"),
             ("control", "ctl", "sq_tbsss_control", "tr_tbsss_ctl_bi", "pk_tbsss_control"),
@@ -253,7 +251,7 @@ class TestDbSchema(unittest.TestCase):
             self.assertIn("ck_tbsss_{}_upd".format(abbr), schema[entity]["cks"])
         self.assertEqual(sql_ident.TABLES_WITHOUT_RECORD, ("audit", "control"))
         self.assertEqual(
-            sum(1 for e in TABLES if "upd" in TABLES[e]["cks"]), 16)
+            sum(1 for e in TABLES if "upd" in TABLES[e]["cks"]), 15)
 
     def test_registro_cr007(self):
         """CR-007: versao do esquema, controle de linha unica, indice unico da ocorrencia, colunas e tamanhos."""
@@ -303,21 +301,14 @@ class TestDbSchema(unittest.TestCase):
             self.assertEqual(read[defn["fisico"]], list(defn["colunas"].keys()),
                              "README §10 diverge do registro em {}".format(entity))
 
-    def test_colunas_lob_declaradas(self):
-        """Verifica catalogacao de colunas LOB (Fase 3 e Fase 4 removeram BLOB/CLOB de saida e log)."""
-        self.assertEqual(TABLES["schedules"]["colunas_lob"], ("params_json",))
-        self.assertEqual(
-            TABLES["tickets"]["colunas_lob"],
-            ("submitted_params",),
-        )
-        self.assertEqual(TABLES["upload_dirs"]["colunas_lob"], ())
+    def test_sem_lobs_e_varchar2_4000(self):
+        """Verifica ausencia total de colunas LOB e uso de VARCHAR2(4000 CHAR) (Fase 5)."""
+        self.assertEqual(TABLES["schedules"]["colunas"]["params_json"]["tipo"], "VARCHAR2(4000 CHAR)")
+        self.assertEqual(TABLES["tickets"]["colunas"]["submitted_params"]["tipo"], "VARCHAR2(4000 CHAR)")
         for ent, defn in TABLES.items():
-            if ent not in ("schedules", "tickets"):
-                self.assertEqual(
-                    defn["colunas_lob"],
-                    (),
-                    "Tabela '{}' nao deve possuir colunas LOB declaradas".format(ent),
-                )
+            self.assertNotIn("colunas_" + "lob", defn, "Tabela '{}' nao deve declarar LOB".format(ent))
+            for col_name, col_info in defn["colunas"].items():
+                self.assertNotIn("LOB", col_info["tipo"].upper(), "{}.{}".format(ent, col_name))
 
     def test_expressoes_fbi_literais(self):
         """Verifica que as constantes de FBI sao strings unicas identicas ao README."""

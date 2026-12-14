@@ -19,7 +19,7 @@ COLS_NO_PID = ("id", "script_id", "environment", "agent_id", "started_at")
 # {agt}, {tck}, {scr}, {amb}, {aud} e {ctl} recebem apenas nomes qualificados por sql_ident (validados).
 # status = 'PENDING' na coluna lider de ix_tbsss_tck_queue (CR-013): faixa so dos PENDING, lida so no indice
 # (ambiente, script_id e o inicio da espera); o inicio <= :agora equivale a scheduled_at <= :agora, porque
-# created_at nunca passa de agora. Agrupa por script antes do JOIN com o catalogo. Nenhum CLOB e lido.
+# created_at nunca passa de agora. Agrupa por script antes do JOIN com o catalogo (sem submitted_params).
 SQL_QUEUE = (
     "SELECT g.environment, s.interpreter, SUM(g.n), MIN(g.inicio) FROM ("
     "SELECT environment, script_id, COUNT(*) n, MIN(" + _START + ") inicio FROM {tck} "

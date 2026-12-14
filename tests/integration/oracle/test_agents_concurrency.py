@@ -149,7 +149,7 @@ class _TwoAgentsBase(unittest.TestCase):
     def _ticket(self, scr):
         tid = self.obter_repo("tickets").create({
             "script_id": scr["id"], "environment": self.amb["name"], "requested_by": self.login, "status": "PENDING",
-            "priority": 2, "submitted_params": self._snapshot(scr)}, [], actor=self.login)
+            "priority": 2, "submitted_params": self._snapshot(scr)}, actor=self.login)
         return self._fixtures.note("tickets", tid)
 
     def _config(self, agent):

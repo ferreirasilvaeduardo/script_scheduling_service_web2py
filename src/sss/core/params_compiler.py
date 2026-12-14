@@ -18,8 +18,11 @@ from sss.platform import path_guard
 SNAPSHOT_VERSION = 7
 ACCEPTED_VERSIONS = (5, 6, 7)
 MAX_LENGTH = 500
+MAX_JSON_LENGTH = 4000
 MASK = '****'
 GENERAL_KEY = '_geral'
+MSG_JSON_TOO_LONG = (u'O conjunto de parâmetros ultrapassou o limite de 4.000 caracteres. '
+                     u'Reduza os valores informados.')
 
 PARAM_TYPES = ('NAMED', 'POSITIONAL', 'NONE')
 COMPONENT_TYPES = ('TEXT', 'NUMBER', 'DATE', 'SELECT', 'CHECKBOX')
@@ -446,7 +449,16 @@ def compile_snapshot(script, links, answers, now, interpreter_override=None):
         # CR-025: interpretador digitado no disparo (caminho ou nome), ou None (como cadastrado)
         'interpreter_override': override,
     }
-    return json.dumps(obj, ensure_ascii=False, sort_keys=True), resolved, errors
+    payload = json.dumps(obj, ensure_ascii=False, sort_keys=True)
+    if not validate_json_size(payload):
+        errors[GENERAL_KEY] = MSG_JSON_TOO_LONG
+        return None, resolved, errors
+    return payload, resolved, errors
+
+
+def validate_json_size(json_str):
+    """Confere se o JSON serializado cabe em VARCHAR2(4000 CHAR) (caracteres e bytes UTF-8)."""
+    return len(json_str) <= MAX_JSON_LENGTH and len(json_str.encode('utf-8')) <= MAX_JSON_LENGTH
 
 
 def interpreter_name(value):

@@ -33,11 +33,9 @@ CANDIDATOS_VALIDOS = ("thin", "thick", "cx_oracle")
 
 # Tipos neutros de bind para isolar diferencas entre oracledb e cx_Oracle (F7.2)
 TIPO_DATE = "TIPO_DATE"
-TIPO_CLOB = "TIPO_CLOB"
-TIPO_BLOB = "TIPO_BLOB"  # zip da saida do ticket (CR-012)
 TIPO_NUMBER = "TIPO_NUMBER"
 TIPO_VARCHAR = "TIPO_VARCHAR"
-TIPOS_NEUTROS = (TIPO_DATE, TIPO_CLOB, TIPO_BLOB, TIPO_NUMBER, TIPO_VARCHAR)
+TIPOS_NEUTROS = (TIPO_DATE, TIPO_NUMBER, TIPO_VARCHAR)
 
 DriverSelection = collections.namedtuple("DriverSelection", [
     "candidate", "server_version", "driver_version", "client_version"
@@ -359,16 +357,6 @@ def get_driver_type(neutral_type, driver=None, candidate=None):
         if cand == "cx_oracle" or (hasattr(drv, "__name__") and drv.__name__ == "cx_Oracle"):
             return getattr(drv, "DATETIME", None)
         return getattr(drv, "DB_TYPE_DATE", None)
-
-    if neutral_type == TIPO_CLOB:
-        if cand == "cx_oracle" or (hasattr(drv, "__name__") and drv.__name__ == "cx_Oracle"):
-            return getattr(drv, "CLOB", None)
-        return getattr(drv, "DB_TYPE_CLOB", None)
-
-    if neutral_type == TIPO_BLOB:
-        if cand == "cx_oracle" or (hasattr(drv, "__name__") and drv.__name__ == "cx_Oracle"):
-            return getattr(drv, "BLOB", None)
-        return getattr(drv, "DB_TYPE_BLOB", None)
 
     if neutral_type == TIPO_NUMBER:
         if cand == "cx_oracle" or (hasattr(drv, "__name__") and drv.__name__ == "cx_Oracle"):

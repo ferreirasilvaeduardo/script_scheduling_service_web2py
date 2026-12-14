@@ -492,7 +492,7 @@ class TestQueuedWarning(_Base):
         self.svc = AdminScriptsService(self.catalog, repo_factory.get("schedules"), self.log,
                                        lambda: NOW, tickets=self.tickets)
         self.pending = self.tickets.create({"script_id": 1, "environment": "HOMOLOGACAO", "requested_by": "admin",
-                                            "status": "PENDING", "priority": 2, "submitted_params": "{}"}, [])
+                                            "status": "PENDING", "priority": 2, "submitted_params": "{}"})
 
     def test_trocar_o_arquivo_avisa_os_tickets_na_fila(self):
         _id, errors, warning = self._edit(1, path_file=self._p("sub/interno.sh"))

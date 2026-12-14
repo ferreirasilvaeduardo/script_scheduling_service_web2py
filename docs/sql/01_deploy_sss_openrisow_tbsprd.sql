@@ -10,7 +10,6 @@ WHENEVER OSERROR EXIT FAILURE ROLLBACK;
 -- Gerado automaticamente a partir do registro sql_ident.py (F7.1)
 -- Owner: openrisow
 -- Prefixo: tbsprd_
--- LOB Storage: SECUREFILE
 -- ==============================================================================
 
 -- ------------------------------------------------------------------------------
@@ -42,8 +41,6 @@ CREATE SEQUENCE openrisow.sq_tbsprd_script_param START WITH 1 INCREMENT BY 1 CAC
 CREATE SEQUENCE openrisow.sq_tbsprd_schedules START WITH 1 INCREMENT BY 1 CACHE 20 NOCYCLE;
 
 CREATE SEQUENCE openrisow.sq_tbsprd_tickets START WITH 1 INCREMENT BY 1 CACHE 20 NOCYCLE;
-
-CREATE SEQUENCE openrisow.sq_tbsprd_ticket_answer START WITH 1 INCREMENT BY 1 CACHE 20 NOCYCLE;
 
 CREATE SEQUENCE openrisow.sq_tbsprd_agents START WITH 1 INCREMENT BY 1 CACHE 20 NOCYCLE;
 
@@ -216,7 +213,7 @@ CREATE TABLE openrisow.tbsprd_schedules (
     run_time VARCHAR2(5 CHAR),
     week_days VARCHAR2(20 CHAR),
     month_day NUMBER(2),
-    params_json CLOB,
+    params_json VARCHAR2(4000 CHAR),
     start_date DATE NOT NULL,
     end_date DATE,
     next_run_at DATE NOT NULL,
@@ -228,8 +225,7 @@ CREATE TABLE openrisow.tbsprd_schedules (
     created_by VARCHAR2(40 CHAR) NOT NULL,
     updated_at DATE,
     updated_by VARCHAR2(40 CHAR)
-)
-LOB (params_json) STORE AS SECUREFILE (CACHE);
+);
 
 CREATE TABLE openrisow.tbsprd_tickets (
     id NUMBER(10) NOT NULL,
@@ -249,24 +245,12 @@ CREATE TABLE openrisow.tbsprd_tickets (
     status_reason VARCHAR2(30 CHAR),
     parent_ticket_id NUMBER(10),
     schedule_id NUMBER(10),
-    submitted_params CLOB NOT NULL,
+    submitted_params VARCHAR2(4000 CHAR) NOT NULL,
     return_code NUMBER(6),
     scheduled_at DATE DEFAULT SYSDATE NOT NULL,
     started_at DATE,
     heartbeat_at DATE,
     finished_at DATE,
-    created_at DATE DEFAULT SYSDATE NOT NULL,
-    created_by VARCHAR2(40 CHAR) NOT NULL,
-    updated_at DATE,
-    updated_by VARCHAR2(40 CHAR)
-)
-LOB (submitted_params) STORE AS SECUREFILE (CACHE);
-
-CREATE TABLE openrisow.tbsprd_ticket_answer (
-    id NUMBER(10) NOT NULL,
-    ticket_id NUMBER(10) NOT NULL,
-    parameter_id NUMBER(10) NOT NULL,
-    answer_value VARCHAR2(500 CHAR),
     created_at DATE DEFAULT SYSDATE NOT NULL,
     created_by VARCHAR2(40 CHAR) NOT NULL,
     updated_at DATE,
@@ -481,12 +465,6 @@ ALTER TABLE openrisow.tbsprd_tickets ADD CONSTRAINT ck_tbsprd_tck_reason CHECK (
 
 ALTER TABLE openrisow.tbsprd_tickets ADD CONSTRAINT ck_tbsprd_tck_upd CHECK ((updated_at IS NULL AND updated_by IS NULL) OR (updated_at IS NOT NULL AND updated_by IS NOT NULL));
 
-ALTER TABLE openrisow.tbsprd_ticket_answer ADD CONSTRAINT pk_tbsprd_ticket_answer PRIMARY KEY (id);
-
-ALTER TABLE openrisow.tbsprd_ticket_answer ADD CONSTRAINT uk_tbsprd_tans_tck_prm UNIQUE (ticket_id, parameter_id);
-
-ALTER TABLE openrisow.tbsprd_ticket_answer ADD CONSTRAINT ck_tbsprd_tans_upd CHECK ((updated_at IS NULL AND updated_by IS NULL) OR (updated_at IS NOT NULL AND updated_by IS NOT NULL));
-
 ALTER TABLE openrisow.tbsprd_agents ADD CONSTRAINT pk_tbsprd_agents PRIMARY KEY (id);
 
 ALTER TABLE openrisow.tbsprd_agents ADD CONSTRAINT uk_tbsprd_agt_code UNIQUE (code);
@@ -563,10 +541,6 @@ ALTER TABLE openrisow.tbsprd_tickets ADD CONSTRAINT fk_tbsprd_tck_parent FOREIGN
 
 ALTER TABLE openrisow.tbsprd_tickets ADD CONSTRAINT fk_tbsprd_tck_sch FOREIGN KEY (schedule_id) REFERENCES openrisow.tbsprd_schedules (id) ON DELETE SET NULL;
 
-ALTER TABLE openrisow.tbsprd_ticket_answer ADD CONSTRAINT fk_tbsprd_tans_tck FOREIGN KEY (ticket_id) REFERENCES openrisow.tbsprd_tickets (id) ON DELETE CASCADE;
-
-ALTER TABLE openrisow.tbsprd_ticket_answer ADD CONSTRAINT fk_tbsprd_tans_prm FOREIGN KEY (parameter_id) REFERENCES openrisow.tbsprd_parameters (id);
-
 -- ------------------------------------------------------------------------------
 -- FASE 5: INDICES
 -- ------------------------------------------------------------------------------
@@ -610,8 +584,6 @@ CREATE INDEX openrisow.ix_tbsprd_tck_queue ON openrisow.tbsprd_tickets (status, 
 CREATE INDEX openrisow.ix_tbsprd_tck_run ON openrisow.tbsprd_tickets ((CASE WHEN status = 'RUNNING' THEN agent_id END));
 
 CREATE UNIQUE INDEX openrisow.ix_tbsprd_tck_occur ON openrisow.tbsprd_tickets ((CASE WHEN schedule_id IS NOT NULL THEN schedule_id END), (CASE WHEN schedule_id IS NOT NULL THEN scheduled_at END));
-
-CREATE INDEX openrisow.ix_tbsprd_tans_prm ON openrisow.tbsprd_ticket_answer (parameter_id);
 
 CREATE INDEX openrisow.ix_tbsprd_aud_crt ON openrisow.tbsprd_audit (created_at);
 
@@ -896,24 +868,6 @@ END;
 /
 
 -- ==============================================================================
--- TRIGGER: openrisow.tr_tbsprd_tans_bi
--- TABELA ALVO: openrisow.tbsprd_ticket_answer
--- EVENTO: BEFORE INSERT ON openrisow.tbsprd_ticket_answer FOR EACH ROW
--- FINALIDADE DE GOVERNANCA: Atribuicao automatica condicional de PK via sequence
--- openrisow.sq_tbsprd_ticket_answer. Preserva ID explicitamente informado (migracoes/carga).
--- REGRA: AGENTS.md secao 4.2 e README secao 10.
--- ==============================================================================
-CREATE OR REPLACE TRIGGER openrisow.tr_tbsprd_tans_bi
-BEFORE INSERT ON openrisow.tbsprd_ticket_answer
-FOR EACH ROW
-BEGIN
-    IF :NEW.id IS NULL THEN
-        SELECT openrisow.sq_tbsprd_ticket_answer.NEXTVAL INTO :NEW.id FROM DUAL;
-    END IF;
-END;
-/
-
--- ==============================================================================
 -- TRIGGER: openrisow.tr_tbsprd_agt_bi
 -- TABELA ALVO: openrisow.tbsprd_agents
 -- EVENTO: BEFORE INSERT ON openrisow.tbsprd_agents FOR EACH ROW
@@ -1126,7 +1080,7 @@ COMMENT ON COLUMN openrisow.tbsprd_schedules.cron_expression IS 'Expressao cron 
 COMMENT ON COLUMN openrisow.tbsprd_schedules.run_time IS 'Horario de disparo no formato HH:MM para recorrencias diarias/semanais/mensais';
 COMMENT ON COLUMN openrisow.tbsprd_schedules.week_days IS 'Dias da semana selecionados (1=Dom a 7=Sab) para agendamento semanal';
 COMMENT ON COLUMN openrisow.tbsprd_schedules.month_day IS 'Dia do mes (1 a 31) para agendamento mensal';
-COMMENT ON COLUMN openrisow.tbsprd_schedules.params_json IS 'Parametros congelados configurados para o agendamento em JSON (CLOB)';
+COMMENT ON COLUMN openrisow.tbsprd_schedules.params_json IS 'Parametros congelados configurados para o agendamento em JSON (VARCHAR2)';
 COMMENT ON COLUMN openrisow.tbsprd_schedules.start_date IS 'Data inicial de vigencia do agendamento';
 COMMENT ON COLUMN openrisow.tbsprd_schedules.end_date IS 'Data final limite para expiracao do agendamento';
 COMMENT ON COLUMN openrisow.tbsprd_schedules.next_run_at IS 'Data e hora exatas calculadas para o proximo disparo';
@@ -1156,7 +1110,7 @@ COMMENT ON COLUMN openrisow.tbsprd_tickets.cancel_requested IS 'Indicador se o c
 COMMENT ON COLUMN openrisow.tbsprd_tickets.status_reason IS 'Codigo tecnico do motivo de falha ou cancelamento';
 COMMENT ON COLUMN openrisow.tbsprd_tickets.parent_ticket_id IS 'Identificador do ticket pai em caso de reexecucao';
 COMMENT ON COLUMN openrisow.tbsprd_tickets.schedule_id IS 'Identificador da regra de agendamento de origem (se houver)';
-COMMENT ON COLUMN openrisow.tbsprd_tickets.submitted_params IS 'Copia fiel dos parametros de entrada fornecidos na solicitacao (CLOB)';
+COMMENT ON COLUMN openrisow.tbsprd_tickets.submitted_params IS 'Copia fiel dos parametros de entrada fornecidos na solicitacao (VARCHAR2)';
 COMMENT ON COLUMN openrisow.tbsprd_tickets.return_code IS 'Codigo de retorno do script (0=sucesso; negativo para fim forcado pelo SSS)';
 COMMENT ON COLUMN openrisow.tbsprd_tickets.scheduled_at IS 'Data e hora agendadas para o processamento';
 COMMENT ON COLUMN openrisow.tbsprd_tickets.started_at IS 'Data e hora efetivas do inicio da execucao pelo agente';
@@ -1166,15 +1120,6 @@ COMMENT ON COLUMN openrisow.tbsprd_tickets.created_at IS 'Data e hora da criacao
 COMMENT ON COLUMN openrisow.tbsprd_tickets.created_by IS 'Identificador do usuario ou servico responsavel pela criacao (imutavel)';
 COMMENT ON COLUMN openrisow.tbsprd_tickets.updated_at IS 'Data e hora da ultima alteracao de negocio (nulo ate a primeira alteracao)';
 COMMENT ON COLUMN openrisow.tbsprd_tickets.updated_by IS 'Identificador do usuario ou servico responsavel pela ultima alteracao';
-COMMENT ON TABLE openrisow.tbsprd_ticket_answer IS 'Valores individuais preenchidos para cada parametro no disparo do ticket';
-COMMENT ON COLUMN openrisow.tbsprd_ticket_answer.id IS 'Identificador unico sequencial da resposta (chave primaria)';
-COMMENT ON COLUMN openrisow.tbsprd_ticket_answer.ticket_id IS 'Identificador do ticket correspondente (FK para tbsss_tickets)';
-COMMENT ON COLUMN openrisow.tbsprd_ticket_answer.parameter_id IS 'Identificador do parametro respondido (FK para tbsss_parameters)';
-COMMENT ON COLUMN openrisow.tbsprd_ticket_answer.answer_value IS 'Valor informado pelo operador para este parametro';
-COMMENT ON COLUMN openrisow.tbsprd_ticket_answer.created_at IS 'Data e hora da criacao do registro no banco de dados (imutavel)';
-COMMENT ON COLUMN openrisow.tbsprd_ticket_answer.created_by IS 'Identificador do usuario ou servico responsavel pela criacao (imutavel)';
-COMMENT ON COLUMN openrisow.tbsprd_ticket_answer.updated_at IS 'Data e hora da ultima alteracao de negocio (nulo ate a primeira alteracao)';
-COMMENT ON COLUMN openrisow.tbsprd_ticket_answer.updated_by IS 'Identificador do usuario ou servico responsavel pela ultima alteracao';
 COMMENT ON TABLE openrisow.tbsprd_agents IS 'Registro, versao e sinais de vida dos daemons executores instalados';
 COMMENT ON COLUMN openrisow.tbsprd_agents.id IS 'Identificador unico sequencial do agente (chave primaria)';
 COMMENT ON COLUMN openrisow.tbsprd_agents.code IS 'Codigo identificador unico do agente (ex: agt-node01)';

@@ -167,7 +167,7 @@ O porquê completo de cada decisão está em `docs/architecture/CR-*.md` (CR-001
 ## 5. Status Atual e Próximos Passos
 
 - **Funcionalidades Concluídas:**
-  - [x] Tickets ponta a ponta: criação com snapshot, fila com envelhecimento, claim distribuído, execução, cancelamento, reexecução, log em CLOB e timeout.
+  - [x] Tickets ponta a ponta: criação com snapshot imutável (`VARCHAR2(4000 CHAR)`, sem LOBs), fila com envelhecimento, claim distribuído, execução, cancelamento, reexecução, logs em disco compartilhado (Fase 4) e timeout.
   - [x] Agendamentos recorrentes (diário, semanal, mensal, CRON próprio) com política de *misfire*.
   - [x] RBAC por perfil × ambiente × script, auditoria completa e cadastros com controle de concorrência.
   - [x] Saídas 100% em disco compartilhado (`[storage] output_base_dir`, retenção 730 dias, streaming ZIP/arquivo sem BLOB — Fase 3), persistência de `SSS_WORK_DIR` (`var/<agente>/works/ticket_<id>/`, retenção 365 dias), módulo **Upload** 100% em disco (`tbsss_upload_dirs`, Explorer + CRUD + `SSS_UPLOAD_*`), e governança de instâncias `agente*`/`web*` (Fases 2 e 3).
@@ -246,11 +246,11 @@ A ordem das camadas é verificada estaticamente por AST em `tests/architecture/t
 | `web/` | `framework/` (`app`, `errors`, `markup`, `multipart`, `request`, `response`, `routing`, `server`, `session`, `static`, `storage`, `template`), `app/` (`bootstrap`, `context`, `errors`, `security`), `controllers/` (14), `templates/`, `static/` | Servidor HTTP próprio, roteamento, multipart em streaming para disco, sessão em cookie assinado, motor de templates, guarda CSRF/Origin/CSP; 14 controllers (`default`, `tickets`, `logs`, `schedules`, `outputs`, `upload`, `audit`, `dev`, `admin_users`, `admin_profiles`, `admin_environments`, `admin_parameters`, `admin_scripts`, `admin_upload_dirs`); templates `.html` e `.load`; Bootstrap 5.3.8 e JS/CSS locais. |
 | `cli/` | `run_web.py`, `run_scheduler.py`, `init_db.py`, `generate_sql.py`, `check_env.py`, `health.py`, `probe_driver.py`, `migrations/` (vazia) | Ferramentas de operação chamadas pelos invólucros de `scripts/<nome>.py` (`test_entry_points.py`). |
 
-### 6.2 Esquema do Banco de Dados Oracle (18 Tabelas, 13 Funcionalidades e 5 Agentes)
+### 6.2 Esquema do Banco de Dados Oracle (17 Tabelas, 13 Funcionalidades e Agente Único Multi-Ambiente)
 
-* **Dimensões do DDL (`SCHEMA_VERSION = 1`, Fases 2, 3 e 4):** 18 tabelas, 18 sequences, 20 triggers, índices explícitos e constraints em 100% ASCII (`docs/sql/01_deploy_sss_openrisow_tbsdev.sql`, `02_rollback_sss_openrisow_tbsdev.sql`, `99_validate_deploy_openrisow_tbsdev.sql` e os equivalentes `tbsprd`).
+* **Dimensões do DDL (`SCHEMA_VERSION = 1`, Fases 2 a 5):** 17 tabelas, 17 sequences, 19 triggers, índices explícitos e constraints em 100% ASCII (`docs/sql/01_deploy_sss_openrisow_tbsdev.sql`, `02_rollback_sss_openrisow_tbsdev.sql`, `99_validate_deploy_openrisow_tbsdev.sql` e os equivalentes `tbsprd`), com **zero LOBs**.
 * **Perfis e usuários do seed:** perfis `ADMINISTRADOR`, `OPERADOR` e `CONSULTA`; usuários `admin`, `op.prod` e `consulta` (`ddl_builder.seed_users`).
-* **As 18 Tabelas** (registro em `src/sss/core/sql_ident.py`, `TABLES`; nome físico `{prefixo}<nome>`, nome lógico `tbsss_<nome>`). Colunas próprias abaixo; 16 tabelas têm também as colunas de registro `created_at`, `created_by`, `updated_at` e `updated_by`, a `audit` só `created_at` e a `control` nenhuma:
+* **As 17 Tabelas** (registro em `src/sss/core/sql_ident.py`, `TABLES`; nome físico `{prefixo}<nome>`, nome lógico `tbsss_<nome>`). Colunas próprias abaixo; 15 tabelas têm também as colunas de registro `created_at`, `created_by`, `updated_at` e `updated_by`, a `audit` só `created_at` e a `control` nenhuma:
   1. `environments` — `id`, `name`, `description`, `connection`, `active`, `is_production`.
   2. `profiles` — `id`, `name`, `description`, `is_admin`, `perm_version`, `active`.
   3. `features` — `id`, `code`, `name`, `module`, `description`, `active`.
@@ -264,23 +264,22 @@ A ordem das camadas é verificada estaticamente por AST em `tests/architecture/t
   11. `script_param` — `id`, `script_id`, `parameter_id`, `sort_order`, `required`, `default_value_override`.
   12. `schedules` — `id`, `name`, `script_id`, `environment`, `user_id`, `priority`, `recurrence_type`, `cron_expression`, `run_time`, `week_days`, `month_day`, `params_json`, `start_date`, `end_date`, `next_run_at`, `last_run_at`, `last_ticket_id`, `pause_reason`, `active`.
   13. `tickets` — `id`, `script_id`, `environment`, `requested_by`, `source_ip`, `agent_id`, `process_id`, `process_start`, `script_path`, `interpreter_path`, `interpreter_used`, `status`, `priority`, `cancel_requested`, `status_reason`, `parent_ticket_id`, `schedule_id`, `submitted_params`, `return_code`, `scheduled_at`, `started_at`, `heartbeat_at`, `finished_at`.
-  14. `ticket_answer` — `id`, `ticket_id`, `parameter_id`, `answer_value`.
-  15. `agents` — `id`, `code`, `hostname`, `daemon_pid`, `version`, `environments`, `platform`, `script_base_dir`, `status`, `started_at`, `heartbeat_at`, `critical_config`.
-  16. `audit` — `id`, `actor`, `source_ip`, `action`, `entity`, `entity_id`, `detail`.
-  17. `control` — `id`, `schema_version`, `version_applied_at`, `version_applied_by`.
-  18. `upload_dirs` — `id`, `code`, `name`, `path`, `allow_upload`, `allow_download`, `allow_delete`, `active`.
+  14. `agents` — `id`, `code`, `hostname`, `daemon_pid`, `version`, `environments`, `platform`, `script_base_dir`, `status`, `started_at`, `heartbeat_at`, `critical_config`.
+  15. `audit` — `id`, `actor`, `source_ip`, `action`, `entity`, `entity_id`, `detail`.
+  16. `control` — `id`, `schema_version`, `version_applied_at`, `version_applied_by`.
+  17. `upload_dirs` — `id`, `code`, `name`, `path`, `allow_upload`, `allow_download`, `allow_delete`, `active`.
 * **As 13 Funcionalidades (`features`, seed):**
   * Operação (`OPERATION`): `EXEC_SCRIPT`, `VIEW_LOGS`, `CANCEL_TICKET`, `DOWNLOAD_OUTPUT`, `UPLOAD_ACCESS`.
   * Administração e Governança (`ADMIN`): `MANAGE_USERS`, `MANAGE_PROFILES`, `MANAGE_ENVIRONMENTS`, `MANAGE_SCRIPTS`, `MANAGE_PARAMETERS` (Gestão de Parâmetros), `MANAGE_SCHEDULES` (Regras de Agendamento), `MANAGE_UPLOAD_DIRS` (Diretórios de Upload), `VIEW_AUDIT` (`ddl_builder.FEATURE_CATALOG`).
 * **Mapeamento Padrão de Processos × Ambientes:**
   * `web0001` → servidor web da instalação.
-  * `agente0001` → `GFPREPROD` | `agente0002` → `CLONE2` | `agente0003` → `CLONE1` | `agente0004` → `CLONE6` | `agente0005` → `CLONE7`.
+  * `agente0001` → `GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7` (`max_parallel_jobs = 8`; divisível em múltiplos agentes apenas quando isolado em servidores físicos distintos).
 
 ### 6.3 Catálogo Completo da Pasta `docs/`
 
 * **Manuais Principais (`docs/*.md`):**
   * `docs/DEPLOYMENT.md` — manual geral normativo de implantação e operação em produção (validado por `test_deployment_doc.py`).
-  * `docs/DEPLOYMENT-SERVER.md` — runbook passo a passo para implantação em servidor único (Web + 5 Agentes) e Apêndice A com histórico de decisões do servidor `brtlvlty3067sl`.
+  * `docs/DEPLOYMENT-SERVER.md` — runbook passo a passo para implantação em servidor único (`web0001` + `agente0001` multi-ambiente) e Apêndice A com histórico de decisões do servidor `brtlvlty3067sl`.
   * `docs/DEV_ENVIRONMENT.md` — guia do ambiente de desenvolvimento local: pré-requisitos e compilação dos Pythons 3.6, ferramentas de lint e tipos no 3.11 (`DEV_PYTHON`), assets herméticos, `check_env`, servidor de desenvolvimento, testes, árvore `scripts_ambiente/`, Oracle real e usuários padrão.
   * `docs/HOMOLOGATION_RUNBOOK.md` — roteiro de homologação manual e automatizada (o `results.json` de cada rodada é versionado, por exceção no `.gitignore`).
   * `docs/UTILITY_SCRIPTS.md` — catálogo das ferramentas e scripts utilitários.

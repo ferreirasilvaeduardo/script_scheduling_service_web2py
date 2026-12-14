@@ -69,12 +69,10 @@ O `health.py` usa a conta do processo do `--name` (CR-032, D8: não há papel mo
 │   ├── common.ini  secrets.cfg         # do servidor: [oracle] comum (D18) e segredos (D14)
 │   ├── env.sh                          # opcional (0600): variáveis de runtime (Oracle 12c, Python 3.8, locale; §10.5)
 │   ├── web0001/      config.ini        # do nó web
-│   ├── agente0001/   config.ini        # de cada agente
-│   └── agente0002/   config.ini
+│   └── agente0001/   config.ini        # agente multi-ambiente padrão (agente0002/... se multi-servidor)
 ├── var/                                # PRESERVADO; de preferência numa partição própria (§4.3)
 │   ├── web0001/      logs/  tmp/
 │   ├── agente0001/   logs/  works/
-│   ├── agente0002/   logs/  works/
 │   ├── outputs/      base padrão [storage] output_base_dir (disco compartilhado entre web e agentes, Fase 3)
 │   └── shared/       base padrão [storage] shared_base_dir para Diretórios de Upload (Fase 2)
 │   └── update/<data>/                  # sss-retorno-<data>.tar.gz e SHA256SUMS do sss-update.sh
@@ -187,8 +185,8 @@ SSS_TZ=America/Sao_Paulo
 PATH=/usr/bin:/usr/local/bin:/usr/bin:/bin
 SSS_IC_DIR=/opt/oracle/instantclient_19_27
 LD_LIBRARY_PATH=/opt/oracle/instantclient_19_27
-@reboot      cd /portaloptrib/TESHUVA/SSS/PROD/script_scheduling_service && bin/sss-keepalive.sh web0001:18000 agente0001 agente0002
-*/5 * * * *  cd /portaloptrib/TESHUVA/SSS/PROD/script_scheduling_service && bin/sss-keepalive.sh web0001:18000 agente0001 agente0002
+@reboot      cd /portaloptrib/TESHUVA/SSS/PROD/script_scheduling_service && bin/sss-keepalive.sh web0001:18000 agente0001
+*/5 * * * *  cd /portaloptrib/TESHUVA/SSS/PROD/script_scheduling_service && bin/sss-keepalive.sh web0001:18000 agente0001
 */5 * * * *  cd /portaloptrib/TESHUVA/SSS/PROD/script_scheduling_service && $PYTHON scripts/health.py --name agente0001 > var/agente0001/logs/health.txt 2> var/agente0001/logs/health.err
 # --- fim SSS PROD ---
 ```
@@ -316,12 +314,11 @@ O seed cria os usuários de homologação `admin`, `op.prod` e `consulta` com a 
 * **Data Guard:** serviço iniciado só no primário (`role = PRIMARY`) e os dois endereços (primário e standby) em `ADDRESS_LIST` com `FAILOVER=on`, `CONNECT_TIMEOUT=5` e `RETRY_COUNT=1` (5 × 2 × 2 = 20 s).
 * `CONNECT_TIMEOUT` e `RETRY_COUNT` no descritor valem a partir do cliente 19c (Thick e cx_Oracle); no modo Thin, o SSS usa `tcp_connect_timeout`.
 
-### 5.5 Dimensionamento dos LOBs e Disco Compartilhado (CR-007, R-29; Fases 3 e 4)
+### 5.5 Esquema Leve (Zero LOBs) e Disco Compartilhado (CR-007, R-29; Fases 3 a 5)
 
-* **Banco Oracle (zero CLOB de log / zero BLOB de saída):** desde as Fases 3 e 4, o banco guarda **apenas** os CLOBs pequenos de JSON (`tbsss_tickets.submitted_params` e `tbsss_schedules.params_json`). Não há mais CLOB de log de execução nem BLOB de arquivos de saída no Oracle.
-* **Logs em disco compartilhado (Fase 4 — zero CLOB):** os logs de execução dos tickets (`ticket_<id>_<PID>.log`, `0600`) permanecem diretamente em disco compartilhado (`[storage] log_base_dir`, padrão `var/logs`, sobrescrevível por instância ou via `[logging] log_dir`), com leitura, mascaramento em tempo real e streaming na Web (`log_area.py`) e expurgo periódico automático pelo agente após `[storage] log_retention_days` (padrão `730` dias / 2 anos).
-* **Saída dos scripts (Fase 3 — zero BLOB):** os arquivos deixados pelo script em `SSS_OUTPUT_DIR` ficam diretamente em disco compartilhado (`[storage] output_base_dir`, padrão `var/outputs`), sem armazenamento em `BLOB` no Oracle (a antiga tabela de saída foi removida na Fase 3) e com expurgo periódico automático em disco conforme `[storage] output_retention_days` (padrão `730` dias / 2 anos). Dimensione as partições compartilhadas conforme o volume diário esperado × retenção.
-* Depois da limpeza manual de tickets (§12), o espaço de `submitted_params` volta ao segmento, não ao tablespace. Para devolvê-lo, o DBA usa `ALTER TABLE ... MOVE LOB` ou redefinição online numa janela.
+* **Banco Oracle 100% relacional leve (zero LOBs desde a Fase 5):** após a remoção de saídas e logs para disco compartilhado (Fases 3 e 4) e a conversão de `submitted_params` e `params_json` para `VARCHAR2(4000 CHAR)` (Fase 5, 17 tabelas), o esquema Oracle **não possui colunas LOB** (`validate_json_size` garante limite de 4.000 caracteres e 4.000 bytes UTF-8).
+* **Logs em disco compartilhado (Fase 4 — sem log no banco):** os logs de execução dos tickets (`ticket_<id>_<PID>.log`, `0600`) permanecem diretamente em disco compartilhado (`[storage] log_base_dir`, padrão `var/logs`, sobrescrevível por instância ou via `[logging] log_dir`), com leitura, mascaramento em tempo real e streaming na Web (`log_area.py`) e expurgo periódico automático pelo agente após `[storage] log_retention_days` (padrão `730` dias / 2 anos).
+* **Saída dos scripts (Fase 3 — sem BLOB no banco):** os arquivos deixados pelo script em `SSS_OUTPUT_DIR` ficam diretamente em disco compartilhado (`[storage] output_base_dir`, padrão `var/outputs`), sem armazenamento em `BLOB` no Oracle e com expurgo periódico automático em disco conforme `[storage] output_retention_days` (padrão `730` dias / 2 anos). Dimensione as partições compartilhadas conforme o volume diário esperado × retenção.
 
 ---
 
@@ -370,7 +367,7 @@ As pastas (`log_dir`, `work_dir` e `script_base_dir`) saem do nome e não precis
 
 Confira que a linha é igual em todos. Se um agente subir com valores diferentes dos que já estão ativos, ele é recusado (código 16, §15).
 
-**Mais de um agente no mesmo servidor** (por exemplo, um por ambiente) [ensaiado no CR-039]: um `instance/<nome>/` para cada um, criado como acima a partir do `instance/exemplos/agente0001/config.ini.example`, com o seu `name` e o seu `environments`, e o nome de cada um na linha do keepalive. Na primeira subida, cada agente cria as suas pastas em `var/<nome>/` e se cadastra sozinho na tabela de agentes (`AGENT_START` na auditoria); um agente que já atendia vários ambientes e passa a atender um só tem a linha atualizada na subida. Um agente que cai ou é parado não afeta os outros, mas deixa o ambiente dele sem atendimento: o `health.py` dá `CRITICAL: ambiente X ativo sem nenhum agente saudavel` enquanto ele estiver fora (numa parada planejada, avise o monitoramento). Em vários servidores com a mesma raiz, veja o §4.1. As pastas não se misturam, porque saem do nome. Para só rodar mais scripts ao mesmo tempo, basta aumentar `max_parallel_jobs` de um agente.
+**Topologia padrão (Fase 5 — agente único multi-ambiente em servidor único):** por padrão, cada instalação sobe **1 Web (`web0001`) + 1 Agente (`agente0001`)** atendendo todos os ambientes (`environments = GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7`, `max_parallel_jobs = 8`), evitando conexões redundantes ao Oracle. Múltiplos agentes no mesmo servidor ou em servidores distintos (`agente0002`...) podem ser adicionados a partir do modelo `instance/exemplos/agente0001/config.ini.example` quando houver necessidade de isolamento físico de execução entre ambientes; cada um mantém `var/<nome>/` próprio e o nome na linha do keepalive. Em vários servidores com a mesma raiz, veja o §4.1. Para apenas aumentar a concorrência num servidor único, aumente `[agent] max_parallel_jobs`.
 
 ### 7.2 `secrets.cfg` [ensaiado]
 
@@ -804,8 +801,12 @@ Do mais novo para o mais antigo. Quem vem de uma versão anterior aplica na orde
   * Atualizar uma instalação com outro prefixo (`s3dev_`, `s3prd_`, `ssdev_`, `tbsss_`...) faz a subida do agente falhar com **código 15** (`banco: <erro>`, com `ORA-00942` na tabela de controle `<owner>.tbsdev_control`/`tbsprd_control`) até haver as tabelas `tbsdev_`/`tbsprd_` no owner. O procedimento está no `docs/DEPLOYMENT-SERVER.md`, seção "Migração para o prefixo fixo (a75e3c1)".
   * **Uma instalação por tipo por owner:** dois DEV (ou dois PROD) no mesmo owner dividiriam as mesmas tabelas.
 
-* **Fase 4: Logs 100% em disco compartilhado (corte limpo — zero CLOB de log).**
-  * Esquema consolidado em **18 tabelas** (`SCHEMA_VERSION = 1`): remove as antigas colunas CLOB/controle de log e `'LOG_LIMIT'` de `tbsss_tickets`, e regenera os 6 scripts oficiais em `docs/sql/` (`tbsdev_` e `tbsprd_`).
+* **Fase 5: Simplificação estrutural final (corte limpo — zero LOBs, 17 tabelas e agente único multi-ambiente).**
+  * Esquema consolidado em **17 tabelas** (`SCHEMA_VERSION = 1`): remove a antiga tabela normalizada de respostas (as respostas vêm diretamente do snapshot JSON `submitted_params["answers"]`), converte `tbsss_tickets.submitted_params` e `tbsss_schedules.params_json` de LOB para `VARCHAR2(4000 CHAR)` (com limite validado de `4.000` caracteres e `4.000` bytes UTF-8) e remove as opções/cláusulas de LOB Storage, regenerando os 6 scripts oficiais em `docs/sql/` (`tbsdev_` e `tbsprd_`).
+  * Topologia padrão simplificada em `instance/exemplos/agente0001/config.ini.example` e `bin/sss-install.sh`: **1 Web (`web0001`) + 1 Agente multi-ambiente (`agente0001`**, `GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7`, `max_parallel_jobs = 8`).
+  * **Retorno:** bancos zerados com o `02` → `01` da Fase 5 devem recriar o esquema da versão anterior caso haja rollback completo de versão.
+* **Fase 4: Logs 100% em disco compartilhado (corte limpo — sem log no banco).**
+  * Esquema consolidado para eliminar as antigas colunas de log/controle e `'LOG_LIMIT'` de `tbsss_tickets`, e regenerar os 6 scripts oficiais em `docs/sql/` (`tbsdev_` e `tbsprd_`).
   * Novas chaves em `[storage]` (`instance/common.ini`, sobrescrevíveis em qualquer instância `web*` ou `agente*`): `log_base_dir = var/logs` e `log_retention_days = 730` (2 anos por padrão). Se `[logging] log_dir` estiver preenchido no `config.ini` da instância, prevalece sobre `[storage] log_base_dir`. `[logging] max_log_size_bytes` passa a ser ignorada com aviso.
   * Logs internos da aplicação passam a ser isolados por instância (`<log_dir>/internal/app/<nome_instancia>/AAAA/MM/DD/HH/MI/`), evitando colisão quando web e agentes compartilham `log_base_dir`. A leitura, o mascaramento em tempo real (`ticket_masker`) e o download Web operam diretamente em disco (`src/sss/platform/log_area.py`), e o agente faz expurgo periódico de logs de execução vencidos (`log_retention_days = 730`).
   * **Retorno:** bancos zerados com o `02` → `01` da Fase 4 devem recriar o esquema da versão anterior caso haja rollback completo de versão.

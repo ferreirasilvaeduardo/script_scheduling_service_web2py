@@ -249,7 +249,7 @@ Na tela **`Ticket #<id>`**, as informações mais importantes para a operação 
    * **`Seguir o final`** (marcado por padrão): mantém a rolagem presa na última linha recebida.
    * **`Pausar`** / retomar: congela a atualização momentaneamente para ler um trecho específico com calma.
    * **`Baixar log`**: faz o download imediato em streaming do arquivo `ticket_<id>.log` completo direto do disco compartilhado (`[storage] log_base_dir`), já com os dados sigilosos mascarados como `****`.
-   * Os logs são lidos diretamente do disco compartilhado (sem armazenamento ou truncamento em CLOB no banco). Caso o diretório compartilhado de logs esteja temporariamente inacessível no servidor Web, o quadro exibe um aviso claro sem erro na página.
+   * Os logs são lidos diretamente do disco compartilhado (sem armazenamento ou truncamento no banco de dados). Caso o diretório compartilhado de logs esteja temporariamente inacessível no servidor Web, o quadro exibe um aviso claro sem erro na página.
 4. **Respostas, Resumo, Comando executado, Reexecuções e Registro:** abaixo do log ficam a tabela de respostas enviadas (com sigilosos mascarados como `****`), o detalhe técnico (código de retorno, agente, PID, duração), o comando lógico montado com botão **`Copiar`** e o histórico de auditoria.
 
 #### 4.3 Cancelando um ticket (Figuras 26 e 27)

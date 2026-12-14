@@ -750,6 +750,31 @@ class TestInterpreterOrderCr027(unittest.TestCase):
             pc.validate_snapshot(json.dumps(snap), self.cfg)
         self.assertEqual(ctx.exception.reason, "UNSUPPORTED_VERSION")
 
+    def test_limite_4000_chars_e_bytes_utf8_snapshot(self):
+        """Rejeita snapshot JSON acima de 4000 caracteres ou 4000 bytes UTF-8 (Fase 5)."""
+        self.assertTrue(pc.validate_json_size("a" * 4000))
+        self.assertFalse(pc.validate_json_size("a" * 4001))
+        # 2001 caracteres 'ç' = 2001 chars (< 4000), mas 4002 bytes UTF-8 (> 4000)
+        utf8_only = u"ç" * 2001
+        self.assertLess(len(utf8_only), 4000)
+        self.assertGreater(len(utf8_only.encode("utf-8")), 4000)
+        self.assertFalse(pc.validate_json_size(utf8_only))
+
+        scr = self._script("sh")
+        scr["param_type"] = "NAMED"
+        links = [prm("p_%d" % i, "TEXT", order=i, flag="--p%d" % i) for i in range(9)]
+        answers_chars = dict(("p_%d" % i, "a" * 500) for i in range(9))
+        snap_c, _r_c, err_c = pc.compile_snapshot(scr, links, answers_chars, NOW)
+        self.assertIsNone(snap_c)
+        self.assertEqual(err_c, {pc.GENERAL_KEY: pc.MSG_JSON_TOO_LONG})
+
+        # Multibyte UTF-8: menos de 4000 chars, mas mais de 4000 bytes UTF-8
+        links_u = [prm("u_%d" % i, "TEXT", order=i, flag="--u%d" % i) for i in range(5)]
+        answers_bytes = dict(("u_%d" % i, u"ç" * 450) for i in range(5))
+        snap_b, _r_b, err_b = pc.compile_snapshot(scr, links_u, answers_bytes, NOW)
+        self.assertIsNone(snap_b)
+        self.assertEqual(err_b, {pc.GENERAL_KEY: pc.MSG_JSON_TOO_LONG})
+
 
 if __name__ == "__main__":
     unittest.main()

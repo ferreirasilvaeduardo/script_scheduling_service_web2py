@@ -65,7 +65,7 @@ class _PrivilegeError(Exception):
 
 
 class _Db(object):
-    """Banco em memoria: tickets, scripts, ambiente, homologacao, contexto RBAC e o CLOB do log."""
+    """Banco em memoria: tickets, scripts, ambiente, homologacao e contexto RBAC."""
 
     def __init__(self, root):
         self.lock = threading.Lock()

@@ -68,10 +68,10 @@ class TestDdlBuilder(unittest.TestCase):
     def test_triggers_bi_e_bu_literais(self):
         """Valida que toda trigger _bi segue o template do AGENTS §4.2 e _bu aplica imutabilidade."""
         triggers = [item for item in self.statements if item.kind == "TRIGGER"]
-        self.assertEqual(len(triggers), 20, "Devem existir 18 triggers _bi e 2 _bu")
+        self.assertEqual(len(triggers), 19, "Devem existir 17 triggers _bi e 2 _bu")
 
         bi_triggers = [t for t in triggers if t.name.endswith("_bi")]
-        self.assertEqual(len(bi_triggers), 18)
+        self.assertEqual(len(bi_triggers), 17)
 
         template_expected = (
             "BEGIN\n"
@@ -165,8 +165,8 @@ class TestDdlBuilder(unittest.TestCase):
                 self.assertIn(ck_upd_name, constraints)
                 self.assertIn("(updated_at IS NULL AND updated_by IS NULL)", constraints[ck_upd_name])
 
-    def test_cr007_controle_fbi_unico_sha_e_lobs(self):
-        """Valida objetos adicionados pelo CR-007 e suporte a SECUREFILE e BASICFILE."""
+    def test_cr007_controle_fbi_unico_sha_e_varchar2_4000(self):
+        """Valida objetos do CR-007 e uso exclusivo de VARCHAR2(4000 CHAR) sem LOBs (Fase 5)."""
         constraints = {item.name: item.sql for item in self.statements if item.kind == "CONSTRAINT"}
         indexes = {item.name: item.sql for item in self.statements if item.kind == "INDEX"}
         tables = {item.name: item.sql for item in self.statements if item.kind == "TABLE"}
@@ -185,15 +185,11 @@ class TestDdlBuilder(unittest.TestCase):
         self.assertNotIn("ck_tbsss_scr_sha", constraints)
         self.assertNotIn("ck_tbsss_tck_sha", constraints)
 
-        # LOB Securefile (padrao)
-        self.assertIn("LOB (params_json) STORE AS SECUREFILE (CACHE)", tables["tbsss_schedules"])
-        self.assertIn("LOB (submitted_params) STORE AS SECUREFILE (CACHE)", tables["tbsss_tickets"])
-
-        # Fallback Basicfile
-        ddl_basic = ddl_builder.build_ddl_statements(self.owner, self.prefixo, lob_storage="BASICFILE")
-        tables_basic = {item.name: item.sql for item in ddl_basic if item.kind == "TABLE"}
-        self.assertIn("LOB (params_json) STORE AS BASICFILE", tables_basic["tbsss_schedules"])
-        self.assertIn("LOB (submitted_params) STORE AS BASICFILE", tables_basic["tbsss_tickets"])
+        # Fase 5: zero LOBs, params_json e submitted_params como VARCHAR2(4000 CHAR)
+        self.assertIn("params_json VARCHAR2(4000 CHAR)", tables["tbsss_schedules"])
+        self.assertIn("submitted_params VARCHAR2(4000 CHAR) NOT NULL", tables["tbsss_tickets"])
+        for sql_tbl in tables.values():
+            self.assertNotIn("LOB (", sql_tbl)
 
     def test_cr008_sessao_epoch_pid_daemon_log_offset(self):
         """Valida campos adicionados e ajustados pelo CR-008."""
@@ -208,7 +204,7 @@ class TestDdlBuilder(unittest.TestCase):
         # tbsss_agents.daemon_pid
         self.assertIn("daemon_pid NUMBER(10)", tables["tbsss_agents"])
 
-        # tbsss_tickets sem colunas de CLOB de log (Fase 4)
+        # tbsss_tickets sem colunas de log no banco (Fase 4)
         self.assertNotIn("log_output", tables["tbsss_tickets"])
         self.assertNotIn("log_offset_chars", tables["tbsss_tickets"])
         self.assertNotIn("log_truncated", tables["tbsss_tickets"])
@@ -593,19 +589,19 @@ class TestDdlSeedAndRollback(unittest.TestCase):
         self.assertIn("COMMIT;", sql_seed)
 
     def test_gerar_script_rollback(self):
-        """Script de rollback contem drop de 20 triggers, 18 tabelas CASCADE PURGE e 18 sequences."""
+        """Script de rollback contem drop de 19 triggers, 17 tabelas CASCADE PURGE e 17 sequences."""
         sql_rb = ddl_builder.build_rollback_script(self.owner, self.prefixo)
 
-        # 20 triggers
-        self.assertEqual(sql_rb.count("DROP TRIGGER openrisow.tr_"), 20)
+        # 19 triggers
+        self.assertEqual(sql_rb.count("DROP TRIGGER openrisow.tr_"), 19)
 
-        # 18 tabelas
-        self.assertEqual(sql_rb.count("CASCADE CONSTRAINTS PURGE;"), 18)
+        # 17 tabelas
+        self.assertEqual(sql_rb.count("CASCADE CONSTRAINTS PURGE;"), 17)
 
-        # 18 sequences
-        self.assertEqual(sql_rb.count("DROP SEQUENCE openrisow.sq_"), 18)
+        # 17 sequences
+        self.assertEqual(sql_rb.count("DROP SEQUENCE openrisow.sq_"), 17)
 
-        # Ordem de remocao: ticket_answer e tickets antes de ambientes e perfis
+        # Ordem de remocao: tickets antes de ambientes e perfis
         pos_tck = sql_rb.index("DROP TABLE openrisow.tbsss_tickets")
         pos_env = sql_rb.index("DROP TABLE openrisow.tbsss_environments")
         self.assertLess(pos_tck, pos_env)

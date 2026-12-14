@@ -105,8 +105,8 @@ class _Fixtures(object):
         self.note("schedules", rule["id"])
         return rule
 
-    def ticket(self, answers=(), actor=None, **data):
-        tid = self._r("tickets").create(data, list(answers), actor=actor)
+    def ticket(self, actor=None, **data):
+        tid = self._r("tickets").create(data, actor=actor)
         return self.note("tickets", tid)
 
     def scenario(self):
@@ -475,24 +475,20 @@ class BaseRepoContractTest(object):
             sch.pause(rule["id"], reason="MANUAL", old_date=date_correct, actor="teste")
 
     def test_06b_fks_e_limites_de_auditoria(self):
-        """CR-003 P8 (README §2.5): FKs, UK de ticket_answer e limites da auditoria, sem gravacao parcial."""
+        """CR-003 P8 (README §2.5): FKs e limites da auditoria, sem gravacao parcial."""
         c = self.m.scenario()
         tck, sch, aud = self.obter_repo("tickets"), self.obter_repo("schedules"), self.obter_repo("audit")
         base = c["ticket_base"]
         mine = lambda: tck.list(filters={"requested_by": c["login"]}, page=1, size=1)["total"]  # noqa: E731
         total = mine()
-        prm = c["prm_a"]["id"]
         cases = (
-            (dict(base, script_id=999999999), [], self.cn("fk", "tickets", "scr")),
-            (dict(base, environment="NAO_EXISTE_TST"), [], self.cn("fk", "tickets", "env")),
-            (dict(base, requested_by="nao.existe.tst"), [], self.cn("fk", "tickets", "usr")),
-            (base, [{"parameter_id": 999999999, "answer_value": "x"}], self.cn("fk", "ticket_answer", "prm")),
-            (base, [{"parameter_id": prm, "answer_value": "a"}, {"parameter_id": prm, "answer_value": "b"}],
-             self.cn("uk", "ticket_answer", "tck_prm")),
+            (dict(base, script_id=999999999), self.cn("fk", "tickets", "scr")),
+            (dict(base, environment="NAO_EXISTE_TST"), self.cn("fk", "tickets", "env")),
+            (dict(base, requested_by="nao.existe.tst"), self.cn("fk", "tickets", "usr")),
         )
-        for ticket, answers, constraint in cases:
+        for ticket, constraint in cases:
             with self.assertRaises(RepoViolation) as ctx:
-                self.m.ticket(answers, **ticket)
+                self.m.ticket(**ticket)
             self.assertEqual(ctx.exception.constraint, constraint)
         self.assertEqual(mine(), total)
 
@@ -726,10 +722,9 @@ class BaseRepoContractTest(object):
         c = self.m.scenario()
         tck = self.obter_repo("tickets")
         base = dict(c["ticket_base"], requested_by=c["u2"]["login"])
-        tid = self.m.ticket([{"parameter_id": c["prm_a"]["id"], "answer_value": "2026-10-17"}], **base)
+        tid = self.m.ticket(**base)
         t = tck.get(tid)
         self._check_insert(t, c["u2"]["login"])
-        self.assertEqual([r["created_by"] for r in tck.answers(tid)], [c["u2"]["login"]])
         tid_sch = self.m.ticket(actor="SYSTEM:agt-host01", **base)
         self._check_insert(tck.get(tid_sch), "SYSTEM:agt-host01")
 

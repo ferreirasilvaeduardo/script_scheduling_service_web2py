@@ -75,7 +75,7 @@ class TestAgendaOracle(unittest.TestCase):
         self.assertIn((rule["id"], read["next_run_at"]), self.repo.due_rules(self.conn, 1000))
         self.assertTrue(self.repo.lock_rule(self.conn, rule["id"]))
         self.assertTrue(self.repo.reserve_and_create_ticket(self.conn, read, old, new, tid,
-                                                          self._ticket(read, old), [], self.agent))
+                                                          self._ticket(read, old), self.agent))
         self.conn.commit()
         self._fixtures.note("tickets", tid)
         after = self._linha(rule["id"])
@@ -87,7 +87,7 @@ class TestAgendaOracle(unittest.TestCase):
         # A mesma ocorrencia de novo: ix_tck_ocor recusa (CR-008, R-31).
         tid2 = self.repo.next_ticket_id(self.conn)
         with self.assertRaises(DuplicateOccurrence):
-            self.repo._inserir_ticket(self.conn, read, tid2, self._ticket(read, old), [], self.actor)
+            self.repo._inserir_ticket(self.conn, read, tid2, self._ticket(read, old), self.actor)
         self.conn.rollback()
 
     def test_unica_concluida_mantem_a_data(self):
@@ -96,7 +96,7 @@ class TestAgendaOracle(unittest.TestCase):
         tid = self.repo.next_ticket_id(self.conn)
         self.assertTrue(self.repo.lock_rule(self.conn, rule["id"]))
         self.assertTrue(self.repo.complete_with_ticket(self.conn, read, read["next_run_at"], tid,
-                                                      self._ticket(read, read["next_run_at"]), [], self.agent))
+                                                      self._ticket(read, read["next_run_at"]), self.agent))
         self.conn.commit()
         self._fixtures.note("tickets", tid)
         after = self._linha(rule["id"])
@@ -114,7 +114,7 @@ class TestAgendaOracle(unittest.TestCase):
         self.assertTrue(self.repo.pause(self.conn, r1["id"], l1["next_run_at"], "INVALID_PARAM",
                                          "data_ref: formato", self.agent))
         self.assertTrue(self.repo.advance_without_ticket(self.conn, r2["id"], l2["next_run_at"], new))
-        self.assertTrue(self.repo.pause_cron_error(self.conn, l3, l3["next_run_at"], None, None, [], "horizonte",
+        self.assertTrue(self.repo.pause_cron_error(self.conn, l3, l3["next_run_at"], None, None, "horizonte",
                                                    self.agent))
         self.assertTrue(self.repo.pause_internal_error(self.conn, r4["id"], "ValueError", self.agent))
         self.conn.commit()

@@ -606,20 +606,22 @@ class TicketService(object):
         values, warnings_value = {}, {}
         if ticket is None:
             return values, warnings_value
-        by_id = dict((r["parameter_id"], r.get("answer_value")) for r in self._tickets.answers(ticket["id"]))
+        full = self._tickets.get(ticket["id"])
+        snap_answers = (_snapshot(full) or {}).get("answers") or {}
         for v in self._links(script["id"]):
-            if v["parameter_id"] not in by_id:
+            code = v["code"]
+            if snap_answers.get(code) is None:
                 continue
             if v.get("sensitive") == "Y":
-                warnings_value[v["code"]] = MSG_LAST_SENSITIVE
+                warnings_value[code] = MSG_LAST_SENSITIVE
                 continue
-            raw = by_id[v["parameter_id"]]
+            raw = _answer_text(snap_answers[code])
             try:
                 params_compiler.validate_value(v, raw)
             except params_compiler.ParamError:
-                warnings_value[v["code"]] = MSG_LAST_CHANGED
+                warnings_value[code] = MSG_LAST_CHANGED
                 continue
-            values[v["code"]] = raw
+            values[code] = raw
         return values, warnings_value
 
     def create_ticket(self, ctx, ip, script_id, environment, answers, priority, scheduled_at,
@@ -644,9 +646,9 @@ class TicketService(object):
         snapshot, resolved, links = self._compile(ctx, script, env, answers, now, errors, interpreter)
         if errors:
             return None, dict(errors)
-        return self._save(ctx, ip, script, env, prio, sched, snapshot, resolved, links, parent_id)
+        return self._save(ctx, ip, script, env, prio, sched, snapshot, parent_id)
 
-    def _save(self, ctx, ip, script, env, prio, sched, snapshot, resolved, links, parent_id):
+    def _save(self, ctx, ip, script, env, prio, sched, snapshot, parent_id):
         action = "TICKET_CREATE" if parent_id is None else "TICKET_RERUN"
         ticket = {
             "script_id": script["id"],
@@ -662,13 +664,8 @@ class TicketService(object):
             "interpreter_override": json.loads(snapshot).get("interpreter_override"),
             "interpreter_path": json.loads(snapshot).get("interpreter_override"),
         }
-        rows = []
-        for v in _sorted_items(links):
-            value = resolved.get(v["code"])
-            if value is not None:
-                rows.append({"parameter_id": v["parameter_id"], "answer_value": _answer_text(value)})
         try:
-            ticket_id = self._tickets.create(ticket, rows)
+            ticket_id = self._tickets.create(ticket)
         except RepoError:
             self._log.exception("falha ao gravar ticket (login=%s script_id=%s environment=%s pai=%s)",
                                 ctx["login"], script["id"], env["name"], parent_id, extra={"action": action})
@@ -920,20 +917,32 @@ class TicketService(object):
         return {"items": items, "total": result["total"], "page": result["page"],
                 "size": result["size"], "total_capped": result.get("total_capped", False)}
 
-    def _display_answers(self, ticket_id, snap):
+    def _display_answers(self, script_id, snap):
+        answers = (snap or {}).get("answers") or {}
         sensitive = set((snap or {}).get("sensitive") or ())
+        try:
+            links = _sorted_items(self._catalog.script_params_get(script_id))
+        except RepoError:
+            links = []
         rows = []
-        for r in self._tickets.answers(ticket_id):
-            try:
-                prm = self._catalog.parameters_get(r["parameter_id"])
-                code, label = prm["code"], prm.get("label") or prm["code"]
-                is_sensitive = prm.get("sensitive") == "Y" or code in sensitive
-            except RepoNotFound:
-                code = label = "#%s" % r["parameter_id"]
-                is_sensitive = True
-            value = r.get("answer_value")
+        seen = set()
+        for v in links:
+            code = v["code"]
+            if code not in answers or answers[code] is None:
+                continue
+            seen.add(code)
+            label = v.get("label") or code
+            is_sensitive = v.get("sensitive") == "Y" or code in sensitive
+            value = _answer_text(answers[code])
             rows.append({"code": code, "label": label, "sensitive": is_sensitive,
-                           "value": params_compiler.MASK if is_sensitive and value not in (None, "") else value})
+                         "value": params_compiler.MASK if is_sensitive and value not in (None, "") else value})
+        for code in sorted(answers):
+            if code in seen or answers[code] is None:
+                continue
+            is_sensitive = code in sensitive
+            value = _answer_text(answers[code])
+            rows.append({"code": code, "label": code, "sensitive": is_sensitive,
+                         "value": params_compiler.MASK if is_sensitive and value not in (None, "") else value})
         return rows
 
     def _can_rerun_by_rule(self, ctx, ticket):
@@ -1031,7 +1040,7 @@ class TicketService(object):
             "snapshot": snapshot,
             "display_argv": argv,
             "display_command": " ".join(shlex.quote(str(t)) for t in argv) if argv else None,
-            "answers": self._display_answers(ticket["id"], snap),
+            "answers": self._display_answers(ticket["script_id"], snap),
             "parent": parent,
             "children": children,
             "record": ui_helpers.record_info(ticket, ctx),
@@ -1252,13 +1261,14 @@ class TicketService(object):
         return ticket
 
     def _original_answers(self, ticket, links):
-        """Respostas resolvidas do original (tbsss_ticket_answer) indexadas pelo codigo vigente."""
-        codes = dict((v["parameter_id"], v["code"]) for v in links)
+        """Respostas resolvidas do original (submitted_params) indexadas pelo codigo vigente."""
+        snap_answers = (_snapshot(ticket) or {}).get("answers") or {}
         answers = {}
-        for r in self._tickets.answers(ticket["id"]):
-            code = codes.get(r["parameter_id"])
-            if code is not None and r.get("answer_value") is not None:
-                answers[code] = r["answer_value"]
+        for v in links:
+            code = v["code"]
+            val = snap_answers.get(code)
+            if val is not None:
+                answers[code] = _answer_text(val)
         return answers
 
     def _recompile(self, ctx, ticket):
@@ -1282,8 +1292,7 @@ class TicketService(object):
         script, env, prio, _resp, snapshot, resolved, links, errors = self._recompile(ctx, original)
         if errors:
             raise RerunError(original["id"], dict(errors))
-        new_id, errors = self._save(ctx, ip, script, env, prio, None, snapshot, resolved, links,
-                                      original["id"])
+        new_id, errors = self._save(ctx, ip, script, env, prio, None, snapshot, original["id"])
         if new_id is None:
             raise RerunError(original["id"], errors)
         return new_id

@@ -68,8 +68,7 @@ class TestAgendaWithoutDb(unittest.TestCase):
 
     def test_reserva_sem_updated_e_ticket_com_ocorrencia(self):
         conn = _Conn([("SET next_run_at = :new_date, last_run_at = SYSDATE", (1, []))])
-        self.assertTrue(self.repo.reserve_and_create_ticket(conn, RULE, OLD, NEW, 501, TICKET,
-                                                          [{"parameter_id": 4, "answer_value": "x"}], AGENT))
+        self.assertTrue(self.repo.reserve_and_create_ticket(conn, RULE, OLD, NEW, 501, TICKET, AGENT))
         upd, b_upd = conn.executed[0]
         self.assertNotIn("updated_", upd, "a reserva e rotina tecnica (CR-006)")
         self.assertIn("WHERE id = :id AND active = 'Y' AND next_run_at = :old_date", upd)
@@ -80,26 +79,24 @@ class TestAgendaWithoutDb(unittest.TestCase):
         self.assertIn("NULL, 'PENDING'", ins[0], "ip_origem nulo")
         self.assertEqual((ins[1]["scheduled_at"], ins[1]["actor"], ins[1]["schedule_id"], ins[1]["id"]),
                          (TICKET["scheduled_at"].replace(microsecond=0), ACTOR, 9, 501))
-        resp = [e for e in conn.executed if e[0].startswith("INSERT INTO OWN_X.pfx_ticket_answer")][0]
-        self.assertEqual((resp[1]["ticket_id"], resp[1]["actor"], resp[1]["value"]), (501, ACTOR, "x"))
         self._without_transaction(conn)
         race = _Conn([])
-        self.assertFalse(self.repo.reserve_and_create_ticket(race, RULE, OLD, NEW, 502, TICKET, [], AGENT))
+        self.assertFalse(self.repo.reserve_and_create_ticket(race, RULE, OLD, NEW, 502, TICKET, AGENT))
         self.assertEqual(race.sql("INSERT"), [], "rowcount 0: nenhum ticket")
 
     def test_ocorrencia_duplicada(self):
         error = _Error("ORA-00001: unique constraint (OWN_X.IX_PFX_TCK_OCCUR) violated")
         conn = _Conn([("SET next_run_at = :new_date", (1, [])), ("INSERT INTO OWN_X.pfx_tickets", error)])
         with self.assertRaises(DuplicateOccurrence):
-            self.repo.reserve_and_create_ticket(conn, RULE, OLD, NEW, 503, TICKET, [], AGENT)
+            self.repo.reserve_and_create_ticket(conn, RULE, OLD, NEW, 503, TICKET, AGENT)
         other = _Error("ORA-00001: unique constraint (OWN_X.PK_PFX_TICKETS) violated")
         conn = _Conn([("SET next_run_at = :new_date", (1, [])), ("INSERT INTO OWN_X.pfx_tickets", other)])
         with self.assertRaises(_Error):
-            self.repo.reserve_and_create_ticket(conn, RULE, OLD, NEW, 503, TICKET, [], AGENT)
+            self.repo.reserve_and_create_ticket(conn, RULE, OLD, NEW, 503, TICKET, AGENT)
 
     def test_conclusoes_mantem_proxima_execucao(self):
         conn = _Conn([("pause_reason = 'COMPLETED'", (1, []))])
-        self.assertTrue(self.repo.complete_with_ticket(conn, RULE, OLD, 601, TICKET, [], AGENT))
+        self.assertTrue(self.repo.complete_with_ticket(conn, RULE, OLD, 601, TICKET, AGENT))
         upd, b = conn.executed[0]
         self.assertIn("last_run_at = SYSDATE, last_ticket_id = :ticket_id, updated_at = SYSDATE", upd)
         self.assertNotIn("next_run_at =", upd.split("WHERE")[0], "nao grava NULL nem muda a data (D1)")
@@ -133,7 +130,7 @@ class TestAgendaWithoutDb(unittest.TestCase):
         self.assertEqual(already.sql("SCHEDULE_PAUSE"), [], "rowcount 0: sem auditoria")
         for ticket_id in (None, 701):
             conn = _Conn([("pause_reason = 'INVALID_CRON'", (1, []))])
-            self.assertTrue(self.repo.pause_cron_error(conn, RULE, OLD, ticket_id, TICKET, [], "horizonte", AGENT))
+            self.assertTrue(self.repo.pause_cron_error(conn, RULE, OLD, ticket_id, TICKET, "horizonte", AGENT))
             upd, b = conn.executed[0]
             self.assertIn("NVL(:ticket_id, last_ticket_id)", upd)
             self.assertNotIn("SET next_run_at", upd)

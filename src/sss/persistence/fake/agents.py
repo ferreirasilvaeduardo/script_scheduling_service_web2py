@@ -31,7 +31,7 @@ class RepoAgentsFake(RepoAgents):
                 if t.get("status") == "RUNNING" and t.get("agent_id") == code
             ]
             running.sort(key=lambda x: x["id"])
-            # Sem CLOB, como no Oracle (contrato RepoAgents.tickets_running).
+            # Sem submitted_params, como no Oracle (contrato RepoAgents.tickets_running).
             return [dict((k, copy.deepcopy(v)) for k, v in t.items()
                          if k != "submitted_params") for t in running]
 

@@ -112,28 +112,28 @@ class _Agenda(object):
         r = self.rules[rid]
         return r["active"] == "Y" and r["next_run_at"] == old
 
-    def _ticket(self, rule, tid, ticket, rows):
+    def _ticket(self, rule, tid, ticket):
         self._write("inserir_ticket")
         if (rule["id"], ticket["scheduled_at"]) in self.duplicate:
             raise DuplicateOccurrence("ix_tck_ocor")
         self.tickets[tid] = dict(ticket, id=tid, status="PENDING", schedule_id=rule["id"], created_at=NOW,
-                                 created_by="SYSTEM:%s" % AGENT, answers=list(rows))
+                                 created_by="SYSTEM:%s" % AGENT)
 
-    def reserve_and_create_ticket(self, conn, rule, old, new, tid, ticket, rows, agent_id):
+    def reserve_and_create_ticket(self, conn, rule, old, new, tid, ticket, agent_id):
         self._write("reservar")
         if not self._rule_ok(rule["id"], old):
             return False
         self.rules[rule["id"]].update(next_run_at=new, last_run_at=NOW, last_ticket_id=tid)
-        self._ticket(rule, tid, ticket, rows)
+        self._ticket(rule, tid, ticket)
         return True
 
-    def complete_with_ticket(self, conn, rule, old, tid, ticket, rows, agent_id):
+    def complete_with_ticket(self, conn, rule, old, tid, ticket, agent_id):
         self._write("complete")
         if not self._rule_ok(rule["id"], old):
             return False
         self.rules[rule["id"]].update(active="N", pause_reason="COMPLETED", last_run_at=NOW,
                                         last_ticket_id=tid, updated_by="SYSTEM:%s" % agent_id)
-        self._ticket(rule, tid, ticket, rows)
+        self._ticket(rule, tid, ticket)
         self.audit.append((rule["id"], "pause_reason: COMPLETED"))
         return True
 
@@ -160,7 +160,7 @@ class _Agenda(object):
         self.audit.append((rid, "pause_reason: %s%s" % (reason, "; " + detail if detail else "")))
         return True
 
-    def pause_cron_error(self, conn, rule, old, tid, ticket, rows, detail, agent_id):
+    def pause_cron_error(self, conn, rule, old, tid, ticket, detail, agent_id):
         self._write("pause")
         if not self._rule_ok(rule["id"], old):
             return False
@@ -168,7 +168,7 @@ class _Agenda(object):
         r.update(active="N", pause_reason="INVALID_CRON", updated_by="SYSTEM:%s" % agent_id)
         if tid is not None:
             r.update(last_run_at=NOW, last_ticket_id=tid)
-            self._ticket(rule, tid, ticket, rows)
+            self._ticket(rule, tid, ticket)
         self.audit.append((rule["id"], "pause_reason: INVALID_CRON"))
         return True
 
@@ -258,7 +258,7 @@ class TestExpansion(_Base):
         snap = json.loads(t["submitted_params"])
         self.assertEqual((snap["version"], snap["path_file"], snap["args"]), (7, "/opt/x/carga.sh", ["--data", "2026-10-20"]))
         self.assertNotIn("pasta_base", snap)
-        self.assertEqual(t["answers"], [{"parameter_id": 11, "answer_value": "2026-10-20"}])
+        self.assertEqual(snap["answers"], {"data_ref": "2026-10-20"})
         self.assertTrue(any("agendamento 1: ticket %d gerado" % t["id"] in l for l in logs.output))
 
     def test_corrida_e_outro_agente(self):

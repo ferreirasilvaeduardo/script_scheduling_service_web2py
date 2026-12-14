@@ -63,8 +63,6 @@ class TestSeedFake(unittest.TestCase):
             links = [v for v in self.store.script_param.values() if v["script_id"] == t["script_id"]]
             codes = set(self.store.parameters[v["parameter_id"]]["code"] for v in links)
             self.assertEqual(set(snap["answers"]), codes, t["id"])
-            resp = [r for r in self.store.ticket_answer.values() if r["ticket_id"] == t["id"]]
-            self.assertTrue(set(r["parameter_id"] for r in resp) <= set(v["parameter_id"] for v in links), t["id"])
 
     def test_agendamentos_alinhados_ao_minuto_e_a_regra(self):
         for a in self.store.schedules.values():
@@ -124,8 +122,6 @@ class TestSeedRecordColumns(unittest.TestCase):
             self.assertEqual(t["updated_by"] is None, t["status"] == "PENDING", t["id"])
             if t["status"] in ("RUNNING", "SUCCESS", "FAILED"):
                 self.assertEqual(t["updated_by"], "SYSTEM:%s" % t["agent_id"], t["id"])
-        for r in self.store.ticket_answer.values():
-            self.assertEqual(r["created_by"], self.store.tickets[r["ticket_id"]]["created_by"])
 
 
 if __name__ == "__main__":

@@ -137,12 +137,12 @@ def _object_exists(kind, name, existence_map):
     return False
 
 
-def _run_ddl_phases(conn, owner, prefix, lob_storage="SECUREFILE", log_fn=print):
+def _run_ddl_phases(conn, owner, prefix, log_fn=print):
     """Aplica o DDL fase a fase de forma idempotente (1 a 6)."""
     cursor = conn.cursor()
     try:
         map_value = _query_existence(cursor, owner)
-        statements = ddl_builder.build_ddl_statements(owner, prefix, lob_storage=lob_storage)
+        statements = ddl_builder.build_ddl_statements(owner, prefix)
 
         total = len(statements)
         success_count = 0
@@ -733,7 +733,6 @@ def main(argv=None):
     parser.add_argument("--name", dest="name", default=None,
                         help="processo: instance/<nome>/config.ini (CR-029)")
     parser.add_argument("--dry-run", dest="dry_run", action="store_true", help="Imprime o DDL sem conectar")
-    parser.add_argument("--lob-basicfile", dest="lob_basicfile", action="store_true", help="Fallback LOB BASICFILE")
     parser.add_argument("--owner-user", dest="usuario_dono", default=None, help="Usuario dono do esquema")
     parser.add_argument("--admin-login", dest="admin_login", default=None, help="Login do administrador inicial")
     parser.add_argument("--admin-name", dest="admin_nome", default=None, help="Nome do administrador inicial")
@@ -768,7 +767,6 @@ def main(argv=None):
 
     owner = cfg.oracle.owner
     prefix = cfg.oracle.table_prefix
-    lob_storage = "BASICFILE" if args.lob_basicfile else "SECUREFILE"
 
     # Valida owner e prefixo antes de qualquer acao
     try:
@@ -807,8 +805,6 @@ def main(argv=None):
             "--prefix", prefix,
             "--out-dir", args.gerar_sql,
         ]
-        if lob_storage == "BASICFILE":
-            args_generate.append("--lob-basicfile")
         if args.grants_para:
             args_generate.extend(["--grants-to", args.grants_para])
         if args.admin_login:
@@ -819,7 +815,7 @@ def main(argv=None):
 
     # Modo DRY-RUN: imprime DDL e/ou GRANTs e sai com 0
     if args.dry_run:
-        script_ddl = ddl_builder.build_ddl_script(owner, prefix, lob_storage=lob_storage)
+        script_ddl = ddl_builder.build_ddl_script(owner, prefix)
         print(script_ddl)
         if roles_grants:
             print("\n-- ==============================================================================")
@@ -923,7 +919,7 @@ def main(argv=None):
 
         # Executa Fases 1 a 6 (DDL)
         print("Iniciando aplicacao do DDL (Fases 1 a 6)...")
-        _run_ddl_phases(conn, owner, prefix, lob_storage=lob_storage, log_fn=print)
+        _run_ddl_phases(conn, owner, prefix, log_fn=print)
 
         # Executa Fase 7 (Seed)
         print("Iniciando seed inicial (Fase 7)...")

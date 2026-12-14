@@ -624,7 +624,7 @@ class TestOracleTickets(unittest.TestCase):
         self.assertEqual(repo._seq_tck, "SSS_TEST_TCK.sq_abc_tickets")
         with mock.patch.object(repo, "_obter_conexao", side_effect=AssertionError("abriu conexao")):
             with self.assertRaises(repo_errors.RepoViolation) as ctx:
-                repo.create({"script_id": 1, "environment": "X", "requested_by": "u", "priority": 9}, [])
+                repo.create({"script_id": 1, "environment": "X", "requested_by": "u", "priority": 9})
         self.assertEqual(ctx.exception.constraint, "ck_abc_tck_prio")
 
     def test_cancelamento_usa_os_updates_literais_do_readme(self):
@@ -639,9 +639,9 @@ class TestOracleTickets(unittest.TestCase):
                          "WHERE id = :id AND status = 'PENDING'")
         self.assertTrue(self.tck._sql["CANCEL_READ"].endswith("WHERE id = :id FOR UPDATE WAIT 5"))
 
-    def test_listagens_e_leituras_do_cr004_sem_clob(self):
-        """Nenhuma listagem le CLOB; obter traz submitted_params."""
-        for template in ("_SQL_LIST", "_SQL_COUNT", "_SQL_LAST", "_SQL_HISTORY", "_SQL_ANSWERS"):
+    def test_listagens_e_leituras_do_cr004_leves(self):
+        """Nenhuma listagem le submitted_params; get traz submitted_params."""
+        for template in ("_SQL_LIST", "_SQL_COUNT", "_SQL_LAST", "_SQL_HISTORY"):
             sql = getattr(sys.modules[RepoTicketsOracle.__module__], template)
             self.assertNotIn("submitted_params", sql, template)
         self.assertIn("submitted_params", self.tck._sql["GET"])
@@ -652,7 +652,7 @@ class TestOracleTickets(unittest.TestCase):
         with mock.patch.object(self.tck, "_obter_conexao", side_effect=AssertionError("abriu conexao")):
             for actor in (None, "", "   ", "x" * 41):
                 with self.assertRaises(repo_errors.RepoViolation):
-                    self.tck.create({"script_id": 1, "environment": "X", "requested_by": actor}, [], actor=actor)
+                    self.tck.create({"script_id": 1, "environment": "X", "requested_by": actor}, actor=actor)
                 with self.assertRaises(repo_errors.RepoViolation):
                     self.tck.request_cancel(1, actor, "127.0.0.1")
 
@@ -703,7 +703,7 @@ class TestOracleTickets(unittest.TestCase):
         conn = _ScriptedConnection(script_steps)
         with mock.patch.object(self.tck, "_obter_conexao", return_value=conn):
             with self.assertRaises(repo_errors.RepoViolation) as ctx:
-                self.tck.create({"script_id": 1, "environment": "NAO_EXISTE", "requested_by": "ana"}, [])
+                self.tck.create({"script_id": 1, "environment": "NAO_EXISTE", "requested_by": "ana"})
         self.assertEqual(ctx.exception.constraint, "fk_tbsss_tck_env")
         self.assertFalse([s for s, _b in conn.executed if s.startswith("INSERT")])
         self.assertEqual(conn.rollbacks, 1)
@@ -791,7 +791,7 @@ class TestOracleTickets(unittest.TestCase):
         if not self.tem_banco_real:
             self.skipTest("Banco descartavel real nao configurado (marcado como NAO TESTADO)")
         n = self.tck.constraint_name
-        script_id, environment, prm1, prm2, login = self._seed_fixtures()
+        script_id, environment, _prm1, _prm2, login = self._seed_fixtures()
         mark_ip = "tst-%s" % datetime.datetime.now().strftime("%H%M%S%f")
         base = {"script_id": script_id, "environment": environment, "requested_by": login, "source_ip": mark_ip,
                 "submitted_params": '{"args": ["--x"]}'}
@@ -800,27 +800,23 @@ class TestOracleTickets(unittest.TestCase):
             now = self.tck.now()
             self.assertEqual(now.microsecond, 0)
 
-            # 1. criar: ticket + respostas; created_by = solicitante.
-            t1 = self.tck.create(dict(base), [{"parameter_id": prm1, "answer_value": "a"},
-                                             {"parameter_id": prm2, "answer_value": "b"}])
+            # 1. criar: ticket; created_by = solicitante.
+            t1 = self.tck.create(dict(base))
             ids.append(t1)
             reg = self.tck.get(t1)
             self.assertEqual(reg["submitted_params"], base["submitted_params"])
             self.assertEqual((reg["status"], reg["created_by"], reg["updated_at"]), ("PENDING", login, None))
-            self.assertEqual([r["answer_value"] for r in self.tck.answers(t1)], ["a", "b"])
 
-            # 2. FKs e UK: nenhuma linha gravada em caso de violacao.
+            # 2. FKs: nenhuma linha gravada em caso de violacao.
             before = self._count_by_ip(mark_ip)
-            for data, resp, ck in (
-                (dict(base, script_id=999999999), [], n("fk", "tickets", "scr")),
-                (dict(base, environment="NAO_EXISTE_TST"), [], n("fk", "tickets", "env")),
-                (dict(base, requested_by="nao.existe.tst"), [], n("fk", "tickets", "usr")),
-                (dict(base, parent_ticket_id=999999999), [], n("fk", "tickets", "parent")),
-                (dict(base), [{"parameter_id": 999999999}], n("fk", "ticket_answer", "prm")),
-                (dict(base), [{"parameter_id": prm1}, {"parameter_id": prm1}], n("uk", "ticket_answer", "tck_prm")),
+            for data, ck in (
+                (dict(base, script_id=999999999), n("fk", "tickets", "scr")),
+                (dict(base, environment="NAO_EXISTE_TST"), n("fk", "tickets", "env")),
+                (dict(base, requested_by="nao.existe.tst"), n("fk", "tickets", "usr")),
+                (dict(base, parent_ticket_id=999999999), n("fk", "tickets", "parent")),
             ):
                 with self.assertRaises(repo_errors.RepoViolation) as ctx:
-                    self.tck.create(data, resp)
+                    self.tck.create(data)
                 self.assertEqual(ctx.exception.constraint, ck)
             self.assertEqual(self._count_by_ip(mark_ip), before)
 
@@ -831,18 +827,18 @@ class TestOracleTickets(unittest.TestCase):
                              ("CANCELLED", "CANCEL_USER", -1))
             self.assertEqual((cancelled["updated_by"], cancelled["created_by"]), ("teste_tck", login))
             self.assertEqual(self.tck.request_cancel(t1, "teste_tck", mark_ip), "TERMINAL")
-            t2 = self.tck.create(dict(base, status="RUNNING", agent_id="tst-agente", started_at=now), [])
+            t2 = self.tck.create(dict(base, status="RUNNING", agent_id="tst-agente", started_at=now))
             ids.append(t2)
             self.assertEqual(self.tck.request_cancel(t2, "teste_tck", mark_ip), "SINALIZADO")
             self.assertEqual(self.tck.request_cancel(t2, "teste_tck", mark_ip), "JA_SINALIZADO")
             self.assertEqual(self.tck.get(t2)["status"], "RUNNING")
-            t3 = self.tck.create(dict(base, cancel_requested="Y"), [])
+            t3 = self.tck.create(dict(base, cancel_requested="Y"))
             ids.append(t3)
             self.assertEqual(self.tck.request_cancel(t3, "teste_tck", mark_ip), "CANCELADO")
             with self.assertRaises(repo_errors.RepoNotFound):
                 self.tck.request_cancel(999999999, "teste_tck", mark_ip)
 
-            # 4. Leituras: listar sem CLOB, ultima execucao e historico (os mais recentes, crescente).
+            # 4. Leituras: listar sem submitted_params, ultima execucao e historico (os mais recentes, crescente).
             items = self.tck.list({"script_id": script_id, "created_from": now}, size=50)
             mine = [i["id"] for i in items["items"] if i["id"] in ids]
             self.assertEqual(sorted(mine, reverse=True), mine)
@@ -1108,12 +1104,12 @@ class TestOracleSchedules(unittest.TestCase):
             self.assertIsNone(self.agd.ticket_status(999999999))
             occurrence = tomorrow.replace(second=0, microsecond=0)
             t1 = tck.create({"script_id": script_id, "environment": environment, "requested_by": login,
-                            "schedule_id": r1["id"], "scheduled_at": occurrence}, [])
+                            "schedule_id": r1["id"], "scheduled_at": occurrence})
             tck_ids.append(t1)
             self.assertEqual(self.agd.ticket_status(t1), "PENDING")
             with self.assertRaises(repo_errors.RepoViolation) as ctx:
                 tck_ids.append(tck.create({"script_id": script_id, "environment": environment, "requested_by": login,
-                                          "schedule_id": r1["id"], "scheduled_at": occurrence}, []))
+                                          "schedule_id": r1["id"], "scheduled_at": occurrence}))
             self.assertEqual(ctx.exception.constraint, tck.constraint_name("ix", "tickets", "occur"))
         finally:
             self._clean(sch_ids, tck_ids, mark)
@@ -1162,8 +1158,8 @@ class TestOracleAuditAgents(unittest.TestCase):
         self.assertEqual(aud._seq_aud, "SSS_TEST_AUD.sq_abc_audit")
         self.assertIn("SSS_TEST_AUD.abc_scripts", agt._sql["QUEUE"])
 
-    def test_painel_usa_as_expressoes_dos_indices_e_nenhum_clob(self):
-        """AGENTS §4.8: CASE textualmente identico ao de ix_tbsss_tck_run/ix_tbsss_tck_queue; sem CLOB (CR-008, R-15)."""
+    def test_painel_usa_as_expressoes_dos_indices_sem_submitted_params(self):
+        """AGENTS §4.8: CASE textualmente identico ao de ix_tbsss_tck_run/ix_tbsss_tck_queue; sem submitted_params (CR-008, R-15)."""
         self.assertIn("(" + sql_ident.FBI_TCK_RUN_AGENT_CASE + ") = :code", self.agt._sql["TICKETS_RUNNING"])
         self.assertIn("(" + sql_ident.FBI_TCK_RUN_AGENT_CASE + ") >= CHR(1)", self.agt._sql["RUNNING_NO_PID"])
         # CR-013: so ix_tbsss_tck_queue (status lider e o inicio da espera), agrupado por script antes do JOIN.
@@ -1271,9 +1267,9 @@ class TestOracleAuditAgents(unittest.TestCase):
 
             old = now - datetime.timedelta(minutes=30)
             base = {"script_id": script["id"], "environment": environment, "requested_by": login, "source_ip": mark}
-            t_run = tck.create(dict(base, status="RUNNING", agent_id=mark, started_at=old), [])
+            t_run = tck.create(dict(base, status="RUNNING", agent_id=mark, started_at=old))
             tck_ids.append(t_run)
-            t_pend = tck.create(dict(base, scheduled_at=old), [])
+            t_pend = tck.create(dict(base, scheduled_at=old))
             tck_ids.append(t_pend)
 
             running = self.agt.tickets_running(mark)

@@ -145,10 +145,15 @@ class TestTicketService(_BaseTicket):
 
     def test_ticket_resp_com_valores_resolvidos(self):
         tid, _ = self._create(answers={"data_ref": "2026-10-20", "documento_cliente": SECRET})
-        values = dict((r["parameter_id"], r["answer_value"]) for r in self.tickets.answers(tid))
+        snap = json.loads(self.tickets.get(tid)["submitted_params"])
         # limite_linhas, modo_exec e verbose vieram dos padroes (precedencia §6.1).
-        self.assertEqual(values, {PRM_DATA_REF: "2026-10-20", PRM_LIMITE: "5000", PRM_MODO: "REAL",
-                                   PRM_VERBOSE: "true", PRM_CHAVE_API: SECRET})
+        self.assertEqual(snap["answers"], {
+            "data_ref": "2026-10-20",
+            "limite_linhas": "5000",
+            "modo_exec": "REAL",
+            "verbose": True,
+            "documento_cliente": SECRET,
+        })
 
     def test_auditoria_gravada_sem_valor_sensivel(self):
         tid, _ = self._create(answers={"documento_cliente": SECRET})
@@ -379,7 +384,7 @@ class TestTicketQuery(_BaseTicket):
         ticket = {"script_id": 1, "environment": "HOMOLOGACAO", "requested_by": "admin", "status": "PENDING",
                   "priority": 2, "submitted_params": "{}"}
         ticket.update(fields)
-        return self.tickets.create(ticket, [])
+        return self.tickets.create(ticket)
 
     def _ids(self, ctx, filters=None):
         return set(t["id"] for t in self.svc.list(ctx, filters or {}, 1, 100)["items"])

@@ -3,7 +3,7 @@
 
 Leituras do painel de agentes com a mesma semantica do repo_fake/agents.py (README §2.5, §8.7):
 - tickets_running e running_without_pid usam a expressao CASE textualmente identica a de ix_tbsss_tck_run
-  (AGENTS §4.8, importada do sql_ident) e nunca leem CLOB;
+  (AGENTS §4.8, importada do sql_ident) e nunca leem submitted_params;
 - unattended_queue agrupa os PENDING vencidos pelo interpretador do cadastro (JOIN em tbsss_scripts,
   o mesmo criterio do claim; CR-008, R-15), lendo so ix_tbsss_tck_queue (status, ambiente, script_id e o inicio
   da espera; CR-013); a comparacao com os agentes saudaveis fica em Python, como no FAKE;
@@ -22,7 +22,7 @@ from sss.persistence.oracle.base import BaseRepoOracle
 _COLS_AGT = ("id", "code", "hostname", "daemon_pid", "version", "environments", "platform",
              "script_base_dir", "status", "started_at", "heartbeat_at", "critical_config",
              "created_at", "created_by", "updated_at", "updated_by")
-# Mesmas colunas sem CLOB do listar de tickets (contrato RepoTickets.listar).
+# Mesmas colunas leves do listar de tickets (contrato RepoTickets.listar).
 _COLS_TCK = ("id", "script_id", "environment", "requested_by", "source_ip", "agent_id", "process_id",
              "process_start", "status", "priority", "cancel_requested", "status_reason",
              "parent_ticket_id", "schedule_id", "return_code",
@@ -80,7 +80,7 @@ class RepoAgentsOracle(BaseRepoOracle, RepoAgents):
         return [self.tuple_to_dict(_COLS_AGT, r) for r in self._ler(self._sql["LIST"], conn=conn)]
 
     def tickets_running(self, code, conn=None):
-        """Tickets RUNNING do agente pela expressao de ix_tbsss_tck_run, por id, sem CLOB."""
+        """Tickets RUNNING do agente pela expressao de ix_tbsss_tck_run, por id, sem submitted_params."""
         rows = self._ler(self._sql["TICKETS_RUNNING"], {"code": code}, conn=conn)
         return [self.tuple_to_dict(_COLS_TCK, r) for r in rows]
 

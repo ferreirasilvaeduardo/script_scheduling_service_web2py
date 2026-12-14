@@ -13,6 +13,7 @@ from sss.services import admin_crud
 from sss.services import schedules_service as svc_mod
 from sss.services import auth_service
 from sss.persistence import repo_factory
+from sss.core import params_compiler
 from sss.core import security
 from sss.services.admin_crud import GENERAL_FIELD, AccessDenied, OperationDenied
 from sss.services.schedules_service import SchedulesService
@@ -670,7 +671,7 @@ class TestPreviewList(_Base):
     def test_lista_aviso_sobreposicao(self):
         tid = self.tickets.create({"script_id": 1, "environment": "PRODUCAO", "requested_by": "admin",
                                   "submitted_params": "{}", "priority": 2, "status": "PENDING"},
-                                 [], actor="admin")
+                                 actor="admin")
         self.agd.update(1, {"last_ticket_id": tid}, actor="teste")
         res = self.svc.list(self.ctx["admin"], {}, 1, 20)
         item1 = [i for i in res["items"] if i["id"] == 1][0]
@@ -714,6 +715,47 @@ class TestAuditInsert(_Base):
         self.assertIn(u"documento_cliente=%s" % svc_mod.MASK, aud["detail"])
         self.assertIn(u"user_id: 1", aud["detail"])
         self.assertLessEqual(len(aud["detail"]), admin_crud.DETAIL_LIMIT)
+
+    def test_limite_4000_chars_e_bytes_utf8_em_params_json(self):
+        """Rejeita params_json > 4000 caracteres ou > 4000 bytes UTF-8 (VARCHAR2(4000 CHAR))."""
+        links = []
+        answers_bytes = {}
+        answers_chars = {}
+        for idx in range(6):
+            p = self.catalog.parameters_insert({
+                "code": "utf8_p_%d" % idx,
+                "label": "Param %d" % idx,
+                "param_flag": "--utf8-p-%d" % idx,
+                "component_type": "TEXT",
+                "active": "Y",
+            }, actor="teste")
+            links.append({"parameter_id": p["id"], "sort_order": idx + 1, "required": "N"})
+            answers_bytes["utf8_p_%d" % idx] = u"ç" * 400
+            answers_chars["utf8_p_%d" % idx] = "a" * 500
+        self.catalog.script_params_save(1, links, actor="teste")
+
+        # 6 * 400 = 2400 chars de valor (< 4000 chars no JSON), mas > 4800 bytes UTF-8 (> 4000)
+        aid, errors = self._save(answers=answers_bytes)
+        self.assertIsNone(aid)
+        self.assertEqual(errors, {GENERAL_FIELD: params_compiler.MSG_JSON_TOO_LONG})
+
+        # Mockando compile_snapshot para simular snapshot valido com params_json acima de 4000 chars ASCII
+        extra_links = list(links)
+        for idx in range(6, 9):
+            p = self.catalog.parameters_insert({
+                "code": "ascii_p_%d" % idx,
+                "label": "Param %d" % idx,
+                "param_flag": "--ascii-p-%d" % idx,
+                "component_type": "TEXT",
+                "active": "Y",
+            }, actor="teste")
+            extra_links.append({"parameter_id": p["id"], "sort_order": idx + 1, "required": "N"})
+            answers_chars["ascii_p_%d" % idx] = "a" * 500
+        self.catalog.script_params_save(1, extra_links, actor="teste")
+        with mock.patch.object(params_compiler, "compile_snapshot", return_value=("{}", answers_chars, {})):
+            aid2, errors2 = self._save(answers=answers_chars)
+        self.assertIsNone(aid2)
+        self.assertEqual(errors2, {GENERAL_FIELD: params_compiler.MSG_JSON_TOO_LONG})
 
 
 if __name__ == "__main__":

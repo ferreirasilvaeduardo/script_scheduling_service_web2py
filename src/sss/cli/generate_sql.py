@@ -44,7 +44,6 @@ def main(argv=None):
                         help="Prefixo das tabelas: %s (DEV) ou %s (PROD); padrao: o do config ou o do "
                              "ambiente (SSS_ENV, SSS_INSTALL_TYPE ou a pasta <TIPO>)"
                              % (sql_ident.PREFIX_DEV, sql_ident.PREFIX_PROD))
-    parser.add_argument("--lob-basicfile", dest="lob_basicfile", action="store_true", help="Fallback LOB BASICFILE")
     parser.add_argument("--out-dir", dest="out_dir", default="docs/sql", help="Diretorio de destino dos arquivos .sql")
     parser.add_argument("--grants-to", dest="grants_para", default=None,
                         help="web=u1,agent=u2 (padrao: contas do config.ini; nunca PUBLIC)")
@@ -67,7 +66,6 @@ def main(argv=None):
         print("Prefixo invalido em --prefix: use %s (DEV) ou %s (PROD); nada foi gravado"
               % (sql_ident.PREFIX_DEV, sql_ident.PREFIX_PROD), file=sys.stderr)
         return 2
-    lob_storage = "BASICFILE" if args.lob_basicfile else "SECUREFILE"
 
     cfg = None
     # O config tambem fornece as contas dos papeis quando --grants-to nao e informado (README §11.1).
@@ -89,8 +87,6 @@ def main(argv=None):
                         owner = getattr(cfg.oracle, "owner", "OPENRISOW")
                     if not prefix:
                         prefix = getattr(cfg.oracle, "table_prefix", None)
-                    if not args.lob_basicfile:
-                        lob_storage = getattr(cfg.oracle, "lob_storage", "SECUREFILE")
             except Exception as exc:
                 # Batimento A4: config invalido nao gera SQL com os padroes (codigo 2, README §12.1)
                 print("Configuracao invalida: %s" % exc, file=sys.stderr)
@@ -133,7 +129,6 @@ def main(argv=None):
     script_deploy = ddl_builder.build_full_deploy_script(
         owner=owner,
         prefix=prefix,
-        lob_storage=lob_storage,
         admin_login=args.admin_login,
         admin_name=args.admin_nome,
         admin_password_hash=args.admin_senha_hash,

@@ -109,12 +109,12 @@ _NO_OUTPUT_LIMIT = (
 IGNORED_KEYS.update(dict((("agent", key), _NO_OUTPUT_LIMIT)
                          for key in ("output_max_bytes", "output_max_files", "saida_max_bytes", "saida_max_arquivos")))
 # CR-032 (D4): agent_id e work_dir sempre do [app] name; secrets.cfg unico da pasta acima;
-# Fase 4: CLOB de log removido do Oracle (max_log_size_bytes ignorada com aviso).
+# Fase 4: log de execucao removido do Oracle (max_log_size_bytes ignorada com aviso).
 _DERIVED_REASON = "derivada do [app] name desde o CR-032"
 IGNORED_KEYS.update({("agent", "agent_id"): _DERIVED_REASON, ("agent", "work_dir"): _DERIVED_REASON,
                      ("agent", "files_dir"): "a Pasta de Arquivos foi removida na Fase 2; use o modulo Upload",
                      ("logging", "max_log_size_bytes"): (
-                         "logs de execucao ficam 100% em disco compartilhado, sem limite de CLOB no banco (Fase 4)"
+                         "logs de execucao ficam 100% em disco compartilhado, sem limite de tamanho no banco (Fase 4)"
                      ),
                      ("secrets", "secrets_file"): "o secrets.cfg e o unico de instance/ desde o CR-032"})
 IGNORED_KEYS.update({("agent", "claim_batch_size"): _REMOVED_REASON,

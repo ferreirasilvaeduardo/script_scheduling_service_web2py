@@ -28,8 +28,8 @@ SSS_OUTROS_PREFIXOS="<esquemas aposentados no owner, ou vazio>"   # ex.: "s3dev_
 SSS_PORTA_DEV='<porta>'                         # o web atende em 127.0.0.1:<porta>
 SSS_PORTA_PROD='<porta>'
 SSS_WEB=web0001
-SSS_AGENTES='<nome:AMBIENTE ...>'            # ex.: "agente0001:GFPREPROD agente0002:CLONE2"; um ambiente por agente, do seed
-SSS_MAX_PARALLEL=4
+SSS_AGENTES='<nome:AMBIENTE[,AMBIENTE...]>' # padrao Fase 5: "agente0001:GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7"
+SSS_MAX_PARALLEL=8
 SSS_TZ=America/Sao_Paulo
 # --- preenchidos depois do passo 3 (pré-checagem no servidor) ---
 PYTHON='<interpretador escolhido no passo 3.2>'
@@ -40,7 +40,7 @@ SSS_LOCALE='<locale UTF-8 do passo 3.1, vazio para C.UTF-8>'
 
 # --- derivados: não altere abaixo desta linha ---
 SSS_NOMES_AGENTES=$(for a in $SSS_AGENTES; do printf '%s ' "${a%%:*}"; done)
-SSS_AMBIENTES=$(for a in $SSS_AGENTES; do echo "${a#*:}"; done | sort -u | tr '\n' ' ')
+SSS_AMBIENTES=$(for a in $SSS_AGENTES; do echo "${a#*:}" | tr ',' '\n'; done | sort -u | tr '\n' ' ')
 SSS_AGENTE_HEALTH=$(printf '%s\n' $SSS_NOMES_AGENTES | sort | head -1)   # o 1o em ordem alfabetica, como o sss-ctl.sh
 [ -n "$SSS_LOCALE" ] || unset SSS_LOCALE
 export PYTHON SSS_TZ ORACLE_HOME SSS_IC_DIR SSS_LOCALE
@@ -729,8 +729,8 @@ grep -n '^SCHEMA_VERSION' src/sss/core/sql_ident.py            # a versão do c�
 sqlplus -L "$SSS_DB_USER@$DSN" @$HOME/sss_registro/${P}_00_versao.sql    # sozinha; esperado: o mesmo número
 ```
 
-* **Outro número de tabelas (atual: 18 tabelas nas Fases 3 e 4), ou versão diferente:** **pare** e siga a recriação limpa do passo 15.2 (`02_rollback` → `01_deploy` → `99_validate`), decidida pelo responsável.
-* **Recriar do zero (DEV e PROD — corte limpo da Fase 4):** com autorização e o código novo atualizado nos dois tipos (`15.1` sem o `start`), execute o passo `15.2` em DEV (`tbsdev_`) e depois em PROD (`tbsprd_`): `02_rollback_sss_<owner>_<prefixo>.sql` → `01_deploy_sss_<owner>_<prefixo>.sql` → `99_validate_deploy_<owner>_<prefixo>.sql`, conferindo **18 tabelas** (sem CLOB de log em `tbsss_tickets`), **0 falhas** no `99_validate` e removendo ou alinhando `[storage]` em `instance/common.ini` (`output_base_dir = var/outputs`, `output_retention_days = 730`, `log_base_dir = var/logs`, `log_retention_days = 730`) antes do `bin/sss-ctl.sh start`.
+* **Outro número de tabelas (atual: 17 tabelas na Fase 5), ou versão diferente:** **pare** e siga a recriação limpa do passo 15.2 (`02_rollback` → `01_deploy` → `99_validate`), decidida pelo responsável.
+* **Recriar do zero (DEV e PROD — corte limpo da Fase 5):** com autorização e o código novo atualizado nos dois tipos (`15.1` sem o `start`), execute o passo `15.2` em DEV (`tbsdev_`) e depois em PROD (`tbsprd_`): `02_rollback_sss_<owner>_<prefixo>.sql` → `01_deploy_sss_<owner>_<prefixo>.sql` → `99_validate_deploy_<owner>_<prefixo>.sql`, conferindo **17 tabelas** (zero LOBs com `submitted_params`/`params_json` em `VARCHAR2(4000 CHAR)`), **0 falhas** no `99_validate`, alinhando `[storage]` em `instance/common.ini` (`output_base_dir = var/outputs`, `output_retention_days = 730`, `log_base_dir = var/logs`, `log_retention_days = 730`) e consolidando `instance/agente0001/config.ini` (`environments = GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7`, `max_parallel_jobs = 8`; remova `instance/agente0002`..`0005` se estiver migrando da topologia de 5 agentes) antes do `bin/sss-ctl.sh start`.
 
 **d. Seed:** o `01` já traz o seed (passo 9). Num esquema reaproveitado, confira os perfis:
 
@@ -831,8 +831,8 @@ SSS_OUTROS_PREFIXOS="s3dev_ s3prd_ tbsss_ ssdev_"     # aposentados (passo 15.3.
 SSS_PORTA_DEV=18000
 SSS_PORTA_PROD=18001
 SSS_WEB=web0001
-SSS_AGENTES="agente0001:GFPREPROD agente0002:CLONE2 agente0003:CLONE1 agente0004:CLONE6 agente0005:CLONE7"
-SSS_MAX_PARALLEL=4
+SSS_AGENTES="agente0001:GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7"
+SSS_MAX_PARALLEL=8
 SSS_TZ=America/Sao_Paulo
 PYTHON=/portaloptrib/TESHUVA/sparta/python3.8/bin/python3
 ORACLE_HOME=/opt/oracle/product/12c/client

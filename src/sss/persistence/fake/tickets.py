@@ -6,7 +6,7 @@ from sss.persistence.repo_errors import RepoNotFound, RepoViolation
 from sss.persistence.fake.store import paginate
 from sss.persistence.contracts.repo_tickets import RepoTickets
 
-_COLUMNS_CLOB = ("submitted_params",)
+_OMIT_LIST_COLUMNS = ("submitted_params",)
 
 
 def _without(record, columns):
@@ -24,10 +24,10 @@ class RepoTicketsFake(RepoTickets):
         """Emula SYSDATE com o relogio injetavel do armazem."""
         return self._store.now()
 
-    def create(self, ticket, answers, actor=None):
-        """Cria ticket e respostas vinculadas atomicamente, com auditoria TICKET_CREATE ou TICKET_RERUN.
+    def create(self, ticket, actor=None):
+        """Cria ticket atomicamente, com auditoria TICKET_CREATE ou TICKET_RERUN.
 
-        created_by do ticket e das respostas: actor= ou, sem ele, o solicitante (CR-006, README §10).
+        created_by do ticket: actor= ou, sem ele, o solicitante (CR-006, README §10).
         """
         with self._store.lock_tickets:
             script_id = int(ticket.get("script_id", 0))
@@ -57,13 +57,6 @@ class RepoTicketsFake(RepoTickets):
             self._store.check_fk(script_id in self._store.scripts, "fk_tbsss_tck_scr")
             self._store.check_fk(self._store.environment_exists(environment), "fk_tbsss_tck_env")
             self._store.check_fk(self._store.login_exists(requester), "fk_tbsss_tck_usr")
-            seen = set()
-            for resp in (answers or []):
-                pid = int(resp["parameter_id"])
-                self._store.check_fk(pid in self._store.parameters, "fk_tbsss_tans_prm")
-                if pid in seen:
-                    raise RepoViolation("resposta repetida para o parametro %s" % pid, constraint="uk_tbsss_tans_tck_prm")
-                seen.add(pid)
 
             tid = self._store.next_id("tbsss_tickets")
             now = self._store.now()
@@ -103,19 +96,6 @@ class RepoTicketsFake(RepoTickets):
             }
             self._store.stamp_insert(new_ticket, actor)
             self._store.tickets[tid] = copy.deepcopy(new_ticket)
-
-            # Insercao das respostas
-            for resp in (answers or []):
-                rid = self._store.next_id("tbsss_ticket_answer")
-                nresp = {
-                    "id": rid,
-                    "ticket_id": tid,
-                    "parameter_id": int(resp["parameter_id"]),
-                    "answer_value": resp.get("answer_value"),
-                    "created_at": now,
-                }
-                self._store.stamp_insert(nresp, actor)
-                self._store.ticket_answer[rid] = copy.deepcopy(nresp)
 
             # Auditoria na mesma transacao (lock)
             if parent_id is None:
@@ -196,11 +176,11 @@ class RepoTicketsFake(RepoTickets):
 
             # Ordenacao estavel padrao: created_at DESC, id DESC
             items.sort(key=lambda x: (x.get("created_at") or self._store.now(), x["id"]), reverse=True)
-            # Listagens nunca trazem CLOB (contrato RepoTickets.listar).
-            return paginate([_without(t, _COLUMNS_CLOB) for t in items], page=page, size=size)
+            # Listagens nunca trazem submitted_params (contrato RepoTickets.list).
+            return paginate([_without(t, _OMIT_LIST_COLUMNS) for t in items], page=page, size=size)
 
     def last_runs(self, script_ids, environment_scope=None, requester=None):
-        """Ultimo ticket de cada script no escopo, sem LOB (contrato RepoTickets)."""
+        """Ultimo ticket de cada script no escopo, sem submitted_params (contrato RepoTickets)."""
         ids = set(int(i) for i in script_ids)
         envs = None if environment_scope is None else set(environment_scope)
         with self._store.lock_tickets:
@@ -219,7 +199,7 @@ class RepoTicketsFake(RepoTickets):
                         for sid, t in best.items())
 
     def script_history(self, script_id, since, environment_scope=None, requester=None, limit=5000):
-        """Tickets do script desde a data, no escopo, sem LOB (contrato RepoTickets)."""
+        """Tickets do script desde a data, no escopo, sem submitted_params (contrato RepoTickets)."""
         envs = None if environment_scope is None else set(environment_scope)
         with self._store.lock_tickets:
             items = [t for t in self._store.tickets.values()
@@ -230,16 +210,6 @@ class RepoTicketsFake(RepoTickets):
             items = items[-int(limit):] if limit else items
             return [dict((k, t.get(k)) for k in ("id", "status", "status_reason", "created_at", "started_at",
                                                  "finished_at")) for t in items]
-
-    def answers(self, ticket_id):
-        """Retorna lista de dicts com respostas do ticket."""
-        with self._store.lock_tickets:
-            resps = [
-                r for r in self._store.ticket_answer.values()
-                if r["ticket_id"] == ticket_id
-            ]
-            resps.sort(key=lambda x: x["id"])
-            return copy.deepcopy(resps)
 
     def request_cancel(self, id, actor, ip):
         """Logica de cancelamento do no web (README §5.6), auditada em nome de quem cancelou.

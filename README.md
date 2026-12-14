@@ -18,7 +18,7 @@ Os scripts do catálogo não pertencem a um único ambiente. Cada script declara
 * o script e o ambiente alvo, validados contra perfil, ambiente, script e homologação;
 * o **snapshot imutável** das respostas e do `argv` compilado no momento da criação;
 * o agente executor, o PID, o instante de início do processo e os timestamps de auditoria;
-* o histórico de status, o motivo, o código de retorno e o log completo em `CLOB`.
+* o histórico de status, o motivo, o código de retorno e o arquivo de log gravado em disco compartilhado (§8.10).
 
 ---
 
@@ -179,10 +179,10 @@ As telas novas do CR-004 são **somente de consulta**: não gravam nada, não au
 
 * Os controllers e services **não sabem** qual backend está ativo.
 * **Paridade obrigatória:** o FAKE emula a semântica do Oracle que o código consome. Isso inclui `UPDATE` condicional com `rowcount` (transição perdida gera `RepoConflict`), unicidade (`RepoViolation`), `ON DELETE CASCADE`, triggers de imutabilidade, paginação e ordenação idênticas. Também inclui:
-  * **chaves estrangeiras e NOT NULL:** inclusões de ticket, `ticket_answer` e agendamento com script, ambiente (nome), solicitante (login), usuário ou parâmetro inexistente geram `RepoViolation` com o nome da FK do §10. A UK de `ticket_answer` também é verificada;
+  * **chaves estrangeiras e NOT NULL:** inclusões de ticket e agendamento com script, ambiente (nome), solicitante (login) ou usuário inexistente geram `RepoViolation` com o nome da FK do §10;
   * **limites de coluna** que o código grava, por exemplo `actor` (40) e `detail` (1.000) da auditoria;
   * **unicidade da ocorrência** de agendamento nos tickets (`ix_tbsss_tck_occur`, CR-007, R-27) e o **`total` limitado** das listagens (10.001, §10, R-29);
-  * a **linha de controle** (`tbsss_control`, tabela 17) com a versão do esquema do código (`sql_ident.SCHEMA_VERSION`, CR-007, D4);
+  * a **linha de controle** (`tbsss_control`, tabela 16) com a versão do esquema do código (`sql_ident.SCHEMA_VERSION`, CR-007, D4);
   * **colunas de registro (CR-006):** `created_*` na inclusão e `updated_*` só nas alterações de negócio (§10), com `store.now()` no lugar do `SYSDATE`. Gravação sem ator é recusada com `RepoViolation`, como no Oracle;
   * **comparação de texto** idêntica à do Oracle: UKs diferenciam maiúsculas de minúsculas;
   * **cascatas** (`ON DELETE CASCADE` e `SET NULL` do §10): o contrato não expõe exclusão de registros mestres (só a limpeza manual do §11.3, por SQL, apaga linhas). Por isso, não há cascata a emular no FAKE; a parte Oracle do `test_repo_contract.py` (`tests/integration/oracle/test_repo_contract_oracle.py`) as cobre (F7.3), com `DELETE` direto no teste.
@@ -190,17 +190,17 @@ As telas novas do CR-004 são **somente de consulta**: não gravam nada, não au
   * funcionalidades com os nomes do §4.3.D;
   * nenhum parâmetro de senha ou credencial (§6.5); o exemplo sensível é um dado pessoal, como um documento;
   * prioridade 1 só em tickets de solicitante admin;
-  * snapshot e `ticket_answer` compatíveis com o script e os vínculos de cada ticket;
+  * snapshot compatível com o script e os vínculos de cada ticket;
   * `created_at` nunca no futuro;
   * colunas de registro coerentes com o §10 (CR-006): `created_by = 'SYSTEM:seed'` nos cadastros e vínculos; `SYSTEM:<codigo>` nos agentes; nos tickets, o login do solicitante (manual) ou `SYSTEM:<agente>` (desdobro); `updated_*` preenchidos só onde o estado do seed implica uma alteração (ticket fora de `PENDING`, regra pausada, registro inativo), sempre entre o `created_at` e o momento atual;
   * `next_run_at` calculada pelo `recurrence.py`, alinhada ao minuto e à regra;
   * `params_json` com as respostas resolvidas completas (§7.6).
 * **Relógio do FAKE:** `store.now()` (hora local sem microssegundos) simula o `SYSDATE` e é o único uso permitido de `datetime.now()` (AGENTS §6).
 * **Simulação de execução no FAKE (somente DEV):** não há daemon. Um ticket `RUNNING` do seed avança e termina quando o log é lido pelo visualizador (`_simular_log`); a finalização simulada grava `updated_*` com `SYSTEM:<agente>` do ticket (§10). Isso é só demonstração e não tem equivalente no Oracle.
-* **Leituras de tickets sem CLOB (F7.3 / Fase 4), nos dois backends:**
+* **Leituras leves de tickets (F7.3 / Fase 5), nos dois backends:**
   * `RepoTickets.list` nunca devolve `submitted_params`.
-  * `RepoTickets.get` devolve o `submitted_params` (o snapshot que o detalhe mostra). Os logs de execução são lidos diretamente do disco compartilhado via `log_area.py` e `TicketService.read_log`/`log_chunks` (AGENTS §4.13, §8.10).
-* **Exceção documentada (F7.3, AGENDAMENTOS):** `RepoSchedules.list` traz o `params_json` (CLOB pequeno com as respostas da regra), porque o service avalia cada regra com ele (tela de regras e Agenda). Ler por `get` faria uma consulta por regra ativa. Nenhuma listagem traz CLOB de ticket.
+  * `RepoTickets.get` devolve o `submitted_params` (`VARCHAR2(4000 CHAR)`, o snapshot que o detalhe mostra). Os logs de execução são lidos diretamente do disco compartilhado via `log_area.py` e `TicketService.read_log`/`log_chunks` (AGENTS §4.13, §8.10).
+* **Exceção documentada (F7.3, AGENDAMENTOS):** `RepoSchedules.list` traz o `params_json` (`VARCHAR2(4000 CHAR)` com as respostas da regra), porque o service avalia cada regra com ele (tela de regras e Agenda). Ler por `get` faria uma consulta por regra ativa. Nenhuma listagem traz `submitted_params` de ticket.
 * **Concorrência das transições no FAKE:** as transições web de ticket rodam sob o lock do agregado, então o FAKE nunca chega a perder uma corrida. O tratamento de `rowcount = 0` (`RepoConflict`) nessas transições só é exercitado pela parte Oracle do `test_repo_contract.py` (`tests/integration/oracle/test_repo_contract_oracle.py`, F7.3).
 * **Exceções de contrato** (`src/sss/persistence/repo_errors.py`): `RepoError`, `RepoNotFound`, `RepoConflict`, `RepoViolation` e `RepoUnavailable`.
   * `RepoViolation.constraint` traz o **nome lógico**, sempre com `tbsss_` (`sql_ident.LOGICAL_PREFIX`), qualquer que seja o prefixo físico: o Oracle devolve no `ORA-` o nome físico (`uk_tbsdev_env_name`), e `translate_oracle_error` o leva a `uk_tbsss_env_name` (`sql_ident.logical_object_name`); `constraint_name`/`trigger_name` dos repositórios já montam o nome lógico. Regras de aplicação (`sss_*`) passam iguais. É o nome que os serviços de cadastro traduzem para o campo, no FAKE e no Oracle (batimento de 30/10/2026: antes, com `ssdev_` ou `s3dev_`, o nome repetido caía na mensagem genérica).
@@ -244,7 +244,7 @@ As telas novas do CR-004 são **somente de consulta**: não gravam nada, não au
 ### 2.7 SQL Oracle 11gR2 (CR-002)
 
 * O SQL é escrito diretamente na sintaxe aceita pelo **Oracle 11gR2**, em `src/sss/persistence/oracle/`. O CR-002 revogou a camada de dialeto e o SQL ANSI do CR-001.
-* **Permitido:** `ROWNUM`, `SYSDATE`, `seq.NEXTVAL FROM DUAL`, `FOR UPDATE WAIT n` (n ≤ 5), `DBMS_LOB.WRITEAPPEND`, `DBMS_LOB.SUBSTR`, `DBMS_LOB.APPEND`, `DBMS_LOB.GETLENGTH`, `DBMS_LOB.COMPARE` (saída, BLOB), `EMPTY_CLOB()`, `EMPTY_BLOB()`, `MERGE`, `CASE`, `NVL` e `DECODE`. A comparação nula-segura continua `(c = :v OR (c IS NULL AND :v IS NULL))`.
+* **Permitido:** `ROWNUM`, `SYSDATE`, `seq.NEXTVAL FROM DUAL`, `FOR UPDATE WAIT n` (n ≤ 5), `MERGE`, `CASE`, `NVL` e `DECODE`. O esquema é 100% relacional leve (`VARCHAR2(4000 CHAR)` para `params_json` e `submitted_params`, sem colunas LOB desde a Fase 5). A comparação nula-segura continua `(c = :v OR (c IS NULL AND :v IS NULL))`.
 * **Proibido (12c+):** ver AGENTS §4.3. A varredura `test_sql_oracle11g.py` rejeita essa sintaxe em `src/sss/persistence/oracle/` e em `src/sss/cli/init_db.py`.
 * A aplicação **sempre informa o `id`** na inclusão (`seq.NEXTVAL` lido antes do `INSERT`). A trigger condicional do §10 continua existindo como defesa.
 * Os blocos SQL deste README estão na forma que vai para o código.
@@ -886,11 +886,10 @@ O catálogo fica num único lugar do código (`ui_helpers.py`), consumido pelas 
    ```
 
    O `scheduled_at` em branco vira `SYSDATE` no próprio `INSERT`, e `created_at` é sempre `SYSDATE`.
-6. `INSERT` em `{owner}.{prefixo}ticket_answer` via `executemany`, com os valores **resolvidos** (após a precedência), um `id` de `sq_{prefixo}ticket_answer` por linha e o mesmo `created_by` do ticket.
-7. Auditoria `TICKET_CREATE` (na reexecução, `TICKET_RERUN`, §5.5) e `COMMIT`. Em qualquer exceção, `ROLLBACK`.
+6. Auditoria `TICKET_CREATE` (na reexecução, `TICKET_RERUN`, §5.5) e `COMMIT`. Em qualquer exceção, `ROLLBACK`.
 
 * **Caminho do script na criação (CR-005, D4; CR-011, S1; CR-023):** o nó web valida `path_file` conforme a §8.5 ("Onde cada coisa é conferida"): o formato sempre e, no caminho absoluto, as pastas do sistema e a da aplicação. O arquivo não é conferido no nó web; a validação definitiva fica no claim (§8.4), no servidor do agente.
-* **`ticket_answer`:** respostas sem valor (`None`) não são gravadas. `CHECKBOX` é gravado como `"true"`/`"false"`.
+* **Respostas no snapshot (`submitted_params`):** desde a Fase 5, o conjunto de respostas e metadados cabe em `VARCHAR2(4000 CHAR)` (validado por `params_compiler.validate_json_size` em caracteres e bytes UTF-8). Respostas sem valor (`None`) ficam registradas como `null` no snapshot e `CHECKBOX` como booleano (`true`/`false`).
 * **O contexto é conferido de novo na execução (CR-007, D2):** se, até o claim, o solicitante perder a permissão, o usuário ou o perfil forem desativados, ou o ambiente for desativado, o agente recusa com `PRECHECK_FAILED` e o subcódigo `NO_PERMISSION` ou `ENVIRONMENT_INACTIVE` (§8.4). O ticket agendado para o futuro não "guarda" a permissão da época da criação.
 
 **Clareza no disparo (CR-004):**
@@ -931,7 +930,7 @@ O catálogo fica num único lugar do código (`ui_helpers.py`), consumido pelas 
   * o comando lógico (argv, §6.4) continua no modal, abaixo da frase, com o título "Comando que será executado";
   * a linha "Interpretador:" mostra o digitado ou, em branco, o cadastrado (CR-025).
 * **Interpretador (opcional, CR-025, CR-027):** campo de texto na etapa 3, em branco por padrão. A ajuda explica a ordem: o informado aqui (caminho completo ou só o nome) vale só para esta execução e vence o `#!` do script; em branco (ou se não existir no servidor), vale o `#!`, e sem ele o cadastrado (regras e riscos no §8.5).
-* **"Usar as respostas da minha última execução":** o botão aparece na etapa 3 quando existe um ticket **do próprio usuário** para o mesmo script e o mesmo ambiente. Ele usa `list` com os filtros `requested_by`, `script_id` e `environment`, `size=1`, e depois `answers`, sem método novo no contrato.
+* **"Usar as respostas da minha última execução":** o botão aparece na etapa 3 quando existe um ticket **do próprio usuário** para o mesmo script e o mesmo ambiente. Ele usa `list` com os filtros `requested_by`, `script_id` e `environment`, `size=1`, e depois `get` para ler `submitted_params["answers"]`, sem método novo no contrato.
   * Preenche só as respostas **não sensíveis**; os campos sensíveis ficam vazios, com a nota "Por segurança, digite de novo." no início do texto de ajuda.
   * Uma resposta que não vale mais no catálogo atual (opção removida, formato novo) fica vazia, com o aviso "esta resposta mudou desde a última vez".
   * Nada é gravado até a confirmação, que segue o fluxo normal (§5.4).
@@ -943,7 +942,7 @@ O catálogo fica num único lugar do código (`ui_helpers.py`), consumido pelas 
 ### 5.5 Reexecução
 
 * Cria um novo ticket com `parent_ticket_id = <original>` e `created_by` = login de quem reexecutou, que também é o `requested_by` (§10, CR-006).
-* As respostas resolvidas do original (`tbsss_ticket_answer`) são **recompiladas contra o catálogo vigente**, gerando um novo snapshot.
+* As respostas resolvidas do snapshot original (`submitted_params["answers"]`) são **recompiladas contra o catálogo vigente**, gerando um novo snapshot.
 * A reexecução exige `can_execute` vigente.
 * O snapshot original permanece intocado.
 * A reexecução é auditada como `TICKET_RERUN` (não `TICKET_CREATE`), com o `detail` `Reexecucao do ticket <original> para script <id> em <ambiente>`.
@@ -951,7 +950,7 @@ O catálogo fica num único lugar do código (`ui_helpers.py`), consumido pelas 
   * só ticket **terminal** pode ser reexecutado;
   * o novo ticket usa o **mesmo script e o mesmo ambiente** do original. Se o pedido divergir, a operação é recusada (`REEXECUCAO_DIVERGENTE`);
   * a prioridade é herdada do original, e `scheduled_at` é `SYSDATE`. Se a prioridade herdada não for mais permitida (prioridade 1 e o usuário deixou de ser admin), a reexecução direta é recusada e o formulário de disparo abre preenchido para ajuste;
-  * valores sensíveis são reaproveitados do `ticket_answer` original, sem passar pela tela;
+  * valores sensíveis são reaproveitados do snapshot original (`submitted_params["answers"]`), sem passar pela tela;
   * se a recompilação falhar (por exemplo, o catálogo mudou), o formulário de disparo abre preenchido com as respostas não sensíveis. Um campo sensível deixado em branco recebe o **padrão vigente** (§6.1), não o valor original;
   * códigos de resposta que não existem mais no catálogo vigente são descartados;
   * o interpretador digitado no disparo original, se houver, é repetido (CR-025).
@@ -1188,7 +1187,7 @@ Para todos os tipos, **nesta ordem**:
   * na lista, a coluna "Valor padrão" mostra `****` quando existe um valor sensível, o valor quando não é sensível e `-` quando está vazio;
   * o "Testar valor" responde `****`;
   * **o valor sensível nunca entra no HTML, nem de forma derivada:** o hash de versão usado na concorrência (§10) troca o valor sensível por um marcador fixo (ver a consequência no §10);
-  * **`sensitive` nunca volta de `Y` para `N`** (CR-007, R-20): respostas já gravadas em tickets (`tbsss_ticket_answer`, snapshots) e agendamentos (`params_json`), além dos padrões, passariam a aparecer em claro. A mensagem orienta: "Um parâmetro sigiloso não pode deixar de ser sigiloso. Se o dado não for mais sigiloso, crie outro parâmetro." Trocar de `N` para `Y` é sempre permitido.
+  * **`sensitive` nunca volta de `Y` para `N`** (CR-007, R-20): respostas já gravadas em snapshots de tickets (`submitted_params`) e agendamentos (`params_json`), além dos padrões, passariam a aparecer em claro. A mensagem orienta: "Um parâmetro sigiloso não pode deixar de ser sigiloso. Se o dado não for mais sigiloso, crie outro parâmetro." Trocar de `N` para `Y` é sempre permitido.
 * **Textos livres** (`label` e `description`) seguem a regra global de texto dos cadastros (§10): sem caracteres de controle e sem truncamento silencioso.
 * **Regras de dependência**, verificadas antes (a mensagem lista os scripts) e garantidas na **mesma operação** do repositório (`RepoViolation` com constraint de aplicação):
   * trocar `component_type` com qualquer vínculo: `sss_prm_tipo_vinculado`;
@@ -1284,13 +1283,13 @@ JSON serializado com `json.dumps(obj, ensure_ascii=False, sort_keys=True)`:
   * concorrência pelo estado lido (hash dos vínculos), com a mensagem de conflito;
   * **limites operacionais:** até 200 vínculos por script, e a tela trabalha com até 1.000 parâmetros cadastrados (o mesmo vale para os 1.000 ambientes da homologação). Os limites devem ser revistos antes de serem atingidos;
   * script inativo pode ter os vínculos editados, para o caso de ser reativado.
-* `tbsss_ticket_answer` é a cópia normalizada das respostas resolvidas, usada em relatórios, auditoria e reexecução. O executor não a utiliza.
+* `submitted_params` guarda em JSON imutável as respostas resolvidas, usadas em relatórios, auditoria, exibição do detalhe e reexecução. O executor lê `args` e `sensitive` desse mesmo snapshot.
 * **Parâmetros sensíveis** (`sensitive = 'Y'`):
   * Os valores são listados em `"sensitive"` (por `code`).
   * **Não entram em `argv` (linha de comando / `ps`), nem no `sss_context.env`:** quando respondidos (não vazios/`None`), são injetados **exclusivamente em memória** no `os.environ` do processo filho como `SSS_PARAM_<CODE_UPPER>` (§8.6; `CHECKBOX` como `"1"`/`"0"`).
   * Ficam mascarados nos logs da aplicação e na exibição/download Web em tempo real (§8.10).
   * Se um valor sensível aparecer também no `argv` (por exemplo, repetido em parâmetro não sensível), o token segue mascarado como `****` no `argv` exibido. Na dúvida, o sistema prefere mascarar a mais.
-  * **Continuam visíveis no banco (snapshot / `tbsss_ticket_answer`) e legíveis via `/proc/<pid>/environ` pela mesma conta de SO do agente (§4.1, CR-032).** Por isso, continua **proibido** cadastrar parâmetro destinado a credencial de acesso de ambiente, que deve vir de `secrets.cfg` (§8.6).
+  * **Continuam visíveis no banco (`submitted_params`) e legíveis via `/proc/<pid>/environ` pela mesma conta de SO do agente (§4.1, CR-032).** Por isso, continua **proibido** cadastrar parâmetro destinado a credencial de acesso de ambiente, que deve vir de `secrets.cfg` (§8.6).
 
 ---
 
@@ -1440,7 +1439,7 @@ Para cada regra travada, na **mesma transação** (que já detém o lock da linh
       AND next_run_at = :old_date
    ```
 
-   * Se `rowcount = 1`, fazer o `INSERT` do ticket, com `requested_by` = login do `user_id` da regra, **`scheduled_at = :scheduled_at`** (a ocorrência coberta, nunca no futuro, CR-007 R-27) e a prioridade do passo 2. Em seguida, o `INSERT` em `{owner}.{prefixo}ticket_answer`, um por resposta, com o `id` de `sq_{prefixo}ticket_answer`:
+   * Se `rowcount = 1`, fazer o `INSERT` do ticket, com `requested_by` = login do `user_id` da regra, **`scheduled_at = :scheduled_at`** (a ocorrência coberta, nunca no futuro, CR-007 R-27) e a prioridade do passo 2:
 
      ```sql
      INSERT INTO {owner}.{prefixo}tickets (id, script_id, environment, requested_by, source_ip, status,
@@ -1448,17 +1447,13 @@ Para cada regra travada, na **mesma transação** (que já detém o lock da linh
             scheduled_at, created_at, created_by)
      VALUES (:id, :script_id, :environment, :requested_by, NULL, 'PENDING', :priority, 'N',
             :schedule_id, :params, :scheduled_at, SYSDATE, :actor)
-
-     INSERT INTO {owner}.{prefixo}ticket_answer (id, ticket_id, parameter_id, answer_value,
-            created_at, created_by, updated_at, updated_by)
-     VALUES (:id, :ticket_id, :parameter_id, :value, SYSDATE, :actor, NULL, NULL)
      ```
 
    * O índice único `ix_tbsss_tck_occur` impede um segundo ticket para a mesma ocorrência da mesma regra. A violação (ORA-00001) leva a `ROLLBACK` e WARN `DUPLICATE_OCCURRENCE`: outro caminho já gerou o ticket. Em seguida, numa **nova transação**, o agente aplica o **avanço sem ticket** (abaixo) com a mesma `:old_date` (CR-008, R-31); `rowcount = 0` é ignorado. Assim, a regra não é reprocessada a cada ciclo até a próxima ocorrência.
      * **Comportamento atual:** a `:new_date` desse avanço não é a da decisão do passo 3. O agente recalcula a decisão com um novo `SELECT SYSDATE FROM DUAL`; se o minuto virou entre as duas leituras, o `next_date` pode ser outro. Se a nova decisão não tiver `next_date`, nada é gravado. Uma falha nesse avanço só gera WARN, e a regra volta no ciclo seguinte.
    * Se `rowcount = 0`, outro nó processou a regra: fazer `ROLLBACK` e seguir para a próxima.
    * A trigger condicional (§10) preserva o `:ticket_id`. Valores de sequence descartados geram apenas lacunas inofensivas.
-   * A reserva é rotina técnica e **não** grava `updated_*` na regra (§10, CR-006). O ticket e o `ticket_answer` nascem com `created_by = 'SYSTEM:<agent_id>'`.
+   * A reserva é rotina técnica e **não** grava `updated_*` na regra (§10, CR-006). O ticket nasce com `created_by = 'SYSTEM:<agent_id>'`.
 
    Se `create_ticket` for falso e a regra não concluir (por exemplo, *misfire* `SKIP` fora da tolerância), aplicar o avanço sem ticket.
 
@@ -1473,7 +1468,7 @@ Para cada regra travada, na **mesma transação** (que já detém o lock da linh
     WHERE id = :id AND active = 'Y' AND next_run_at = :old_date
    ```
 
-   Com ticket, o `INSERT` do ticket e do `ticket_answer` segue como acima. Com `rowcount = 0`, `ROLLBACK` e próxima regra. A pausa é auditada como `SCHEDULE_PAUSE`, com o `detail` fixo `pause_reason: INVALID_CRON; sem proxima ocorrencia no horizonte` (a expressão é válida, então não há mensagem do parser), e registrada em WARN.
+   Com ticket, o `INSERT` do ticket segue como acima. Com `rowcount = 0`, `ROLLBACK` e próxima regra. A pausa é auditada como `SCHEDULE_PAUSE`, com o `detail` fixo `pause_reason: INVALID_CRON; sem proxima ocorrencia no horizonte` (a expressão é válida, então não há mensagem do parser), e registrada em WARN.
 
    **Avanço sem ticket (CR-007, R-05)**, usado no passo 4 e no *misfire* `SKIP` sem conclusão. Não mexe em `last_run_at`, `last_ticket_id` nem `updated_*` (rotina técnica, §10):
 
@@ -1525,7 +1520,7 @@ UPDATE {owner}.{prefixo}schedules
    AND next_run_at = :old_date
 ```
 
-* **Com ticket** (a ocorrência atual ainda gera ticket): `:ticket_id` vem do `NEXTVAL` do passo 6. Se `rowcount = 1`, seguem o `INSERT` do ticket e o do `ticket_answer`, como no passo 6. Se `rowcount = 0`, `ROLLBACK` e próxima regra.
+* **Com ticket** (a ocorrência atual ainda gera ticket): `:ticket_id` vem do `NEXTVAL` do passo 6. Se `rowcount = 1`, segue o `INSERT` do ticket, como no passo 6. Se `rowcount = 0`, `ROLLBACK` e próxima regra.
 * **Sem ticket** (`SKIP` fora da tolerância em `ONCE`, ou sobreposição): `last_run_at` e `last_ticket_id` **não** são alterados. O `SET` fica só com `active`, `pause_reason` e `updated_*`.
 * Nos dois casos, `:actor = 'SYSTEM:<agent_id>'` (§10, CR-006).
 * A conclusão é auditada como `SCHEDULE_PAUSE`, com o detalhe `pause_reason: COMPLETED`, e registrada em INFO (não em WARN, porque não é uma falha).
@@ -1543,7 +1538,7 @@ UPDATE {owner}.{prefixo}schedules
 **Contrato do repositório para o desdobro (F8.4):** `src/sss/persistence/oracle/scheduler_schedules.py` (processo batch, sem FAKE, §2.5) expõe operações distintas:
 * a leitura paginada das regras vencidas e o lock de cada uma com `SKIP LOCKED` (SQL acima);
 * a leitura completa da regra;
-* a reserva otimista com a inclusão do ticket e do `ticket_answer` (passo 6), numa única operação;
+* a reserva otimista com a inclusão do ticket (passo 6), numa única operação;
 * a conclusão, com e sem ticket;
 * o avanço sem ticket;
 * a pausa (passo 7), inclusive a pausa por `INTERNAL_ERROR` numa transação separada.
@@ -2024,7 +2019,7 @@ O relógio de referência é sempre o `SYSDATE` do banco, nunca o relógio do n�
 ### 8.10 Logs de execução em disco compartilhado (`log_area.py`, Fase 4)
 
 * **Gravação direta em disco no agente:**
-  * Desde a Fase 4, o banco Oracle **não armazena nem trafega** logs de execução (as antigas colunas CLOB e de controle de log foram removidas de `tbsss_tickets`). O agente direciona `stdout`/`stderr` do processo filho e mensagens de controle `[SSS]` diretamente para `<log_dir>/<ambiente>/<pasta_script>/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log` (`0600`).
+  * Desde a Fase 4, o banco Oracle **não armazena nem trafega** logs de execução (as antigas colunas de log e controle foram removidas de `tbsss_tickets`). O agente direciona `stdout`/`stderr` do processo filho e mensagens de controle `[SSS]` diretamente para `<log_dir>/<ambiente>/<pasta_script>/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log` (`0600`).
   * O arquivo permanece em disco compartilhado (`[storage] log_base_dir`, padrão `var/logs`, sobrescrevível por instância ou via `[logging] log_dir`) e passa por expurgo automático periódico conforme `[storage] log_retention_days` (padrão `730` dias, §8.14).
 * **Limite de alerta local:**
   * `max_local_log_size_bytes` (padrão 50 MiB, CR-036 D1): ao passar dele, o agente anexa uma vez ao arquivo do ticket `[SSS] log local acima de <n> MB (alerta; o script continua)` (em KB com limite abaixo de 1 MB) e registra um `WARNING` no log do agente; **o script continua** até terminar. O disco fica protegido pelo `log_dir_min_free_mb`, que segura os tickets novos na fila (§8.2).
@@ -2179,7 +2174,6 @@ UK/FK/CK/IX = {uk|fk|ck|ix}_{prefixo}{abrev}_{sufixo}   ix_tbsss_tck_queue
 | Script x Parâmetro | `tbsss_script_param` | `sprm` | `sq_tbsss_script_param` | `tr_tbsss_sprm_bi` | `pk_tbsss_script_param` |
 | Agendamentos | `tbsss_schedules` | `sch` | `sq_tbsss_schedules` | `tr_tbsss_sch_bi` | `pk_tbsss_schedules` |
 | Tickets | `tbsss_tickets` | `tck` | `sq_tbsss_tickets` | `tr_tbsss_tck_bi` | `pk_tbsss_tickets` |
-| Ticket x Resposta | `tbsss_ticket_answer` | `tans` | `sq_tbsss_ticket_answer` | `tr_tbsss_tans_bi` | `pk_tbsss_ticket_answer` |
 | Agentes | `tbsss_agents` | `agt` | `sq_tbsss_agents` | `tr_tbsss_agt_bi` | `pk_tbsss_agents` |
 | Auditoria | `tbsss_audit` | `aud` | `sq_tbsss_audit` | `tr_tbsss_aud_bi` | `pk_tbsss_audit` |
 | Controle (CR-007) | `tbsss_control` | `ctl` | `sq_tbsss_control` | `tr_tbsss_ctl_bi` | `pk_tbsss_control` |
@@ -2187,7 +2181,7 @@ UK/FK/CK/IX = {uk|fk|ck|ix}_{prefixo}{abrev}_{sufixo}   ix_tbsss_tck_queue
 
 ---
 
-## 10. Modelo de Dados Completo (18 tabelas)
+## 10. Modelo de Dados Completo (17 tabelas)
 
 **Padrões globais:**
 
@@ -2227,7 +2221,7 @@ END;
   * **Alteração de negócio** (grava `updated_*`): edição de cadastro; desativar e reativar; matriz de permissões (grava no perfil); homologação e vínculo de parâmetros (gravam no script); desbloquear, redefinir senha e trocar a própria senha; editar, pausar e retomar agendamento; pausa e conclusão automáticas do desdobro (§7.5); toda transição de status do ticket e o pedido de cancelamento (§5.6, §8.3, §8.7 a §8.9, §8.12); registro e parada do agente (§8.11, §8.12).
   * **Rotina técnica** (não grava `updated_*`): heartbeat do ticket e do agente; registro do PID (§8.4); contadores e bloqueio automático do login e o rehash da senha (§4.2); avanço de `next_run_at`, `last_run_at` e `last_ticket_id` no desdobro.
   * **Vínculos:** `profile_feature`, `profile_env`, `profile_script` e `script_env` são gravados por **diferença** (só insere os novos e só apaga os removidos), e quem fica mantém o `created_*`. `script_param` é apagado e reinserido, porque a UK `(script_id, sort_order)` não permite trocar a ordem com `UPDATE`, mas cada parâmetro que continua leva o `created_*` anterior, e o `updated_*` dele só muda se `sort_order`, `required` ou `default_value_override` mudar.
-  * **Tickets e agendamentos:** `tickets.created_by` é o login do solicitante na criação manual e na reexecução, e `SYSTEM:<agent_id>` no desdobro; o `ticket_answer` recebe o mesmo `created_by` do ticket. `agendamentos.created_by` guarda o criador original; `user_id` continua sendo quem salvou por último (§7.6).
+  * **Tickets e agendamentos:** `tickets.created_by` é o login do solicitante na criação manual e na reexecução, e `SYSTEM:<agent_id>` no desdobro. `schedules.created_by` guarda o criador original; `user_id` continua sendo quem salvou por último (§7.6).
   * As quatro colunas **não** entram na `version` do formulário, no `esperado` do repositório nem no `detail` da auditoria. A trilha completa continua na auditoria (§4.4). As colunas guardam só a criação e a **última** alteração, mas não são purgadas.
   * **Na tela:** quadro **Registro** no formulário de edição de ambientes, perfis, usuários, parâmetros, scripts e agendamentos, e no detalhe do ticket (§5.7). Ele mostra "Criado em {data} por {ator}" e "Última alteração em {data} por {ator}" ou "Nunca alterado". `SYSTEM:<agent_id>` aparece como "Sistema (agente {agent_id})", `SYSTEM:init_db` como "Sistema (instalação)", `SYSTEM:purge` como "Sistema (limpeza)" e `SYSTEM:seed` como "Sistema (dados de demonstração)". As listas não mostram essas colunas.
   * **Quem vê o login (CR-007, D6):** o login do ator só aparece para quem tem `VIEW_AUDIT` ou é administrador. Para os demais, o ator aparece como "você" (quando é o próprio usuário), "Sistema (…)" (atores do sistema) ou "outra pessoa". As datas aparecem para todos. O mascaramento é feito no servidor (`ui_helpers.record_info(rec, ctx)`); o login de terceiros nunca vai para o HTML de quem não pode vê-lo.
@@ -2258,7 +2252,7 @@ END;
   * Se a versão divergir ou o `rowcount` for 0, o resultado é `RepoConflict`, sem alteração nem auditoria. A mensagem é a de conflito de edição do §2.4.2: "Outra pessoa mudou este registro enquanto você editava. Recarregue a página para ver a versão nova e faça a sua alteração de novo."
   * A linha de auditoria é gravada na mesma operação (transação) do `INSERT` ou `UPDATE`.
 * **Listagens com `total` limitado (CR-007, R-29):** o `COUNT` das listagens paginadas para em 10.001 (`ROWNUM <= 10001` no Oracle, o mesmo limite no FAKE). Acima de 10.000, a tela mostra "mais de 10.000 registros" e a paginação não oferece "Última". O repositório devolve `total_capped = True` nesse caso.
-* **LOBs (CR-007, R-29; Fases 3 e 4):** todo LOB (os CLOBs `tbsss_tickets.submitted_params` e `tbsss_schedules.params_json`; não há mais `BLOB` nem `CLOB` de log após as Fases 3 e 4) tem cláusula de armazenamento explícita (`SECUREFILE (CACHE)` ou `BASICFILE`, §11.1). Num banco AL32UTF8, o CLOB guarda AL16UTF16, cerca de 2 bytes por caractere: a fórmula de dimensionamento está no `DEPLOYMENT.md`.
+* **Zero colunas LOB (Fase 5):** após a migração de Upload (Fase 2), Saídas (Fase 3) e Logs (Fase 4) para disco compartilhado e a conversão de `tbsss_tickets.submitted_params` e `tbsss_schedules.params_json` para `VARCHAR2(4000 CHAR)`, o esquema Oracle não possui colunas LOB. O tamanho do JSON serializado é validado por `params_compiler.validate_json_size` para nunca ultrapassar `4.000` caracteres nem `4.000` bytes UTF-8.
 * **Edição de agendamento:** ao salvar uma alteração, `user_id` passa a ser o **editor**, que precisa ter `can_execute` vigente para o script e o ambiente da regra. A regra sempre roda sob os privilégios de quem a definiu por último, o que impede um usuário de reaproveitar privilégios de outro editando a regra dele. A alteração é auditada com o `user_id` anterior e o novo. Script e ambiente da regra não mudam na edição (§7.6).
 
 ### 1. `tbsss_environments`
@@ -2483,7 +2477,7 @@ END;
   * `run_time VARCHAR2(5 CHAR)`
   * `week_days VARCHAR2(20 CHAR)`
   * `month_day NUMBER(2)`
-  * `params_json CLOB` (objeto `{"code": "valor"}` com as respostas resolvidas; §7.6)
+  * `params_json VARCHAR2(4000 CHAR)` (objeto `{"code": "valor"}` com as respostas resolvidas; máximo 4.000 chars / 4.000 bytes UTF-8; §7.6)
   * `start_date DATE NOT NULL`
   * `end_date DATE`
   * `next_run_at DATE NOT NULL`
@@ -2535,7 +2529,7 @@ END;
   * `status_reason VARCHAR2(30 CHAR)`
   * `parent_ticket_id NUMBER(10)`
   * `schedule_id NUMBER(10)`
-  * `submitted_params CLOB NOT NULL`
+  * `submitted_params VARCHAR2(4000 CHAR) NOT NULL` (máximo 4.000 chars / 4.000 bytes UTF-8)
   * `return_code NUMBER(6)`
   * `scheduled_at DATE DEFAULT SYSDATE NOT NULL`
   * `started_at DATE`
@@ -2545,24 +2539,8 @@ END;
   * `created_by VARCHAR2(40 CHAR) NOT NULL` (CR-006)
   * `updated_at DATE` (CR-006)
   * `updated_by VARCHAR2(40 CHAR)` (CR-006)
-* **Armazenamento:** `LOB (submitted_params) STORE AS SECUREFILE (CACHE)`, que exige tablespace ASSM e `COMPATIBLE >= 11.1`. `init_db.py --lob-basicfile` aplica o fallback BASICFILE.
 
-### 14. `tbsss_ticket_answer`
-* PK `pk_tbsss_ticket_answer` · UK `uk_tbsss_tans_tck_prm (ticket_id, parameter_id)`
-* FK `fk_tbsss_tans_tck → tbsss_tickets(id) ON DELETE CASCADE` (coberta pela UK)
-* FK `fk_tbsss_tans_prm → tbsss_parameters(id)` · IX `ix_tbsss_tans_prm (parameter_id)`
-* CK: `ck_tbsss_tans_upd` (colunas de registro, CR-006)
-* **Colunas:**
-  * `id`
-  * `ticket_id NUMBER(10) NOT NULL`
-  * `parameter_id NUMBER(10) NOT NULL`
-  * `answer_value VARCHAR2(500 CHAR)`
-  * `created_at DATE DEFAULT SYSDATE NOT NULL`
-  * `created_by VARCHAR2(40 CHAR) NOT NULL` (CR-006)
-  * `updated_at DATE` (CR-006)
-  * `updated_by VARCHAR2(40 CHAR)` (CR-006)
-
-### 15. `tbsss_agents`
+### 14. `tbsss_agents`
 * PK `pk_tbsss_agents` · UK `uk_tbsss_agt_code (code)`
 * CK: `ck_tbsss_agt_stat (status IN ('ACTIVE','STOPPED'))`, `ck_tbsss_agt_upd` (colunas de registro, CR-006)
 * **Colunas:**
@@ -2583,7 +2561,7 @@ END;
   * `updated_at DATE` (CR-006)
   * `updated_by VARCHAR2(40 CHAR)` (CR-006)
 
-### 16. `tbsss_audit`
+### 15. `tbsss_audit`
 * PK `pk_tbsss_audit`
 * **Índices:**
   * `ix_tbsss_aud_crt (created_at)`
@@ -2602,7 +2580,7 @@ END;
 * A tabela não tem FKs intencionalmente: a trilha sobrevive a exclusões.
 * **Privilégios (CR-007, D1b):** web com `SELECT` e `INSERT`; agente só com `INSERT`. Nenhuma conta de aplicação tem `UPDATE` nem `DELETE` (a limpeza manual do §11.3 é feita pelo DBA ou pela conta dona do esquema).
 
-### 17. `tbsss_control` (CR-007, D4)
+### 16. `tbsss_control` (CR-007, D4)
 * PK `pk_tbsss_control`
 * **CK:**
   * `ck_tbsss_ctl_id (id = 1)`: a tabela tem uma única linha
@@ -2616,7 +2594,7 @@ END;
 * **Uso:** o `init_db.py` cria a linha e a atualiza a cada migração (§11.1); web e agente leem `schema_version` na subida e recusam versão diferente (§8.12); sem a concessão do purge desde o CR-030.
 * **Privilégios:** web e agente com `SELECT`.
 
-### 18. `tbsss_upload_dirs` (Fase 2)
+### 17. `tbsss_upload_dirs` (Fase 2)
 * PK `pk_tbsss_upload_dirs` · UK `uk_tbsss_upl_code (code)`
 * IX `ix_tbsss_upl_active (active, code)` (leitura rápida de diretórios ativos pelo Explorer e pelo agente)
 * CK: `ck_tbsss_upl_code (REGEXP_LIKE(code, '^[A-Z][A-Z0-9_]+$') AND LENGTH(code) <= 500)`, `ck_tbsss_upl_upl (allow_upload IN ('Y','N'))`, `ck_tbsss_upl_dnl (allow_download IN ('Y','N'))`, `ck_tbsss_upl_del (allow_delete IN ('Y','N'))`, `ck_tbsss_upl_act (active IN ('Y','N'))` e `ck_tbsss_upl_upd` (colunas de registro, CR-006)
@@ -2673,9 +2651,8 @@ END;
   * `--admin-login`, `--admin-name`: administrador inicial (abaixo, decisão 18 B);
   * `--grants-to web=<conta>,agent=<conta>`: o `init_db` só **imprime** os GRANTs por papel (abaixo), não os executa; o `generate_sql` os grava no `01_deploy` e no `03_grants`;
   * `--dry-run` imprime o DDL (com os `COMMENT ON`) sem conectar;
-  * `--lob-basicfile` aplica o fallback de LOB;
-  * `--generate-sql <pasta>`: chama o `generate_sql` com o owner, o prefixo, a pasta e, se informados, `--lob-basicfile`, `--grants-to`, `--admin-login` e `--admin-name` (não há `--admin-password-hash` aqui);
-  * `scripts/generate_sql.py`: `--name`/`--config` (opcionais), `--owner` (padrão `OPENRISOW`), `--prefix`, `--out-dir` (padrão `docs/sql`), `--stdout {deploy,rollback,validate,grants}` (imprime um script e não grava), `--lob-basicfile`, `--grants-to`, `--admin-login`, `--admin-name` e `--admin-password-hash`. Sai com código 2 em argumento ou config inválido;
+  * `--generate-sql <pasta>`: chama o `generate_sql` com o owner, o prefixo, a pasta e, se informados, `--grants-to`, `--admin-login` e `--admin-name` (não há `--admin-password-hash` aqui);
+  * `scripts/generate_sql.py`: `--name`/`--config` (opcionais), `--owner` (padrão `OPENRISOW`), `--prefix`, `--out-dir` (padrão `docs/sql`), `--stdout {deploy,rollback,validate,grants}` (imprime um script e não grava), `--grants-to`, `--admin-login`, `--admin-name` e `--admin-password-hash`. Sai com código 2 em argumento ou config inválido;
   * **Prefixo no `generate_sql`:** `--prefix` aceita só `tbsdev_` ou `tbsprd_`; outro valor sai com código 2, sem gravar. A precedência é `--prefix`, depois o prefixo do config, depois `sss_config.table_prefix()`, pela mesma regra do §9.1. O `make sql` usa `PREFIX := tbsdev_`;
   * os dois comandos geram scripts SQL puros e autocontidos (`01_deploy_sss_<owner>_<prefixo>.sql` com DDL/DML de seed/estatísticas, `02_rollback_sss_<owner>_<prefixo>.sql` para desinstalação total e `99_validate_deploy_<owner>_<prefixo>.sql`, só de leitura) para execução direta por DBAs via SQL*Plus em homologação/produção sem execução Python no servidor de banco;
   * **Nome dos arquivos (CR-024):** `<base>_<owner>_<prefixo>.sql`, com o owner em minúsculas e o prefixo sem o `_` final (ex.: owner `OPENRISOW` e prefixo `tbsprd_` geram `01_deploy_sss_openrisow_tbsprd.sql`, `02_rollback_sss_openrisow_tbsprd.sql`, `99_validate_deploy_openrisow_tbsprd.sql` e, com `--grants-to`, `03_grants_sss_openrisow_tbsprd.sql`). Esquemas diferentes ficam lado a lado na mesma pasta; gerar de novo para o mesmo owner e prefixo sobrescreve. O deploy cita o nome do rollback correspondente. Os arquivos versionados em `docs/sql/` são os do PROD (`openrisow`, `tbsprd_`) e os do DEV (`openrisow`, `tbsdev_`) desta máquina, lado a lado.
@@ -2712,8 +2689,8 @@ END;
 
   | Papel | Privilégios no esquema |
   |---|---|
-  | web | `SELECT, INSERT, UPDATE` nos cadastros, agendamentos e `tbsss_upload_dirs`; `DELETE` só nas associações (`profile_feature`, `profile_env`, `profile_script`, `script_env`, `script_param`); `SELECT, INSERT, UPDATE` em `tbsss_tickets`; `SELECT, INSERT` em `tbsss_ticket_answer` e `tbsss_audit`; `SELECT` em `tbsss_agents` e `tbsss_control`; `SELECT` nas sequences que usa (inclusive `sq_tbsss_upload_dirs`) |
-  | agente | `SELECT` nos cadastros, associações e `tbsss_upload_dirs` (RBAC, catálogo, compilação do snapshot e diretórios de Upload); `SELECT, UPDATE` em `tbsss_schedules`; `SELECT, INSERT, UPDATE` em `tbsss_tickets` e `tbsss_agents`; `SELECT, INSERT` em `tbsss_ticket_answer`; `INSERT` em `tbsss_audit`; `SELECT` em `tbsss_control`; `SELECT` nas sequences de tickets, respostas, agentes e auditoria |
+  | web | `SELECT, INSERT, UPDATE` nos cadastros, agendamentos e `tbsss_upload_dirs`; `DELETE` só nas associações (`profile_feature`, `profile_env`, `profile_script`, `script_env`, `script_param`); `SELECT, INSERT, UPDATE` em `tbsss_tickets`; `SELECT, INSERT` em `tbsss_audit`; `SELECT` em `tbsss_agents` e `tbsss_control`; `SELECT` nas sequences que usa (inclusive `sq_tbsss_upload_dirs`) |
+  | agente | `SELECT` nos cadastros, associações e `tbsss_upload_dirs` (RBAC, catálogo, compilação do snapshot e diretórios de Upload); `SELECT, UPDATE` em `tbsss_schedules`; `SELECT, INSERT, UPDATE` em `tbsss_tickets` e `tbsss_agents`; `INSERT` em `tbsss_audit`; `SELECT` em `tbsss_control`; `SELECT` nas sequences de tickets, agentes e auditoria |
 
   O papel agente lê `tbsss_users` inteira, inclusive `password_hash` (o Oracle 11g não tem `GRANT SELECT` por coluna). O risco é aceito no §14 (hash PBKDF2 com 200.000 iterações); restringir por view fica como melhoria (CR-008, R-30).
 
@@ -2728,9 +2705,9 @@ O SSS **não apaga nada sozinho no banco**: não há purge automático de ticket
 **Banco (o DBA, ou a conta do SSS quando ela é a dona do esquema).** Os exemplos são do PROD (`openrisow.tbsprd_*`). No DEV, troque `tbsprd_` por `tbsdev_`; troque `openrisow` se o owner for outro. Rode fora do horário de pico; cada bloco apaga em lotes de 1.000, com `COMMIT` por lote:
 
 ```sql
--- 1. Tickets terminais com mais de 180 dias. As respostas (tbsprd_ticket_answer) saem em
---    cascata; os logs de execução em disco seguem [storage] log_retention_days (730 dias);
---    o parent_ticket_id dos que ficam vira NULL pela FK (fk_tbsprd_tck_parent, SET NULL).
+-- 1. Tickets terminais com mais de 180 dias. Os logs de execução em disco seguem
+--    [storage] log_retention_days (730 dias); o parent_ticket_id dos que ficam vira NULL
+--    pela FK (fk_tbsprd_tck_parent, SET NULL).
 BEGIN
   LOOP
     DELETE FROM openrisow.tbsprd_tickets
@@ -2828,8 +2805,8 @@ allowed_origins = http://sss.empresa.local:8000   ; a URL que o usuário digita 
 name = agente0001                 ; também o agent_id, único em toda a instalação
 
 [agent]
-environments = PRODUCAO,HOMOLOGACAO
-max_parallel_jobs = 4
+environments = GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7
+max_parallel_jobs = 8
 ```
 
 Toda chave é validada por tipo e faixa na inicialização (`sss_config.py`). Chave desconhecida, obrigatória ausente ou fora da faixa interrompe a subida com a chave e o motivo no log. Uma seção sem chave obrigatória (`[logging]`) pode faltar inteira; a seção `[secrets]` antiga só gera aviso (CR-032, D14).
@@ -2970,7 +2947,7 @@ O `sss-scheduler.sh` aceita só a linha do daemon: o nome do processo, `--config
   * Cartões por agente com a idade do heartbeat ("há N s" até 2 min; depois "há N min", "há N h" e "há N dias"; "sem heartbeat" quando não há), lista expansível dos tickets `RUNNING` (com link para o detalhe), legenda dos estados e atualização automática a cada 15 s (fragmento `.load`, que preserva as listas abertas).
   * Cada cartão mostra também a plataforma do agente. Desde o CR-026 não há lista de interpretadores por agente: todo agente atende qualquer interpretador.
 * **Quadros de atenção na tela de agentes (CR-007, R-18):**
-  * **Fila sem atendente:** tickets `PENDING` vencidos cujo ambiente não é atendido por nenhum agente com saúde `OK` ou `DELAYED` (`tbsss_agents.environments`; CR-026: o interpretador não conta mais). Mostra o ambiente, o interpretador do cadastro, a quantidade e o mais antigo (o menor início da espera, `GREATEST(scheduled_at, created_at)`; CR-013). A consulta lê só `ix_tbsss_tck_queue` e agrupa por script antes do join com o catálogo. O interpretador mostrado é o do cadastro (`tbsss_scripts.interpreter`, por join), só para agrupar a exibição (CR-026: a seleção de candidatos não o usa, §8.2); `submitted_params` (CLOB) nunca é lido. A consulta usa as expressões de `ix_tbsss_tck_queue` (`PENDING` vencidos) e agrupa por `t.environment, s.interpreter`; o ambiente é comparado em Python com os agentes saudáveis.
+  * **Fila sem atendente:** tickets `PENDING` vencidos cujo ambiente não é atendido por nenhum agente com saúde `OK` ou `DELAYED` (`tbsss_agents.environments`; CR-026: o interpretador não conta mais). Mostra o ambiente, o interpretador do cadastro, a quantidade e o mais antigo (o menor início da espera, `GREATEST(scheduled_at, created_at)`; CR-013). A consulta lê só `ix_tbsss_tck_queue` e agrupa por script antes do join com o catálogo. O interpretador mostrado é o do cadastro (`tbsss_scripts.interpreter`, por join), só para agrupar a exibição (CR-026: a seleção de candidatos não o usa, §8.2); `submitted_params` nunca é lido. A consulta usa as expressões de `ix_tbsss_tck_queue` (`PENDING` vencidos) e agrupa por `t.environment, s.interpreter`; o ambiente é comparado em Python com os agentes saudáveis.
   * **Rodando sem PID:** tickets `RUNNING` com `process_id` nulo há mais de 2 minutos (o agente reservou e não iniciou). A consulta usa a expressão de `ix_tbsss_tck_run` e devolve só `id`, `script_id`, `environment`, `agent_id` e `started_at`, sem LOB (CR-008, R-15).
   * **Configuração divergente:** agentes ativos com `critical_config` diferente entre si ou dos valores do nó web (§8.12).
   * Os quadros só aparecem quando há algo a mostrar e ficam no topo da tela.

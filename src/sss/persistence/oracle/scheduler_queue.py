@@ -73,10 +73,6 @@ class _Transaction(object):
             raise value
 
 
-def _read_lob(value):
-    return value.read() if hasattr(value, "read") else value
-
-
 class RepoSchedulerQueue(object):
 
     def __init__(self, owner, prefix):
@@ -235,7 +231,7 @@ class RepoSchedulerQueue(object):
     # -------------------------------------------------------------------------
 
     def get_ticket(self, conn, ticket_id):
-        """Ticket pela PK, com o snapshot (CLOB lido), ou None."""
+        """Ticket pela PK, com o snapshot, ou None."""
         cur = conn.cursor()
         try:
             cur.execute("SELECT id, script_id, environment, requested_by, status, priority, cancel_requested, "
@@ -252,7 +248,6 @@ class RepoSchedulerQueue(object):
                      "parent_ticket_id", "schedule_id",
                      "scheduled_at", "started_at", "created_at", "submitted_params")
             data = dict(zip(names, r))
-            data["submitted_params"] = _read_lob(data["submitted_params"])
             for key in ("status", "cancel_requested"):
                 data[key] = (data[key] or "").strip()
             return data

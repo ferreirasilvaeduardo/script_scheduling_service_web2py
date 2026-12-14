@@ -236,7 +236,7 @@ EOF
         umask 077
         {
             printf '[oracle]\npassword = CHANGE_ME\n\n[web]\ncookie_key = %s\n' "${COOKIE_KEY}"
-            for e in ${SSS_AMBIENTES}; do
+            for e in $(printf '%s\n' ${SSS_AMBIENTES} | tr ',' ' '); do
                 printf '\n[environment:%s]\nuser = CHANGE_ME\npassword = CHANGE_ME\n' "${e}"
             done
         } > "${R}/instance/secrets.cfg"
@@ -254,8 +254,8 @@ allowed_origins = http://127.0.0.1:${PORT}
 EOF
     chmod 0640 "${R}/instance/${SSS_WEB}/config.ini"
 
-    # instance/<agente>/config.ini (0640)
-    for a in ${SSS_AGENTES}; do
+    # instance/<agente>/config.ini (0640; padrao Fase 5: 1 agente multi-ambiente)
+    for a in ${SSS_AGENTES:-agente0001:GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7}; do
         name="${a%%:*}"
         env_name="${a#*:}"
         mkdir -p -m 0750 "${R}/instance/${name}"
@@ -265,7 +265,7 @@ name = ${name}
 
 [agent]
 environments = ${env_name}
-max_parallel_jobs = ${SSS_MAX_PARALLEL:-40}
+max_parallel_jobs = ${SSS_MAX_PARALLEL:-8}
 env_passthrough = ORACLE_HOME,TNS_ADMIN,NLS_LANG,LD_LIBRARY_PATH,PYTHONPATH
 EOF
         chmod 0640 "${R}/instance/${name}/config.ini"

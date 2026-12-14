@@ -547,8 +547,8 @@ class TestDbConnApiAmpliadaMocks(unittest.TestCase):
 
         with mock.patch.object(db_conn, "_DRIVER_SELECTION", selection_thin):
             with mock.patch.object(db_conn, "_DRIVER_INITIALIZED", mock_oracledb):
-                db_conn.set_input_types(mock_cur, dt=db_conn.TIPO_DATE, clob=db_conn.TIPO_CLOB)
-                mock_cur.setinputsizes.assert_called_with(dt="ORACLEDB_DATE_TYPE", clob=mock_oracledb.DB_TYPE_CLOB)
+                db_conn.set_input_types(mock_cur, dt=db_conn.TIPO_DATE, num=db_conn.TIPO_NUMBER)
+                mock_cur.setinputsizes.assert_called_with(dt="ORACLEDB_DATE_TYPE", num=mock_oracledb.DB_TYPE_NUMBER)
 
         # Simulando cx_Oracle
         mock_cur.reset_mock()
@@ -560,14 +560,6 @@ class TestDbConnApiAmpliadaMocks(unittest.TestCase):
             with mock.patch.object(db_conn, "_DRIVER_INITIALIZED", mock_cx):
                 db_conn.set_input_types(mock_cur, dt=db_conn.TIPO_DATE)
                 mock_cur.setinputsizes.assert_called_with(dt="CX_DATETIME_TYPE")
-
-    def test_tipo_blob_por_driver(self):
-        """TIPO_BLOB (CR-012): DB_TYPE_BLOB no python-oracledb e BLOB no cx_Oracle."""
-        drv = mock.MagicMock(__name__="oracledb")
-        self.assertIs(db_conn.get_driver_type(db_conn.TIPO_BLOB, driver=drv, candidate="thin"), drv.DB_TYPE_BLOB)
-        cx = mock.MagicMock(__name__="cx_Oracle")
-        self.assertIs(db_conn.get_driver_type(db_conn.TIPO_BLOB, driver=cx, candidate="cx_oracle"), cx.BLOB)
-        self.assertIn(db_conn.TIPO_BLOB, db_conn.TIPOS_NEUTROS)
 
     def test_tipo_varchar_variavel_saida_e_valor_saida(self):
         """output_variable e output_value operam com OUT binds nos drivers sem expor cursor.var."""

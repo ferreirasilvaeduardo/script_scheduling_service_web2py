@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """Implementacao Oracle 11gR2 do repositorio de tickets (F7.3, agregado TICKETS; AGENTS §4).
 
-tbsss_tickets e tbsss_ticket_answer com a mesma semantica do repo_fake/tickets.py (README §2.5):
+tbsss_tickets com a mesma semantica do repo_fake/tickets.py (README §2.5):
 - SQL estatico com binds; os modelos ficam nas constantes abaixo e recebem, uma vez por instancia,
   somente identificadores qualificados por sql_ident (owner e prefixo validados);
-- listagens e leituras do CR-004 nunca selecionam CLOB; obter traz submitted_params (Fase 4:
-  o log de execucao fica 100% em disco compartilhado, sem CLOB de log);
+- listagens e leituras do CR-004 nunca selecionam submitted_params; get traz submitted_params (Fase 4:
+  o log de execucao fica 100% em disco compartilhado, sem log no banco);
 - cancelamento com os dois UPDATEs literais do README §5.6 e o residuo PENDING com cancel_requested
   = 'Y' (CR-008, R-02), travando so a linha do proprio ticket (nao altera a ordem de locks do §8.3);
 - binds de DATE declarados como TIPO_DATE (README §7.5) e "agora" pelo SYSDATE do banco.
@@ -19,7 +19,7 @@ _LIMIT_TOTAL = 10001
 _BATCH_IN = 500
 _STATUS = ("PENDING", "RUNNING", "SUCCESS", "FAILED", "CANCELLED")
 
-# Colunas sem CLOB (listagens); obter acrescenta submitted_params.
+# Colunas leves (listagens); get acrescenta submitted_params.
 _COLS_TCK = ("id", "script_id", "environment", "requested_by", "source_ip", "agent_id", "process_id",
              "process_start", "script_path", "interpreter_path", "interpreter_used", "status", "priority",
              "cancel_requested",
@@ -27,8 +27,6 @@ _COLS_TCK = ("id", "script_id", "environment", "requested_by", "source_ip", "age
              "parent_ticket_id", "schedule_id", "return_code",
              "scheduled_at", "started_at", "heartbeat_at", "finished_at",
              "created_at", "created_by", "updated_at", "updated_by")
-_COLS_ANS = ("id", "ticket_id", "parameter_id", "answer_value",
-              "created_at", "created_by", "updated_at", "updated_by")
 _COLS_LAST = ("id", "script_id", "status", "status_reason", "created_at", "finished_at")
 _COLS_HIST = ("id", "status", "status_reason", "created_at", "started_at", "finished_at")
 _DATES_TCK = ("scheduled_at", "started_at", "heartbeat_at", "finished_at")
@@ -62,13 +60,9 @@ _SQL_HISTORY = (
     "WHERE t.script_id = :script_id AND t.created_at >= :since{scope} "
     "ORDER BY t.created_at DESC, t.id DESC"
 )
-_SQL_ANSWERS = (
-    "SELECT " + _column_list(_COLS_ANS) + " FROM {tans} WHERE ticket_id = :ticket_id ORDER BY id"
-)
 _SQL_SCR_EXISTS = "SELECT id FROM {scr} WHERE id = :id"
 _SQL_ENV_EXISTS = "SELECT id FROM {env} WHERE name = :name"
 _SQL_USR_EXISTS = "SELECT id FROM {usr} WHERE login = :login"
-_SQL_PRM_EXISTS = "SELECT id FROM {prm} WHERE id = :id"
 _SQL_TCK_EXISTS = "SELECT id FROM {tck} WHERE id = :id"
 _SQL_INSERT = (
     "INSERT INTO {tck} (id, script_id, environment, requested_by, source_ip, agent_id, process_id, "
@@ -83,10 +77,6 @@ _SQL_INSERT = (
     ":schedule_id, :submitted_params, :return_code, "
     "NVL(:scheduled_at, SYSDATE), :started_at, :heartbeat_at, :finished_at, SYSDATE, :actor, NULL, NULL)"
 )
-_SQL_INSERT_ANS = (
-    "INSERT INTO {tans} (id, ticket_id, parameter_id, answer_value, created_at, created_by, "
-    "updated_at, updated_by) VALUES (:id, :ticket_id, :parameter_id, :answer_value, SYSDATE, :actor, NULL, NULL)"
-)
 # README §5.6, literais (no do web, uma transacao).
 _SQL_CANCEL_SIGNAL = (
     "UPDATE {tck} SET cancel_requested = 'Y', updated_at = SYSDATE, updated_by = :actor "
@@ -100,15 +90,6 @@ _SQL_CANCEL_PENDING = (
 _SQL_CANCEL_READ = "SELECT status, cancel_requested FROM {tck} WHERE id = :id FOR UPDATE WAIT 5"
 
 
-def _read_lob(value):
-    """CLOB lido pelo driver (locator) ou ja como texto."""
-    if value is None:
-        return None
-    if hasattr(value, "read"):
-        return value.read()
-    return value
-
-
 class RepoTicketsOracle(BaseRepoOracle, RepoTickets):
     """Repositorio de tickets com SQL Oracle 11gR2."""
 
@@ -116,11 +97,9 @@ class RepoTicketsOracle(BaseRepoOracle, RepoTickets):
         super(RepoTicketsOracle, self).__init__(cfg=cfg, secrets=secrets)
         self._idents = {
             "tck": self.qualify_table("tickets"),
-            "tans": self.qualify_table("ticket_answer"),
             "scr": self.qualify_table("scripts"),
             "env": self.qualify_table("environments"),
             "usr": self.qualify_table("users"),
-            "prm": self.qualify_table("parameters"),
         }
         self._sql = {}
         for name, template in globals().items():
@@ -130,7 +109,6 @@ class RepoTicketsOracle(BaseRepoOracle, RepoTickets):
         self._tbl_aud = self.qualify_table("audit")
         self._seq_aud = self.qualify_sequence("audit")
         self._seq_tck = self.qualify_sequence("tickets")
-        self._seq_tans = self.qualify_sequence("ticket_answer")
 
     # -------------------------------------------------------------------------
     # Utilitarios
@@ -198,13 +176,13 @@ class RepoTicketsOracle(BaseRepoOracle, RepoTickets):
                 if not row:
                     raise repo_errors.RepoNotFound("Ticket ID %s nao encontrado" % id)
                 reg = self.tuple_to_dict(_COLS_TCK, row[:len(_COLS_TCK)])
-                reg["submitted_params"] = _read_lob(row[len(_COLS_TCK)])
+                reg["submitted_params"] = row[len(_COLS_TCK)]
                 return reg
             finally:
                 cur.close()
 
     def list(self, filters=None, page=1, size=20, environment_scope=None, conn=None):
-        """Lista tickets por created_at DESC, id DESC, sem CLOB, com total limitado a 10.001."""
+        """Lista tickets por created_at DESC, id DESC, sem submitted_params, com total limitado a 10.001."""
         filters = filters or {}
         clauses, binds, dates = [], {}, {}
         clauses.extend(self._escopo("", environment_scope, None, binds))
@@ -326,22 +304,12 @@ class RepoTicketsOracle(BaseRepoOracle, RepoTickets):
         rows.reverse()
         return rows
 
-    def answers(self, ticket_id, conn=None):
-        """Respostas resolvidas do ticket, por id."""
-        with self.read_context(conn=conn) as c:
-            cur = c.cursor()
-            try:
-                cur.execute(self._sql["ANSWERS"], {"ticket_id": int(ticket_id)})
-                return [self.tuple_to_dict(_COLS_ANS, r) for r in cur.fetchall()]
-            finally:
-                cur.close()
-
     # -------------------------------------------------------------------------
     # Gravacoes
     # -------------------------------------------------------------------------
 
-    def create(self, ticket, answers, actor=None, conn=None):
-        """Ticket, respostas e auditoria numa transacao, sem gravacao parcial; retorna o ID criado."""
+    def create(self, ticket, actor=None, conn=None):
+        """Ticket e auditoria numa transacao, sem gravacao parcial; retorna o ID criado."""
         script_id = int(ticket.get("script_id", 0))
         environment = ticket.get("environment")
         requester = ticket.get("requested_by")
@@ -363,21 +331,12 @@ class RepoTicketsOracle(BaseRepoOracle, RepoTickets):
         sch_id = ticket.get("schedule_id")
 
         with self.write_transaction(conn=conn) as c:
-            # FKs e UK conferidas antes de gravar qualquer linha, na ordem do FAKE (README §2.5).
+            # FKs conferidas antes de gravar qualquer linha, na ordem do FAKE (README §2.5).
             if parent_id is not None:
                 self._fk(self._existe(c, self._sql["TCK_EXISTS"], {"id": int(parent_id)}), "parent")
             self._fk(self._existe(c, self._sql["SCR_EXISTS"], {"id": script_id}), "scr")
             self._fk(self._existe(c, self._sql["ENV_EXISTS"], {"name": environment}), "env")
             self._fk(self._existe(c, self._sql["USR_EXISTS"], {"login": requester}), "usr")
-            seen = set()
-            for resp in (answers or []):
-                pid = int(resp["parameter_id"])
-                self._fk(self._existe(c, self._sql["PRM_EXISTS"], {"id": pid}), "prm", entity="ticket_answer")
-                if pid in seen:
-                    raise repo_errors.RepoViolation(
-                        "resposta repetida para o parametro %s" % pid,
-                        constraint=self.constraint_name("uk", "ticket_answer", "tck_prm"))
-                seen.add(pid)
 
             tid = db_conn.next_id(c, self._seq_tck)
             binds = {
@@ -396,7 +355,6 @@ class RepoTicketsOracle(BaseRepoOracle, RepoTickets):
             for field in _DATES_TCK:
                 binds[field] = ticket.get(field)
             kinds = dict((field, db_conn.TIPO_DATE) for field in _DATES_TCK)
-            kinds["submitted_params"] = db_conn.TIPO_CLOB
             cur = c.cursor()
             try:
                 db_conn.set_input_types(cur, **kinds)
@@ -404,18 +362,6 @@ class RepoTicketsOracle(BaseRepoOracle, RepoTickets):
                 cur.execute(self._sql["INSERT"], binds)
             finally:
                 cur.close()
-
-            batch = []
-            for resp in (answers or []):
-                batch.append({"id": db_conn.next_id(c, self._seq_tans), "ticket_id": tid,
-                             "parameter_id": int(resp["parameter_id"]),
-                             "answer_value": resp.get("answer_value"), "actor": actor_clean})
-            if batch:
-                cur = c.cursor()
-                try:
-                    cur.executemany(self._sql["INSERT_ANS"], batch)
-                finally:
-                    cur.close()
 
             if parent_id is None:
                 action, detail = "TICKET_CREATE", "Ticket criado para script %s em %s" % (script_id, environment)

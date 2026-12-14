@@ -1,7 +1,7 @@
 # Manual de Casos de Teste Manuais — Roteiro Passo a Passo de Homologação em DEV
 
 **Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev+2612141015` (Fases 1, 2 e 3)
-**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (18 tabelas · 13 funcionalidades RBAC)
+**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (17 tabelas · zero LOBs · 13 funcionalidades RBAC)
 **URL Base no Navegador (Google Chrome via túnel):** `http://127.0.0.1:18000/script_scheduling_service/`
 **Referência Oficial de Evidências:** `docs/homologation/SSS_Homologation_Evidence_2026-12-14.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-14.md` (**36 casos · 406/406 verificações OK · 114 figuras**)
 
@@ -18,7 +18,7 @@
 3. Abra o **Google Chrome** em `http://127.0.0.1:18000/` e confirme que o topo exibe a **faixa amarela** `AMBIENTE DEV — DADOS E EXECUÇÕES NÃO PRODUTIVOS` e o rodapé mostra `Ambiente DEV`.
 
 ### 2. Pré-condições do Ambiente DEV (3067)
-* **Processos no ar:** `web0001` e os 5 agentes (`agente0001` = `GFPREPROD`, `agente0002` = `CLONE2`, `agente0003` = `CLONE1`, `agente0004` = `CLONE6`, `agente0005` = `CLONE7`) todos com status `OK` no painel **Agentes** e em `scripts/health.py --name agente0001` (`SSS OK - 0 problemas | healthy_agents=5`).
+* **Processos no ar:** `web0001` e o agente multi-ambiente `agente0001` (`GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7`, `max_parallel_jobs = 8`) — ou os 5 agentes em instalações multi-nó legadas — todos com status `OK` no painel **Agentes** e em `scripts/health.py --name agente0001` (`SSS OK - 0 problemas | healthy_agents=1` no agente único).
 * **Scripts em disco (`<RAIZ>/scripts_ambiente/`):** pasta `utilitarios/` (14 utilitários do seed, permissões `0444`/`0555`) e pasta `diagnostico/` (`gerar_saida.sh`, `pasta_trabalho.sh`, `nao_existe.sh`, `interp_py36.py`, `interp_info.py`, `interp_sem_shebang.sh`, `interp_env.py`, `interp_shebang_ausente.py`, `upload_dirs.sh`).
 * **Massa de arquivos em disco (`var/shared/homolog_massa/`):**
   * `clientes_20261022.txt` (5.000 linhas)
@@ -236,7 +236,7 @@ Criar pela interface web 5 tickets reais de perfis e ambientes distintos (inclui
    * Clique em **Sair**.
 3. **Criar ticket `ok_prod` do `op.prod`:** entre como `op.prod`, abra **Rodar um script** → `gerar_hash_arquivo` → ambiente `CLONE2` → **Arquivo ou Pasta de Origem:** `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/shared/homolog/extrato_20261022.csv` → **Algoritmo de Hash:** `sha256` → **Criar ticket** → confirmar no modal. Anote o `#<id>` (`ok_prod`) e clique em **Sair**.
 4. **Criar ticket `ok_admin` do `admin`:** entre como `admin`, abra **Rodar um script** → `gerar_hash_arquivo` → ambiente `CLONE2` → mesmos parâmetros acima → **Criar ticket** → confirmar no modal. Anote o `#<id>` (`ok_admin`).
-5. **Aguardar conclusão:** abra **OPERAÇÃO** → **Tickets** e aguarde os 5 tickets terminarem nos respectivos agentes (`agente0001`, `agente0004`, `agente0002`).
+5. **Aguardar conclusão:** abra **OPERAÇÃO** → **Tickets** e aguarde os 5 tickets terminarem no agente executor (`agente0001`, que atende todos os ambientes).
 
 ### 5. Resultado Esperado (Critérios de Aceite)
 * Os 14 utilitários aparecem nos cartões de `Rodar um script`.
@@ -326,7 +326,7 @@ Validar o fluxo completo em 3 etapas de criação de ticket (script → ambiente
 * Passo 3: os 5 ambientes exibem o selo vermelho **`Produção`**.
 * Passo 4: lista de **Prioridade** do `op.prod` oferece apenas `2, 3, 4` (a prioridade `1` é exclusiva de administradores); texto de ajuda menciona o envelhecimento automático da fila.
 * Passo 5: modal exibe resumo, comando com caminho relativo `utilitarios/gerar_hash_arquivo.py`, alerta vermelho **`Ambiente de produção`** e botão vermelho.
-* Passo 6: exibe mensagem literal **`Ticket #<N> criado com sucesso.`**, abre o detalhe com *O que aconteceu*, *O que fazer agora*, barra de etapas e caminho do script, e conclui com **`Deu certo`** no `agente0002`.
+* Passo 6: exibe mensagem literal **`Ticket #<N> criado com sucesso.`**, abre o detalhe com *O que aconteceu*, *O que fazer agora*, barra de etapas e caminho do script, e conclui com **`Deu certo`** no `agente0001`.
 * Passo 7: exibe o aviso **`Carregamos as respostas da sua última execução. Confira antes de criar; valores sigilosos precisam ser digitados de novo.`** com o caminho `extrato_20261022.csv` preenchido; ao fechar a modal sem confirmar, **nenhum ticket é criado** e a página permanece no formulário de disparo.
 
 ### 6. Ações de Limpeza / Rollback
@@ -400,7 +400,7 @@ Validar a fila de tickets (`/tickets/index`), coluna `Situação` com nomes simp
 `CT-07 — Detalhe do ticket e visualizador de log`
 
 ### 2. Objetivo
-Validar a tela de detalhe de ticket em execução e encerrado com erro, o resumo com `Último sinal do servidor`, a leitura incremental e o download em streaming do arquivo `.log` diretamente do disco compartilhado (`[storage] log_base_dir`, sem CLOB no banco, com mascaramento em tempo real), a proteção contra XSS na exibição do log (marcação HTML escapada como texto puro) e o marcador final `Log completo.` em tickets encerrados.
+Validar a tela de detalhe de ticket em execução e encerrado com erro, o resumo com `Último sinal do servidor`, a leitura incremental e o download em streaming do arquivo `.log` diretamente do disco compartilhado (`[storage] log_base_dir`, sem gravação no banco e com mascaramento em tempo real), a proteção contra XSS na exibição do log (marcação HTML escapada como texto puro) e o marcador final `Log completo.` em tickets encerrados.
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/tickets/detail/<id>`
@@ -968,7 +968,7 @@ Validar a tela **ADMINISTRAÇÃO** → **Auditoria** (`/audit/index`) separada d
 `CT-20 — Painel de agentes`
 
 ### 2. Objetivo
-Validar a tela dedicada **OPERAÇÃO** → **Agentes** (`/audit/agents`), exibindo os 5 agentes reais do servidor 3067 (`agente0001` a `agente0005`), saúde (`OK`), último heartbeat, ambientes atendidos, pasta base de scripts, legenda de limiares e atualização automática ao vivo.
+Validar a tela dedicada **OPERAÇÃO** → **Agentes** (`/audit/agents`), exibindo o(s) agente(s) real(is) do servidor 3067 (`agente0001` atendendo todos os 5 ambientes), saúde (`OK`), último heartbeat, ambientes atendidos, pasta base de scripts, legenda de limiares e atualização automática ao vivo.
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/audit/agents`
@@ -977,11 +977,11 @@ Validar a tela dedicada **OPERAÇÃO** → **Agentes** (`/audit/agents`), exibin
 ### 4. Procedimento Passo a Passo (Ações na Tela)
 1. Clique em **OPERAÇÃO** → **Agentes**.
 2. Confira se o item **Agentes** aparece destacado como ativo no menu e o título da página é `Agentes`.
-3. Inspecione as 5 linhas (`agente0001` = `GFPREPROD`, `agente0002` = `CLONE2`, `agente0003` = `CLONE1`, `agente0004` = `CLONE6`, `agente0005` = `CLONE7`), verificando saúde `OK`, hostname `brtlvlty3067sl`, versão `1.0.0-dev+2612141015`, heartbeat e pasta base `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/scripts_ambiente`.
+3. Inspecione a linha do `agente0001` (`GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7`), verificando saúde `OK`, hostname `brtlvlty3067sl`, versão `1.0.0-dev+...`, heartbeat e pasta base `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/scripts_ambiente`.
 4. Leia a legenda de saúde/limiares e aguarde ~10 segundos na página sem recarregar, observando o texto de atualização automática.
 
 ### 5. Resultado Esperado (Critérios de Aceite)
-* Todos os 5 agentes aparecem saudáveis (`OK`), cada um com seu ambiente, heartbeat recente e pasta base correta.
+* O agente aparece saudável (`OK`), com os 5 ambientes atendidos, heartbeat recente e pasta base correta.
 * Legenda de estados (`OK`, `Atrasado`, `Em risco`, `Offline`) e limiares visível.
 * Texto **`Atualizado às HH:MM:SS`** atualiza sozinho sem recarregar a página.
 
@@ -1076,12 +1076,12 @@ Validar a adaptação automática ao tema escuro (`prefers-color-scheme: dark`),
 `CT-23 — Quadro Registro: quem criou e quem alterou`
 
 ### 2. Objetivo
-Validar as colunas de registro (`CR-006`) exibidas no quadro **Registro** nas telas de edição e detalhe: item criado na instalação (`Sistema (instalação)` / `Nunca alterado`), item alterado pela tela (`admin`), ticket finalizado pelo agente (`op.prod` → `Sistema (agente agente0002)`) e ausência do quadro em formulários de inclusão.
+Validar as colunas de registro (`CR-006`) exibidas no quadro **Registro** nas telas de edição e detalhe: item criado na instalação (`Sistema (instalação)` / `Nunca alterado`), item alterado pela tela (`admin`), ticket finalizado pelo agente (`op.prod` → `Sistema (agente agente0001)`) e ausência do quadro em formulários de inclusão.
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
 * **Usuário logado:** `admin` (`<SENHA_NOVA_ADMIN>`).
-* **Massa prévia:** Perfil `CONSULTA` (nunca alterado), ambiente `HOMOLOG_<AAAAMMDD>_<HHMM>` (alterado no `CT-11`) e ticket `ok_prod` (criado por `op.prod` e finalizado por `agente0002`).
+* **Massa prévia:** Perfil `CONSULTA` (nunca alterado), ambiente `HOMOLOG_<AAAAMMDD>_<HHMM>` (alterado no `CT-11`) e ticket `ok_prod` (criado por `op.prod` e finalizado por `agente0001`).
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
 1. **Item nunca alterado (seed):** abra **ADMINISTRAÇÃO** → **Gestão de Perfis** → **Editar** em `CONSULTA` e leia o quadro **Registro**.
@@ -1092,7 +1092,7 @@ Validar as colunas de registro (`CR-006`) exibidas no quadro **Registro** nas te
 ### 5. Resultado Esperado (Critérios de Aceite)
 * Perfil `CONSULTA`: `Criado em <data> por Sistema (instalação)` e `Última alteração: Nunca alterado`.
 * Ambiente `HOMOLOG_<AAAAMMDD>_<HHMM>`: `Criado em <data> por admin` e `Última alteração <data> por admin`.
-* Ticket `ok_prod`: `Criado em <data> por op.prod` e `Última alteração <data> por Sistema (agente agente0002)`.
+* Ticket `ok_prod`: `Criado em <data> por op.prod` e `Última alteração <data> por Sistema (agente agente0001)`.
 * Tela de inclusão (`Novo ambiente`) **não** exibe o quadro **Registro**.
 
 ### 6. Ações de Limpeza / Rollback
@@ -1459,7 +1459,7 @@ Confirmar a exibição da pasta base (`scripts_ambiente`) no painel **Agentes**,
 * **Usuário logado:** `admin` (`<SENHA_NOVA_ADMIN>`).
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
-1. Abra **OPERAÇÃO** → **Agentes** e confirme a coluna **Pasta base dos scripts** preenchida (`/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/scripts_ambiente`) nos 5 agentes.
+1. Abra **OPERAÇÃO** → **Agentes** e confirme a coluna **Pasta base dos scripts** preenchida (`/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/scripts_ambiente`) no `agente0001`.
 2. Abra o detalhe do ticket criado no **`CT-05`** e confira na seção **Comando executado** os campos **Arquivo do script** (`utilitarios/gerar_hash_arquivo.py (relativo à pasta base do agente)`) e **Caminho executado** (caminho completo real dentro de `scripts_ambiente/`).
 3. **Testar caminho relativo ausente:**
    * Cadastre o script `diag_nao_existe` (**Interpretador:** `bash`, **Arquivo do script:** `diagnostico/nao_existe_mesmo_xyz.sh`, **Montagem:** `POSITIONAL`), homologue em **`GFPREPROD`** e dispare 1 ticket.

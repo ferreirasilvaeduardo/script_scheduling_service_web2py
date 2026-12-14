@@ -7,7 +7,7 @@ owner e prefixo da configuracao e identificadores por sql_ident. **Nenhuma opera
 todas recebem a conexao da transacao da regra, e o COMMIT unico e do passo 8 (quem chama). Toda data vai
 como TIPO_DATE e sem microssegundos; a old_date e usada exatamente como lida do banco.
 
-Colunas de registro (CR-006): o ticket e o ticket_answer do desdobro nascem com created_by = 'SYSTEM:<agent_id>';
+Colunas de registro (CR-006): o ticket do desdobro nasce com created_by = 'SYSTEM:<agent_id>';
 a reserva e o avanco sem ticket sao rotina tecnica (sem updated_*); pausa e conclusao gravam updated_*.
 """
 import datetime
@@ -44,10 +44,6 @@ def without_microseconds(value):
     return value.replace(microsecond=0) if value is not None and hasattr(value, "replace") else value
 
 
-def _read_lob(value):
-    return value.read() if hasattr(value, "read") else value
-
-
 def _clean(key_name, value):
     return value.strip() if key_name in _CHAR1 and isinstance(value, str) else value
 
@@ -58,10 +54,10 @@ class RepoSchedulerSchedules(object):
     def __init__(self, owner, prefix):
         t = lambda name: sql_ident.table(owner, prefix, name)  # noqa: E731
         s = lambda name: sql_ident.sequence(owner, prefix, name)  # noqa: E731
-        self._sch, self._tck, self._tans, self._aud = t("schedules"), t("tickets"), t("ticket_answer"), t("audit")
+        self._sch, self._tck, self._aud = t("schedules"), t("tickets"), t("audit")
         self._scr, self._env, self._usr, self._senv = t("scripts"), t("environments"), t("users"), t("script_env")
         self._sprm, self._prm = t("script_param"), t("parameters")
-        self._seq_tck, self._seq_tans, self._seq_aud = s("tickets"), s("ticket_answer"), s("audit")
+        self._seq_tck, self._seq_aud = s("tickets"), s("audit")
         self._occ = "ix_%stck_occur" % prefix
 
     @classmethod
@@ -132,7 +128,6 @@ class RepoSchedulerSchedules(object):
         if r is None:
             return None
         rule = dict((c, _clean(c, v)) for c, v in zip(_COLS_RULE, r))
-        rule["params_json"] = _read_lob(rule["params_json"])
         for c in ("recurrence_type", "pause_reason"):
             if isinstance(rule.get(c), str):
                 rule[c] = rule[c].strip()
@@ -163,7 +158,7 @@ class RepoSchedulerSchedules(object):
             cols = _COLS_PRM + ("sort_order", "required", "default_value_override")
             links = []
             for line in cur.fetchall():
-                v = dict((c, _clean(c, _read_lob(x))) for c, x in zip(cols, line))
+                v = dict((c, _clean(c, x)) for c, x in zip(cols, line))
                 v["parameter_id"] = v["id"]
                 v["script_id"] = int(script_id)
                 links.append(v)
@@ -186,12 +181,12 @@ class RepoSchedulerSchedules(object):
 
     # ------------------------------------------------------------------ escrita do ticket
 
-    def _inserir_ticket(self, conn, rule, ticket_id, ticket, answers, actor):
-        """INSERT do ticket e do ticket_answer (README §7.5 passo 6): schedule_id, source_ip NULL,
+    def _inserir_ticket(self, conn, rule, ticket_id, ticket, actor):
+        """INSERT do ticket (README §7.5 passo 6): schedule_id, source_ip NULL,
         scheduled_at = ocorrencia (CR-007 R-27, CR-008 R-03). ORA-00001 em ix_tbsss_tck_occur: DuplicateOccurrence."""
         cur = conn.cursor()
         try:
-            db_conn.set_input_types(cur, scheduled_at=db_conn.TIPO_DATE, params=db_conn.TIPO_CLOB)
+            db_conn.set_input_types(cur, scheduled_at=db_conn.TIPO_DATE)
             try:
                 cur.execute("INSERT INTO " + self._tck + " (id, script_id, environment, requested_by, source_ip, status,"
                             " priority, cancel_requested, schedule_id, submitted_params,"
@@ -208,17 +203,10 @@ class RepoSchedulerSchedules(object):
                 raise
         finally:
             cur.close()
-        for line in answers or ():
-            self._executar(conn, "INSERT INTO " + self._tans + " (id, ticket_id, parameter_id, answer_value,"
-                           " created_at, created_by, updated_at, updated_by) VALUES (:id, :ticket_id, :parameter_id,"
-                           " :value, SYSDATE, :actor, NULL, NULL)",
-                           {"id": db_conn.next_id(conn, self._seq_tans), "ticket_id": int(ticket_id),
-                            "parameter_id": int(line["parameter_id"]), "value": line["answer_value"],
-                            "actor": actor})
 
-    def reserve_and_create_ticket(self, conn, rule, old, new, ticket_id, ticket, answers, agent_id):
-        """Passo 6: reserva otimista (rotina tecnica, sem updated_*) e, com rowcount 1, o INSERT do ticket e do
-        ticket_answer. False = outro no processou a regra (rowcount 0; quem chama faz ROLLBACK)."""
+    def reserve_and_create_ticket(self, conn, rule, old, new, ticket_id, ticket, agent_id):
+        """Passo 6: reserva otimista (rotina tecnica, sem updated_*) e, com rowcount 1, o INSERT do ticket.
+        False = outro no processou a regra (rowcount 0; quem chama faz ROLLBACK)."""
         n = self._executar(conn, "UPDATE " + self._sch + " SET next_run_at = :new_date, last_run_at = SYSDATE,"
                            " last_ticket_id = :ticket_id WHERE id = :id AND active = 'Y'"
                            " AND next_run_at = :old_date",
@@ -226,10 +214,10 @@ class RepoSchedulerSchedules(object):
                             "old_date": old}, dates=("new_date", "old_date"))
         if n != 1:
             return False
-        self._inserir_ticket(conn, rule, ticket_id, ticket, answers, system_actor(agent_id))
+        self._inserir_ticket(conn, rule, ticket_id, ticket, system_actor(agent_id))
         return True
 
-    def complete_with_ticket(self, conn, rule, old, ticket_id, ticket, answers, agent_id):
+    def complete_with_ticket(self, conn, rule, old, ticket_id, ticket, agent_id):
         """Conclusao (README §7.5, D1) com o ticket da ocorrencia atual: um UPDATE so, next_run_at mantida."""
         actor = system_actor(agent_id)
         n = self._executar(conn, "UPDATE " + self._sch + " SET active = 'N', pause_reason = 'COMPLETED',"
@@ -239,7 +227,7 @@ class RepoSchedulerSchedules(object):
                            dates=("old_date",))
         if n != 1:
             return False
-        self._inserir_ticket(conn, rule, ticket_id, ticket, answers, actor)
+        self._inserir_ticket(conn, rule, ticket_id, ticket, actor)
         self._auditar(conn, actor, rule["id"], "pause_reason: COMPLETED")
         return True
 
@@ -277,9 +265,9 @@ class RepoSchedulerSchedules(object):
         self._auditar(conn, actor, rule_id, "pause_reason: %s%s" % (reason, "; " + detail if detail else ""))
         return True
 
-    def pause_cron_error(self, conn, rule, old, ticket_id, ticket, answers, detail, agent_id):
+    def pause_cron_error(self, conn, rule, old, ticket_id, ticket, detail, agent_id):
         """Variante cron_error (CR-008, R-19): pausa INVALID_CRON no UPDATE otimista, mantendo next_run_at;
-        com ticket (ticket_id nao nulo), o INSERT do ticket e do ticket_answer em seguida."""
+        com ticket (ticket_id nao nulo), o INSERT do ticket em seguida."""
         actor = system_actor(agent_id)
         n = self._executar(conn, "UPDATE " + self._sch + " SET active = 'N', pause_reason = 'INVALID_CRON',"
                            " last_run_at = CASE WHEN :ticket_id IS NULL THEN last_run_at ELSE SYSDATE END,"
@@ -290,7 +278,7 @@ class RepoSchedulerSchedules(object):
         if n != 1:
             return False
         if ticket_id is not None:
-            self._inserir_ticket(conn, rule, ticket_id, ticket, answers, actor)
+            self._inserir_ticket(conn, rule, ticket_id, ticket, actor)
         self._auditar(conn, actor, rule["id"], "pause_reason: INVALID_CRON%s" % ("; " + detail if detail else ""))
         return True
 

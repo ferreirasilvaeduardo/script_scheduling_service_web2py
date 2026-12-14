@@ -80,9 +80,9 @@ O seed não tem mais perfil nem usuário de escopo restrito (o `11966d7` retirou
 1. **Código no commit a homologar.**
    - No servidor: atualizado pelo `docs/DEPLOYMENT-SERVER.md` passo 15.1.
    - Confira a versão no log de subida do agente: `agente inicializado (versao 1.0.0-dev+<BUILD>`.
-2. **Processos no ar:** o web e os 5 agentes, um por ambiente (GFPREPROD, CLONE2, CLONE1, CLONE6, CLONE7).
-   - `make ctl` (ou `bin/sss-ctl.sh status` na raiz) mostra os 6 processos `no ar`.
-   - `scripts/health.py --name agente0001` mostra `SSS OK - 0 problemas | healthy_agents=5`.
+2. **Processos no ar:** o web (`web0001`) e o agente multi-ambiente (`agente0001` atendendo GFPREPROD, CLONE2, CLONE1, CLONE6, CLONE7; ou agentes dedicados em topologias multi-servidor).
+   - `make ctl` (ou `bin/sss-ctl.sh status` na raiz) mostra os processos configurados `no ar`.
+   - `scripts/health.py --name agente0001` mostra `SSS OK - 0 problemas | healthy_agents=<n>` (`1` no padrão de agente único, `5` se multi-agente).
    - `scripts/check_env.py --name agente0001` termina com `Todos os pre-requisitos foram atendidos`.
 3. **Scripts na pasta base** (`[agent] script_base_dir`; sem a chave, `scripts_ambiente/` da raiz), com `utilitarios/` e `diagnostico/`.
    - O seed cadastra **só** os 14 utilitários, com caminho relativo (`utilitarios/zipar_arquivos.py` etc.).

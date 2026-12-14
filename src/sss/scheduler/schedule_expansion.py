@@ -24,15 +24,6 @@ _BUSY = ("PENDING", "RUNNING")
 _DETAIL_MAX = 900
 
 
-def _answer_text(value):
-    """Mesma forma do ticket manual (ticket_service): CHECKBOX vira 'true'/'false'."""
-    if value is True:
-        return "true"
-    if value is False:
-        return "false"
-    return value
-
-
 def _short(text):
     text = " ".join(str(text).split())
     return text if len(text) <= _DETAIL_MAX else text[:_DETAIL_MAX - 3] + "..."
@@ -145,7 +136,7 @@ class Expansion(object):
         # Passo 4: sobreposicao (ultimo ticket PENDING/RUNNING).
         if self._busy(conn, rule, ctx_exec["script"], now, log):
             if dec.cron_error:
-                return self._cron_error(conn, rule, old, None, None, [], log)
+                return self._cron_error(conn, rule, old, None, None, log)
             if dec.complete:
                 if not self.agenda.complete_without_ticket(conn, rule["id"], old, self.agent_id):
                     conn.rollback()
@@ -157,7 +148,7 @@ class Expansion(object):
 
         if not dec.create_ticket:
             if dec.cron_error:
-                return self._cron_error(conn, rule, old, None, None, [], log)
+                return self._cron_error(conn, rule, old, None, None, log)
             if dec.complete:
                 if not self.agenda.complete_without_ticket(conn, rule["id"], old, self.agent_id):
                     conn.rollback()
@@ -169,23 +160,23 @@ class Expansion(object):
 
         # Passo 5: snapshot v4 (path_file absoluto, CR-005) a partir de parametros_json.
         script, links = self.agenda.script_and_links(conn, rule["script_id"])
-        ticket, rows, error = self._build_ticket(rule, script, links, login, priority, dec.occurrence, now)
+        ticket, error = self._build_ticket(rule, script, links, login, priority, dec.occurrence, now)
         if error is not None:
             return self._pause(conn, rule, old, "INVALID_PARAM", error, log)
 
         # Passo 6: reserva + ticket (ou conclusao / variante cron_error).
         ticket_id = self.agenda.next_ticket_id(conn)
         if dec.cron_error:
-            return self._cron_error(conn, rule, old, ticket_id, ticket, rows, log)
+            return self._cron_error(conn, rule, old, ticket_id, ticket, log)
         if dec.complete:
-            if not self.agenda.complete_with_ticket(conn, rule, old, ticket_id, ticket, rows, self.agent_id):
+            if not self.agenda.complete_with_ticket(conn, rule, old, ticket_id, ticket, self.agent_id):
                 conn.rollback()
                 return "RACE"
             conn.commit()
             log.info("ticket %d gerado (ocorrencia %s, prioridade %d); regra concluida", ticket_id, dec.occurrence,
                      priority)
             return "COMPLETED_WITH_TICKET"
-        if not self.agenda.reserve_and_create_ticket(conn, rule, old, dec.next_date, ticket_id, ticket, rows,
+        if not self.agenda.reserve_and_create_ticket(conn, rule, old, dec.next_date, ticket_id, ticket,
                                                    self.agent_id):
             conn.rollback()
             return "RACE"
@@ -225,24 +216,22 @@ class Expansion(object):
         return True
 
     def _build_ticket(self, rule, script, links, login, priority, occurrence, now):
-        """(ticket, linhas de ticket_answer, None) ou (None, None, detalhe do INVALID_PARAM sem valores; R-26)."""
+        """(ticket, None) ou (None, detalhe do INVALID_PARAM sem valores; R-26)."""
         if script is None:
-            return None, None, "script inexistente"
+            return None, "script inexistente"
         try:
             answers = json.loads(rule.get("params_json") or "{}")
         except ValueError:
-            return None, None, "parametros_json invalido"
+            return None, "parametros_json invalido"
         if not isinstance(answers, dict):
-            return None, None, "parametros_json invalido"
+            return None, "parametros_json invalido"
         active = sorted((v for v in links if v.get("active") == "Y"), key=lambda v: (v["sort_order"], v["parameter_id"]))
-        snapshot, resolved, errors = params_compiler.compile_snapshot(script, active, answers, now)
+        snapshot, _resolved, errors = params_compiler.compile_snapshot(script, active, answers, now)
         if errors:
-            return None, None, _short("; ".join("%s: %s" % (c, m) for c, m in sorted(errors.items())))
-        rows = [{"parameter_id": v["parameter_id"], "answer_value": _answer_text(resolved.get(v["code"]))}
-                  for v in active if resolved.get(v["code"]) is not None]
+            return None, _short("; ".join("%s: %s" % (c, m) for c, m in sorted(errors.items())))
         ticket = {"requested_by": login, "priority": priority, "submitted_params": snapshot,
                   "scheduled_at": occurrence}
-        return ticket, rows, None
+        return ticket, None
 
     def _advance(self, conn, rule, old, new, log, reason):
         if not self.agenda.advance_without_ticket(conn, rule["id"], old, new):
@@ -260,8 +249,8 @@ class Expansion(object):
         log.warning("regra pausada: %s (%s)", reason, detail)
         return "PAUSED"
 
-    def _cron_error(self, conn, rule, old, ticket_id, ticket, rows, log):
-        if not self.agenda.pause_cron_error(conn, rule, old, ticket_id, ticket, rows,
+    def _cron_error(self, conn, rule, old, ticket_id, ticket, log):
+        if not self.agenda.pause_cron_error(conn, rule, old, ticket_id, ticket,
                                             "sem proxima ocorrencia no horizonte", self.agent_id):
             conn.rollback()
             return "RACE"

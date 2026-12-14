@@ -44,12 +44,11 @@ class FakeDataStore(object):
         self.script_param = collections.OrderedDict()
         self.schedules = collections.OrderedDict()
         self.tickets = collections.OrderedDict()
-        self.ticket_answer = collections.OrderedDict()
         self.agents = collections.OrderedDict()
-        # Diretorios de Upload em disco (tabela 18, Fase 2/3).
+        # Diretorios de Upload em disco (tabela 17, Fase 2/5).
         self.upload_dirs = collections.OrderedDict()
         self.audit = collections.OrderedDict()
-        # Linha unica de controle (tabela 17, CR-007 D4): versao do esquema.
+        # Linha unica de controle (tabela 16, CR-007 D4): versao do esquema.
         self.control = collections.OrderedDict()
 
         self.seqs = collections.defaultdict(int)
@@ -156,7 +155,6 @@ class FakeDataStore(object):
                                     self.script_param.clear()
                                     self.schedules.clear()
                                     self.tickets.clear()
-                                    self.ticket_answer.clear()
                                     self.agents.clear()
                                     self.upload_dirs.clear()
                                     self.audit.clear()

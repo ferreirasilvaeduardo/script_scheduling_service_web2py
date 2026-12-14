@@ -105,8 +105,6 @@ def _stamp_record(store, base_dt):
             t["updated_by"] = "SYSTEM:%s" % t["agent_id"]
             when = t.get("finished_at") or t.get("started_at")
         t["updated_at"] = _between(when or t["created_at"], t["created_at"], base_dt)
-    for r in store.ticket_answer.values():
-        r.update(created_by=store.tickets[r["ticket_id"]]["created_by"], updated_at=None, updated_by=None)
 
 
 def load_seed(store, force=False, dev_password=None):
@@ -351,7 +349,7 @@ def load_seed(store, force=False, dev_password=None):
                                 store.seqs["tbsss_schedules"] = 5
 
                                 # ---------------------------------------------------------
-                                # 12. Tickets (40) e Respostas (tbsss_tickets, tbsss_ticket_answer)
+                                # 12. Tickets (40) (tbsss_tickets)
                                 # ---------------------------------------------------------
                                 # 10 PENDING (1..10)
                                 # 6 RUNNING (11..16)
@@ -480,20 +478,6 @@ def load_seed(store, force=False, dev_password=None):
                                         "created_at": min(sched, base_dt - datetime.timedelta(minutes=tid)),
                                     }
                                     store.tickets[tid] = t_obj
-
-                                    # Respostas resolvidas (tbsss_ticket_answer, README §5.4): None omitido, CHECKBOX em texto.
-                                    for v in link_scr:
-                                        value = resolved.get(v["code"])
-                                        if value is None:
-                                            continue
-                                        rid = store.next_id("tbsss_ticket_answer")
-                                        store.ticket_answer[rid] = {
-                                            "id": rid,
-                                            "ticket_id": tid,
-                                            "parameter_id": v["parameter_id"],
-                                            "answer_value": ("true" if value else "false") if isinstance(value, bool) else value,
-                                            "created_at": t_obj["created_at"],
-                                        }
 
                                 store.seqs["tbsss_tickets"] = 40
                                 store.upload_dirs[1] = {

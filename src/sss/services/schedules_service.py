@@ -828,6 +828,10 @@ class SchedulesService(object):
         for code, message in errors_param.items():
             errors.setdefault(code, message)
 
+        params_serialized = _serialize(resolved)
+        if not params_compiler.validate_json_size(params_serialized):
+            errors.setdefault(GENERAL_FIELD, params_compiler.MSG_JSON_TOO_LONG)
+
         next_value = None
         if not errors:
             next_value = self._next_run(rule, now, errors)
@@ -839,7 +843,7 @@ class SchedulesService(object):
 
         record = dict(rule, name=name, script_id=script["id"], environment=env["name"],
                         user_id=ctx["user_id"], priority=priority,
-                        params_json=_serialize(resolved), next_run_at=next_value)
+                        params_json=params_serialized, next_run_at=next_value)
         sensitive = set(v["code"] for v in links if v.get("sensitive") == "Y")
         if current is None:
             return self._insert(ctx, ip, record, sensitive)

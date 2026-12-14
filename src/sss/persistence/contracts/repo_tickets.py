@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Contrato de persistencia para tickets e execucoes (tbsss_tickets, tbsss_ticket_answer)."""
+"""Contrato de persistencia para tickets e execucoes (tbsss_tickets)."""
 
 
 class RepoTickets(object):
@@ -14,11 +14,11 @@ class RepoTickets(object):
         """Instante corrente do banco (SYSDATE), sem microssegundos, para regras de negocio."""
         raise NotImplementedError
 
-    def create(self, ticket, answers, actor=None):
-        """Cria ticket e respostas vinculadas em transacao unica e retorna o ID criado.
+    def create(self, ticket, actor=None):
+        """Cria ticket em transacao unica e retorna o ID criado.
 
         Audita TICKET_CREATE, ou TICKET_RERUN quando ticket['parent_ticket_id'] e informado.
-        created_by do ticket e das respostas: actor= ou, sem ele, o solicitante (CR-006).
+        created_by do ticket: actor= ou, sem ele, o solicitante (CR-006).
         """
         raise NotImplementedError
 
@@ -33,7 +33,7 @@ class RepoTickets(object):
     def list(self, filters=None, page=1, size=20, environment_scope=None):
         """Lista tickets com paginacao e formato {'items': [...], 'total': n, 'page': p, 'size': t}.
 
-        Os itens nunca trazem CLOB (sem submitted_params; AGENTS §4.13).
+        Os itens nunca trazem submitted_params (AGENTS §4.13).
 
         Ordem: created_at DESC, id DESC. Chaves de filtros (todas opcionais, combinadas com E):
         status (lista), environment, script_id, requested_by (igualdade exata), source
@@ -48,7 +48,7 @@ class RepoTickets(object):
 
         Retorna {script_id: {id, status, status_reason, created_at, finished_at}}; scripts sem ticket no
         escopo ficam de fora. environment_scope None nao restringe; solicitante restringe ao login.
-        Sem LOB (Oracle: ROW_NUMBER() por script sobre ix_tbsss_tck_scr).
+        submitted_params omitido (Oracle: ROW_NUMBER() por script sobre ix_tbsss_tck_scr).
         """
         raise NotImplementedError
 
@@ -56,12 +56,8 @@ class RepoTickets(object):
         """Tickets do script com created_at >= desde, no escopo, por created_at (README §5.8, CR-004).
 
         Devolve no maximo `limite` itens (os mais recentes), cada um so com id, status, status_reason,
-        created_at, started_at e finished_at, sem LOB, ordenados por created_at crescente.
+        created_at, started_at e finished_at, sem submitted_params, ordenados por created_at crescente.
         """
-        raise NotImplementedError
-
-    def answers(self, ticket_id):
-        """Retorna lista de dicts com as respostas resolvidas do ticket."""
         raise NotImplementedError
 
     def request_cancel(self, id, actor, ip):

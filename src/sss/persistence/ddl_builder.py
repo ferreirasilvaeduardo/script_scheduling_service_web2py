@@ -205,7 +205,6 @@ TABLE_COMMENTS = {
     "script_param": "Composicao e ordenacao dos parametros exigidos por cada rotina",
     "schedules": "Regras de execucao periodica automatica ou avulsa de rotinas",
     "tickets": "Fila de execucao, ciclo de vida e historico de execucao de scripts",
-    "ticket_answer": "Valores individuais preenchidos para cada parametro no disparo do ticket",
     "agents": "Registro, versao e sinais de vida dos daemons executores instalados",
     "audit": "Trilha de auditoria imutavel para conformidade e rastreabilidade",
     "control": "Linha unica de controle global com a versao do esquema instalada",
@@ -317,7 +316,7 @@ COLUMN_COMMENTS = {
         "run_time": "Horario de disparo no formato HH:MM para recorrencias diarias/semanais/mensais",
         "week_days": "Dias da semana selecionados (1=Dom a 7=Sab) para agendamento semanal",
         "month_day": "Dia do mes (1 a 31) para agendamento mensal",
-        "params_json": "Parametros congelados configurados para o agendamento em JSON (CLOB)",
+        "params_json": "Parametros congelados configurados para o agendamento em JSON (VARCHAR2)",
         "start_date": "Data inicial de vigencia do agendamento",
         "end_date": "Data final limite para expiracao do agendamento",
         "next_run_at": "Data e hora exatas calculadas para o proximo disparo",
@@ -349,13 +348,7 @@ COLUMN_COMMENTS = {
         "parent_ticket_id": "Identificador do ticket pai em caso de reexecucao",
         "schedule_id": "Identificador da regra de agendamento de origem (se houver)",
         "status_reason": "Codigo tecnico do motivo de falha ou cancelamento",
-        "submitted_params": "Copia fiel dos parametros de entrada fornecidos na solicitacao (CLOB)",
-    },
-    "ticket_answer": {
-        "id": "Identificador unico sequencial da resposta (chave primaria)",
-        "ticket_id": "Identificador do ticket correspondente (FK para tbsss_tickets)",
-        "parameter_id": "Identificador do parametro respondido (FK para tbsss_parameters)",
-        "answer_value": "Valor informado pelo operador para este parametro",
+        "submitted_params": "Copia fiel dos parametros de entrada fornecidos na solicitacao (VARCHAR2)",
     },
     "agents": {
         "id": "Identificador unico sequencial do agente (chave primaria)",
@@ -410,12 +403,12 @@ def _format_column(col_name, col_info):
     return "    {}".format(" ".join(parts))
 
 
-def build_ddl_statements(owner, prefix, lob_storage="SECUREFILE"):
+def build_ddl_statements(owner, prefix):
     """Gera todas as instrucoes DDL em ordem estrita de fases (README §11.1).
 
     Fases:
       1. Sequences (sq_*)
-      2. Tabelas sem FK (com LOB configurado)
+      2. Tabelas sem FK
       3. PK, UK e CK
       4. FKs
       5. Indices (incluindo FBIs e UNIQUE FBIs)
@@ -446,17 +439,7 @@ def build_ddl_statements(owner, prefix, lob_storage="SECUREFILE"):
         rows_cols = [_format_column(c_name, c_info) for c_name, c_info in t["colunas"].items()]
         body = ",\n".join(rows_cols)
 
-        # Clausula LOB
-        columns_lob = t.get("colunas_lob", ())
-        clause_lob = ""
-        if columns_lob:
-            lobs_str = ", ".join(columns_lob)
-            if lob_storage == "BASICFILE":
-                clause_lob = "\nLOB ({}) STORE AS BASICFILE".format(lobs_str)
-            else:
-                clause_lob = "\nLOB ({}) STORE AS SECUREFILE (CACHE)".format(lobs_str)
-
-        sql = "CREATE TABLE {}.{} (\n{}\n){}".format(owner, table_name, body, clause_lob)
+        sql = "CREATE TABLE {}.{} (\n{}\n)".format(owner, table_name, body)
         statements.append(DDLItem(2, "TABLE", table_name, sql, entity))
 
     # -------------------------------------------------------------------------
@@ -626,9 +609,9 @@ def build_comment_statements(owner, prefix):
     return commands
 
 
-def build_ddl_script(owner, prefix, lob_storage="SECUREFILE", include_comments=True):
+def build_ddl_script(owner, prefix, include_comments=True):
     """Gera script SQL completo pronto para visualizacao ou execucao via cliente."""
-    statements = build_ddl_statements(owner, prefix, lob_storage=lob_storage)
+    statements = build_ddl_statements(owner, prefix)
     phases_titles = {
         1: "FASE 1: SEQUENCES",
         2: "FASE 2: TABELAS",
@@ -644,7 +627,6 @@ def build_ddl_script(owner, prefix, lob_storage="SECUREFILE", include_comments=T
         "-- Gerado automaticamente a partir do registro sql_ident.py (F7.1)",
         "-- Owner: {}".format(owner),
         "-- Prefixo: {}".format(prefix),
-        "-- LOB Storage: {}".format(lob_storage),
         "-- ==============================================================================",
         "",
     ]
@@ -746,9 +728,6 @@ def build_grants_by_role(owner, prefix, user_roles):
             owner, schema["tickets"]["tabela"], usr_web
         ))
         commands.append("GRANT SELECT, INSERT ON {}.{} TO {};".format(
-            owner, schema["ticket_answer"]["tabela"], usr_web
-        ))
-        commands.append("GRANT SELECT, INSERT ON {}.{} TO {};".format(
             owner, schema["audit"]["tabela"], usr_web
         ))
         commands.append("GRANT SELECT ON {}.{} TO {};".format(
@@ -787,9 +766,6 @@ def build_grants_by_role(owner, prefix, user_roles):
         commands.append("GRANT SELECT, INSERT, UPDATE ON {}.{} TO {};".format(
             owner, schema["agents"]["tabela"], usr_agt
         ))
-        commands.append("GRANT SELECT, INSERT ON {}.{} TO {};".format(
-            owner, schema["ticket_answer"]["tabela"], usr_agt
-        ))
         commands.append("GRANT INSERT ON {}.{} TO {};".format(
             owner, schema["audit"]["tabela"], usr_agt
         ))
@@ -797,8 +773,8 @@ def build_grants_by_role(owner, prefix, user_roles):
             owner, schema["control"]["tabela"], usr_agt
         ))
 
-        # Sequences do agente: tickets, respostas, agentes e auditoria
-        for ent in ("tickets", "ticket_answer", "agents", "audit"):
+        # Sequences do agente: tickets, agentes e auditoria
+        for ent in ("tickets", "agents", "audit"):
             commands.append("GRANT SELECT ON {}.{} TO {};".format(
                 owner, schema[ent]["sequence"], usr_agt
             ))
@@ -1300,7 +1276,6 @@ def build_seed_script(owner, prefix, admin_login=None, admin_name=None, admin_pa
 
 ROLLBACK_ENTITY_ORDER = (
     "upload_dirs",
-    "ticket_answer",
     "tickets",
     "schedules",
     "script_param",
@@ -1618,9 +1593,9 @@ def sql_file_name(kind: str, owner: str, prefix: str) -> str:
     return "%s_%s_%s.sql" % (SQL_FILE_BASES[kind], owner.lower(), prefix.rstrip("_").lower())
 
 
-def build_full_deploy_script(owner, prefix, lob_storage="SECUREFILE",
-                                      admin_login=None, admin_name=None, admin_password_hash=None,
-                                      user_roles=None):
+def build_full_deploy_script(owner, prefix,
+                             admin_login=None, admin_name=None, admin_password_hash=None,
+                             user_roles=None):
     """Gera script SQL autocontido com DDL, DML Seed, Estatisticas e Grants para execucao direta.
 
     Para no primeiro erro (WHENEVER SQLERROR EXIT FAILURE ROLLBACK, revisao de 2026-10-20): um
@@ -1628,7 +1603,7 @@ def build_full_deploy_script(owner, prefix, lob_storage="SECUREFILE",
     02 -> 01 -> 99). Os GRANTs seguem so os papeis do README §11.1; nada e concedido a PUBLIC
     (tbsss_users guarda password_hash).
     """
-    sql_ddl = build_ddl_script(owner, prefix, lob_storage=lob_storage)
+    sql_ddl = build_ddl_script(owner, prefix)
     sql_seed = build_seed_script(
         owner, prefix,
         admin_login=admin_login,
@@ -1733,7 +1708,7 @@ def build_phase2_cleanup_script(owner, prefix):
         "PROMPT 3/4 Criando tabela, sequence, constraints e comentarios de upload_dirs...",
     ])
 
-    for item in build_ddl_statements(owner_u, prefix, lob_storage="SECUREFILE"):
+    for item in build_ddl_statements(owner_u, prefix):
         if item.entity == "upload_dirs":
             sql_stmt = item.sql.rstrip()
             if item.kind in ("TRIGGER_BI", "TRIGGER_BU"):
