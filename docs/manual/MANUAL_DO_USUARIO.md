@@ -1,7 +1,7 @@
 # Script Scheduling Service (SSS) — Manual do Usuário e Guia Prático de Operação
 
 > **Público-alvo:** Novos integrantes da equipe e operadores do dia a dia.
-> **Referência visual:** Todas as figuras citadas neste guia correspondem às **114 telas** e **36 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-14_r2.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-14_r2.md` — **410/410 verificações OK**, build `1.0.0-dev+2612141716`, Fases 1 a 5).
+> **Referência visual:** Todas as figuras citadas neste guia correspondem às **125 telas** e **37 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-15_r2.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-15_r2.md` — **458/458 verificações OK**, build `1.0.0-dev+2612151140`, Fases 1 a 5 + módulo **Arquivos de Scripts**).
 
 ---
 
@@ -16,7 +16,7 @@
   2. [Painel Inicial e "O Que Eu Posso Fazer"](#2-painel-inicial-e-o-que-eu-posso-fazer)
   3. [Disparando uma Rotina (Criando Tickets)](#3-disparando-uma-rotina-criando-tickets)
   4. [Acompanhando Execuções e Lendo Logs](#4-acompanhando-execuções-e-lendo-logs)
-  5. [Gestão de Arquivos (Módulo Upload em Disco, Saídas e Cadastro de Diretórios)](#5-gestão-de-arquivos-módulo-upload-em-disco-saídas-e-cadastro-de-diretórios)
+  5. [Gestão de Arquivos (Upload em Disco, Saídas, Diretórios de Upload e Arquivos de Scripts)](#5-gestão-de-arquivos-upload-em-disco-saídas-diretórios-de-upload-e-arquivos-de-scripts)
   6. [Agendamentos Recorrentes e Agenda](#6-agendamentos-recorrentes-e-agenda)
 * **PARTE 3 — Guia Técnico para Desenvolvedores de Scripts**
   7. [Contexto em Arquivo (`SSS_CONTEXT_FILE`) e Parâmetros Sigilosos (`SSS_PARAM_*`)](#7-contexto-em-arquivo-sss_context_file-e-parâmetros-sigilosos-sss_param_)
@@ -45,15 +45,15 @@ O sistema funciona em três blocos independentes que se comunicam através do **
              │
              ▼
   ┌─────────────────────┐
-  │    Banco Oracle     │  Guarda cadastros, fila de tickets, respostas,
-  │  (DEV / PROD)       │  logs de execução e auditoria (zero BLOB de saída).
+  │    Banco Oracle     │  Guarda cadastros, fila de tickets, snapshots de respostas
+  │  (DEV / PROD)       │  e auditoria (zero LOB: Upload, Saídas, Logs e Scripts em disco).
   └──────────┬──────────┘
              │
              ▼
   ┌─────────────────────┐
-  │  Agentes (5 nós)    │  Um agente dedicado por ambiente (GFPREPROD,
-  │ agente0001..0005    │  CLONE2, CLONE1, CLONE6, CLONE7). Pega o ticket
-  └─────────────────────┘  na fila, roda o script isolado e devolve o log.
+  │  Agentes (agente*)  │  Pega o ticket na fila, roda o script isolado e mantém
+  │ agente0001..0005    │  logs e saídas diretamente no disco compartilhado.
+  └─────────────────────┘
 ```
 
 ### Por que usar o SSS no dia a dia?
@@ -274,9 +274,9 @@ Na tela **`Ticket #<id>`**, as informações mais importantes para a operação 
 
 ---
 
-## 5. Gestão de Arquivos (Módulo Upload em Disco, Saídas e Cadastro de Diretórios)
+## 5. Gestão de Arquivos (Upload em Disco, Saídas, Diretórios de Upload e Arquivos de Scripts)
 
-O SSS trabalha com **duas áreas operacionais complementares** para arquivos, além do **cadastro administrativo** dos diretórios de Upload:
+O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`Upload` e `Saídas`), além de **duas áreas administrativas** (`Diretórios de Upload` e `Arquivos de Scripts`):
 
 | Tela no Menu | Permissão RBAC | Para que serve | Onde fica armazenado | Quando usar |
 |---|---|---|---|---|
@@ -356,6 +356,32 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos, al
   * **Validação física e confirmação de criação ao salvar:** o SSS verifica imediatamente se o diretório já existe fisicamente no servidor (`os.path.isdir`, aceitando symlinks de negócio válidos) e bloqueia caminhos restritos do SO ou internos do SSS (`/etc`, `instance/`, `src/`, etc.).
   * **Se o diretório ainda não existir no servidor** (e o usuário de SO tiver permissão de escrita na pasta pai): o sistema **não cria a pasta nem salva ainda** — exibe um quadro de aviso amarelo detalhando exatamente o caminho que será criado (`0750`), as operações habilitadas e a variável `SSS_UPLOAD_<CODE>_DIR` que será injetada nos scripts, com o botão **`Confirmar, criar diretório e salvar`**. Somente após essa confirmação a pasta física é criada e o cadastro é gravado.
   * Para liberar o acesso operacional a outros perfis (como `OPERADOR`), abra **`ADMINISTRAÇÃO`** → **`Gestão de Perfis`** → **`Permissões`** e marque **`Upload de Arquivos (UPLOAD_ACCESS)`**.
+
+---
+
+### 5.4 Gestão de Arquivos de Scripts (`ADMINISTRAÇÃO → Arquivos de Scripts`, Figuras 114 a 124)
+
+* **Objetivo:** gerenciar, enviar, visualizar em somente leitura, baixar e restaurar versões anteriores (`.bkp/`) dos scripts em `scripts_ambiente/` diretamente pela interface web, com proteção contra exclusão de arquivos em uso e integração direta com o cadastro de scripts.
+* **Caminho no Menu:** **`ADMINISTRAÇÃO`** → **`Arquivos de Scripts`** (também acessível pelo botão **`Arquivos de Scripts`** no topo de **`Gestão de Scripts`** e pelo botão **`Procurar / Enviar arquivo`** ao lado do campo **`Arquivo do script (path_file)`**; exige permissão **`MANAGE_SCRIPT_FILES`**, atribuída por padrão ao perfil `ADMINISTRADOR` — usuários sem ela recebem **`403 Forbidden`**).
+* **Armazenamento e Regras em Disco:** opera **100% em disco** sob `[storage] script_base_dir` (padrão `scripts_ambiente/`, zero tabelas extras no Oracle), aceitando subpastas, links simbólicos válidos e qualquer extensão de arquivo (respeitando o teto `[storage] script_upload_max_size_mb`, padrão **1024 MiB / 1 GB**; arquivos temporários `.sss_upload_tmp.*` e a pasta `.bkp` ficam ocultos da listagem principal).
+* **Passo a Passo com Campos:**
+  1. **Navegar e criar subpastas (`Nova Pasta`):** clique nas subpastas ou use o **Breadcrumb** e **`Subir um nível`**; clique em **`Nova Pasta`** para criar um novo diretório com permissão `0750`.
+  2. **Enviar um ou mais arquivos (upload múltiplo atômico — Decisão 2A):**
+     * Selecione um ou vários arquivos e clique em **`Enviar arquivo(s)`**.
+     * **Tudo-ou-nada no lote:** se qualquer arquivo do lote já existir no destino sem confirmação de sobrescrita, todo o envio é recusado **sem gravar nenhum outro arquivo do mesmo lote**.
+     * Arquivos novos são gravados atomicamente (`.sss_upload_tmp.<uuid>` com `O_EXCL | O_NOFOLLOW` + `os.replace()`) garantindo permissão mínima `0750` (preservando permissões superiores já existentes em caso de sobrescrita).
+  3. **Filtrar e visualizar conteúdo:** use o campo de busca instantânea por nome ou marque **"Mostrar apenas não cadastrados"**; clique em **`Visualizar`** para abrir o conteúdo em modal somente leitura (arquivos de texto até **512 KiB**).
+  4. **Sobrescrita com backup automático (`.bkp/`) e restauração:**
+     * Ao confirmar a sobrescrita na modal, a versão anterior é movida automaticamente para `<diretório>/.bkp/<arquivo>.AAAAMMDD_HHMMSS`.
+     * Arquivos com histórico exibem o botão **`Versões (N)`**, permitindo listar os backups em `.bkp/`, baixar uma versão antiga ou clicar em **`Restaurar`** (a versão vigente também é preservada em `.bkp/` antes da restauração).
+  5. **Cadastrar diretamente como Script:** itens sem cadastro exibem o selo **`Não cadastrado`** e o botão **`Cadastrar como Script`**, que abre **`Gestão de Scripts → Novo script`** já preenchendo o `path_file` relativo e sugerindo o interpretador (`python3` para `.py`, `bash` para `.sh`).
+  6. **Baixar arquivos e pastas:** clique em **`Baixar`** na linha de um arquivo ou em **`Baixar pasta atual (.zip)`** (ou `.zip` da subpasta) para download em streaming.
+  7. **Proteções de exclusão, links simbólicos e reativação:**
+     * Arquivos ou pastas referenciados por algum script **`Ativo`** exibem o selo **`Ativo`** e têm a exclusão **bloqueada** (a interface indica os nomes dos scripts ativos vinculados). Se referenciados apenas por script **`Inativo`**, a modal de exclusão exibe aviso explícito antes de confirmar.
+     * **Decisão 1A:** tentar reativar um script em **`Gestão de Scripts`** cujo arquivo não existe mais em `scripts_ambiente/` é **bloqueado** até que o arquivo seja restaurado ou o `path_file` seja atualizado.
+     * **Decisão 3A:** links simbólicos exibem o selo **`Link simbólico`**, têm a sobrescrita por upload recusada mesmo com confirmação e, ao serem excluídos, removem apenas o atalho via `os.unlink()`, preservando o destino real.
+* **O que esperar na tela:**
+  * Todas as operações ficam registradas na **Auditoria** sob a entidade **`Arquivos de Scripts`** (`SCRIPT_FILE_MKDIR`, `SCRIPT_FILE_UPLOAD`, `SCRIPT_FILE_DOWNLOAD`, `SCRIPT_FILE_RESTORE`, `SCRIPT_FILE_DELETE`), contendo caminho relativo, tamanho, hash SHA-256 e referência ao backup `.bkp/` gerado.
 
 ---
 
@@ -511,7 +537,8 @@ carga_fiscal_dir = ctx.get("SSS_UPLOAD_CARGA_FISCAL_DIR")
 ## Glossário Rápido e Dicas do Dia a Dia
 
 * **Ticket:** o pedido individual para rodar um script em um ambiente específico, com número único (`#<id>`), histórico de status e log próprio.
-* **Agente:** serviço residente no servidor de destino que monitora a fila no Oracle, executa os scripts do seu ambiente e envia o log e as saídas de volta.
+* **Agente (`agente*`):** serviço residente que monitora a fila no Oracle, executa os scripts do seu ambiente e grava logs e saídas diretamente no disco compartilhado (`var/logs/` e `var/outputs/`).
+* **Arquivos de Scripts (`MANAGE_SCRIPT_FILES`):** módulo administrativo em disco para enviar, visualizar, baixar, restaurar backups (`.bkp/`) e vincular arquivos em `scripts_ambiente/` diretamente pela Web.
 * **Faixa amarela no topo:** significa que você está no **DEV** (`porta 18000`). Antes de executar algo oficial, confirme se está na URL de **PROD** (`porta 18001`, sem faixa amarela).
 * **Tema escuro e celular:** o SSS adapta-se automaticamente ao tema escuro do seu navegador/sistema operacional e funciona em telas estreitas sem rolagem horizontal.
 * **Quando pedir ajuda ao suporte/administrador:** informe sempre o **número do ticket (`#<id>`)** e o **ambiente** (`DEV` ou `PROD`) — com esses dois dados, toda a execução, o comando montado e o log ficam localizáveis em segundos.
