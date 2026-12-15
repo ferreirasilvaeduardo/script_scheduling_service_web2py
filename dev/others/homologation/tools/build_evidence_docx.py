@@ -1134,6 +1134,44 @@ RODADAS["20261214"] = dict(RODADAS["20261213"], **{
         u"encerramento (SSS_ADMIN_RESET=seed), sem scripts diag_* ou SSS_ENTRADA_DIAG_* ativos.",
     ],
 })
+RODADAS["20261214_r2"] = dict(RODADAS["20261214"], **{
+    "commit": u"666a06c + atualizacao do roteiro para Fases 4 e 5 (pacote local 2612141716: "
+              u"Logs 100% em disco, zero LOBs VARCHAR2(4000 CHAR), 17 tabelas sem "
+              u"tbsss_ticket_answer e agente unico multi-ambiente agente0001)",
+    "instalacao": u"DEV do servidor brtlvlty3067sl (CentOS 6), pacote 2612141716, prefixo fixo "
+                  u"tbsdev_ (17 tabelas, zero LOBs, schema_version=1)",
+    "nome_agente": u"agente0001 (multi-ambiente)",
+    "agente": u"Agente unico consolidado agente0001 do 3067 atendendo os 5 ambientes "
+              u"(GFPREPROD, CLONE2, CLONE1, CLONE6, CLONE7; max_parallel_jobs=8), subido pelo "
+              u"bin/sss-keepalive.sh com Python 3.8.5 do Sparta e cx_Oracle 8.3 (IC 12.2).",
+    "ressalva": dict(RODADAS["20261214"]["ressalva"], **{
+        "CT-20": u"Estados Atrasado/Em risco/Offline e quadros de atenção não reproduzíveis com "
+                 u"um único agente real multi-ambiente; validados nos testes automatizados.",
+    }),
+    "massa_propria": True,
+    "fase2": True,
+    "fase3": True,
+    "fase4": True,
+    "fase5": True,
+    "defeitos": [],
+    "observacoes": [
+        u"Homologacao completa das Fases 4 e 5 no DEV do servidor brtlvlty3067sl "
+        u"(10.129.164.55) sobre o pacote 2612141716 (commit 666a06c), apos limpeza "
+        u"dos esquemas Oracle para 17 tabelas (zero LOBs, sem *_TICKET_ANSWER). "
+        u"Marca %s." % STAMP,
+        u"A bateria completa aprovou 36/36 casos e 410/410 verificacoes na primeira passada "
+        u"(0 falhas, 114 figuras capturadas), validando Upload (Fase 2), Saidas (Fase 3), "
+        u"Logs 100% em disco compartilhado (Fase 4: arquivo 0600 em var/logs/, /logs/chunk "
+        u"e /logs/download em streaming e logs internos isolados em var/logs/internal/app/"
+        u"<instancia>/), esquema relacional de 17 tabelas sem LOBs (VARCHAR2(4000 CHAR)) "
+        u"e topologia consolidada com agente unico multi-ambiente agente0001 (Fase 5).",
+        u"Pasta scripts_ambiente/diagnostico/ mantida no DEV do 3067 (com #! de "
+        u"interp_py36.py apontando para /portaloptrib/TESHUVA/sparta/python3.8/bin/"
+        u"python3.8) e massa de 2 GB gerada em DEV/var/shared/homolog_massa/.",
+        u"O admin comecou na senha inicial do seed, trocou no CT-01 e voltou a ela no "
+        u"encerramento (SSS_ADMIN_RESET=seed), sem scripts diag_* ou SSS_ENTRADA_DIAG_* ativos.",
+    ],
+})
 # Massa propria do roteiro (decisao 3.a, depois do 11966d7): o seed so tem ADMINISTRADOR, OPERADOR e CONSULTA
 # (admin, op.prod e consulta); o caso PREPARO do capture_evidence.js cria ou reaproveita, pela tela, o perfil
 # HOMOLOG_RESTRITO e o usuario homolog.restrito. As rodadas com "massa_propria": True recebem estes textos por
@@ -1223,6 +1261,23 @@ if RODADA.get("fase3"):
         u"ticket (/tickets/output/<id>) e pela tela Saídas (/outputs/index), auditoria "
         u"OUTPUT_DOWNLOAD e navegação histórica acessível pelo fallback <slug> mesmo após "
         u"desativação do script."
+    )
+if RODADA.get("fase4"):
+    ADAPTACAO["CT-07"] = (
+        u"Logs 100% em disco compartilhado (Fase 4 — zero CLOB): o log do ticket é "
+        u"gravado em var/logs/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log "
+        u"(modo 0600) e servido pela Web via /logs/chunk e /logs/download em streaming com "
+        u"mascaramento em tempo real; os logs internos ficam isolados em "
+        u"var/logs/internal/app/<instância>/."
+    )
+if RODADA.get("fase5"):
+    ADAPTACAO["CT-09"] = (
+        u"Reexecução a partir de submitted_params JSON (VARCHAR2(4000 CHAR)): zero LOBs "
+        u"no Oracle e esquema enxuto de 17 tabelas sem tbsss_ticket_answer."
+    )
+    ADAPTACAO["CT-20"] = (
+        u"Topologia consolidada da Fase 5: agente único multi-ambiente (agente0001) "
+        u"atendendo GFPREPROD, CLONE2, CLONE1, CLONE6 e CLONE7."
     )
 RESSALVA = RODADA["ressalva"]
 DEFEITOS = RODADA["defeitos"]

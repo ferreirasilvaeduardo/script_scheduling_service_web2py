@@ -1,9 +1,9 @@
 # Manual de Casos de Teste Manuais — Roteiro Passo a Passo de Homologação em DEV
 
-**Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev+2612141015` (Fases 1, 2 e 3)
+**Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev+2612141716` (Fases 1 a 5)
 **Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (17 tabelas · zero LOBs · 13 funcionalidades RBAC)
 **URL Base no Navegador (Google Chrome via túnel):** `http://127.0.0.1:18000/script_scheduling_service/`
-**Referência Oficial de Evidências:** `docs/homologation/SSS_Homologation_Evidence_2026-12-14.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-14.md` (**36 casos · 406/406 verificações OK · 114 figuras**)
+**Referência Oficial de Evidências:** `docs/homologation/SSS_Homologation_Evidence_2026-12-14_r2.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-14_r2.md` (**36 casos · 410/410 verificações OK · 114 figuras**)
 
 ---
 
@@ -415,15 +415,16 @@ Validar a tela de detalhe de ticket em execução e encerrado com erro, o resumo
    * Entre como **`homolog.restrito`** e abra **OPERAÇÃO** → **Rodar um script** → `contar_linhas_arquivo` → `GFPREPROD`.
    * No parâmetro **Caminho do arquivo**, informe `/tmp/<script>alert(1)</script><b>teste_xss</b>.txt`.
    * Clique em **Criar ticket** → confirme na modal → aguarde o ticket encerrar (`Deu erro`) e abra o quadro **Log de execução**.
-3. **Detalhe do ticket com erro (`erro_hml`):**
+3. **Detalhe do ticket com erro (`erro_hml`) e validação da Fase 4 (logs 100% em disco):**
    * Abra o detalhe do ticket `erro_hml` da `MASSA`.
    * Confira os textos de **O que aconteceu**, **O que fazer agora**, **Detalhe técnico** (`FAILED / EXIT_ERROR`) e o status do quadro **Log de execução**.
+   * No servidor, confirme a criação física do arquivo `var/logs/gfpreprod/contar_linhas_arquivo/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log` (permissão `0600`) e o isolamento dos logs de aplicação em `var/logs/internal/app/agente0001/` e `var/logs/internal/app/web0001/`.
 
 ### 5. Resultado Esperado (Critérios de Aceite)
 * Ticket rodando: exibe a frase **`Está rodando agora. Começou há …`**, barra de etapas única (sem linha do tempo duplicada) e **`Último sinal do servidor`** no **Resumo**.
-* **Baixar log** faz download do arquivo nomeado `ticket_<id>.log`.
+* **Baixar log** faz download em streaming direto do disco (`GET /logs/download`, `text/plain`, `nosniff`, arquivo nomeado `ticket_<id>.log`), e a leitura fatiada (`GET /logs/chunk?offset=0`) retorna `next_offset > 0`, `terminal = true` e `unavailable = false`.
 * No ticket com payload `<script>alert(1)</script><b>teste_xss</b>`, nenhum alerta JavaScript é disparado e nenhum texto fica em negrito: as tags aparecem literalmente como texto plano no log.
-* No ticket `erro_hml`, aparecem **O que aconteceu**, **O que fazer agora**, o detalhe técnico (`FAILED / EXIT_ERROR`) e a indicação **`Log completo.`** no rodapé do visualizador.
+* No ticket `erro_hml`, aparecem **O que aconteceu**, **O que fazer agora**, o detalhe técnico (`FAILED / EXIT_ERROR`) e a indicação **`Log completo.`** no rodapé do visualizador; arquivo físico `.log` em `var/logs/` com permissão `0600` e logs internos isolados por instância em `var/logs/internal/app/<instância>/`.
 
 ### 6. Ações de Limpeza / Rollback
 * Se o ticket longo do `CT-06` ainda estiver rodando, cancele-o pelo botão **Cancelar este pedido** (ou aguarde concluir) antes do `CT-08`.
@@ -508,7 +509,7 @@ Validar a reexecução direta de um ticket concluído (`Rodar de novo com as mes
    * Entre como **`admin`**, abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Parâmetros** de `gerar_hash_arquivo` → remova o vínculo temporário de `termo_busca` (mantendo apenas `arq_origem` e `tipo_hash`) → clique em **Salvar**.
 
 ### 5. Resultado Esperado (Critérios de Aceite)
-* Passo 1: cria o novo ticket imediatamente com a mensagem literal **`Ticket #<N> criado como reexecução do ticket #<orig>.`**; o ticket original passa a listar `#<N>` na seção **Reexecuções**.
+* Passo 1: cria o novo ticket imediatamente (lendo as respostas diretamente do snapshot JSON `submitted_params` `VARCHAR2(4000 CHAR)` em `tbsss_tickets`, sem `tbsss_ticket_answer` — Fase 5) com a mensagem literal **`Ticket #<N> criado como reexecução do ticket #<orig>.`**; o ticket original passa a listar `#<N>` na seção **Reexecuções**.
 * Passo 3: detecta o novo parâmetro obrigatório ausente, **não cria ticket** e redireciona para o formulário de disparo (`/tickets/new?rerun=<orig>`) com aviso explicativo e respostas anteriores pré-carregadas.
 * Passo 4: em ticket criado por outro usuário (`ok_admin`), o botão **Rodar de novo com as mesmas respostas** **não** aparece.
 

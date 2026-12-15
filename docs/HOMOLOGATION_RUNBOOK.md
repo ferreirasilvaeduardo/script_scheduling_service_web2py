@@ -52,7 +52,7 @@ Confira antes de subir o DEV local. Se alguma falhar, **não suba** e não rode 
    - Registre a parada e, depois da rodada, devolva o 3067 ao ar (`start` e `cron install`, passos 12 e 14 do DEPLOYMENT-SERVER), com o DEV local parado antes.
    - No modo remoto (passo 6, homologar o próprio 3067), vale o inverso: o DEV e o PROD desta máquina parados.
 2. **Esquema `tbsdev_` conferido antes de subir** (no `sqlplus` ou cliente equivalente, com a conta da instalação; a senha nunca no comando):
-   - `SELECT COUNT(*) FROM all_tables WHERE owner = 'OPENRISOW' AND table_name LIKE 'TBSDEV\_%' ESCAPE '\';` → **18**;
+   - `SELECT COUNT(*) FROM all_tables WHERE owner = 'OPENRISOW' AND table_name LIKE 'TBSDEV\_%' ESCAPE '\';` → **17**;
    - `SELECT schema_version FROM openrisow.tbsdev_control;` → **1** (a versão do código: `grep -n '^SCHEMA_VERSION' src/sss/core/sql_ident.py`);
    - ou o `docs/sql/99_validate_deploy_openrisow_tbsdev.sql` inteiro, sem linha de falha;
    - `SELECT name FROM openrisow.tbsdev_profiles ORDER BY name;` → `ADMINISTRADOR`, `CONSULTA`, `OPERADOR` (mais o `HOMOLOG_RESTRITO` e os `HOMOLOG_<data>_P<hhmm>` de rodadas anteriores). Com outro número de tabelas, outra versão ou os perfis do seed antigo (`ADMINISTRATOR`, `OPERATOR_*`, `READ_ONLY`), **pare**: o esquema não é o do código (o seed só faz `MERGE`; nunca rode o `init_db` num banco em uso).
@@ -186,7 +186,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 | CT-01 | Login, sessão e troca de senha do admin (para a senha do `~/.sss_homolog_pw`); senha errada e login com espaços com o `homolog.restrito` |
 | CT-02, CT-03 | Painel inicial por perfil (`admin`, `op.prod`, `homolog.restrito`, `consulta`); "O que eu posso fazer" do `homolog.restrito` (só CLONE6, CLONE7 e GFPREPROD) |
 | MASSA | Tickets reais criados pelas telas e executados pelos agentes (usa a massa do passo 3.2, item 4) |
-| CT-04 a CT-09 | Rodar script e histórico, disparo, lista e filtros, detalhe e log, cancelamento, reexecução |
+| CT-04 a CT-09 | Rodar script e histórico, disparo, lista e filtros, detalhe e log em disco compartilhado (`var/logs/`, `/logs/chunk` e `/logs/download`, Fase 4), cancelamento, reexecução via `submitted_params` JSON (Fase 5) |
 | CT-10 | Perfil somente leitura |
 | CT-11 a CT-16 | Cadastros: ambientes (com o nome repetido, batimento A1), perfis e matriz (perfis do seed `ADMINISTRADOR`, `OPERADOR`, `CONSULTA` e o `HOMOLOG_RESTRITO`), quem pode o quê, usuários, parâmetros, scripts e vínculos |
 | CT-17, CT-18 | Regras de agendamento e agenda dos próximos 7 dias |

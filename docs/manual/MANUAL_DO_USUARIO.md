@@ -1,7 +1,7 @@
 # Script Scheduling Service (SSS) — Manual do Usuário e Guia Prático de Operação
 
 > **Público-alvo:** Novos integrantes da equipe e operadores do dia a dia.
-> **Referência visual:** Todas as figuras citadas neste guia correspondem às **114 telas** e **36 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-14.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-14.md` — **406/406 verificações OK**, build `1.0.0-dev+2612141015`).
+> **Referência visual:** Todas as figuras citadas neste guia correspondem às **114 telas** e **36 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-14_r2.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-14_r2.md` — **410/410 verificações OK**, build `1.0.0-dev+2612141716`, Fases 1 a 5).
 
 ---
 
@@ -167,7 +167,7 @@ Ter uma visão imediata do movimento recente (últimas 24 horas), da saúde dos 
      * **`Cancelado`** (cinza) — cancelado a pedido.
    * Clique em **`Ver tickets`** para abrir a fila completa.
    * Confira o cartão **`Meus últimos tickets`** para abrir rapidamente um pedido recente com um clique.
-   * Quando liberado ao perfil, confira também **`Próximos agendamentos`** e **`Saúde dos agentes`** (mostra se os agentes `agente0001` a `agente0005` estão `OK` e há quantos segundos enviaram o último sinal de vida).
+   * Quando liberado ao perfil, confira também **`Próximos agendamentos`** e **`Saúde dos agentes`** (mostra se o agente multi-ambiente `agente0001` — ou os agentes configurados em topologias multi-servidor — está `OK` e há quantos segundos enviou o último sinal de vida).
 2. **Em "O que eu posso fazer" (Figura 10):**
    * Clique no botão **`O que eu posso fazer`** no topo direito.
    * Consulte as três listas exibidas para o seu perfil: **Funcionalidades**, **Ambientes** liberados e quantos **Scripts** você pode rodar (com atalho direto para os cartões de `Rodar um script`).

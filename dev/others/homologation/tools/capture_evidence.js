@@ -937,6 +937,31 @@ CTS['CT-07'] = async () => {
     await sleep(4000);
     await expectText('Ticket encerrado: o log termina com "Log completo." (CR-018b)', 'Log completo.');
     await snap('Detalhe de ticket que deu erro', { full: true });
+    // Fase 4: logs 100% em disco compartilhado (zero CLOB)
+    const errId = state.tickets.erro_hml;
+    const logBase = path.join(APP, 'var', 'logs');
+    const errLogFile = findFileByPrefix(path.join(logBase, 'gfpreprod', 'contar_linhas_arquivo'), `ticket_${errId}_`);
+    const errLogMode = errLogFile ? (dfs.statSync(errLogFile).mode & 0o777) : 0;
+    check('Fase 4: arquivo de log gravado em disco compartilhado (var/logs/) com permissão 0600',
+        !!errLogFile && errLogMode === 0o600,
+        errLogFile ? `${errLogFile.replace(APP, '')} (modo ${errLogMode.toString(8)})` : 'ausente');
+    const chunkRes = await fetchJson(`/logs/chunk?ticket_id=${errId}&offset=0`);
+    check('Fase 4: /logs/chunk lê direto do disco com next_offset e terminal=true',
+        chunkRes.status === 200 && chunkRes.data && chunkRes.data.terminal === true &&
+        chunkRes.data.unavailable === false && chunkRes.data.next_offset > 0 &&
+        String(chunkRes.data.text || '').includes('Arquivo nao encontrado'),
+        chunkRes.data ? `status=${chunkRes.status} next_offset=${chunkRes.data.next_offset}` : `status=${chunkRes.status}`);
+    const dlRes = await fetchInfo(`/logs/download?ticket_id=${errId}`);
+    check('Fase 4: /logs/download faz streaming direto do disco (text/plain, nosniff)',
+        dlRes.status === 200 && /text\/plain/i.test(dlRes.ct || '') &&
+        dlRes.nosniff === 'nosniff' && (dlRes.cd || '').includes(`ticket_${errId}.log`) && dlRes.len > 0,
+        `${dlRes.status} ${dlRes.len} bytes`);
+    const agAppLog = findFileByPrefix(path.join(logBase, 'internal', 'app', AGENT_ID), 'sss_');
+    const webAppLog = findFileByPrefix(path.join(logBase, 'internal', 'app', 'web0001'), 'sss_');
+    check(`Fase 4: logs internos isolados por instância (internal/app/${AGENT_ID} e web0001)`,
+        !!agAppLog && !!webAppLog,
+        `agente=${agAppLog ? path.basename(agAppLog) : 'ausente'}, web=${webAppLog ? path.basename(webAppLog) : 'ausente'}`);
+    note('Fase 4: logs de execução (0600) e de aplicação operam 100% em disco ([storage] log_base_dir = var/logs, retenção 730 dias), sem coluna CLOB em tbsss_tickets e com mascaramento em tempo real (ticket_masker) na leitura e download Web.');
 };
 
 CTS['CT-08'] = async () => {
@@ -1024,6 +1049,7 @@ CTS['CT-09'] = async () => {
     await waitStatus(novo, ['Deu certo', 'Deu erro'], 120);
     await go(`/tickets/detail/${orig}`);
     await expectText('O ticket original lista a reexecução', `#${novo}`);
+    note('Fase 5: a reexecução lê os parâmetros diretamente de submitted_params (VARCHAR2(4000 CHAR)) em tbsss_tickets, sem tabela filha tbsss_ticket_answer.');
     // cadastro mudou: parametro obrigatorio novo no gerar_hash_arquivo
     await login('admin');
     await go(`/admin_scripts/parameters/${state.scripts.gerar_hash_arquivo}`);
@@ -1611,8 +1637,8 @@ CTS['CT-20'] = async () => {
     await go('/audit/agents');
     // CR-026: o agente nao tem mais lista de interpretadores; o cartao mostra a pasta base dos scripts.
     const agentNames = Array.from(new Set(Object.values(AGENT_BY_ENV).concat([AGENT_ID]))).sort();
-    await expectText(`Agentes reais (${agentNames.join(', ')}) com saúde, heartbeat, ambientes e pasta base`,
-        ...agentNames, 'GFPREPROD', 'Pasta base dos scripts');
+    await expectText(`Agentes reais (${agentNames.join(', ')}) com saúde, heartbeat, 5 ambientes e pasta base`,
+        ...agentNames, 'GFPREPROD', 'CLONE2', 'CLONE1', 'CLONE6', 'CLONE7', 'Pasta base dos scripts');
     await expectText('Legenda de saúde e limiares', 'Legenda');
     check('Título Agentes e item Agentes ativo no menu (CR-017c)', await page.evaluate(() =>
         document.querySelector('h1').innerText.trim() === 'Agentes' &&
@@ -2076,6 +2102,15 @@ async function fetchInfo(url) {
     }, BASE_URL + url);
 }
 
+async function fetchJson(url) {
+    return page.evaluate(async (u) => {
+        const r = await fetch(u, { credentials: 'same-origin' });
+        let data = null;
+        try { data = await r.json(); } catch (e) { /* resposta nao-JSON */ }
+        return { status: r.status, data };
+    }, BASE_URL + url);
+}
+
 function findDirByName(baseDir, targetName) {
     if (!dfs.existsSync(baseDir)) return null;
     for (const ent of dfs.readdirSync(baseDir, { withFileTypes: true })) {
@@ -2084,6 +2119,20 @@ function findDirByName(baseDir, targetName) {
         if (ent.name === targetName) return full;
         const nested = findDirByName(full, targetName);
         if (nested) return nested;
+    }
+    return null;
+}
+
+function findFileByPrefix(baseDir, prefix) {
+    if (!dfs.existsSync(baseDir)) return null;
+    for (const ent of dfs.readdirSync(baseDir, { withFileTypes: true })) {
+        const full = path.join(baseDir, ent.name);
+        if (ent.isDirectory()) {
+            const nested = findFileByPrefix(full, prefix);
+            if (nested) return nested;
+        } else if (ent.isFile() && ent.name.startsWith(prefix)) {
+            return full;
+        }
     }
     return null;
 }
