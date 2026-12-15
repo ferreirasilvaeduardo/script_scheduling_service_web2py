@@ -169,11 +169,17 @@
     var backupsError = dom.ref(root, 'backupsError');
     var backupRowTemplate = dom.ref(root, 'backupRowTemplate');
 
+    function part(row, name) {
+      return row.querySelector('[data-part="' + name + '"]');
+    }
+
     dom.on(root, 'click', 'open-backups', function (evt, target) {
       var name = target.getAttribute('data-name') || '';
       var query = 'subpath=' + encodeURIComponent(subpath) + '&name=' + encodeURIComponent(name);
       dom.setText(backupsTitle, 'Versões em .bkp/: ' + name);
-      dom.clear(backupsBody);
+      if (backupsBody) {
+        backupsBody.replaceChildren();
+      }
       dom.show(backupsEmpty, false);
       dom.show(backupsError, false);
       backupsModal.open();
@@ -185,6 +191,7 @@
         })
         .then(function (res) {
           var items;
+          var fragment;
           var i;
           if (!res.ok || res.data.error) {
             dom.setText(backupsError, res.data.error || 'Não foi possível listar as versões.');
@@ -196,14 +203,15 @@
             dom.show(backupsEmpty, true);
             return;
           }
+          fragment = document.createDocumentFragment();
           for (i = 0; i < items.length; i++) {
             var item = items[i];
             var row = dom.clone(backupRowTemplate);
-            var dl = dom.part(row, 'download');
-            var restoreInput = dom.part(row, 'restoreName');
-            dom.setText(dom.part(row, 'name'), item.name);
-            dom.setText(dom.part(row, 'size'), item.size_label);
-            dom.setText(dom.part(row, 'mtime'), item.mtime);
+            var dl = part(row, 'download');
+            var restoreInput = part(row, 'restoreName');
+            dom.setText(part(row, 'name'), item.name);
+            dom.setText(part(row, 'size'), item.size_label);
+            dom.setText(part(row, 'mtime'), item.mtime);
             if (dl) {
               dl.href = urlDownloadBkp + '?subpath=' + encodeURIComponent(subpath) +
                 '&backup_name=' + encodeURIComponent(item.name);
@@ -211,7 +219,10 @@
             if (restoreInput) {
               restoreInput.value = item.name;
             }
-            backupsBody.appendChild(row);
+            fragment.appendChild(row);
+          }
+          if (backupsBody) {
+            backupsBody.replaceChildren(fragment);
           }
         })
         .catch(function () {

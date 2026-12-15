@@ -115,6 +115,20 @@ class ScriptSafetyTest(unittest.TestCase):
             for pattern, label in _FORBIDDEN_JS:
                 self.assertIsNone(pattern.search(code), "%s usa %s" % (name, label))
 
+    def test_dom_methods_match_dom_js_exports(self):
+        """Toda chamada dom.<metodo> em static/js/app/ existe em SSS.dom (dom.js)."""
+        scripts = _scripts()
+        match = re.search(r"SSS\.dom\s*=\s*\{([^}]*)\}", scripts["dom.js"])
+        self.assertIsNotNone(match, "bloco SSS.dom ausente em dom.js")
+        exports = set(re.findall(r"([A-Za-z0-9_]+)\s*:", match.group(1)))
+        self.assertTrue(exports, "nenhum metodo exportado em SSS.dom")
+        for name, code in scripts.items():
+            used = set(re.findall(r"(?:\bSSS\.|\b)dom\.([A-Za-z0-9_]+)\b", code))
+            unknown = sorted(used - exports)
+            self.assertEqual(
+                unknown, [], "%s chama metodo inexistente em SSS.dom: %s" % (name, unknown)
+            )
+
 
 class LayoutOrderTest(unittest.TestCase):
     """Ordem dos scripts no layout."""
