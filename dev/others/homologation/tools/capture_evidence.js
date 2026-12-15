@@ -7,7 +7,7 @@
  * e rodada 3 (CR-019 pasta de trabalho e CR-020 telas de Saidas e de Entrada: CT-28 a CT-30).
  *
  * Uso (servidor web do DEV no ar, agente real no ar):
- *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-33, ENCERRAMENTO)
+ *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-34, ENCERRAMENTO)
  *   node capture_evidence.js CT-01 CT-05 -> so os CTs pedidos (o estado fica em <saida>/state.json)
  *
  * Massa propria (depois do 11966d7, seed com ADMINISTRADOR/OPERADOR/CONSULTA e admin/op.prod/consulta): o caso
@@ -1624,7 +1624,7 @@ CTS['CT-19'] = async () => {
     check('CSV: nome auditoria_AAAAMMDD_HHMMSS.csv', /auditoria_\d{8}_\d{6}\.csv/.test(csv.cd || ''), csv.cd);
     check('CSV: separador ; e cabeçalho em português', (csv.head || '').includes(';') && /Data|Ator|Ação/.test(csv.head), (csv.head || '').split('\n')[0]);
     const codigoCsv = ((csv.head || '').match(
-        /;"?(LOGIN_OK|LOGIN_FAILED|LOGIN_LOCKED|LOGOUT|TICKET_CREATE|TICKET_CANCEL|TICKET_RERUN|CREATE|UPDATE|DEACTIVATE|PERM_UPDATE|SCHEDULE_PAUSE|AGENT_START|AGENT_STOP|PURGE|AUDIT_EXPORT|SCHEMA_MIGRATE)"?;/) || [])[1];
+        /;"?(LOGIN_OK|LOGIN_FAILED|LOGIN_LOCKED|LOGOUT|TICKET_CREATE|TICKET_CANCEL|TICKET_RERUN|CREATE|UPDATE|DEACTIVATE|PERM_UPDATE|SCHEDULE_PAUSE|AGENT_START|AGENT_STOP|PURGE|AUDIT_EXPORT|SCHEMA_MIGRATE|OUTPUT_DOWNLOAD|UPLOAD_FILE|UPLOAD_MKDIR|UPLOAD_DOWNLOAD|UPLOAD_DELETE|SCRIPT_FILE_UPLOAD|SCRIPT_FILE_MKDIR|SCRIPT_FILE_DOWNLOAD|SCRIPT_FILE_DELETE|SCRIPT_FILE_RESTORE)"?;/) || [])[1];
     check('CSV continua com os códigos das ações (CR-018b muda só a tela)', !!codigoCsv, codigoCsv || 'nenhum código na primeira linha');
     await go('/audit/index?action=AUDIT_EXPORT');
     await expectText('A exportação aparece na trilha como AUDIT_EXPORT, com filtros e linhas', 'AUDIT_EXPORT', 'linhas');
@@ -2682,6 +2682,262 @@ CTS['CT-33'] = async () => {
     note('O módulo Upload opera 100% em disco (zero BLOB no banco, sem vínculo por script), com controle em 2 camadas (RBAC UPLOAD_ACCESS + flags ALLOW_*), gravação atômica (.sss_upload_tmp.<uuid> + os.replace) até upload_max_size_mb (15 GB) e injeção automática de SSS_UPLOAD_DIRS / SSS_UPLOAD_<CODE>_DIR em sss_context.env.');
 };
 
+// Modulo Arquivos de Scripts (MANAGE_SCRIPT_FILES: 100% em disco, .bkp/, Decisoes 1A, 2A e 3A).
+CTS['CT-34'] = async () => {
+    begin('CT-34', 'Arquivos de Scripts (MANAGE_SCRIPT_FILES) — disco compartilhado, .bkp/, vínculos e Decisões 1A/2A/3A');
+    const folder = `homolog_sf_${STAMP.toLowerCase()}`;
+    const subDisk = path.posix.join(SCRIPT_BASE, folder);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sss_ct34_'));
+    const fileA = path.join(tmpDir, 'rotina_a.py');
+    const fileB = path.join(tmpDir, 'auxiliar.sh');
+    const fileSkip = path.join(tmpDir, 'nao_gravar.py');
+    const fileSym = path.join(tmpDir, 'atalho_sf.py');
+    fs.writeFileSync(fileA, '#!/usr/bin/env python3\nprint("v1_homolog")\n');
+    fs.writeFileSync(fileB, '#!/bin/sh\necho ok\n');
+    fs.writeFileSync(fileSkip, 'print("nao_deve_gravar")\n');
+    fs.writeFileSync(fileSym, 'print("sobrescrita_symlink")\n');
+
+    try {
+        // (1) Acesso, item no menu Administracao e atalhos em Scripts
+        await login('admin');
+        await go('/default/index');
+        await expectTextCI('Item Arquivos de Scripts no menu Administração (MANAGE_SCRIPT_FILES)', 'Arquivos de Scripts');
+        await go('/admin_scripts/index');
+        await expectText('Atalho Arquivos de Scripts no topo de Gestão de Scripts', 'Arquivos de Scripts');
+        await go('/admin_scripts/form');
+        await expectText('Botão Procurar / Enviar arquivo ao lado de path_file', 'Procurar / Enviar arquivo');
+
+        await go('/script_files/index');
+        await expectText('Explorer Arquivos de Scripts exibe raiz scripts_ambiente e vínculos ativos',
+            'Arquivos de Scripts', 'scripts_ambiente', 'Nova Pasta', 'Baixar pasta (.zip)',
+            'Enviar arquivo(s)', 'utilitarios/', 'Ativos:');
+        await snap('Arquivos de Scripts: visão inicial (raiz scripts_ambiente)', { full: true });
+
+        // (2) Nova Pasta, Breadcrumb e Subir um nível
+        if (!dfs.existsSync(subDisk)) {
+            await page.click('[data-action="open-mkdir"]');
+            await sleep(400);
+            await expectText('Modal Criar nova pasta aberto em Arquivos de Scripts', 'Criar nova pasta');
+            await fill('#sf-mkdir-name', folder);
+            await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+                page.click('form[action*="/script_files/mkdir"] button[type="submit"]')]);
+            await expectText('Subpasta criada em scripts_ambiente/', `Pasta '${folder}' criada com sucesso.`);
+        }
+        await go('/script_files/index');
+        await clickText('table a', folder + '/', { navigate: true });
+        await expectText('Dentro da subpasta: Breadcrumb e Subir um nível', folder, 'Subir um nível');
+        check('Subpasta gravada no disco com permissão 0750',
+            dfs.existsSync(subDisk) && (dfs.statSync(subDisk).mode & 0o777) === 0o750, subDisk);
+
+        // Helper de envio múltiplo
+        const sendBatch = async (paths, replace) => {
+            const input = await page.$('#script-files-input');
+            await input.uploadFile(...paths);
+            await page.$eval('#script-files-replace', (e, v) => { e.checked = v; }, replace);
+            if (!replace) {
+                await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+                    page.click('form[action*="/script_files/send"] button[type="submit"]')]);
+                return;
+            }
+            await page.click('form[action*="/script_files/send"] button[type="submit"]');
+            await sleep(400);
+            await expectText('Modal Confirmar sobrescrita com backup (.bkp/) exibido',
+                'Confirmar sobrescrita com backup (.bkp/)');
+            await snap('Arquivos de Scripts: confirmação modal de backup .bkp/');
+            await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+                page.click('[data-action="confirm-replace"]')]);
+        };
+
+        // (3) Upload múltiplo atômico + filtros + visualização + Decisão 2A
+        await sendBatch([fileA, fileB], false);
+        await expectText('Upload múltiplo concluído com sucesso', '2 arquivo(s) enviado(s) com sucesso');
+        const diskA = path.posix.join(subDisk, 'rotina_a.py');
+        const diskB = path.posix.join(subDisk, 'auxiliar.sh');
+        check('Arquivos gravados atomicamente com modo mínimo 0750 e sem .sss_upload_tmp.*',
+            dfs.existsSync(diskA) && dfs.existsSync(diskB) &&
+            (dfs.statSync(diskA).mode & 0o777) === 0o750 &&
+            dfs.readFileSync(diskA, 'utf8').includes('v1_homolog') &&
+            dfs.readdirSync(subDisk).every((n) => !n.startsWith('.sss_upload_tmp.')));
+        await expectText('Arquivos não vinculados mostram badge e atalho Cadastrar como Script',
+            'Não cadastrado', 'Cadastrar como Script');
+        await snap('Arquivos de Scripts: após upload múltiplo na subpasta', { full: true });
+
+        // Filtro instantâneo
+        await fill('#script-files-search', 'rotina_a');
+        await sleep(250);
+        const hiddenB = await page.$eval('tr[data-name="auxiliar.sh"]', (r) => r.hidden);
+        check('Filtro instantâneo oculta linhas fora do termo buscado', hiddenB === true);
+        await fill('#script-files-search', '');
+        await sleep(200);
+
+        // Visualizar somente leitura (até 512 KiB)
+        await page.click('button[data-action="open-view"][data-name="rotina_a.py"]');
+        await page.waitForFunction(() => {
+            var el = document.querySelector('[data-ref="viewCode"]');
+            return !!el && !el.hidden && (el.textContent || '').includes('v1_homolog');
+        }, { timeout: 15000 });
+        await expectText('Modal Visualizar exibe conteúdo somente leitura de rotina_a.py', 'v1_homolog');
+        await snap('Arquivos de Scripts: modal de visualização somente texto');
+        await page.click('[data-action="close-view"]');
+        await sleep(250);
+
+        // Decisão 2A: lote com conflito aborta tudo-ou-nada sem gravar nao_gravar.py
+        await sendBatch([fileA, fileSkip], false);
+        await expectText('Decisão 2A: conflito em lote bloqueia gravação parcial listando arquivo',
+            'já existem nesta pasta e nada foi gravado', 'rotina_a.py');
+        check('Decisão 2A: arquivo novo do mesmo lote (nao_gravar.py) não foi gravado no disco',
+            !dfs.existsSync(path.posix.join(subDisk, 'nao_gravar.py')));
+
+        // (4) Sobrescrita confirmada (.bkp/), download individual/.zip e restauração
+        fs.writeFileSync(fileA, '#!/usr/bin/env python3\nprint("v2_homolog")\n');
+        await sendBatch([fileA], true);
+        await expectText('Sobrescrita confirmada cria backup em .bkp/', 'substituído', '.bkp/');
+        await expectText('Botão Versões (1) exibido para o arquivo com backup', 'Versões (1)');
+        check('Conteúdo v2_homolog atualizado e backup em .bkp/ presente no disco',
+            dfs.readFileSync(diskA, 'utf8').includes('v2_homolog') &&
+            dfs.existsSync(path.posix.join(subDisk, '.bkp')));
+
+        const dlA = await fetchInfo(`/script_files/download?subpath=${encodeURIComponent(folder)}&name=rotina_a.py`);
+        check('Download individual entrega versão atual (200, nosniff)',
+            dlA.status === 200 && dlA.nosniff === 'nosniff' && dlA.text.includes('v2_homolog'),
+            `${dlA.status} ${dlA.len} bytes`);
+        const dlZip = await fetchInfo(`/script_files/download_zip?subpath=${encodeURIComponent(folder)}`);
+        check('Download .zip da subpasta (200, application/zip, começa com PK)',
+            dlZip.status === 200 && dlZip.ct === 'application/zip' && dlZip.head[0] === 0x50 && dlZip.head[1] === 0x4b,
+            `${dlZip.status} ${dlZip.len} bytes`);
+
+        await page.click('button[data-action="open-backups"][data-name="rotina_a.py"]');
+        await page.waitForFunction(() => document.querySelectorAll('[data-ref="backupsBody"] tr').length >= 1,
+            { timeout: 15000 });
+        await expectText('Modal Versões em .bkp/ lista backup anterior', 'rotina_a.py.', 'Restaurar');
+        await snap('Arquivos de Scripts: modal de versões (.bkp/) com histórico');
+        const bkpHref = await page.$eval('[data-ref="backupsBody"] a[data-part="download"]', (a) => a.getAttribute('href'));
+        const bkpPath = bkpHref.replace(BASE_URL, '');
+        const bkpDl = await fetchInfo(bkpPath);
+        check('Download da versão em .bkp/ devolve v1_homolog (200)',
+            bkpDl.status === 200 && bkpDl.text.includes('v1_homolog'), `${bkpDl.status} ${bkpDl.len} bytes`);
+
+        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+            page.click('[data-ref="backupsBody"] form[action*="/script_files/restore"] button[type="submit"]')]);
+        await expectText('Restauração de backup concluída preservando versão anterior em .bkp/',
+            'restaurado a partir de', '.bkp/');
+        check('Disco restaurado para v1_homolog e Versões (2) exibido',
+            dfs.readFileSync(diskA, 'utf8').includes('v1_homolog') && (await has('Versões (2)')));
+
+        // (5) Atalho Cadastrar como Script, bloqueio contra script ativo e Decisão 1A
+        const regLink = await page.$('a[href*="/admin_scripts/form"][href*="rotina_a.py"]');
+        check('Link Cadastrar como Script presente para rotina_a.py', !!regLink);
+        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), regLink.click()]);
+        const prePath = await page.$eval('#field-path_file', (e) => e.value);
+        const preInt = await page.$eval('#field-interpreter', (e) => e.value);
+        check('Formulário pré-preenchido com path_file relativo e interpretador sugerido (python3)',
+            prePath === `${folder}/rotina_a.py` && preInt === 'python3', `${prePath} | ${preInt}`);
+        await snap('Gestão de Scripts: pré-preenchido via Cadastrar como Script');
+
+        const diagName = `diag_sf_${STAMP.toLowerCase()}`;
+        await fill('#field-name', diagName);
+        await fill('#field-description', 'Diagnostico CT-34 Arquivos de Scripts');
+        await fill('#field-param_type', 'NONE');
+        await submit('/admin_scripts/save');
+        await expectText('Script cadastrado a partir de Arquivos de Scripts', 'Script salvo com sucesso.');
+        const sidMatch = page.url().match(/\/admin_scripts\/form\/(\d+)/);
+        const sid = sidMatch ? parseInt(sidMatch[1], 10) : null;
+        check('ID do script cadastrado obtido', !!sid, sid ? '#' + sid : 'ausente');
+
+        await go(`/script_files/index?subpath=${encodeURIComponent(folder)}`);
+        const exDisabledFile = await page.$eval('tr[data-name="rotina_a.py"] button[disabled]',
+            (b) => b.innerText.trim() === 'Excluir').catch(() => false);
+        check('Badge Ativo exibido e Excluir bloqueado para arquivo com script ativo',
+            (await has(`Ativo: ${diagName}`)) && exDisabledFile);
+        await snap('Arquivos de Scripts: vínculo ativo e botão Excluir bloqueado', { full: true });
+
+        await go('/script_files/index');
+        const exDisabledDir = await page.$eval(`tr[data-name="${folder}"] button[disabled]`,
+            (b) => b.innerText.trim() === 'Excluir').catch(() => false);
+        check('Pasta com script ativo também fica bloqueada para exclusão',
+            (await has(`Ativos: ${diagName}`)) && exDisabledDir);
+
+        // Desativa script -> permite excluir arquivo (com aviso de script inativo) -> Decisao 1A na reativacao
+        check(`Script ${diagName} desativado`, await deactivateScript(sid));
+        await go(`/script_files/index?subpath=${encodeURIComponent(folder)}`);
+        await expectText('Badge Inativo exibido após desativar script', `Inativo: ${diagName}`);
+        await page.click('tr[data-name="rotina_a.py"] button[data-action="open-delete"]');
+        await sleep(400);
+        await expectText('Modal de exclusão exibe aviso de script inativo vinculado',
+            'script(s) inativo(s)', diagName);
+        await snap('Arquivos de Scripts: modal de exclusão com aviso de script inativo');
+        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+            page.click('form[action*="/script_files/delete"] button[type="submit"]')]);
+        await expectText('Arquivo excluído após desativar script', 'excluído(a) com sucesso');
+        check('Arquivo rotina_a.py removido do disco', !dfs.existsSync(diskA));
+
+        await go(`/admin_scripts/form/${sid}`);
+        await clickText('button', 'Reativar');
+        await confirmModal();
+        await expectText('Decisão 1A: reativação bloqueada com arquivo ausente em scripts_ambiente/',
+            'Não foi possível reativar');
+        await snap('Gestão de Scripts: bloqueio de reativação com arquivo ausente (Decisão 1A)');
+
+        // (6) Symlink (Decisão 3A) e exclusão preservando alvo real + limpeza da subpasta
+        const symTarget = path.posix.join('/tmp', `sss_homolog_sym_${STAMP.toLowerCase()}.py`);
+        const symPath = path.posix.join(subDisk, 'atalho_sf.py');
+        dfs.writeFileSync(symTarget, 'print("alvo-symlink-preservado")\n');
+        dfs.symlinkSync(symTarget, symPath);
+        await go(`/script_files/index?subpath=${encodeURIComponent(folder)}`);
+        await expectText('Link simbólico exibido com badge Link simbólico', 'atalho_sf.py', 'Link simbólico');
+
+        await sendBatch([fileSym], true);
+        await expectText('Decisão 3A: recusa sobrescrever link simbólico mesmo com confirmação',
+            'link simbólico', 'atalho_sf.py');
+        check('Decisão 3A: link simbólico e destino real intactos',
+            dfs.lstatExistsSync(symPath) && dfs.readFileSync(symTarget, 'utf8').includes('alvo-symlink-preservado'));
+
+        await page.click('tr[data-name="atalho_sf.py"] button[data-action="open-delete"]');
+        await sleep(400);
+        await expectText('Modal de exclusão de symlink avisa preservação do destino real',
+            'Apenas o atalho será excluído; o destino real no servidor será preservado.');
+        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+            page.click('form[action*="/script_files/delete"] button[type="submit"]')]);
+        check('Symlink removido via os.unlink preservando destino real no disco',
+            !dfs.lstatExistsSync(symPath) && dfs.existsSync(symTarget));
+        dfs.rmSync(symTarget);
+
+        // Exclui subpasta temporária da rodada (scripts_ambiente fica limpo)
+        await go('/script_files/index');
+        await page.click(`tr[data-name="${folder}"] button[data-action="open-delete"]`);
+        await sleep(400);
+        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+            page.click('form[action*="/script_files/delete"] button[type="submit"]')]);
+        check('Subpasta de homologação excluída com sucesso (scripts_ambiente limpo)', !dfs.existsSync(subDisk));
+
+        // (7) RBAC 403 para não-admin e Auditoria SCRIPT_FILE_*
+        for (const usr of ['op.prod', USR_RESTRITO, 'consulta']) {
+            await login(usr);
+            check(`${usr} sem MANAGE_SCRIPT_FILES recebe 403 em /script_files/index`,
+                (await go('/script_files/index')) === 403);
+        }
+
+        await login('admin');
+        for (const [act, lbl] of [
+            ['SCRIPT_FILE_MKDIR', 'Criação de pasta de scripts'],
+            ['SCRIPT_FILE_UPLOAD', 'Envio de arquivo de script'],
+            ['SCRIPT_FILE_DOWNLOAD', 'Download de arquivo de script'],
+            ['SCRIPT_FILE_RESTORE', 'Restauração de backup de script'],
+            ['SCRIPT_FILE_DELETE', 'Exclusão de arquivo de script'],
+        ]) {
+            await go(`/audit/index?action=${act}`);
+            await expectText(`Auditoria registra ${act} (${lbl}) em Arquivos de Scripts`,
+                lbl, 'Arquivos de Scripts');
+        }
+        await go('/audit/index?action=SCRIPT_FILE_UPLOAD');
+        await page.$$eval('td.sss-audit-detail details', (ds) => ds.forEach((d) => { d.open = true; }));
+        await snap('Auditoria das operações em Arquivos de Scripts (SHA-256 e .bkp/)', { full: true });
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+    note('O módulo Arquivos de Scripts (MANAGE_SCRIPT_FILES) opera 100% em disco sobre scripts_ambiente/ (14ª funcionalidade RBAC, zero tabelas novas), garantindo upload múltiplo atômico tudo-ou-nada (Decisão 2A), backups automáticos e restauração em .bkp/, proteção de symlinks (Decisão 3A), bloqueio de exclusão contra scripts ativos e validação física na reativação (Decisão 1A).');
+};
+
 CTS['ENCERRAMENTO'] = async () => {
     begin('ENCERRAMENTO', 'Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado');
     await login('admin');
@@ -2733,7 +2989,7 @@ CTS['ENCERRAMENTO'] = async () => {
 const ORDER = ['PREPARO', 'CT-01', 'CT-02', 'CT-03', 'MASSA', 'CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-08', 'CT-09', 'CT-10',
     'CT-11', 'CT-12', 'CT-13', 'CT-14', 'CT-15', 'CT-16', 'CT-17', 'CT-18', 'CT-19', 'CT-20', 'CT-21', 'CT-22',
     'CT-23', 'CT-24', 'CT-25', 'CT-26', 'CT-27', 'CT-28', 'CT-29', 'CT-30', 'CT-31', 'CT-32', 'CT-33',
-    'ENCERRAMENTO'];
+    'CT-34', 'ENCERRAMENTO'];
 
 module.exports = { CTS };
 

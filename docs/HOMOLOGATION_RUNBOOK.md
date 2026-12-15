@@ -178,7 +178,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 
 ## 7. Ordem dos casos
 
-`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-33 → ENCERRAMENTO` (36 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
+`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-34 → ENCERRAMENTO` (37 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
 
 | Caso | O que confere |
 |---|---|
@@ -198,6 +198,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 | CT-28 a CT-30 | Saídas em disco compartilhado (`outputs/index`, `tickets/output/<id>`, fallback `<slug>`, streaming ZIP e arquivo), Diretórios de Upload (cadastro, confirmação `confirm_create`, CODE até 500 chars e RBAC), pasta de trabalho persistente (`SSS_WORK_DIR`, `sss_context.env` `0600` e `child_umask = 0027`) |
 | CT-31, CT-32 | Caminho relativo à pasta base; interpretador do disparo, do `#!` e do cadastro |
 | CT-33 | Módulo Upload em disco (`ADMINISTRAÇÃO → Diretórios de Upload`, `OPERAÇÃO → Upload` Explorer, uso via `SSS_UPLOAD_*` nos scripts) |
+| CT-34 | Módulo Arquivos de Scripts (`ADMINISTRAÇÃO → Arquivos de Scripts`, `MANAGE_SCRIPT_FILES`: pastas, upload múltiplo atômico tudo-ou-nada, `.bkp/`, restauração, preview 512 KiB, vínculo e bloqueio contra script ativo, validação na reativação, symlink e RBAC 403 / auditoria `SCRIPT_FILE_*`) |
 | ENCERRAMENTO | Regras `HOMOLOG_*` pausadas (ficam como evidência); `homolog.restrito` desativado; com `SSS_ADMIN_RESET=seed`, admin de volta à senha inicial e login conferido |
 
 ---
@@ -209,7 +210,7 @@ cd /portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/dev/others/homologati
 E=../evidence_20261030_3067_dev_r4
 echo "OK=$(grep -c '\[OK\]' $E/execucao.log) NAO_OK=$(grep -c '\[NAO OK\]' $E/execucao.log)"
 awk '/^=== /{ct=$2} /\[NAO OK\]/{print ct": "substr($0,1,170)}' $E/execucao.log    # o que falhou, por caso
-grep -c '^=== ' $E/execucao.log                                                     # esperado: 36 casos
+grep -c '^=== ' $E/execucao.log                                                     # esperado: 37 casos
 tail -5 $E/execucao.log                                                             # ENCERRAMENTO no fim
 ```
 
