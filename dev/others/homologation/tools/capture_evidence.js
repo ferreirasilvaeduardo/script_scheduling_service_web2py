@@ -2057,15 +2057,15 @@ async function diagScript(name, file, description, interpreter = 'sh') {
         sid = await find();
     } else {
         await go(`/admin_scripts/form/${sid}`);
-        if (await clickText('button', 'Reativar')) await confirmModal();
-        // Cadastro de rodada anterior pode ter outro caminho (pasta antiga do repositorio, CR-022a; absoluto, CR-023)
-        await go(`/admin_scripts/form/${sid}`);
+        // Atualiza path_file/interpreter antes de Reativar (Decisao 1A exige arquivo valido ao reativar).
         if ((await page.$eval('#field-path_file', (el) => el.value)) !== file ||
             (await page.$eval('#field-interpreter', (el) => el.value)) !== interpreter) {
             await fill('#field-path_file', file);
             await fill('#field-interpreter', interpreter);
             await submit('/admin_scripts/save');
+            await go(`/admin_scripts/form/${sid}`);
         }
+        if (await clickText('button', 'Reativar')) await confirmModal();
     }
     await setHomologation(sid, ['GFPREPROD']);
     return sid;
@@ -2690,7 +2690,7 @@ CTS['CT-33'] = async () => {
 // Modulo Arquivos de Scripts (MANAGE_SCRIPT_FILES: 100% em disco, .bkp/, Decisoes 1A, 2A e 3A).
 CTS['CT-34'] = async () => {
     begin('CT-34', 'Arquivos de Scripts (MANAGE_SCRIPT_FILES) — disco compartilhado, .bkp/, vínculos e Decisões 1A/2A/3A');
-    const folder = `homolog_sf_${STAMP.toLowerCase()}`;
+    const folder = `homolog_sf_${STAMP.toLowerCase()}_${RUN}`;
     const subDisk = path.posix.join(SCRIPT_BASE, folder);
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sss_ct34_'));
     const fileA = path.join(tmpDir, 'rotina_a.py');
