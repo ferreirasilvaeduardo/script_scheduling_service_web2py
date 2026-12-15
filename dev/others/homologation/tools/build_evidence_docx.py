@@ -1172,6 +1172,45 @@ RODADAS["20261214_r2"] = dict(RODADAS["20261214"], **{
         u"encerramento (SSS_ADMIN_RESET=seed), sem scripts diag_* ou SSS_ENTRADA_DIAG_* ativos.",
     ],
 })
+RODADAS["20261215_r2"] = dict(RODADAS["20261214_r2"], **{
+    "commit": u"ecb2045 (Arquivos de Scripts d56209f + CT-34 6c38e2a + fix open-backups 0436de7 "
+              u"+ ajustes roteiro 31206df/ecb2045), pacote local 2612151140",
+    "instalacao": u"DEV do servidor brtlvlty3067sl (CentOS 6), pacote 2612151140, prefixo fixo "
+                  u"tbsdev_ (17 tabelas, zero LOBs, 14 funcionalidades RBAC, schema_version=1)",
+    "nome_agente": u"agente0001 a agente0005",
+    "agente": u"5 agentes no 3067 (agente0001=GFPREPROD, agente0002=CLONE2, agente0003=CLONE1, "
+              u"agente0004=CLONE6, agente0005=CLONE7; max_parallel_jobs=40), subidos pelo "
+              u"bin/sss-keepalive.sh com Python 3.8.5 do Sparta e cx_Oracle 8.3 (IC 12.2).",
+    "ressalva": dict(RODADAS["20261214"]["ressalva"], **{
+        "CT-20": u"Estados Atrasado/Em risco/Offline e quadros de atenção não reproduzíveis com "
+                 u"agentes saudáveis no ar; validados nos testes automatizados.",
+    }),
+    "script_files": True,
+    "topo_5_agentes": True,
+    "defeitos": [
+        (u"Modal Versões (.bkp/) não listava backups em Arquivos de Scripts",
+         u"src/sss/web/static/js/app/script_files.js (open-backups)",
+         u"Na rodada 20261215 (r1, 431/432), o CT-34 acusou TimeoutError ao abrir Versões: "
+         u"script_files.js chamava dom.clear e dom.part, métodos ausentes em dom.js.",
+         u"Corrigido em 0436de7 (replaceChildren + querySelector('[data-part=...]')), protegendo "
+         u"também via test_frontend_components.py e novo pacote 2612151140."),
+    ],
+    "observacoes": [
+        u"Homologacao completa do modulo Arquivos de Scripts (MANAGE_SCRIPT_FILES) no DEV do "
+        u"servidor brtlvlty3067sl (10.129.164.55) sobre o pacote 2612151140 (0436de7), com "
+        u"esquemas DEV/PROD recriados do zero (17 tabelas, zero LOBs, 14 funcionalidades). "
+        u"Marca %s." % STAMP,
+        u"Na primeira passada desta rodada r2 (455/459 OK), tres ajustes exclusivos de roteiro "
+        u"foram identificados e corrigidos em 31206df e ecb2045: CT-05 (agente rapido concluiu "
+        u"antes do redirecionamento), CT-31 (diagScript atualiza path_file antes de reativar para "
+        u"respeitar Decisao 1A) e CT-34 (bkpPath relativo e folder unico por repeticao).",
+        u"Apos as repeticoes (PREPARO, CT-05, CT-31, CT-34 e ENCERRAMENTO), todos os 37 casos "
+        u"aprovaram com 458/458 verificacoes OK (0 falhas) e 125 figuras capturadas.",
+        u"O admin comecou na senha inicial do seed, trocou no CT-01 e voltou a ela no "
+        u"encerramento (SSS_ADMIN_RESET=seed), sem scripts diag_* ativos nem pastas residuais "
+        u"em scripts_ambiente/.",
+    ],
+})
 # Massa propria do roteiro (decisao 3.a, depois do 11966d7): o seed so tem ADMINISTRADOR, OPERADOR e CONSULTA
 # (admin, op.prod e consulta); o caso PREPARO do capture_evidence.js cria ou reaproveita, pela tela, o perfil
 # HOMOLOG_RESTRITO e o usuario homolog.restrito. As rodadas com "massa_propria": True recebem estes textos por
@@ -1278,6 +1317,12 @@ if RODADA.get("fase5"):
     ADAPTACAO["CT-20"] = (
         u"Topologia consolidada da Fase 5: agente único multi-ambiente (agente0001) "
         u"atendendo GFPREPROD, CLONE2, CLONE1, CLONE6 e CLONE7."
+    )
+if RODADA.get("topo_5_agentes"):
+    ADAPTACAO["CT-20"] = (
+        u"No DEV do 3067 a rodada executou com 5 agentes ativos (agente0001 a agente0005, um por "
+        u"ambiente); a topologia consolidada em agente único multi-ambiente segue validada na "
+        u"documentação e testes."
     )
 if RODADA.get("script_files"):
     ADAPTACAO["CT-34"] = (
