@@ -55,19 +55,24 @@ def log() -> logging.Logger:
 
 
 def max_body_bytes() -> int:
-    """Maior corpo de POST aceito pelo nucleo: teto do modulo Upload ([storage] upload_max_size_mb)
-    mais a folga do multipart. O limite de cada rota fica em body_limit (_check_size recusa com 413
-    antes de ler o corpo)."""
+    """Maior corpo de POST aceito pelo nucleo: teto de Upload ([storage] upload_max_size_mb)
+    ou de Arquivos de Scripts ([storage] script_upload_max_size_mb), com folga multipart."""
     cfg = app_context.require_config()
-    return max(DEFAULT_POST_MAX_BYTES, sss_config.upload_max_size_bytes(cfg)) + POST_MARGIN_BYTES
+    return max(
+        DEFAULT_POST_MAX_BYTES,
+        sss_config.upload_max_size_bytes(cfg),
+        sss_config.script_upload_max_size_bytes(cfg),
+    ) + POST_MARGIN_BYTES
 
 
 def body_limit(controller: str, function: str, logged: bool = True) -> int:
-    """So o envio no modulo Upload (upload/send) com sessao logada usa upload_max_size_mb;
-    as demais rotas usam DEFAULT_POST_MAX_BYTES."""
+    """Upload usa upload_max_size_mb; Arquivos de Scripts usa script_upload_max_size_mb;
+    demais rotas usam DEFAULT_POST_MAX_BYTES."""
     cfg = app_context.require_config()
     if logged and (controller, function) == ("upload", "send"):
         return sss_config.upload_max_size_bytes(cfg) + POST_MARGIN_BYTES
+    if logged and (controller, function) == ("script_files", "send"):
+        return sss_config.script_upload_max_size_bytes(cfg) + POST_MARGIN_BYTES
     return DEFAULT_POST_MAX_BYTES + POST_MARGIN_BYTES
 
 

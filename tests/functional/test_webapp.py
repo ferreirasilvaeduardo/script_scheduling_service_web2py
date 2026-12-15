@@ -158,8 +158,10 @@ class SecurityHooksTest(unittest.TestCase):
         self.addCleanup(app_context.set_config, previous)
         self.cfg = types.SimpleNamespace(
             app=types.SimpleNamespace(name="web0001"),
-            storage=types.SimpleNamespace(work_dir_retention_days=365, shared_base_dir="/tmp/shared",
-                                          upload_max_size_mb=20),
+            storage=types.SimpleNamespace(
+                work_dir_retention_days=365, shared_base_dir="/tmp/shared",
+                upload_max_size_mb=20, script_upload_max_size_mb=15,
+            ),
             web=types.SimpleNamespace(allowed_origins=("https://sss",),
                                       trusted_proxies=(), session_idle_timeout_s=1800,
                                       session_max_hours=12))
@@ -209,6 +211,11 @@ class SecurityHooksTest(unittest.TestCase):
         upload_lim = 20 * 1024 * 1024
         self.assertEqual(security.max_body_bytes(), upload_lim + margin)
         self.assertEqual(security.body_limit("upload", "send"), upload_lim + margin)
+        self.assertEqual(security.body_limit("script_files", "send"), 15 * 1024 * 1024 + margin)
+        self.assertEqual(
+            security.body_limit("script_files", "send", logged=False),
+            default_lim + margin,
+        )
         self.assertEqual(security.body_limit("default", "login"), default_lim + margin)
         self.assertEqual(security.body_limit("upload", "send", logged=False), default_lim + margin,
                          "sem login, o envio grande nem chega a ser lido")
@@ -296,6 +303,9 @@ class SecurityHooksTest(unittest.TestCase):
         p_pwd = mock.patch.dict(os.environ, {repo_factory.ENV_DEV_PASSWORD: "senha-dev-teste-123"})
         p_pwd.start()
         self.addCleanup(p_pwd.stop)
+        p_log = mock.patch.object(security, "log", return_value=LOG)
+        p_log.start()
+        self.addCleanup(p_log.stop)
         repo_factory.configure({"app": {"data_backend": "FAKE"}})
         repo_factory.reset_singletons()
         self.addCleanup(repo_factory.reset_singletons)
@@ -344,6 +354,198 @@ class SecurityHooksTest(unittest.TestCase):
             with self.assertRaises(HTTP) as raised:
                 upload.download()
         self.assertEqual(raised.exception.status, 400)
+
+
+class ScriptFilesControllerTest(unittest.TestCase):
+    """Fluxo HTTP dos controllers script_files/* e pre-preenchimento em admin_scripts/form."""
+
+    def setUp(self):
+        import shutil  # pylint: disable=import-outside-toplevel
+        import tempfile  # pylint: disable=import-outside-toplevel
+        from sss.core import rbac  # pylint: disable=import-outside-toplevel
+        from sss.core import security as core_sec  # pylint: disable=import-outside-toplevel
+        from sss.persistence import repo_factory  # pylint: disable=import-outside-toplevel
+        from sss.services import script_files_service  # pylint: disable=import-outside-toplevel
+
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="sss_sf_ctl_"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.script_root = os.path.join(self.tmp, "scripts_ambiente")
+        os.mkdir(self.script_root, 0o750)
+        previous = app_context.get_config()
+        self.addCleanup(app_context.set_config, previous)
+        app_context.set_config(types.SimpleNamespace(
+            app=types.SimpleNamespace(name="web0001"),
+            storage=types.SimpleNamespace(
+                script_base_dir=self.script_root,
+                script_upload_max_size_mb=5,
+                upload_max_size_mb=20,
+            ),
+            web=types.SimpleNamespace(
+                allowed_origins=("https://sss",),
+                trusted_proxies=(),
+                session_idle_timeout_s=1800,
+                session_max_hours=12,
+            ),
+        ))
+        p_iter = mock.patch.object(core_sec, "ITERATIONS", 1000)
+        p_iter.start()
+        self.addCleanup(p_iter.stop)
+        p_pwd = mock.patch.dict(os.environ, {repo_factory.ENV_DEV_PASSWORD: "senha-dev-teste-123"})
+        p_pwd.start()
+        self.addCleanup(p_pwd.stop)
+        p_log = mock.patch.object(security, "log", return_value=LOG)
+        p_log.start()
+        self.addCleanup(p_log.stop)
+        repo_factory.configure({"app": {"data_backend": "FAKE"}})
+        repo_factory.reset_singletons()
+        self.addCleanup(repo_factory.reset_singletons)
+        self.addCleanup(repo_factory.configure, None)
+
+        self.catalog = repo_factory.get("catalog")
+        self.audit = repo_factory.get("audit")
+        self.svc = script_files_service.ScriptFilesService(
+            self.catalog, self.audit, self.script_root, 5 * 1024 * 1024, LOG
+        )
+        self.admin_ctx = rbac.user_context({
+            "user_id": 1, "login": "admin", "profile_id": 1,
+            "active_user": "Y", "active_profile": "Y", "is_admin": "Y",
+            "perm_version": 1,
+            "features": ["MANAGE_SCRIPT_FILES", "MANAGE_SCRIPTS"],
+            "environments": [], "scripts": [],
+        })
+        self.op_ctx = rbac.user_context({
+            "user_id": 2, "login": "op.prod", "profile_id": 2,
+            "active_user": "Y", "active_profile": "Y", "is_admin": "N",
+            "perm_version": 1,
+            "features": ["EXEC_SCRIPT", "VIEW_LOGS"],
+            "environments": ["PRODUCAO"], "scripts": [1],
+        })
+
+    def test_fluxo_completo_script_files_controllers_e_prefill_admin_scripts(self):
+        import json  # pylint: disable=import-outside-toplevel
+        import zipfile  # pylint: disable=import-outside-toplevel
+        from sss.web.controllers import admin_scripts, script_files  # pylint: disable=import-outside-toplevel
+
+        def _uploaded(filename, content):
+            return types.SimpleNamespace(filename=filename, file=io.BytesIO(content))
+
+        # 1) Nao-admin sem MANAGE_SCRIPT_FILES recebe 403.
+        ctx_denied = _context(controller="script_files", function="index", method="GET")
+        context.bind(ctx_denied)
+        with mock.patch("sss.web.app.security.require_login", return_value=self.op_ctx), \
+                self.assertRaises(HTTP) as raised:
+            script_files.index()
+        self.assertEqual(raised.exception.status, 403)
+
+        with mock.patch.object(script_files.service, "_service", return_value=self.svc):
+            # 2) mkdir cria pasta.
+            ctx_mk = _context(controller="script_files", function="mkdir", method="POST", body=b"_csrf=t")
+            ctx_mk.session.csrf_token = "t"
+            ctx_mk.request.post_vars.update({"subpath": "", "folder_name": "lote"})
+            context.bind(ctx_mk)
+            with mock.patch.object(script_files, "_require_func", return_value=self.admin_ctx):
+                with self.assertRaises(HTTP) as redir:
+                    script_files.mkdir()
+            self.assertEqual(redir.exception.status, 303)
+            self.assertEqual(ctx_mk.session.flash["kind"], "success")
+
+            # 3) Upload multiplo -> replace gera .bkp/.
+            ctx_up = _context(controller="script_files", function="send", method="POST", body=b"_csrf=t")
+            ctx_up.session.csrf_token = "t"
+            ctx_up.request.post_vars.update({"subpath": "lote", "files": [_uploaded("job.py", b"print(1)\n")]})
+            context.bind(ctx_up)
+            with mock.patch.object(script_files, "_require_func", return_value=self.admin_ctx):
+                with self.assertRaises(HTTP):
+                    script_files.send()
+            self.assertEqual(ctx_up.session.flash["kind"], "success")
+
+            ctx_rep = _context(controller="script_files", function="send", method="POST", body=b"_csrf=t")
+            ctx_rep.session.csrf_token = "t"
+            ctx_rep.request.post_vars.update({
+                "subpath": "lote", "replace": "1",
+                "files": [_uploaded("job.py", b"print(2)\n"), _uploaded("helper.sh", b"#!/bin/sh\n")],
+            })
+            context.bind(ctx_rep)
+            with mock.patch.object(script_files, "_require_func", return_value=self.admin_ctx):
+                with self.assertRaises(HTTP):
+                    script_files.send()
+            self.assertEqual(ctx_rep.session.flash["kind"], "success")
+
+            # 4) view (JSON) e backups (JSON) + download + download_zip + restore.
+            ctx_v = _context(controller="script_files", function="view", method="GET")
+            ctx_v.request.get_vars.update({"subpath": "lote", "name": "job.py"})
+            context.bind(ctx_v)
+            with mock.patch.object(script_files, "_require_func", return_value=self.admin_ctx):
+                payload = json.loads(script_files.view())
+            self.assertEqual(payload["content"], "print(2)\n")
+
+            ctx_bk = _context(controller="script_files", function="backups", method="GET")
+            ctx_bk.request.get_vars.update({"subpath": "lote", "name": "job.py"})
+            context.bind(ctx_bk)
+            with mock.patch.object(script_files, "_require_func", return_value=self.admin_ctx):
+                bkp_list = json.loads(script_files.backups())["items"]
+            self.assertEqual(len(bkp_list), 1)
+            bkp_name = bkp_list[0]["name"]
+
+            ctx_dl = _context(controller="script_files", function="download", method="GET")
+            ctx_dl.request.get_vars.update({"subpath": "lote", "name": "job.py"})
+            context.bind(ctx_dl)
+            with mock.patch.object(script_files, "_require_func", return_value=self.admin_ctx):
+                self.assertEqual(b"".join(script_files.download()), b"print(2)\n")
+
+            ctx_zip = _context(controller="script_files", function="download_zip", method="GET")
+            ctx_zip.request.get_vars.update({"subpath": "lote"})
+            context.bind(ctx_zip)
+            with mock.patch.object(script_files, "_require_func", return_value=self.admin_ctx):
+                zip_bytes = b"".join(script_files.download_zip())
+            with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+                self.assertEqual(sorted(zf.namelist()), ["helper.sh", "job.py"])
+
+            ctx_rs = _context(controller="script_files", function="restore", method="POST", body=b"_csrf=t")
+            ctx_rs.session.csrf_token = "t"
+            ctx_rs.request.post_vars.update({"subpath": "lote", "backup_name": bkp_name})
+            context.bind(ctx_rs)
+            with mock.patch.object(script_files, "_require_func", return_value=self.admin_ctx):
+                with self.assertRaises(HTTP):
+                    script_files.restore()
+            self.assertEqual(ctx_rs.session.flash["kind"], "success")
+
+            # 5) index lista com vinculo e bloqueia delete quando script ativo aponta para o arquivo.
+            self.catalog.scripts_insert({
+                "name": "Job Lote", "description": "d", "interpreter": "python3",
+                "path_file": "lote/job.py", "param_type": "NONE",
+                "max_parallel_env": 1, "timeout_s": 60, "active": "Y",
+            }, actor="admin")
+            ctx_idx = _context(controller="script_files", function="index", method="GET")
+            ctx_idx.request.get_vars.update({"subpath": "lote"})
+            context.bind(ctx_idx)
+            with mock.patch.object(script_files, "_require_func", return_value=self.admin_ctx):
+                page = script_files.index()
+            self.assertIsNone(page["error"])
+            self.assertEqual([f["name"] for f in page["view"]["files"]], ["helper.sh", "job.py"])
+
+            ctx_del = _context(controller="script_files", function="delete", method="POST", body=b"_csrf=t")
+            ctx_del.session.csrf_token = "t"
+            ctx_del.request.post_vars.update({"subpath": "lote", "name": "job.py"})
+            context.bind(ctx_del)
+            with mock.patch.object(script_files, "_require_func", return_value=self.admin_ctx):
+                with self.assertRaises(HTTP):
+                    script_files.delete()
+            self.assertEqual(ctx_del.session.flash["kind"], "error")
+            self.assertIn("Job Lote", ctx_del.session.flash["message"])
+
+        # 6) Pre-preenchimento em admin_scripts/form?path_file=...&interpreter=...
+        ctx_form = _context(controller="admin_scripts", function="form", method="GET")
+        ctx_form.request.get_vars.update({"path_file": "lote/helper.sh", "interpreter": "bash"})
+        context.bind(ctx_form)
+        form_data = {"id": None, "path_file": "", "interpreter": "python3"}
+        with mock.patch.object(admin_scripts, "_require_func", return_value=self.admin_ctx), \
+                mock.patch.object(admin_scripts.service, "form", return_value=form_data), \
+                mock.patch.object(admin_scripts.rbac, "has_feature", return_value=True):
+            form_ctx = admin_scripts.form()
+        self.assertEqual(form_ctx["scr"]["path_file"], "lote/helper.sh")
+        self.assertEqual(form_ctx["scr"]["interpreter"], "bash")
+        self.assertTrue(form_ctx["can_manage_script_files"])
 
 
 class RunWebCheckTest(unittest.TestCase):

@@ -506,6 +506,8 @@ class TestLabels(unittest.TestCase):
         self.assertEqual(set(audit_service.ACTION_LABELS), set(audit_service.ACTIONS))
         self.assertEqual(set(audit_service.ENTITY_LABELS), set(audit_service.ENTITIES))
         self.assertEqual(audit_service.action_label("TICKET_CANCEL"), u"Cancelamento de ticket")
+        self.assertEqual(audit_service.action_label("SCRIPT_FILE_UPLOAD"), u"Envio de arquivo de script")
+        self.assertEqual(audit_service.entity_label("scripts_ambiente"), u"Arquivos de Scripts")
         self.assertEqual(audit_service.action_label("NOVA_ACAO"), "NOVA_ACAO")
 
 

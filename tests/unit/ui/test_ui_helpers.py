@@ -325,7 +325,8 @@ class TestBuildMenu(unittest.TestCase):
             ("OPERATION", ["EXEC_SCRIPT", "VIEW_LOGS", "DOWNLOAD_OUTPUT", "UPLOAD_ACCESS",
                            "MANAGE_SCHEDULES", "VIEW_AUDIT"]),
             ("ADMIN", ["MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_SCRIPTS",
-                       "MANAGE_PARAMETERS", "MANAGE_SCHEDULES", "MANAGE_UPLOAD_DIRS", "VIEW_AUDIT"]),
+                       "MANAGE_SCRIPT_FILES", "MANAGE_PARAMETERS", "MANAGE_SCHEDULES",
+                       "MANAGE_UPLOAD_DIRS", "VIEW_AUDIT"]),
         ])
         self.assertEqual(self._codes(ui_menu.build_menu(None, "Y")), self._codes(menu))
 

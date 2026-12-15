@@ -27,6 +27,7 @@ FEATURE_CATALOG = (
     ("ADMIN", "MANAGE_PROFILES", "Gestão de Perfis", "Gerenciar perfis e matrizes de permissão"),
     ("ADMIN", "MANAGE_ENVIRONMENTS", "Gestão de Ambientes", "Gerenciar ambientes e DSNs"),
     ("ADMIN", "MANAGE_SCRIPTS", "Gestão de Scripts", "Cadastrar rotinas e homologação por ambiente"),
+    ("ADMIN", "MANAGE_SCRIPT_FILES", "Arquivos de Scripts", "Gerenciar arquivos, pastas e versões de backup em scripts_ambiente/"),
     ("ADMIN", "MANAGE_PARAMETERS", "Gestão de Parâmetros", "Gerenciar perguntas e flags reutilizáveis"),
     ("ADMIN", "MANAGE_SCHEDULES", "Regras de Agendamento", "Criar e gerenciar recorrências"),
     ("ADMIN", "MANAGE_UPLOAD_DIRS", "Diretórios de Upload", "Cadastrar e gerenciar diretórios físicos de Upload em disco"),
@@ -47,8 +48,9 @@ DEFAULT_ENVIRONMENTS = (
 DEFAULT_PROFILES = (
     ("ADMINISTRADOR", "Acesso irrestrito a todas as funcionalidades e ambientes", "Y", (
         "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT", "UPLOAD_ACCESS",
-        "MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_SCRIPTS", "MANAGE_PARAMETERS",
-        "MANAGE_SCHEDULES", "MANAGE_UPLOAD_DIRS", "VIEW_AUDIT"
+        "MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_SCRIPTS",
+        "MANAGE_SCRIPT_FILES", "MANAGE_PARAMETERS", "MANAGE_SCHEDULES", "MANAGE_UPLOAD_DIRS",
+        "VIEW_AUDIT"
     ), ("CLONE2", "CLONE1", "CLONE6", "CLONE7", "GFPREPROD")),
     ("OPERADOR", "Operador Geral de Ambientes", "N", (
         "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT"

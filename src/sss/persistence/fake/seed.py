@@ -147,7 +147,7 @@ def load_seed(store, force=False, dev_password=None):
                                 store.seqs["tbsss_environments"] = 8
 
                                 # ---------------------------------------------------------
-                                # 2. Funcionalidades canonicas (13) - Fase 2 (UPLOAD_ACCESS e MANAGE_UPLOAD_DIRS)
+                                # 2. Funcionalidades canonicas (14) - Arquivos de Scripts (MANAGE_SCRIPT_FILES)
                                 # ---------------------------------------------------------
                                 features = [
                                     {"id": 1, "code": "EXEC_SCRIPT", "name": "Rodar Scripts", "module": "OPERATION", "description": "Preencher questionários e abrir tickets", "active": "Y"},
@@ -163,10 +163,11 @@ def load_seed(store, force=False, dev_password=None):
                                     {"id": 11, "code": "DOWNLOAD_OUTPUT", "name": "Baixar Saídas", "module": "OPERATION", "description": "Navegar pelas saídas dos tickets nos ambientes do perfil e baixar o zip ou um arquivo", "active": "Y"},
                                     {"id": 12, "code": "UPLOAD_ACCESS", "name": "Upload de Arquivos", "module": "OPERATION", "description": "Acessar o explorador de diretórios de Upload em disco (enviar, baixar, criar pastas e excluir conforme cadastro)", "active": "Y"},
                                     {"id": 13, "code": "MANAGE_UPLOAD_DIRS", "name": "Diretórios de Upload", "module": "ADMIN", "description": "Cadastrar e gerenciar diretórios físicos de Upload em disco", "active": "Y"},
+                                    {"id": 14, "code": "MANAGE_SCRIPT_FILES", "name": "Arquivos de Scripts", "module": "ADMIN", "description": "Gerenciar arquivos, pastas e versões de backup em scripts_ambiente/", "active": "Y"},
                                 ]
                                 for f in features:
                                     store.features[f["id"]] = f
-                                store.seqs["tbsss_features"] = 13
+                                store.seqs["tbsss_features"] = 14
 
                                 # ---------------------------------------------------------
                                 # 3. Perfis (3)

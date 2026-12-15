@@ -1,7 +1,7 @@
 # Manual de Casos de Teste Manuais — Roteiro Passo a Passo de Homologação em DEV
 
 **Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev+2612141716` (Fases 1 a 5)
-**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (17 tabelas · zero LOBs · 13 funcionalidades RBAC)
+**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (17 tabelas · zero LOBs · 14 funcionalidades RBAC)
 **URL Base no Navegador (Google Chrome via túnel):** `http://127.0.0.1:18000/script_scheduling_service/`
 **Referência Oficial de Evidências:** `docs/homologation/SSS_Homologation_Evidence_2026-12-14_r2.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-14_r2.md` (**36 casos · 410/410 verificações OK · 114 figuras**)
 
@@ -1675,3 +1675,12 @@ Use este roteiro em **DEV** (`http://127.0.0.1:18000/`) para validar em tela e n
 5. **Conferir governança de nomes `agente*` e `web*` no boot:**
    * No servidor, teste `python3 scripts/run_web.py --check --config <config_com_name_invalido>` e confirme aborto imediato com mensagem explícita exigindo prefixo `web` (e `agente` para processos de agente).
 6. **Limpeza:** desative o script temporário `diag_context_none` em **Gestão de Scripts**.
+
+---
+
+## Anexo 2 — Roteiro Manual: Módulo Arquivos de Scripts (`MANAGE_SCRIPT_FILES`)
+
+1. **Acesso e RBAC:** como `admin`, abra **`ADMINISTRAÇÃO → Arquivos de Scripts`** (`/script_files/index`); como `op.prod` (sem `MANAGE_SCRIPT_FILES`), tente acessar `/script_files/index` diretamente e confirme retorno **`403 Forbidden`**.
+2. **Criação de pasta e upload múltiplo atômico:** crie uma subpasta temporária (ex.: `homolog_sf`), envie um arquivo `.py` e verifique o selo **`Não cadastrado`** + botão **"Cadastrar como Script"** (ao clicar, confirma pré-preenchimento de `path_file` e `interpreter = python3` em **`Gestão de Scripts`**).
+3. **Conflito, sobrescrita com `.bkp/` e restauração:** reenvie o mesmo `.py` sem marcar **`Substituir se já existir`** e confirme bloqueio com indicação de conflito sem gravar nada; depois reenvie marcando a confirmação, confirme o histórico em **`.bkp/`**, abra **Visualizar** (modal somente texto) e restaure a versão anterior preservando backup da versão vigente.
+4. **Proteção de exclusão e validação na reativação:** cadastre um script ativo apontando para `homolog_sf/<arquivo>.py`, tente excluí-lo em **Arquivos de Scripts** e confirme bloqueio indicando o script ativo; desative o script, exclua o arquivo (sucesso com trilha em **Auditoria** → entidade **`Arquivos de Scripts`**) e tente reativar o script em **Gestão de Scripts** confirmando bloqueio pela ausência física em `scripts_ambiente/`.

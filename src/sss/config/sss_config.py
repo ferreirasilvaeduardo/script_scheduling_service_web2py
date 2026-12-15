@@ -275,6 +275,8 @@ SCHEMA = collections.OrderedDict([
         ("output_retention_days", FieldDef("int", required=False, min_val=1, max_val=3650, default=730)),
         ("log_base_dir", FieldDef("path", required=False, default="var/logs")),
         ("log_retention_days", FieldDef("int", required=False, min_val=1, max_val=3650, default=730)),
+        ("script_base_dir", FieldDef("path", required=False, default="scripts_ambiente")),
+        ("script_upload_max_size_mb", FieldDef("int", required=False, min_val=1, max_val=1048576, default=1024)),
     ])),
     ("logging", collections.OrderedDict([
         ("log_dir", FieldDef("path", required=False, default=None)),
@@ -352,6 +354,7 @@ class StorageConfig(_ItemAccessMixin, collections.namedtuple("StorageConfig", [
     "work_dir_retention_days", "shared_base_dir", "upload_max_size_mb",
     "output_base_dir", "output_retention_days",
     "log_base_dir", "log_retention_days",
+    "script_base_dir", "script_upload_max_size_mb",
 ])):
     __slots__ = ()
 
@@ -551,7 +554,7 @@ LEGACY_DIR_NAMES = collections.OrderedDict([
 
 
 def default_storage_config() -> StorageConfig:
-    """Configuracao padrao da secao [storage] (Fases 2, 3 e 4)."""
+    """Configuracao padrao da secao [storage] (Fases 2, 3, 4 e Arquivos de Scripts)."""
     return StorageConfig(
         365,
         os.path.normpath(os.path.join(APP_DIR, "var", "shared")),
@@ -560,6 +563,8 @@ def default_storage_config() -> StorageConfig:
         730,
         os.path.normpath(os.path.join(APP_DIR, "var", "logs")),
         730,
+        os.path.normpath(SCRIPTS_DIR),
+        1024,
     )
 
 
@@ -568,6 +573,8 @@ StorageConfig.__new__.__defaults__ = (
     730,
     os.path.normpath(os.path.join(APP_DIR, "var", "logs")),
     730,
+    os.path.normpath(SCRIPTS_DIR),
+    1024,
 )
 Config.__new__.__defaults__ = (default_storage_config(),)
 
@@ -596,9 +603,35 @@ def resolve_log_base_dir(value: Optional[str]) -> str:
     return os.path.normpath(os.path.join(APP_DIR, raw))
 
 
+def resolve_script_base_dir(value: Optional[str]) -> str:
+    """Resolve [storage] script_base_dir: relativo a APP_DIR quando nao absoluto."""
+    raw = (value or "scripts_ambiente").strip()
+    if os.path.isabs(raw):
+        return os.path.normpath(raw)
+    return os.path.normpath(os.path.join(APP_DIR, raw))
+
+
+def web_script_base_dir(cfg: "Config") -> str:
+    """Pasta base de scripts para a Web e agentes sem override ([storage] script_base_dir)."""
+    storage = getattr(cfg, "storage", None)
+    base_dir = getattr(storage, "script_base_dir", None) if storage is not None else None
+    if base_dir:
+        return str(base_dir)
+    return SCRIPTS_DIR
+
+
 def upload_max_size_bytes(cfg: "Config") -> int:
     """Teto de upload HTTP em bytes derivado de [storage] upload_max_size_mb."""
     mb = cfg.storage.upload_max_size_mb if getattr(cfg, "storage", None) is not None else 15360
+    return int(mb) * 1024 * 1024
+
+
+def script_upload_max_size_bytes(cfg: "Config") -> int:
+    """Teto de upload HTTP de scripts em bytes derivado de [storage] script_upload_max_size_mb."""
+    storage = getattr(cfg, "storage", None)
+    mb = getattr(storage, "script_upload_max_size_mb", None) if storage is not None else None
+    if mb is None:
+        mb = 1024
     return int(mb) * 1024 * 1024
 
 
@@ -623,12 +656,7 @@ def validate_instance_name(name: str, role: str) -> None:
 def _derived_paths(name, role, present):
     """Pastas que saem do nome do processo quando a chave nao esta escrita (CR-028, D5). agent_id, work_dir e
     log_dir saem sempre do nome (CR-032, D4): nao sao mais chaves do config."""
-    derived = {}
-    if role != "web":
-        derived.update({
-            ("agent", "script_base_dir"): SCRIPTS_DIR,
-        })
-    return dict((key, value) for key, value in derived.items() if key not in present)
+    return {}
 
 
 def common_path_for(ini_path: str) -> str:
@@ -798,6 +826,9 @@ def load(ini_path: str) -> "Config":
     data_sections["storage"]["log_base_dir"] = resolve_log_base_dir(
         data_sections["storage"]["log_base_dir"]
     )
+    data_sections["storage"]["script_base_dir"] = resolve_script_base_dir(
+        data_sections["storage"]["script_base_dir"]
+    )
     explicit_log_dir = data_sections["logging"].get("log_dir")
     data_sections["logging"]["log_dir"] = (
         resolve_log_base_dir(explicit_log_dir)
@@ -806,6 +837,8 @@ def load(ini_path: str) -> "Config":
     )
     if role != "web" and ("agent", "output_dir") not in present:
         data_sections["agent"]["output_dir"] = data_sections["storage"]["output_base_dir"]
+    if role != "web" and ("agent", "script_base_dir") not in present:
+        data_sections["agent"]["script_base_dir"] = data_sections["storage"]["script_base_dir"]
     data_sections["app"]["role"] = role
     data_sections["app"]["config_path"] = os.path.abspath(ini_path)
     data_sections["app"]["common_path"] = common_path
@@ -848,7 +881,9 @@ def load(ini_path: str) -> "Config":
     oracle_dict["table_prefix"] = table_prefix()
     # CR-032 (D3): os tempos de saude sao fixos (heartbeat 10, fence 90, offline 180); as invariantes I3/I4 so
     # limitam o call_timeout_ms (ate 40 s), em _validate_cr007.
-    _validate_cr007(app_dict, oracle_dict, agent_dict, data_sections["logging"], role)
+    _validate_cr007(
+        app_dict, oracle_dict, agent_dict, data_sections["logging"], data_sections["storage"], role
+    )
 
     # 5. Instanciar arvore de configuracao imutavel
     app_cfg = AppConfig(**app_dict)
@@ -880,15 +915,20 @@ def _inside(path, folder):
     return os.path.commonpath([path, folder]) == folder
 
 
-def _validate_script_base_dir(agent: dict, log_dir: str) -> None:
-    """CR-023 (D5): formato da pasta base; a existencia so e avisada na subida do agente (README §8.5)."""
+def _validate_script_base_dir(
+    base: str,
+    log_dir: str,
+    work_dir: Optional[str] = None,
+    output_dir: Optional[str] = None,
+    section: str = "agent",
+) -> None:
+    """CR-023 (D5): formato da pasta base; a existencia so e avisada na subida (README §8.5)."""
     # pylint: disable=import-outside-toplevel
     from sss.platform import path_guard
-    base = agent["script_base_dir"]
     if not os.path.isabs(base) or os.path.normpath(base) != base:
-        raise ConfigError(section="agent", key="script_base_dir",
+        raise ConfigError(section=section, key="script_base_dir",
                           reason="Deve ser um caminho absoluto e normalizado")
-    sss_dirs = (agent["work_dir"], log_dir, agent["output_dir"])
+    sss_dirs = (work_dir, log_dir, output_dir)
     try:
         path_guard.check_forbidden_dirs(base, sss_dirs)
     except path_guard.PathGuardError as exc:
@@ -896,11 +936,11 @@ def _validate_script_base_dir(agent: dict, log_dir: str) -> None:
                    "SSS_DIR": "Nao pode ficar dentro de uma pasta do SSS (log, trabalho, saida)",
                    "APP_DIR": "Nao pode ficar dentro da pasta da aplicacao "
                               "(so em dev/ ou scripts_ambiente/, onde existem)"}
-        raise ConfigError(section="agent", key="script_base_dir",
+        raise ConfigError(section=section, key="script_base_dir",
                           reason=reasons.get(exc.code, exc.code))
 
 
-def _validate_cr007(app, oracle, agent, logging_dict, role="all"):
+def _validate_cr007(app, oracle, agent, logging_dict, storage_dict, role="all"):
     """Validacoes cruzadas do CR-007: invariantes I3/I4, execucao e a conta Oracle. CR-028 (D4): no papel web,
     so as que valem para ele (invariantes e a conta Oracle); as do agente ficam de fora. CR-030: sem purge."""
     call_s = call_timeout_s(oracle["call_timeout_ms"])
@@ -913,6 +953,13 @@ def _validate_cr007(app, oracle, agent, logging_dict, role="all"):
             reason="call_timeout_ms (%d) acima do limite dos tempos de saude fixos: no maximo 40000 "
                    "(invariantes I3 e I4, README §8.9)" % oracle["call_timeout_ms"])
 
+    _validate_script_base_dir(
+        storage_dict["script_base_dir"],
+        logging_dict["log_dir"],
+        agent.get("work_dir"),
+        agent.get("output_dir"),
+        section="storage",
+    )
     if role != "web":
         _validate_agent_paths(app, agent, logging_dict)
     # CR-032 (D11): a conta igual ao owner do esquema e aceita (ambiente com um usuario de banco so).
@@ -933,7 +980,13 @@ def _validate_agent_paths(app, agent, logging_dict):
                 raise ConfigError(section="agent", key="output_dir",
                                  reason="Nao pode ficar dentro de %s nem conte-lo" % name)
     if agent["script_base_dir"]:
-        _validate_script_base_dir(agent, logging_dict["log_dir"])
+        _validate_script_base_dir(
+            agent["script_base_dir"],
+            logging_dict["log_dir"],
+            agent.get("work_dir"),
+            agent.get("output_dir"),
+            section="agent",
+        )
 
 
 def check_encoding(log_name=None, log_dir=None):

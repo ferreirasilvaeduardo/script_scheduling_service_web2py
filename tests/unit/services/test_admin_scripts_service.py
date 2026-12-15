@@ -246,6 +246,56 @@ class TestRegistration(_Base):
         with self.assertRaises(OperationDenied):
             svc.toggle_active(self.ctx["admin"], IP, str(sid), svc.form(self.ctx["admin"], str(sid))["version"])
 
+    @_SKIP_ROOT
+    def test_reativacao_decisao_1a_valida_arquivo_no_script_base_dir_e_aceita_externo(self):
+        ext = os.path.realpath(tempfile.mkdtemp(prefix="sss_ext_scr_"))
+        self.addCleanup(shutil.rmtree, ext, True)
+        svc = AdminScriptsService(
+            self.catalog,
+            repo_factory.get("schedules"),
+            self.log,
+            lambda: NOW,
+            rbac=repo_factory.get("rbac"),
+            script_base_dir=self.base,
+        )
+        # 1) Relativo existente na base: reativa normalmente.
+        sid_rel = self.catalog.scripts_insert({
+            "name": "Rel Ok", "interpreter": "python3",
+            "path_file": "carga_diaria.py", "param_type": "POSITIONAL", "active": "N",
+        }, actor="teste")["id"]
+        ver = svc.form(self.ctx["admin"], str(sid_rel))["version"]
+        self.assertEqual(svc.toggle_active(self.ctx["admin"], IP, str(sid_rel), ver)["active"], "Y")
+
+        # 2) Relativo inexistente em script_base_dir: reativacao recusada.
+        sid_miss_rel = self.catalog.scripts_insert({
+            "name": "Rel Ausente", "interpreter": "python3",
+            "path_file": "nao_existe.py", "param_type": "POSITIONAL", "active": "N",
+        }, actor="teste")["id"]
+        ver_mr = svc.form(self.ctx["admin"], str(sid_miss_rel))["version"]
+        with self.assertRaises(OperationDenied):
+            svc.toggle_active(self.ctx["admin"], IP, str(sid_miss_rel), ver_mr)
+
+        # 3) Absoluto dentro de script_base_dir ausente: reativacao recusada.
+        sid_miss_abs = self.catalog.scripts_insert({
+            "name": "Abs Interno Ausente", "interpreter": "python3",
+            "path_file": os.path.join(self.base, "sumiu.py"),
+            "param_type": "POSITIONAL", "active": "N",
+        }, actor="teste")["id"]
+        ver_ma = svc.form(self.ctx["admin"], str(sid_miss_abs))["version"]
+        with self.assertRaises(OperationDenied):
+            svc.toggle_active(self.ctx["admin"], IP, str(sid_miss_abs), ver_ma)
+
+        # 4) Absoluto externo fora de script_base_dir: aceito sem exigir existencia local.
+        sid_ext = self.catalog.scripts_insert({
+            "name": "Externo Remoto", "interpreter": "python3",
+            "path_file": os.path.join(ext, "remoto.py"),
+            "param_type": "POSITIONAL", "active": "N",
+        }, actor="teste")["id"]
+        ver_ext = svc.form(self.ctx["admin"], str(sid_ext))["version"]
+        self.assertEqual(
+            svc.toggle_active(self.ctx["admin"], IP, str(sid_ext), ver_ext)["active"], "Y"
+        )
+
     def test_troca_de_tipo_param_revalida_vinculos(self):
         _sid, errors, _ = self._edit(S_CARGA, param_type="NONE")
         self.assertEqual(errors, {"param_type": scr_mod.MSG_NONE_LINKED})

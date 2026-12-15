@@ -19,3 +19,5 @@ output_base_dir = var/outputs     ; diretorio base compartilhado de saidas (SSS_
 output_retention_days = 730       ; retencao (dias) das saidas em disco (730 = 2 anos)
 log_base_dir = var/logs           ; diretorio base compartilhado de logs (execucao e internos)
 log_retention_days = 730          ; retencao (dias) dos logs de execucao em disco (730 = 2 anos)
+script_base_dir = scripts_ambiente ; diretorio base compartilhado dos arquivos de scripts
+script_upload_max_size_mb = 1024  ; teto de upload HTTP de arquivos de scripts (1024 MiB = 1 GiB)

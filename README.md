@@ -162,6 +162,7 @@ Todas as telas, quem pode abrir cada uma e para que servem. Telas marcadas com *
 | Usuários | `admin_users/*` | `MANAGE_USERS` | Cadastrar pessoas, senhas e bloqueios |
 | Parâmetros | `admin_parameters/*` | `MANAGE_PARAMETERS` | Cadastrar as perguntas que os scripts fazem (§6.2) |
 | Scripts | `admin_scripts/*` | `MANAGE_SCRIPTS` | Cadastrar scripts, onde podem rodar e que perguntas fazem (§8.5). O quadro "Quem pode rodar" (CR-017d) saiu da edição no fd43cae (06/11/2026), substituído pelas associações diretas no cadastro; a conta por script fica em "Quem pode o quê" (§4.3.B.2) |
+| **Arquivos de Scripts** | `script_files/*` | `MANAGE_SCRIPT_FILES` | Gerenciar arquivos, pastas, links simbólicos e backups (`.bkp/`) em `scripts_ambiente/` direto pela Web, com visualização até 512 KiB, vínculo ao catálogo e proteção de exclusão contra scripts ativos (§5.12) |
 | Auditoria | `audit/index` | `VIEW_AUDIT` | Ver quem fez o quê e quando (§4.4) |
 | Agentes | `audit/agents` | `VIEW_AUDIT` | Ver se os servidores que rodam os scripts estão bem (§13). Item próprio no menu Operação; a Auditoria não tem mais abas (CR-017c) |
 
@@ -639,9 +640,10 @@ Responde às duas perguntas mais comuns do administrador, sem abrir perfil por p
 | `DOWNLOAD_OUTPUT` (CR-020a) | Navegar pelas saídas `AVAILABLE` dos tickets de ambientes autorizados ao perfil (admin: todos), inclusive de outras pessoas, e baixar o zip ou um arquivo dele (§5.9). O download pelo detalhe do ticket continua com a regra do log |
 | `UPLOAD_ACCESS` (Fase 2) | Acessar o explorador operacional de Upload (`OPERAÇÃO → Upload`), sem filtro por script, sujeito às flags `ALLOW_UPLOAD`, `ALLOW_DOWNLOAD` e `ALLOW_DELETE` de cada diretório ativo cadastrado em `tbsss_upload_dirs` (§5.10). Fora dela, **403 Forbidden** |
 | `MANAGE_UPLOAD_DIRS` (Fase 2) | Cadastrar, editar e desativar diretórios físicos de Upload em `ADMINISTRAÇÃO → Diretórios de Upload` (§5.11) |
+| `MANAGE_SCRIPT_FILES` | Gerenciar arquivos, pastas, links simbólicos e backups (`.bkp/`) em `scripts_ambiente/` (`ADMINISTRAÇÃO → Arquivos de Scripts`, §5.12) |
 | `MANAGE_SCHEDULES` | Criar e editar regras. O `user_id` da regra é o criador, e cada desdobro roda sob os privilégios vigentes desse usuário |
 
-#### D. Catálogo canônico de funcionalidades (seed — 13 funcionalidades)
+#### D. Catálogo canônico de funcionalidades (seed — 14 funcionalidades)
 
 | Módulo | Código | Nome de exibição | Finalidade |
 | :--- | :--- | :--- | :--- |
@@ -654,13 +656,14 @@ Responde às duas perguntas mais comuns do administrador, sem abrir perfil por p
 | `ADMIN` | `MANAGE_PROFILES` | Gestão de Perfis | Gerenciar perfis e matrizes de permissão |
 | `ADMIN` | `MANAGE_ENVIRONMENTS` | Gestão de Ambientes | Gerenciar ambientes e DSNs |
 | `ADMIN` | `MANAGE_SCRIPTS` | Gestão de Scripts | Cadastrar rotinas e homologação por ambiente |
+| `ADMIN` | `MANAGE_SCRIPT_FILES` | Arquivos de Scripts | Gerenciar arquivos, pastas e versões de backup em scripts_ambiente/ |
 | `ADMIN` | `MANAGE_PARAMETERS` | Gestão de Parâmetros | Gerenciar perguntas e flags reutilizáveis |
 | `ADMIN` | `MANAGE_SCHEDULES` | Regras de Agendamento | Criar e gerenciar recorrências |
 | `ADMIN` | `MANAGE_UPLOAD_DIRS` | Diretórios de Upload | Cadastrar e gerenciar diretórios físicos do módulo Upload |
 | `ADMIN` | `VIEW_AUDIT` | Auditoria | Consultar a trilha de auditoria e os agentes |
 
 * O seed (FAKE e `init_db.py`) grava os nomes e as finalidades **exatamente** como nesta tabela, com acentuação e na ordem do `ddl_builder.FEATURE_CATALOG`. A matriz de perfis exibe esses textos.
-* Origem: `DOWNLOAD_OUTPUT` (CR-020a); `UPLOAD_ACCESS` e `MANAGE_UPLOAD_DIRS` (Fase 2, substituindo as permissões legadas de Entrada e Pasta de Arquivos). No seed, `UPLOAD_ACCESS` e `MANAGE_UPLOAD_DIRS` ficam inicialmente com `ADMINISTRADOR` (atribuíveis a outros perfis pela tela de Gestão de Perfis).
+* Origem: `DOWNLOAD_OUTPUT` (CR-020a); `UPLOAD_ACCESS` e `MANAGE_UPLOAD_DIRS` (Fase 2, substituindo as permissões legadas de Entrada e Pasta de Arquivos); `MANAGE_SCRIPT_FILES` (módulo Arquivos de Scripts). No seed, `UPLOAD_ACCESS`, `MANAGE_UPLOAD_DIRS` e `MANAGE_SCRIPT_FILES` ficam inicialmente com `ADMINISTRADOR` (atribuíveis a outros perfis pela tela de Gestão de Perfis).
 * **Não existe tela de cadastro de funcionalidades.** O catálogo é fixo: cada código está ligado a rotas e guardas no código (`ui_menu.py`, `_require_func`), então um código novo sem rota não teria efeito. Novas funcionalidades entram por change request, com seed e código no mesmo pacote.
 * A associação perfil × funcionalidade (`tbsss_profile_feature`) é editada **somente** na aba Funcionalidades da matriz de permissões (§4.3.B.1), no mesmo POST de ambientes e scripts.
 
@@ -669,7 +672,7 @@ Responde às duas perguntas mais comuns do administrador, sem abrir perfil por p
 O processo de inicialização do banco (`init_db.py` e script SQL de implantação) cadastra de forma idempotente a matriz operacional inicial e os usuários para demonstração e homologação das telas (UI Freeze):
 
 1. **Perfis de Acesso (`tbsss_profiles`):** a descrição é a do `ddl_builder.DEFAULT_PROFILES` (o seed do FAKE usa outros textos para `ADMINISTRADOR` e `OPERADOR`). Todos os perfis recebem todos os scripts do seed em `tbsss_profile_script`.
-   * **`ADMINISTRADOR`** ("Acesso irrestrito a todas as funcionalidades e ambientes", `is_admin = 'Y'`): as 13 funcionalidades e os 5 ambientes do seed. Substituiu `ADMINISTRATOR`.
+   * **`ADMINISTRADOR`** ("Acesso irrestrito a todas as funcionalidades e ambientes", `is_admin = 'Y'`): as 14 funcionalidades e os 5 ambientes do seed. Substituiu `ADMINISTRATOR`.
    * **`OPERADOR`** ("Operador Geral de Ambientes", `is_admin = 'N'`): `EXEC_SCRIPT`, `VIEW_LOGS`, `CANCEL_TICKET` e `DOWNLOAD_OUTPUT` em `CLONE2`, `CLONE1`, `CLONE6`, `CLONE7` e `GFPREPROD` (`UPLOAD_ACCESS` pode ser concedida na matriz do perfil). Substituiu `OPERATOR_PROD`.
    * **`CONSULTA`** ("Perfil de Apenas Leitura e Consulta", `is_admin = 'N'`): só `VIEW_LOGS`, nos mesmos ambientes; sem disparo nem cadastro. Substituiu `READ_ONLY`.
    * O perfil `OPERATOR_HML` saiu do seed.
@@ -1114,6 +1117,18 @@ O topo do detalhe (`tickets/detail/<id>`) responde "o que está acontecendo?" an
   4. valida o formato e unicidade de `code` e a concorrência otimista (`version`).
 * **Criação e ciclo de vida automático por script (`admin_scripts_service.py`):** ao cadastrar ou alterar um script, o SSS gera automaticamente o registro `SSS_ENTRADA_<NOME_SCRIPT_SEM_EXT>` (criando a subpasta em `shared_base_dir/<code_lower>` com `allow_upload='Y'`, `allow_download='Y'`, `allow_delete='N'`). Se já existir diretório ativo ou manual com o mesmo código (ou outro script normalizando para o mesmo código), a operação é bloqueada com aviso no campo `Nome`. Ao desativar ou reativar um script, o diretório correspondente acompanha o status; em renomeações (`A → B`), o diretório antigo é desativado e pode ser reativado automaticamente caso o script volte para o nome anterior (`B → A`).
 * **Auditoria:** `CREATE`, `UPDATE` e `DEACTIVATE` em `tbsss_audit` (`entity = 'tbsss_upload_dirs'`).
+
+### 5.12 Arquivos de Scripts (`MANAGE_SCRIPT_FILES`)
+
+**Arquivos de Scripts** (`script_files/index`, item "Arquivos de Scripts" do menu Administração, exige `MANAGE_SCRIPT_FILES`, concedida no seed apenas ao `ADMINISTRADOR`): explorador POSIX 100% em disco sobre `[storage] script_base_dir` (`scripts_ambiente/` por padrão), sem criar tabelas novas no Oracle (esquema permanece em **17 tabelas** e zero LOBs).
+
+* **Operações e regras (`src/sss/platform/script_area.py`, `src/sss/services/script_files_service.py`):**
+  * **Navegação e vínculos:** lista subpastas, arquivos (inclusive ocultos como `.env` e qualquer extensão; oculta `.sss_upload_tmp.*` e `.bkp/`), links simbólicos seguros e pontos de montagem válidos (fora de `SYSTEM_DIRS`, `var/` e diretórios internos da aplicação, profundidade até 20), cruzando com `tbsss_scripts` para exibir selo `Ativo`, `Inativo` ou botão **"Cadastrar como Script"** (pré-preenche `admin_scripts/form?path_file=...&interpreter=...` sugerindo `python3` para `.py` e `bash` para `.sh`).
+  * **Upload múltiplo atômico tudo-ou-nada (`script_files/send`, Decisões 2A e 3A):** teto configurável via `[storage] script_upload_max_size_mb` (padrão `1024` MiB / 1 GiB com sessão logada; sem login ou demais rotas, 10 MiB / 413). Preserva bytes exatos; sem `replace=1`, pré-valida todo o lote e aborta sem gravar nada se houver conflito; nunca sobrescreve symlink existente (exige excluir o atalho primeiro); grava `.sss_upload_tmp.<uuid>` (`O_EXCL | O_NOFOLLOW`) + `os.replace()`. Arquivo novo recebe modo `0750`; sobrescrita eleva para `0750` se menor ou preserva modo superior sem `o+w`.
+  * **Backup e restauração (`.bkp/`):** sobrescritas confirmadas (`replace=1`) movem a versão anterior para `<dir_atual>/.bkp/<arquivo>.AAAAMMDD_HHMMSS` (sem backup recursivo em `.bkp/`); a interface lista versões históricas e permite baixar ou restaurar (movendo a versão vigente para `.bkp/`).
+  * **Visualização e download:** leitura somente texto até **512 KiB** em modal (`<pre>` via `textContent`, 100% CSP), download individual e `.zip` em streaming (excluindo `.bkp/` e `.sss_upload_tmp.*`).
+  * **Proteção na exclusão e reativação (Decisão 1A):** bloqueia exclusão de arquivo ou pasta referenciada por script ativo (`active = 'Y'`), exibe aviso quando referenciada apenas por inativos e remove symlinks apenas via `os.unlink()`. Na reativação de script (`N → Y`), `admin_scripts_service.py` exige existência e legibilidade física apenas quando `path_file` é relativo a `script_base_dir` ou absoluto dentro dela.
+  * **Auditoria:** `SCRIPT_FILE_UPLOAD`, `SCRIPT_FILE_MKDIR`, `SCRIPT_FILE_DOWNLOAD`, `SCRIPT_FILE_DELETE` e `SCRIPT_FILE_RESTORE` em `tbsss_audit` (`entity = 'scripts_ambiente'`, `entity_id = NULL`), registrando caminho relativo, bytes, prefixo SHA-256 e referência ao `.bkp/`.
 
 ## 6. Parâmetros, Validação e Compilação do Snapshot
 
@@ -2659,7 +2674,7 @@ END;
   * **Só ASCII (decisão 16 A, 30/10/2026):** os scripts gerados não têm byte acima de 127. Os literais com acento saem em `UNISTR('Gest\00E3o ...')`, e comentários e `PROMPT`, sem acento. Assim o SQL*Plus grava o mesmo texto com qualquer `NLS_LANG` do cliente e qualquer conjunto de caracteres do banco (no 3067, o arquivo em UTF-8 lido com `NLS_LANG=...WE8MSWIN1252` gravou `GestÃ£o` no lugar de `Gestão`). O `init_db` pelo driver não passa por isso: o texto vai como Unicode;
   * não há opção de `DROP` nem `--recreate`, inclusive em DEV. Objetos existentes nunca são removidos automaticamente por `init_db.py`.
 * **Seed Completo** via `MERGE` (idempotente):
-  * **Funcionalidades e Controle:** catálogo canônico de 13 funcionalidades (§4.3.D) e a linha de `tbsss_control` (versão do esquema e auditoria de versão).
+  * **Funcionalidades e Controle:** catálogo canônico de 14 funcionalidades (§4.3.D) e a linha de `tbsss_control` (versão do esquema e auditoria de versão).
   * **Ambientes Padrão (`tbsss_environments`):** os 5 ambientes homologados (`CLONE2`, `CLONE1`, `CLONE6`, `CLONE7`, `GFPREPROD`), todos com `is_production = 'Y'` (CR-017). A marcação só é gravada na inclusão: o `MERGE` não desfaz uma alteração feita no cadastro.
   * **Gestão de Parâmetros (`tbsss_parameters`):** 19 parâmetros reutilizáveis (`TEXT`, `NUMBER`, `SELECT`).
   * **Catálogo de Scripts Utilitários (`tbsss_scripts`):** 14 rotinas de manipulação de arquivos em Python 3, `sh` e `bash` (`zipar_arquivos`, `descompactar_zip`, `quebrar_arquivo`, `juntar_arquivos`, `converter_encoding`, `substituir_texto`, `remover_duplicadas`, `gerar_hash_arquivo`, `compactar_targz`, `descompactar_targz`, `contar_linhas_arquivo`, `filtrar_linhas`, `ordenar_arquivo`, `limpar_linhas_vazias`). Especificação completa em `docs/UTILITY_SCRIPTS.md`.
@@ -2786,6 +2801,8 @@ output_base_dir = var/outputs     ; [Fase 3] diretório base compartilhado de sa
 output_retention_days = 730       ; [Fase 3] retenção das pastas de saída (2 anos)
 log_base_dir = var/logs           ; [Fase 4] diretório base compartilhado de logs (sobrescrevível por instância)
 log_retention_days = 730          ; [Fase 4] retenção dos logs de execução (2 anos)
+script_base_dir = scripts_ambiente ; diretório base compartilhado de scripts
+script_upload_max_size_mb = 1024  ; teto de upload HTTP em Arquivos de Scripts (1 GiB)
 ```
 
 `instance/web0001/config.ini`:
@@ -2849,6 +2866,8 @@ Toda chave é validada por tipo e faixa na inicialização (`sss_config.py`). Ch
 | `[storage]` | `output_retention_days` (Fase 3) | não | `730` | 1 a 3.650 dias (padrão 2 anos); prazo de retenção das pastas de saída `<output_base_dir>/.../ticket_<id>/` concluídas (§8.14) |
 | `[storage]` | `log_base_dir` (Fase 4) | não | `var/logs` | diretório base compartilhado de logs (resolvido contra a raiz quando relativo), sobrescrevível no `config.ini` de qualquer instância `web*` ou `agente*` (§8.10, §13) |
 | `[storage]` | `log_retention_days` (Fase 4) | não | `730` | 1 a 3.650 dias (padrão 2 anos); prazo de retenção dos logs de execução `<log_base_dir>/<ambiente>/.../ticket_<id>_<PID>.log` concluídos (§8.14) |
+| `[storage]` | `script_base_dir` | não | `scripts_ambiente` | diretório base compartilhado dos scripts (resolvido contra a raiz quando relativo), usado pela Web (`script_files`, §5.12) e herdado pelo agente quando `[agent] script_base_dir` não é definido |
+| `[storage]` | `script_upload_max_size_mb` | não | `1024` | 1 a 1.048.576 MiB (padrão 1 GiB); teto de upload HTTP em `script_files/send` com sessão logada (sem login ou demais rotas: 10 MiB / 413; §5.12) |
 
 **Derivadas, não são mais chaves (CR-032, D4 e D14; uma linha antiga só gera aviso):** `[agent] agent_id` e `work_dir`, e `[secrets] secrets_file`: o arquivo de segredos é um só por servidor, `instance/secrets.cfg` (na pasta de cima da do `config.ini`); um `secrets.cfg` antigo dentro de `instance/<nome>/` ainda é lido, com aviso para mover. Não existe mais o formato único: um arquivo com `[web]` e `[agent]` (ou sem nenhum dos dois) é recusado. (Na Fase 4, `[logging] log_dir` voltou a ser chave opcional de sobrescrita sobre `[storage] log_base_dir`.)
 

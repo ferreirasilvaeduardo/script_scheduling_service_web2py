@@ -195,7 +195,7 @@ class AdminScriptsService(object):
     """Regras do cadastro de scripts com repositorios, configuracao do agente, relogio e log injetados."""
 
     def __init__(self, catalog, schedules, log, clock, rules=None, tickets=None, rbac=None,
-                 upload_dirs=None, shared_base_dir=None):
+                 upload_dirs=None, shared_base_dir=None, script_base_dir=None, sss_dirs=()):
         self._catalog = catalog
         self._schedules = schedules
         self._log = log
@@ -206,6 +206,8 @@ class AdminScriptsService(object):
         self._rbac = rbac
         self._upload_dirs = upload_dirs
         self._shared_base_dir = shared_base_dir
+        self._script_base_dir = script_base_dir
+        self._sss_dirs = tuple(d for d in (sss_dirs or ()) if d)
 
     def _get(self, script_id):
         sid = _id(script_id)
@@ -847,6 +849,45 @@ class AdminScriptsService(object):
         return schedules_service.impact_warning(self._rules.rules_at_risk([sid]),
                                                 len(self._rules.active_rules([sid])))
 
+    @staticmethod
+    def _inside_base(path_file, base_dir):
+        if not path_file or not base_dir:
+            return False
+        base_norm = os.path.normpath(base_dir)
+        base_real = os.path.realpath(base_dir)
+        cand_norm = os.path.normpath(path_file)
+        cand_real = os.path.realpath(path_file)
+        for target, root in ((cand_norm, base_norm), (cand_real, base_real)):
+            try:
+                if os.path.commonpath([target, root]) == root:
+                    return True
+            except ValueError:
+                pass
+        return False
+
+    def _validate_reactivation_file(self, path_file, errors):
+        """Decisao 1A: valida fisicamente quando relativo a script_base_dir ou dentro dela."""
+        if not self._script_base_dir or "path_file" in errors:
+            return
+        if not path_guard.is_relative(path_file) and not self._inside_base(
+            path_file, self._script_base_dir
+        ):
+            return
+        try:
+            path_guard.resolve(path_file, sss_dirs=self._sss_dirs, base_dir=self._script_base_dir)
+        except PathGuardError as exc:
+            if exc.code == Code.NOT_FOUND:
+                errors["path_file"] = (
+                    u"O arquivo do script (%s) não existe mais na pasta base. "
+                    u"Envie ou restaure o arquivo antes de reativar." % path_file
+                )
+            elif exc.code == Code.NO_ACCESS:
+                errors["path_file"] = u"Sem permissão de leitura no arquivo do script (%s)." % path_file
+            elif exc.code == Code.NOT_A_FILE:
+                errors["path_file"] = u"O caminho (%s) não aponta para um arquivo regular." % path_file
+            else:
+                errors["path_file"] = PATH_MESSAGES.get(exc.code, admin_crud.MSG_FAILURE)
+
     def toggle_active(self, ctx, ip, script_id, version):
         """Desativa (DEACTIVATE, com agendamentos ativos afetados) ou reativa (UPDATE) o script."""
         admin_crud.require_feature(ctx, FEATURE)
@@ -856,9 +897,10 @@ class AdminScriptsService(object):
         new_active = "N" if current["active"] == "Y" else "Y"
         changes = {"active": new_active}
         if new_active == "Y":
-            # Reativacao refaz as checagens de arquivo (README §8.5) e do diretorio de Upload.
+            # Reativacao refaz as checagens de arquivo (README §8.5, Decisao 1A) e do Upload.
             errors = {}
             self.validate_path(current["path_file"], errors)
+            self._validate_reactivation_file(current["path_file"], errors)
             if not errors and self._upload_dirs is not None:
                 code = script_upload_code(current["name"])
                 if code:
@@ -1127,6 +1169,7 @@ def _service():
         if _default is None:
             from sss.config import app_context
             from sss.persistence import repo_factory
+            from sss.config import sss_config
             from sss.config import sss_logging
             factory = repo_factory
             cfg = app_context.require_config()
@@ -1141,6 +1184,12 @@ def _service():
                 rbac=factory.get("rbac"),
                 upload_dirs=factory.get("upload_dirs"),
                 shared_base_dir=cfg.storage.shared_base_dir,
+                script_base_dir=sss_config.web_script_base_dir(cfg),
+                sss_dirs=(
+                    cfg.logging.log_dir,
+                    cfg.storage.output_base_dir,
+                    cfg.storage.shared_base_dir,
+                ),
             )
         return _default
 

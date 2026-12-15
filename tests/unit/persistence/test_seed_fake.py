@@ -15,7 +15,9 @@ from sss.persistence import repo_factory
 CATALOG = {
     "EXEC_SCRIPT": u"Rodar Scripts", "VIEW_LOGS": u"Consultar Tickets", "CANCEL_TICKET": u"Cancelar Tickets",
     "MANAGE_USERS": u"Gestão de Usuários", "MANAGE_PROFILES": u"Gestão de Perfis", "MANAGE_ENVIRONMENTS": u"Gestão de Ambientes",
-    "MANAGE_SCRIPTS": u"Gestão de Scripts", "MANAGE_PARAMETERS": u"Gestão de Parâmetros",
+    "MANAGE_SCRIPTS": u"Gestão de Scripts",
+    "MANAGE_SCRIPT_FILES": u"Arquivos de Scripts",
+    "MANAGE_PARAMETERS": u"Gestão de Parâmetros",
     "MANAGE_SCHEDULES": u"Regras de Agendamento", "VIEW_AUDIT": u"Auditoria",
     "DOWNLOAD_OUTPUT": u"Baixar Saídas",
     "UPLOAD_ACCESS": u"Upload de Arquivos",

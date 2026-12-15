@@ -318,7 +318,7 @@ Para testes interativos na interface web (a aplicação usa sempre o Oracle; o F
 
 | Login | Perfil | Permissões Principais | Escopo de Ambientes |
 |---|---|---|---|
-| `admin` | `ADMINISTRADOR` | Acesso irrestrito a todas as 13 funcionalidades | Todos os 5 ambientes |
+| `admin` | `ADMINISTRADOR` | Acesso irrestrito a todas as 14 funcionalidades | Todos os 5 ambientes |
 | `op.prod` | `OPERADOR` | `EXEC_SCRIPT`, `VIEW_LOGS`, `CANCEL_TICKET`, `DOWNLOAD_OUTPUT` (`UPLOAD_ACCESS` atribuível pela matriz) | Todos os 5 ambientes |
 | `consulta` | `CONSULTA` | Apenas consulta (`VIEW_LOGS`) | Todos os 5 ambientes |
 

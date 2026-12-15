@@ -1046,7 +1046,9 @@ class TestConfigCR007(unittest.TestCase):
                     ("storage", "output_base_dir"): os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "outputs")),
                     ("storage", "output_retention_days"): 730,
                     ("storage", "log_base_dir"): os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "logs")),
-                    ("storage", "log_retention_days"): 730}
+                    ("storage", "log_retention_days"): 730,
+                    ("storage", "script_base_dir"): os.path.normpath(sss_config.SCRIPTS_DIR),
+                    ("storage", "script_upload_max_size_mb"): 1024}
         for (sec, key), value in expected.items():
             self.assertEqual(getattr(getattr(cfg, sec), key), value, key)
         # Os obrigatorios: name, oracle (user, dsn, owner; prefixo e fixo por ambiente), environments,
@@ -1113,9 +1115,31 @@ class TestConfigCR007(unittest.TestCase):
         self.assertEqual(ok_so.agent.extra_path, "/opt/oracle/bin:/opt/sparta/bin")
         self._refusal("work_dir_retention_days", storage={"work_dir_retention_days": "0"})
         self._refusal("upload_max_size_mb", storage={"upload_max_size_mb": "0"})
-        ok_st = self._load(storage={"work_dir_retention_days": "30", "upload_max_size_mb": "512",
-                                    "shared_base_dir": "var/uploads"})
+        self._refusal("script_upload_max_size_mb", storage={"script_upload_max_size_mb": "0"})
+        ok_st = self._load(storage={
+            "work_dir_retention_days": "30",
+            "upload_max_size_mb": "512",
+            "shared_base_dir": "var/uploads",
+            "script_base_dir": "/opt/sss_teste/scripts_comuns",
+            "script_upload_max_size_mb": "256",
+        })
         self.assertEqual(sss_config.upload_max_size_bytes(ok_st), 512 * 1024 * 1024)
+        self.assertEqual(sss_config.script_upload_max_size_bytes(ok_st), 256 * 1024 * 1024)
+        self.assertEqual(
+            sss_config.web_script_base_dir(ok_st),
+            "/opt/sss_teste/scripts_comuns",
+        )
+        self.assertIsNone(ok_st.agent.script_base_dir)
+        inherited_ini = self._copy_and_edit_ini(
+            changes={"storage": {"script_base_dir": "/opt/sss_teste/scripts_comuns"}},
+            keys_to_remove=[("agent", "script_base_dir")],
+        )
+        inherited_cfg = sss_config.load(inherited_ini)
+        self.assertEqual(inherited_cfg.agent.script_base_dir, "/opt/sss_teste/scripts_comuns")
+        self.assertEqual(
+            sss_config.resolve_script_base_dir("scripts_ambiente"),
+            os.path.normpath(os.path.join(sss_config.APP_DIR, "scripts_ambiente")),
+        )
         self.assertEqual(ok_st.storage.shared_base_dir,
                          os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "uploads")))
         self.assertEqual(sss_config.resolve_shared_base_dir("var/uploads"),

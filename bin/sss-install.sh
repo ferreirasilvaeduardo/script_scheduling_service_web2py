@@ -212,6 +212,8 @@ output_base_dir = var/outputs
 output_retention_days = 730
 log_base_dir = var/logs
 log_retention_days = 730
+script_base_dir = scripts_ambiente
+script_upload_max_size_mb = 1024
 EOF
     chmod 0640 "${R}/instance/common.ini"
 

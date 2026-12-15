@@ -85,6 +85,11 @@ pass
     </div>
     {{for field in _fields_c:}}
     {{include 'components/form_field.html'}}
+    {{if field['name'] == 'path_file' and can_manage_script_files:}}
+    <div class="mb-3">
+      <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='script_files', f='index')}}">Procurar / Enviar arquivo</a>
+    </div>
+    {{pass}}
     {{pass}}
     <div class="sss-form-row">
       {{for field in _fields_d:}}

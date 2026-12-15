@@ -1333,6 +1333,24 @@ WHEN NOT MATCHED THEN
   VALUES (openrisow.sq_tbsprd_features.NEXTVAL, 'MANAGE_SCRIPTS', 'ADMIN', UNISTR('Gest\00E3o de Scripts'), UNISTR('Cadastrar rotinas e homologa\00E7\00E3o por ambiente'), 'Y', SYSDATE, 'SYSTEM:init_db');
 
 MERGE INTO openrisow.tbsprd_features dst
+USING (SELECT 'MANAGE_SCRIPT_FILES' AS code FROM DUAL) src
+ON (dst.code = src.code)
+WHEN MATCHED THEN
+  UPDATE SET dst.name = 'Arquivos de Scripts',
+             dst.module = 'ADMIN',
+             dst.description = UNISTR('Gerenciar arquivos, pastas e vers\00F5es de backup em scripts_ambiente/'),
+             dst.active = 'Y',
+             dst.updated_at = SYSDATE,
+             dst.updated_by = 'SYSTEM:init_db'
+  WHERE dst.active <> 'Y'
+     OR dst.name <> 'Arquivos de Scripts'
+     OR dst.module <> 'ADMIN'
+     OR dst.description <> UNISTR('Gerenciar arquivos, pastas e vers\00F5es de backup em scripts_ambiente/')
+WHEN NOT MATCHED THEN
+  INSERT (id, code, module, name, description, active, created_at, created_by)
+  VALUES (openrisow.sq_tbsprd_features.NEXTVAL, 'MANAGE_SCRIPT_FILES', 'ADMIN', 'Arquivos de Scripts', UNISTR('Gerenciar arquivos, pastas e vers\00F5es de backup em scripts_ambiente/'), 'Y', SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsprd_features dst
 USING (SELECT 'MANAGE_PARAMETERS' AS code FROM DUAL) src
 ON (dst.code = src.code)
 WHEN MATCHED THEN
@@ -1593,6 +1611,17 @@ USING (
   SELECT p.id AS profile_id, f.id AS feature_id
     FROM openrisow.tbsprd_profiles p, openrisow.tbsprd_features f
    WHERE p.name = 'ADMINISTRADOR' AND f.code = 'MANAGE_SCRIPTS'
+) src
+ON (dst.profile_id = src.profile_id AND dst.feature_id = src.feature_id)
+WHEN NOT MATCHED THEN
+  INSERT (id, profile_id, feature_id, created_at, created_by)
+  VALUES (openrisow.sq_tbsprd_profile_feature.NEXTVAL, src.profile_id, src.feature_id, SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsprd_profile_feature dst
+USING (
+  SELECT p.id AS profile_id, f.id AS feature_id
+    FROM openrisow.tbsprd_profiles p, openrisow.tbsprd_features f
+   WHERE p.name = 'ADMINISTRADOR' AND f.code = 'MANAGE_SCRIPT_FILES'
 ) src
 ON (dst.profile_id = src.profile_id AND dst.feature_id = src.feature_id)
 WHEN NOT MATCHED THEN

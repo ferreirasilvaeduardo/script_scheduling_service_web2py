@@ -30,6 +30,8 @@ ACTIONS = (
     "SCHEDULE_PAUSE", "AGENT_START", "AGENT_STOP", "PURGE",
     "AUDIT_EXPORT", "SCHEMA_MIGRATE", "OUTPUT_DOWNLOAD",
     "UPLOAD_FILE", "UPLOAD_MKDIR", "UPLOAD_DOWNLOAD", "UPLOAD_DELETE",
+    "SCRIPT_FILE_UPLOAD", "SCRIPT_FILE_MKDIR", "SCRIPT_FILE_DOWNLOAD",
+    "SCRIPT_FILE_DELETE", "SCRIPT_FILE_RESTORE",
 )
 # Nomes simples das acoes e entidades na tela (CR-018b); o CSV e o banco continuam com os codigos.
 ACTION_LABELS = {
@@ -44,12 +46,18 @@ ACTION_LABELS = {
     "UPLOAD_MKDIR": u"Criação de pasta (Upload)",
     "UPLOAD_DOWNLOAD": u"Download (Upload)",
     "UPLOAD_DELETE": u"Exclusão (Upload)",
+    "SCRIPT_FILE_UPLOAD": u"Envio de arquivo de script",
+    "SCRIPT_FILE_MKDIR": u"Criação de pasta de scripts",
+    "SCRIPT_FILE_DOWNLOAD": u"Download de arquivo de script",
+    "SCRIPT_FILE_DELETE": u"Exclusão de arquivo de script",
+    "SCRIPT_FILE_RESTORE": u"Restauração de backup de script",
 }
 ENTITY_LABELS = {
     "tbsss_schedules": u"Regras de agendamento", "tbsss_agents": u"Agentes", "tbsss_environments": u"Ambientes",
     "tbsss_audit": u"Auditoria", "tbsss_control": u"Controle do esquema", "tbsss_parameters": u"Parâmetros",
     "tbsss_profiles": u"Perfis", "tbsss_scripts": u"Scripts", "tbsss_tickets": u"Tickets",
     "tbsss_users": u"Usuários", "tbsss_upload_dirs": u"Diretórios de Upload",
+    "scripts_ambiente": u"Arquivos de Scripts",
 }
 
 
@@ -69,7 +77,7 @@ AUDIT_ENTITY = "tbsss_audit"
 ENTITIES = (
     "tbsss_schedules", "tbsss_agents", "tbsss_environments", "tbsss_audit", "tbsss_control",
     "tbsss_parameters", "tbsss_profiles", "tbsss_scripts", "tbsss_tickets", "tbsss_users",
-    "tbsss_upload_dirs",
+    "tbsss_upload_dirs", "scripts_ambiente",
 )
 
 # Rota da tela de cada entidade e funcionalidade exigida para exibir o link (decisao D6 do F6.1).

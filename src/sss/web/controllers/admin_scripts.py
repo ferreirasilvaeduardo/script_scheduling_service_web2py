@@ -4,6 +4,7 @@
 Padrao em docs/ADMIN_CRUD_PATTERN.md. Regras ficam em modules/admin_scripts_service.py; CSRF e Origin
 de todo POST sao validados em app/security.py. Listas enviadas pelo cliente sao revalidadas inteiras.
 """
+from sss.core import rbac
 from sss.services import admin_crud
 from sss.services import admin_scripts_service as service
 from sss.platform import path_guard
@@ -58,7 +59,8 @@ def _form_page(ctx, data, errors=None):
                                                           "max_parallel_env", "timeout_s")]
     return dict(scr=data, errors=errors, general_error=errors.get(admin_crud.GENERAL_FIELD), interpreters=service.INTERPRETER_LABELS,
                 param_types=service.PARAM_TYPE_LABELS, focus_field=ui_helpers.first_invalid_field(fields),
-                deactivation_warning=service.DEACTIVATION_WARNING)
+                deactivation_warning=service.DEACTIVATION_WARNING,
+                can_manage_script_files=rbac.has_feature(ctx, "MANAGE_SCRIPT_FILES"))
 
 
 def index():
@@ -78,18 +80,27 @@ def index():
         error = _MSG_LIST_FAILED
     response.title = u"Scripts — SSS"
     return dict(result=result, error=error, active_filters=filters, size=size, interpreters=service.INTERPRETER_LABELS,
-                query_params=dict(filters, size=size))
+                query_params=dict(filters, size=size),
+                can_manage_script_files=rbac.has_feature(ctx, "MANAGE_SCRIPT_FILES"))
 
 
 def form():
     _require_method("GET", "HEAD")
     ctx = _require_func(_FUNC)
+    script_id = _text(request.args(0), 11)
     try:
-        data = service.form(ctx, _text(request.args(0), 11))
+        data = service.form(ctx, script_id)
     except RepoNotFound:
         _not_found(_MSG_NOT_FOUND)
     except AccessDenied:
         _denied()
+    if not script_id:
+        prefill_path = _text(request.get_vars.get("path_file"), path_guard.MAX_LENGTH)
+        prefill_int = _text(request.get_vars.get("interpreter"), 20)
+        if prefill_path and not service._RE_CONTROL.search(prefill_path):
+            data["path_file"] = prefill_path
+        if prefill_int in path_guard.ALLOWLIST:
+            data["interpreter"] = prefill_int
     return _form_page(ctx, data)
 
 

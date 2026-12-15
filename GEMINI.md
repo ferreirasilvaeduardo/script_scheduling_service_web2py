@@ -22,7 +22,7 @@ O mesmo bloco está no `CLAUDE.md` e no `GEMINI.md`; a fonte de cada regra é a 
 - **Compatibilidade:** Python 3.6 estrito. Não use sintaxes modernas proibidas (dataclasses, walrus operator, pos-only args, f-string com `=` do 3.8). F-strings simples são permitidas, porque existem no 3.6 (AGENTS §2.1; CR-034, D8).
 - **Banco de Dados Oracle:** SQL 11gR2 estrito, com binds obrigatórios e nomes físicos só por `sql_ident` (AGENTS §3.1 e §4). Prefixo de tabela fixo por ambiente, não parametrizado pelo config: `tbsdev_` no DEV e `tbsprd_` no PROD, pela regra de `sss_config.install_env()`/`table_prefix()` (nas instalações, a pasta `<TIPO>`; `SSS_ENV` e `SSS_INSTALL_TYPE` só nos testes). O esquema atual (Fases 2 a 5, `SCHEMA_VERSION = 1`) tem 17 tabelas (com `tbsss_upload_dirs`, zero LOBs com `submitted_params`/`params_json` em `VARCHAR2(4000 CHAR)`).
 - **Governança de Instâncias (Fase 2):** todo identificador de agente deve iniciar com `agente` (`agente*`) e toda instância web com `web` (`web*`), validado no boot.
-- **Perfis e Acesso (RBAC):** Os 3 perfis padrão homologados têm nomes em português: `ADMINISTRADOR`, `OPERADOR` e `CONSULTA` (13 funcionalidades no catálogo, com `UPLOAD_ACCESS` e `MANAGE_UPLOAD_DIRS`). Usuários padrão do seed: `admin`, `op.prod` e `consulta` (perfil `OPERATOR_HML` e usuário `op.hml` foram aposentados).
+- **Perfis e Acesso (RBAC):** Os 3 perfis padrão homologados têm nomes em português: `ADMINISTRADOR`, `OPERADOR` e `CONSULTA` (14 funcionalidades no catálogo, com `UPLOAD_ACCESS`, `MANAGE_UPLOAD_DIRS` e `MANAGE_SCRIPT_FILES`). Usuários padrão do seed: `admin`, `op.prod` e `consulta` (perfil `OPERATOR_HML` e usuário `op.hml` foram aposentados).
 - **Scripts:** as ferramentas de homologação ficam em `dev/others/homologation/tools/`; em `<RAIZ>/scripts_ambiente/` ficam os scripts dos ambientes (exemplos, `utilitarios/` do seed e `diagnostico/` usados pelos casos de homologação).
 - **Segurança & CSP:** Ambiente hermético (AGENTS §2.3). Nenhum `<script>` inline nem atributo de evento inline, nenhum `style=` inline (estilo só por classe CSS), nenhuma CDN nem URL remota. Todos os assets devem ser locais.
 - **Relatórios:** Toda entrega deve finalizar com o relatório estrito no padrão de `AGENTS.md` §9, com veredito (PASS/FAIL) e checklist do §8.
@@ -39,7 +39,7 @@ O mesmo bloco está no `CLAUDE.md` e no `GEMINI.md`; a fonte de cada regra é a 
 ### 2.1 Segredos e PII (`AGENTS.md` §3.3)
 
 - **Proibido em git, código, `config.ini`, banco, testes ou fixtures:** senhas, hashes reais, `cookie_key`, tokens ou chaves privadas. Modelos usam `CHANGE_ME`.
-- **Arquivos (`CR-032` + Fases 2, 3 e 4):** um `instance/secrets.cfg` por servidor (modo `0600`, dono = usuário do processo) e um `instance/common.ini` com `[oracle]` e `[storage]` (`work_dir_retention_days = 365`, `shared_base_dir = var/shared`, `upload_max_size_mb = 15360`, `output_base_dir = var/outputs`, `output_retention_days = 730`, `log_base_dir = var/logs`, `log_retention_days = 730` — sobrescrevíveis por instância `web*`/`agente*`). Seções de segredos: `[oracle] password`, `[web] cookie_key` (só o web) e `[environment:<NOME>] password` (só o agente). A seção do outro papel é ignorada.
+- **Arquivos (`CR-032` + Fases 2 a 4 + Arquivos de Scripts):** um `instance/secrets.cfg` por servidor (modo `0600`, dono = usuário do processo) e um `instance/common.ini` com `[oracle]` e `[storage]` (`work_dir_retention_days = 365`, `shared_base_dir = var/shared`, `upload_max_size_mb = 15360`, `output_base_dir = var/outputs`, `output_retention_days = 730`, `log_base_dir = var/logs`, `log_retention_days = 730`, `script_base_dir = scripts_ambiente`, `script_upload_max_size_mb = 1024` — sobrescrevíveis por instância `web*`/`agente*`). Seções de segredos: `[oracle] password`, `[web] cookie_key` (só o web) e `[environment:<NOME>] password` (só o agente). A seção do outro papel é ignorada.
 - **Senhas de usuário:** só `src/sss/core/security.py`: PBKDF2-HMAC-SHA256, sal de 16 bytes, **200.000** iterações, comparação com `hmac.compare_digest`. Troca e redefinição de senha, desativação e troca de perfil incrementam `session_epoch`.
 - **Mascaramento (`src/sss/core/masking.py`):** todo segredo carregado é registrado (mínimo de 4 caracteres); logs da aplicação e mensagens de erro passam pelo filtro na gravação, e logs de execução de tickets passam pelo mascaramento em tempo real (`ticket_masker`) na leitura e download Web.
 - **Proibido em logs, HTML ou URL:** senhas, `cookie_key`, hashes de senha, token CSRF, cabeçalho `Cookie` e valores de parâmetros `sensitive = 'Y'`.
@@ -125,13 +125,13 @@ RELATÓRIO DE EXECUÇÃO
 Uma camada só importa as que estão abaixo dela, sempre com import qualificado (`from sss.<camada> import <módulo>`): `platform` < `core` < `config` < `persistence` < `ui` < `services` < `web`; o `scheduler` fica acima de `persistence` e não importa `ui`, `services` nem `web`; o `cli` fica no topo.
 
 ```text
-platform     upload_area, output_area, log_area, path_guard, os_platform/ (posix)
+platform     upload_area, output_area, log_area, script_area, path_guard, os_platform/ (posix)
 core         cron_parser, masking, params_compiler, rbac, recurrence, security, sql_ident
 config       app_context, log_paths, sss_config, sss_logging
 persistence  db_conn, ddl_builder, repo_errors, repo_factory, contracts/, oracle/, fake/
 ui           ui_helpers, ui_menu
 services     admin_crud, admin_*_service (incl. admin_upload_dirs_service), agents, audit,
-             auth, output_browse, permissions, schedules, ticket, upload_explorer (*_service)
+             auth, output_browse, permissions, schedules, script_files, ticket, upload_explorer (*_service)
 web          framework/, app/, controllers/, templates/, static/
 scheduler    scheduler_loop, executor, env_builder, schedule_expansion
 cli          run_web, run_scheduler, init_db, generate_sql, check_env, health,
@@ -141,8 +141,8 @@ cli          run_web, run_scheduler, init_db, generate_sql, check_env, health,
 ### 3.2 Banco e Seed
 
 - **17 tabelas (`sql_ident.TABLES`, com o prefixo lógico):** `tbsss_environments`, `tbsss_profiles`, `tbsss_features`, `tbsss_profile_feature`, `tbsss_profile_env`, `tbsss_scripts`, `tbsss_profile_script`, `tbsss_script_env`, `tbsss_users`, `tbsss_parameters`, `tbsss_script_param`, `tbsss_schedules`, `tbsss_tickets`, `tbsss_agents`, `tbsss_audit`, `tbsss_control`, `tbsss_upload_dirs`.
-- **13 funcionalidades RBAC:** `EXEC_SCRIPT`, `VIEW_LOGS`, `CANCEL_TICKET`, `DOWNLOAD_OUTPUT`, `UPLOAD_ACCESS`, `MANAGE_USERS`, `MANAGE_PROFILES`, `MANAGE_ENVIRONMENTS`, `MANAGE_SCRIPTS`, `MANAGE_PARAMETERS`, `MANAGE_SCHEDULES`, `MANAGE_UPLOAD_DIRS`, `VIEW_AUDIT`.
-- **Perfis do seed (`ddl_builder.DEFAULT_PROFILES`):** `ADMINISTRADOR` (`is_admin = 'Y'`, todas as 13 funcionalidades), `OPERADOR` (execução, logs, cancelamento e saídas; `UPLOAD_ACCESS` atribuível pela matriz) e `CONSULTA` (só `VIEW_LOGS`), nos 5 ambientes. Usuários: `admin`, `op.prod` e `consulta`. O perfil `OPERATOR_HML` e o usuário `op.hml` foram aposentados.
+- **14 funcionalidades RBAC:** `EXEC_SCRIPT`, `VIEW_LOGS`, `CANCEL_TICKET`, `DOWNLOAD_OUTPUT`, `UPLOAD_ACCESS`, `MANAGE_USERS`, `MANAGE_PROFILES`, `MANAGE_ENVIRONMENTS`, `MANAGE_SCRIPTS`, `MANAGE_SCRIPT_FILES`, `MANAGE_PARAMETERS`, `MANAGE_SCHEDULES`, `MANAGE_UPLOAD_DIRS`, `VIEW_AUDIT`.
+- **Perfis do seed (`ddl_builder.DEFAULT_PROFILES`):** `ADMINISTRADOR` (`is_admin = 'Y'`, todas as 14 funcionalidades), `OPERADOR` (execução, logs, cancelamento e saídas; `UPLOAD_ACCESS` atribuível pela matriz) e `CONSULTA` (só `VIEW_LOGS`), nos 5 ambientes. Usuários: `admin`, `op.prod` e `consulta`. O perfil `OPERATOR_HML` e o usuário `op.hml` foram aposentados.
 - **Driver (`[oracle] driver_mode`):** padrão `auto` (Thin → Thick → cx_Oracle por sondagem); recomendado `thick`.
 
 ### 3.3 Instalação

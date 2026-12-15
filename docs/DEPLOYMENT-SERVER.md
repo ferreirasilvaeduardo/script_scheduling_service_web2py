@@ -333,6 +333,8 @@ output_base_dir = var/outputs
 output_retention_days = 730
 log_base_dir = var/logs
 log_retention_days = 730
+script_base_dir = scripts_ambiente
+script_upload_max_size_mb = 1024
 EOF
 cat instance/common.ini
 ```
@@ -730,7 +732,35 @@ sqlplus -L "$SSS_DB_USER@$DSN" @$HOME/sss_registro/${P}_00_versao.sql    # sozin
 ```
 
 * **Outro número de tabelas (atual: 17 tabelas na Fase 5), ou versão diferente:** **pare** e siga a recriação limpa do passo 15.2 (`02_rollback` → `01_deploy` → `99_validate`), decidida pelo responsável.
-* **Recriar do zero (DEV e PROD — corte limpo da Fase 5):** com autorização e o código novo atualizado nos dois tipos (`15.1` sem o `start`), execute o passo `15.2` em DEV (`tbsdev_`) e depois em PROD (`tbsprd_`): `02_rollback_sss_<owner>_<prefixo>.sql` → `01_deploy_sss_<owner>_<prefixo>.sql` → `99_validate_deploy_<owner>_<prefixo>.sql`, conferindo **17 tabelas** (zero LOBs com `submitted_params`/`params_json` em `VARCHAR2(4000 CHAR)`), **0 falhas** no `99_validate`, alinhando `[storage]` em `instance/common.ini` (`output_base_dir = var/outputs`, `output_retention_days = 730`, `log_base_dir = var/logs`, `log_retention_days = 730`) e consolidando `instance/agente0001/config.ini` (`environments = GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7`, `max_parallel_jobs = 8`; remova `instance/agente0002`..`0005` se estiver migrando da topologia de 5 agentes) antes do `bin/sss-ctl.sh start`.
+* **Recriar do zero (DEV e PROD — corte limpo da Fase 5):** com autorização e o código novo atualizado nos dois tipos (`15.1` sem o `start`), execute o passo `15.2` em DEV (`tbsdev_`) e depois em PROD (`tbsprd_`): `02_rollback_sss_<owner>_<prefixo>.sql` → `01_deploy_sss_<owner>_<prefixo>.sql` → `99_validate_deploy_<owner>_<prefixo>.sql`, conferindo **17 tabelas** (zero LOBs com `submitted_params`/`params_json` em `VARCHAR2(4000 CHAR)`), **0 falhas** no `99_validate`, alinhando `[storage]` em `instance/common.ini` (`output_base_dir = var/outputs`, `output_retention_days = 730`, `log_base_dir = var/logs`, `log_retention_days = 730`, `script_base_dir = scripts_ambiente`, `script_upload_max_size_mb = 1024`) e consolidando `instance/agente0001/config.ini` (`environments = GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7`, `max_parallel_jobs = 8`; remova `instance/agente0002`..`0005` se estiver migrando da topologia de 5 agentes) antes do `bin/sss-ctl.sh start`.
+* **Atualizar banco já existente com o módulo Arquivos de Scripts (`MANAGE_SCRIPT_FILES`) sem zerar tabelas:** em DEV (`tbsdev_`) ou PROD (`tbsprd_`) já implantados com as 17 tabelas da Fase 5, execute via `sqlplus` o `MERGE` idempotente abaixo (substituindo `<PREFIXO>` por `tbsdev_` ou `tbsprd_`):
+
+  ```sql
+  MERGE INTO openrisow.<PREFIXO>features dst
+  USING (SELECT 'MANAGE_SCRIPT_FILES' AS code FROM DUAL) src
+  ON (dst.code = src.code)
+  WHEN NOT MATCHED THEN
+    INSERT (id, code, module, name, description, active, created_at, created_by)
+    VALUES (openrisow.sq_<PREFIXO>features.NEXTVAL, 'MANAGE_SCRIPT_FILES', 'ADMIN',
+            'Arquivos de Scripts',
+            UNISTR('Gerenciar arquivos, pastas e vers\00F5es de backup em scripts_ambiente/'),
+            'Y', SYSDATE, 'SYSTEM:init_db');
+
+  MERGE INTO openrisow.<PREFIXO>profile_feature dst
+  USING (
+    SELECT p.id AS profile_id, f.id AS feature_id
+      FROM openrisow.<PREFIXO>profiles p
+      JOIN openrisow.<PREFIXO>features f ON f.code = 'MANAGE_SCRIPT_FILES'
+     WHERE p.name = 'ADMINISTRADOR'
+  ) src
+  ON (dst.profile_id = src.profile_id AND dst.feature_id = src.feature_id)
+  WHEN NOT MATCHED THEN
+    INSERT (id, profile_id, feature_id, created_at, created_by)
+    VALUES (openrisow.sq_<PREFIXO>profile_feature.NEXTVAL, src.profile_id, src.feature_id,
+            SYSDATE, 'SYSTEM:init_db');
+
+  COMMIT;
+  ```
 
 **d. Seed:** o `01` já traz o seed (passo 9). Num esquema reaproveitado, confira os perfis:
 

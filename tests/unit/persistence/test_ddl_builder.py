@@ -579,6 +579,10 @@ class TestDdlSeedAndRollback(unittest.TestCase):
         self.assertIn("MERGE INTO openrisow.tbsss_profile_feature", sql_seed)
         self.assertIn("MERGE INTO openrisow.tbsss_environments", sql_seed)
         self.assertIn("MERGE INTO openrisow.tbsss_control", sql_seed)
+        self.assertEqual(len(ddl_builder.FEATURE_CATALOG), 14)
+        self.assertIn("'MANAGE_SCRIPT_FILES'", sql_seed)
+        admin_features = [p[3] for p in ddl_builder.DEFAULT_PROFILES if p[0] == "ADMINISTRADOR"][0]
+        self.assertIn("MANAGE_SCRIPT_FILES", admin_features)
 
         # 5 ambientes padrao
         for env in ("CLONE2", "CLONE1", "CLONE6", "CLONE7", "GFPREPROD"):

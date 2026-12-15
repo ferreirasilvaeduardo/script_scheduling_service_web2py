@@ -1,0 +1,336 @@
+{{extend 'layout.html'}}
+{{
+_icons = URL('static', 'img/icons.svg')
+_sub = view['subpath'] if view else ''
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">Arquivos de Scripts</h1>
+    <p class="sss-page-sub">Gerencie arquivos, subpastas, links simbólicos e versões em <span class="sss-mono">scripts_ambiente/</span> (<span class="sss-mono">{{=view['base_dir'] if view else 'scripts_ambiente'}}</span>).</p>
+  </div>
+  {{if view and view.get('can_manage_scripts'):}}
+  <div class="sss-actions">
+    <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_scripts', f='index')}}">Gestão de Scripts</a>
+  </div>
+  {{pass}}
+</div>
+
+{{if error:}}
+<div class="alert alert-danger sss-alert" role="alert">
+  <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=_icons}}#icon-alert"></use></svg>
+  <span>{{=error}}</span>
+</div>
+{{pass}}
+
+{{if view:}}
+<div data-component="scriptFiles"
+     data-url-view="{{=URL(c='script_files', f='view')}}"
+     data-url-backups="{{=URL(c='script_files', f='backups')}}"
+     data-url-download-bkp="{{=URL(c='script_files', f='download_backup')}}"
+     data-subpath="{{=_sub}}">
+
+  {{if view.get('dir_error'):}}
+  <div class="alert alert-warning sss-alert" role="alert">
+    <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=_icons}}#icon-alert"></use></svg>
+    <span>{{=view['dir_error']}}</span>
+  </div>
+  {{pass}}
+
+  <section class="sss-card mb-3" aria-label="Navegação e ações">
+    <div class="sss-card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <nav aria-label="Caminho atual (Breadcrumb)">
+        <ol class="breadcrumb mb-0">
+          {{for _idx, _bc in enumerate(view['breadcrumbs']):}}
+          {{_is_last = (_idx == len(view['breadcrumbs']) - 1)}}
+          <li class="breadcrumb-item{{if _is_last:}} active{{pass}}"{{if _is_last:}} aria-current="page"{{pass}}>
+            {{if _is_last:}}
+            <span>{{=_bc['label']}}</span>
+            {{else:}}
+            <a href="{{=URL(c='script_files', f='index', vars=dict(subpath=_bc['subpath']))}}">{{=_bc['label']}}</a>
+            {{pass}}
+          </li>
+          {{pass}}
+        </ol>
+      </nav>
+      <div class="d-flex flex-wrap gap-2">
+        {{if view.get('parent_subpath') is not None:}}
+        <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='script_files', f='index', vars=dict(subpath=view['parent_subpath']))}}">Subir um nível</a>
+        {{pass}}
+        <button type="button" class="btn btn-sm btn-outline-primary" data-ref="mkdirTrigger" data-action="open-mkdir">Nova Pasta</button>
+        <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='script_files', f='download_zip', vars=dict(subpath=_sub))}}">Baixar pasta (.zip)</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="sss-card mb-3" aria-label="Enviar arquivos">
+    <div class="sss-card-body">
+      <form method="post" action="{{=URL(c='script_files', f='send')}}" enctype="multipart/form-data" data-ref="uploadForm" class="d-flex flex-wrap align-items-end gap-3">
+        {{=csrf_field()}}
+        <input type="hidden" name="subpath" value="{{=_sub}}">
+        <div>
+          <label class="form-label mb-1" for="script-files-input">Enviar um ou mais arquivos para esta pasta (limite: {{=view['max_size_mb']}} MiB)</label>
+          <input id="script-files-input" type="file" name="files" class="form-control form-control-sm" multiple required data-ref="fileInput">
+        </div>
+        <div class="form-check mb-1">
+          <input class="form-check-input" type="checkbox" id="script-files-replace" name="replace" value="1" data-ref="replaceBox">
+          <label class="form-check-label" for="script-files-replace">Substituir se já existir (salva backup em .bkp/)</label>
+        </div>
+        <button type="submit" class="btn btn-sm btn-primary" data-ref="uploadSubmit">Enviar arquivo(s)</button>
+        <span class="sss-text-muted small" data-ref="uploadProgress" role="status" aria-live="polite" hidden>Enviando arquivos para o servidor, não feche esta aba…</span>
+      </form>
+    </div>
+  </section>
+
+  <section class="sss-card mb-3" aria-label="Filtros instantâneos">
+    <div class="sss-card-body d-flex flex-wrap align-items-end gap-3">
+      <div class="flex-grow-1">
+        <label class="form-label mb-1" for="script-files-search">Filtrar por nome nesta pasta</label>
+        <input id="script-files-search" type="search" class="form-control form-control-sm" maxlength="120" placeholder="Digite parte do nome do arquivo ou pasta" data-ref="searchInput" data-action="filter">
+      </div>
+      <div class="form-check mb-1">
+        <input class="form-check-input" type="checkbox" id="script-files-only-unreg" data-ref="onlyUnregistered" data-action="filter">
+        <label class="form-check-label" for="script-files-only-unreg">Mostrar apenas não cadastrados</label>
+      </div>
+    </div>
+  </section>
+
+  <section class="sss-card" aria-label="Conteúdo da pasta">
+    <div class="sss-card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+          <thead>
+            <tr>
+              <th>Nome</th>
+              <th>Vínculo no catálogo</th>
+              <th>Tamanho</th>
+              <th>Permissão</th>
+              <th>Modificado em</th>
+              <th class="text-end">Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{if not view['folders'] and not view['files']:}}
+            <tr>
+              <td colspan="6" class="text-center text-muted py-3">Esta pasta está vazia.</td>
+            </tr>
+            {{pass}}
+            <tr data-ref="noMatchRow" hidden>
+              <td colspan="6" class="text-center text-muted py-3">Nenhum item corresponde aos filtros informados.</td>
+            </tr>
+            {{for _f in view['folders']:}}
+            <tr data-row data-name="{{=_f['name'].lower()}}" data-registered="{{='Y' if (_f['active_script_names'] or _f['inactive_script_names']) else 'N'}}">
+              <td>
+                <svg class="sss-icon me-1" aria-hidden="true" focusable="false"><use href="{{=_icons}}#icon-folder"></use></svg>
+                <a class="sss-mono" href="{{=URL(c='script_files', f='index', vars=dict(subpath=_f['subpath']))}}">{{=_f['name']}}/</a>{{if _f.get('is_link'):}} <span class="badge text-bg-secondary ms-1">Link simbólico</span>{{pass}}
+              </td>
+              <td>
+                {{if _f['active_script_names']:}}
+                <span class="badge text-bg-success">Ativos: {{=', '.join(_f['active_script_names'])}}</span>
+                {{elif _f['inactive_script_names']:}}
+                <span class="badge text-bg-secondary">Inativos: {{=', '.join(_f['inactive_script_names'])}}</span>
+                {{else:}}
+                <span class="sss-text-muted small">Sem scripts vinculados</span>
+                {{pass}}
+              </td>
+              <td class="sss-mono">—</td>
+              <td class="sss-mono">{{=_f['mode_octal']}}</td>
+              <td class="sss-mono">{{=_f['mtime']}}</td>
+              <td class="text-end">
+                <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='script_files', f='download_zip', vars=dict(subpath=_f['subpath']))}}">Baixar .zip</a>
+                {{if _f['has_active_scripts']:}}
+                <button type="button" class="btn btn-sm btn-outline-secondary" disabled title="Desative os scripts vinculados antes de excluir">Excluir</button>
+                {{else:}}
+                <button type="button" class="btn btn-sm btn-outline-danger" data-action="open-delete" data-name="{{=_f['name']}}" data-kind="pasta" data-link="{{='Y' if _f.get('is_link') else 'N'}}" data-inactive="{{=', '.join(_f['inactive_script_names'])}}">Excluir</button>
+                {{pass}}
+              </td>
+            </tr>
+            {{pass}}
+            {{for _ar in view['files']:}}
+            <tr data-row data-name="{{=_ar['name'].lower()}}" data-registered="{{='Y' if _ar['is_registered'] else 'N'}}">
+              <td>
+                <svg class="sss-icon me-1" aria-hidden="true" focusable="false"><use href="{{=_icons}}#icon-file-code"></use></svg>
+                <span class="sss-mono">{{=_ar['name']}}</span>{{if _ar.get('is_link'):}} <span class="badge text-bg-secondary ms-1">Link simbólico</span>{{pass}}
+              </td>
+              <td>
+                {{for _sa in _ar['scripts_active']:}}
+                {{if view.get('can_manage_scripts'):}}
+                <a class="badge text-bg-success text-decoration-none me-1" href="{{=URL(c='admin_scripts', f='form', args=[_sa['id']])}}">Ativo: {{=_sa['name']}}</a>
+                {{else:}}
+                <span class="badge text-bg-success me-1">Ativo: {{=_sa['name']}}</span>
+                {{pass}}
+                {{pass}}
+                {{for _si in _ar['scripts_inactive']:}}
+                {{if view.get('can_manage_scripts'):}}
+                <a class="badge text-bg-secondary text-decoration-none me-1" href="{{=URL(c='admin_scripts', f='form', args=[_si['id']])}}">Inativo: {{=_si['name']}}</a>
+                {{else:}}
+                <span class="badge text-bg-secondary me-1">Inativo: {{=_si['name']}}</span>
+                {{pass}}
+                {{pass}}
+                {{if not _ar['is_registered']:}}
+                <span class="badge text-bg-warning text-dark">Não cadastrado</span>
+                {{if view.get('can_manage_scripts'):}}
+                <a class="btn btn-sm btn-outline-primary ms-1" href="{{=URL(c='admin_scripts', f='form', vars=dict(path_file=_ar['rel_path'], interpreter=_ar['suggested_interpreter']))}}">Cadastrar como Script</a>
+                {{pass}}
+                {{pass}}
+              </td>
+              <td class="sss-mono">{{=_ar['size_label']}}</td>
+              <td class="sss-mono">{{=_ar['mode_octal']}}</td>
+              <td class="sss-mono">{{=_ar['mtime']}}</td>
+              <td class="text-end">
+                {{if _ar['can_view']:}}
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-action="open-view" data-name="{{=_ar['name']}}">Visualizar</button>
+                {{pass}}
+                {{if _ar['backup_count']:}}
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-action="open-backups" data-name="{{=_ar['name']}}">Versões ({{=_ar['backup_count']}})</button>
+                {{pass}}
+                <a class="btn btn-sm btn-outline-primary" href="{{=URL(c='script_files', f='download', vars=dict(subpath=_sub, name=_ar['name']))}}">Baixar</a>
+                {{if _ar['active_script_names']:}}
+                <button type="button" class="btn btn-sm btn-outline-secondary" disabled title="Desative os scripts vinculados antes de excluir">Excluir</button>
+                {{else:}}
+                <button type="button" class="btn btn-sm btn-outline-danger" data-action="open-delete" data-name="{{=_ar['name']}}" data-kind="arquivo" data-link="{{='Y' if _ar.get('is_link') else 'N'}}" data-inactive="{{=', '.join(_ar['inactive_script_names'])}}">Excluir</button>
+                {{pass}}
+              </td>
+            </tr>
+            {{pass}}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <div class="sss-modal-backdrop" data-ref="replaceBackdrop"></div>
+  <div class="modal sss-modal" role="dialog" aria-modal="true" aria-labelledby="sf-replace-title" data-ref="replaceModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="sf-replace-title">Confirmar sobrescrita com backup (.bkp/)</h2>
+          <button type="button" class="btn-close" aria-label="Fechar" data-action="close-replace"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-0">Arquivos regulares já existentes nesta pasta terão sua versão anterior movida automaticamente para <span class="sss-mono">.bkp/</span> antes da substituição. Links simbólicos existentes não são sobrescritos.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-ref="replaceCancel" data-action="close-replace">Cancelar</button>
+          <button type="button" class="btn btn-sm btn-danger" data-action="confirm-replace">Sim, enviar e sobrescrever</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sss-modal-backdrop" data-ref="mkdirBackdrop"></div>
+  <div class="modal sss-modal" role="dialog" aria-modal="true" aria-labelledby="sf-mkdir-title" data-ref="mkdirModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" method="post" action="{{=URL(c='script_files', f='mkdir')}}" autocomplete="off">
+        {{=csrf_field()}}
+        <input type="hidden" name="subpath" value="{{=_sub}}">
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="sf-mkdir-title">Criar nova pasta</h2>
+          <button type="button" class="btn-close" aria-label="Fechar" data-action="close-mkdir"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-2">
+            <label class="form-label" for="sf-mkdir-name">Nome da pasta</label>
+            <input id="sf-mkdir-name" type="text" name="folder_name" class="form-control" maxlength="255" required data-ref="mkdirInput">
+            <div class="form-text">Não use '/', '\', '..' nem '.bkp'.</div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-action="close-mkdir">Cancelar</button>
+          <button type="submit" class="btn btn-sm btn-primary">Criar pasta</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="sss-modal-backdrop" data-ref="viewBackdrop"></div>
+  <div class="modal sss-modal" role="dialog" aria-modal="true" aria-labelledby="sf-view-title" data-ref="viewModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title fs-5 sss-mono" id="sf-view-title" data-ref="viewTitle">Conteúdo</h2>
+          <button type="button" class="btn-close" aria-label="Fechar" data-action="close-view"></button>
+        </div>
+        <div class="modal-body">
+          <p class="alert alert-warning sss-alert" role="alert" data-ref="viewError" hidden></p>
+          <p class="sss-text-muted small mb-2" data-ref="viewMeta"></p>
+          <pre class="sss-log mb-0" data-ref="viewCode" tabindex="0"></pre>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-ref="viewClose" data-action="close-view">Fechar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sss-modal-backdrop" data-ref="backupsBackdrop"></div>
+  <div class="modal sss-modal" role="dialog" aria-modal="true" aria-labelledby="sf-bkp-title" data-ref="backupsModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="sf-bkp-title" data-ref="backupsTitle">Versões em .bkp/</h2>
+          <button type="button" class="btn-close" aria-label="Fechar" data-action="close-backups"></button>
+        </div>
+        <div class="modal-body">
+          <p class="alert alert-warning sss-alert" role="alert" data-ref="backupsError" hidden></p>
+          <p class="sss-text-muted mb-2" data-ref="backupsEmpty" hidden>Nenhum backup encontrado para este arquivo.</p>
+          <div class="table-responsive">
+            <table class="table table-sm mb-0">
+              <thead>
+                <tr>
+                  <th>Arquivo de backup</th>
+                  <th>Tamanho</th>
+                  <th>Data</th>
+                  <th class="text-end">Ações</th>
+                </tr>
+              </thead>
+              <tbody data-ref="backupsBody"></tbody>
+            </table>
+          </div>
+          <template data-ref="backupRowTemplate">
+            <tr>
+              <td class="sss-mono" data-part="name"></td>
+              <td class="sss-mono" data-part="size"></td>
+              <td class="sss-mono" data-part="mtime"></td>
+              <td class="text-end">
+                <a class="btn btn-sm btn-outline-primary me-1" data-part="download" href="#">Baixar</a>
+                <form class="d-inline" method="post" action="{{=URL(c='script_files', f='restore')}}">
+                  {{=csrf_field()}}
+                  <input type="hidden" name="subpath" value="{{=_sub}}">
+                  <input type="hidden" name="backup_name" value="" data-part="restoreName">
+                  <button type="submit" class="btn btn-sm btn-outline-warning">Restaurar</button>
+                </form>
+              </td>
+            </tr>
+          </template>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-ref="backupsClose" data-action="close-backups">Fechar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sss-modal-backdrop" data-ref="deleteBackdrop"></div>
+  <div class="modal sss-modal" role="dialog" aria-modal="true" aria-labelledby="sf-delete-title" data-ref="deleteModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" method="post" action="{{=URL(c='script_files', f='delete')}}">
+        {{=csrf_field()}}
+        <input type="hidden" name="subpath" value="{{=_sub}}">
+        <input type="hidden" name="name" value="" data-ref="deleteName">
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="sf-delete-title">Confirmar exclusão</h2>
+          <button type="button" class="btn-close" aria-label="Fechar" data-action="close-delete"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-2" data-ref="deleteMessage"></p>
+          <p class="alert alert-warning sss-alert mb-0" role="alert" data-ref="deleteInactiveWarn" hidden></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-ref="deleteCancel" data-action="close-delete">Cancelar</button>
+          <button type="submit" class="btn btn-sm btn-danger">Sim, excluir</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{{pass}}
