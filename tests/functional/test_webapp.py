@@ -512,7 +512,8 @@ class ScriptFilesControllerTest(unittest.TestCase):
 
             # 5) index lista com vinculo e bloqueia delete quando script ativo aponta para o arquivo.
             self.catalog.scripts_insert({
-                "name": "Job Lote", "description": "d", "interpreter": "python3",
+                "name": "Job Lote", "description": "d", "script_group": "OPERACIONAL",
+                "category": "SCRIPTS", "stage": "EXECUCAO", "interpreter": "python3",
                 "path_file": "lote/job.py", "param_type": "NONE",
                 "max_parallel_env": 1, "timeout_s": 60, "active": "Y",
             }, actor="admin")
@@ -579,6 +580,174 @@ class RunWebCheckTest(unittest.TestCase):
             self.assertEqual(self.run_web.main(["--check"]), self.run_web.EXIT_CONFIG)
         self.assertNotIn("CONFIG_OK", out.getvalue())
         self.make_server.assert_not_called()
+
+
+class CatalogTreeAndTicketsSortViewsTest(unittest.TestCase):
+    """Renderizacao real de admin_scripts/form, tickets/catalog (arvore) e tickets/index (sort)."""
+
+    def setUp(self):
+        import datetime  # pylint: disable=import-outside-toplevel
+        from sss.core import rbac  # pylint: disable=import-outside-toplevel
+        from sss.core import security as core_sec  # pylint: disable=import-outside-toplevel
+        from sss.persistence import repo_factory  # pylint: disable=import-outside-toplevel
+        from sss.services import ticket_service  # pylint: disable=import-outside-toplevel
+        from sss.ui import ui_helpers  # pylint: disable=import-outside-toplevel
+        from sss.web.framework.template import Templates  # pylint: disable=import-outside-toplevel
+
+        self.datetime = datetime
+        self.ui_helpers = ui_helpers
+        self.templates = Templates(os.path.join(_testenv.WEB_DIR, "templates"))
+        p_iter = mock.patch.object(core_sec, "ITERATIONS", 1000)
+        p_iter.start()
+        self.addCleanup(p_iter.stop)
+        p_pwd = mock.patch.dict(os.environ, {repo_factory.ENV_DEV_PASSWORD: "senha-dev-teste-123"})
+        p_pwd.start()
+        self.addCleanup(p_pwd.stop)
+        repo_factory.configure({"app": {"data_backend": "FAKE"}})
+        repo_factory.reset_singletons()
+        self.addCleanup(repo_factory.reset_singletons)
+        self.addCleanup(repo_factory.configure, None)
+
+        self.svc = ticket_service.TicketService(
+            repo_factory.get("catalog"), repo_factory.get("tickets"), LOG
+        )
+        self.admin_ctx = rbac.user_context({
+            "user_id": 1, "login": "admin", "profile_id": 1,
+            "active_user": "Y", "active_profile": "Y", "is_admin": "Y",
+            "perm_version": 1,
+            "features": ["EXEC_SCRIPT", "VIEW_LOGS", "MANAGE_SCHEDULES", "MANAGE_SCRIPTS"],
+            "environments": ["PRODUCAO", "HOMOLOGACAO"],
+            "scripts": [1, 2, 3, 4, 6],
+        })
+        self.op_ctx = rbac.user_context({
+            "user_id": 2, "login": "op.prod", "profile_id": 2,
+            "active_user": "Y", "active_profile": "Y", "is_admin": "N",
+            "perm_version": 1,
+            "features": ["EXEC_SCRIPT", "VIEW_LOGS"],
+            "environments": ["PRODUCAO"],
+            "scripts": [1, 6],
+        })
+
+    def _render(self, view, **ctx_vars):
+        ctx = _context()
+        ctx.response.sss_menu = []
+        ctx.response.sss_scripts = []
+        context.bind(ctx)
+        ctx.session.csrf_token = "tok"
+        base = {
+            "URL": context.URL,
+            "session": ctx.session,
+            "request": ctx.request,
+            "response": ctx.response,
+            "csrf_field": security.csrf_field,
+            "sss_ctx": self.admin_ctx,
+            "ui_helpers": self.ui_helpers,
+        }
+        base.update(ctx_vars)
+        return self.templates.render(view, base)
+
+    def test_admin_scripts_form_exige_grupo_categoria_etapa_50_chars(self):
+        from sss.services import admin_scripts_service  # pylint: disable=import-outside-toplevel
+        scr = {
+            "id": None, "name": "", "description": "", "script_group": "",
+            "category": "", "stage": "", "interpreter": "python3",
+            "path_file": "", "param_type": "NAMED", "max_parallel_env": 1,
+            "timeout_s": "", "active": "Y", "version": "", "active_schedules": 0,
+            "validation_note": admin_scripts_service.VALIDATION_NOTE,
+            "profiles_selection": [], "environments_selection": [],
+            "parameters_links": [], "parameters_available": [], "parameters_version": "",
+        }
+        html = self._render(
+            "admin_scripts/form.html",
+            scr=scr, errors={}, general_error=None, focus_field=None,
+            interpreters=admin_scripts_service.INTERPRETER_LABELS,
+            param_types=admin_scripts_service.PARAM_TYPE_LABELS,
+            deactivation_warning=admin_scripts_service.DEACTIVATION_WARNING,
+            can_manage_script_files=False,
+        )
+        for field in ("script_group", "category", "stage"):
+            self.assertIn('id="field-%s"' % field, html)
+            self.assertIn('name="%s"' % field, html)
+            self.assertIn('maxlength="50"', html)
+            self.assertIn('required', html)
+
+    def test_tickets_catalog_renderiza_arvore_recolhida_e_controller_anexa_js(self):
+        from sss.services import ticket_service  # pylint: disable=import-outside-toplevel
+        from sss.web.controllers import tickets  # pylint: disable=import-outside-toplevel
+
+        ctx_web = _context(controller="tickets", function="catalog", method="GET")
+        context.bind(ctx_web)
+        with mock.patch.object(tickets, "_require_func", return_value=self.op_ctx), \
+                mock.patch.object(tickets.ticket_service, "_service", return_value=self.svc):
+            page = tickets.catalog()
+        self.assertIn("js/app/catalog.js", ctx_web.response.sss_scripts)
+
+        html = self._render(
+            "tickets/catalog.html",
+            tree=page["tree"], error=None, can_schedule=page["can_schedule"],
+            status_filters=page["status_filters"], sss_ctx=self.op_ctx,
+        )
+        self.assertIn('data-component="catalogTree"', html)
+        self.assertIn('id="filter-routine-status"', html)
+        self.assertIn('data-action="expandAll"', html)
+        self.assertIn('data-action="collapseAll"', html)
+        self.assertIn('class="sss-tree-body" data-tree-body hidden', html)
+        self.assertIn("em CARGAS", html)
+        self.assertIn("carga_diaria", html)
+        # op.prod enxerga CARGAS e FISCAL, nao MANUTENCAO nem INTEGRACAO fora de seu perfil.
+        self.assertNotIn("cleanup_tmp", html)
+        self.assertNotIn("sync_tabelas", html)
+        self.assertIn(ticket_service.CATALOG_STATUS_FILTERS[1][1], html)
+
+    def test_tickets_index_renderiza_cabecalhos_ordenaveis_e_aviso_multipagina(self):
+        items = [
+            {
+                "id": 10, "script_name": "carga_diaria", "environment": "PRODUCAO",
+                "status": "FAILED", "status_label": u"Deu erro",
+                "status_reason": "EXIT_ERROR", "reason_description": "Erro",
+                "reason_name": u"Erro no script", "cancel_requested": False,
+                "priority": 1, "requested_by": "outra pessoa", "source": "manual",
+                "created_at": self.datetime.datetime(2026, 12, 15, 10, 0, 0),
+                "scheduled_at": None, "scheduled_future": None,
+                "started_at": self.datetime.datetime(2026, 12, 15, 10, 1, 0),
+                "duration": "12 s", "duration_s": 12,
+            },
+            {
+                "id": 11, "script_name": "validacao_fiscal", "environment": "PRODUCAO",
+                "status": "PENDING", "status_label": u"Esperando",
+                "status_reason": None, "reason_description": None,
+                "reason_name": None, "cancel_requested": False,
+                "priority": 2, "requested_by": "op.prod", "source": "agendamento",
+                "created_at": self.datetime.datetime(2026, 12, 15, 11, 0, 0),
+                "scheduled_at": None, "scheduled_future": None,
+                "started_at": None, "duration": "-", "duration_s": None,
+            },
+        ]
+        result_multi = {"items": items, "total": 45, "page": 1, "size": 20, "total_capped": False}
+        html_multi = self._render(
+            "tickets/index.html",
+            result=result_multi, error=None, page=1, size=20, query_params={"size": 20},
+            fragment_url="/tickets/index.load", active_filters={},
+            options={"status": ("PENDING", "FAILED"), "environments": ["PRODUCAO"],
+                     "scripts": [(1, "carga_diaria")], "sources": (("manual", "Manual"),)},
+            can_filter_requester=True,
+        )
+        self.assertIn('data-multi-page="1"', html_multi)
+        self.assertIn('data-sort-page-notice role="note" hidden', html_multi)
+        self.assertIn('data-action="resetSort" hidden', html_multi)
+        self.assertEqual(html_multi.count('aria-sort="none"'), 9)
+        self.assertIn('data-sort-value="12"', html_multi)
+        self.assertIn('data-sort-value="2026-12-15T10:00:00"', html_multi)
+        self.assertIn('data-default-order="0"', html_multi)
+        self.assertIn('data-default-order="1"', html_multi)
+        self.assertIn("outra pessoa", html_multi)
+
+        html_single = self._render(
+            "tickets/index.load",
+            result={"items": items, "total": 2, "page": 1, "size": 20, "total_capped": False},
+            error=None, page=1, size=20, query_params={"size": 20},
+        )
+        self.assertIn('data-multi-page="0"', html_single)
 
 
 if __name__ == "__main__":

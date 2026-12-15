@@ -40,8 +40,8 @@ INTERPRETER_LABELS = (("python3", u"python3"),
                       ("sh", u"sh"))
 PARAM_TYPE_LABELS = (("NAMED", u"Por flag (NOMEADO)"), ("POSITIONAL", u"Posicional (SEQUENCIAL)"),
                       ("NONE", u"Sem argumentos (NENHUM)"))
-MAX_LENGTHS = {"name": 60, "description": 200, "script_group": 30, "category": 30, "stage": 30,
-            "path_file": path_guard.MAX_LENGTH}
+MAX_LENGTHS = {"name": 60, "description": 200, "script_group": 50, "category": 50, "stage": 50,
+               "path_file": path_guard.MAX_LENGTH}
 MAX_TIMEOUT = 9999999
 MAX_LINKS = 200
 SUB_DEFAULT_MAX_LENGTH = 100
@@ -79,6 +79,9 @@ MSG_QUEUED_CHANGED = (u"Atenção: %d ticket(s) na fila (%s%s) foram criados com
                       u"anterior e vão ser recusados na hora de rodar. Cancele e crie de novo, se ainda precisar.")
 _QUEUED_IDS = 10
 MSG_NAME_REQUIRED = u"Informe o nome do script."
+MSG_GROUP_REQUIRED = u"Informe o grupo do script."
+MSG_CATEGORY_REQUIRED = u"Informe a categoria do script."
+MSG_STAGE_REQUIRED = u"Informe a etapa do script."
 MSG_NAME_DUPLICATE = u"Já existe um script com este nome."
 MSG_UPLOAD_DIR_EXISTS = (
     u"Já existe um diretório de Upload cadastrado com o mesmo nome do script (%s). "
@@ -114,12 +117,22 @@ DEACTIVATION_WARNING = u"Agendamentos que usam este script serão pausados no pr
 
 _FIELD_BY_CONSTRAINT = {
     "uk_tbsss_scr_name": ("name", MSG_NAME_DUPLICATE),
+    "ck_tbsss_scr_grp": ("script_group", MSG_GROUP_REQUIRED),
+    "ck_tbsss_scr_cat": ("category", MSG_CATEGORY_REQUIRED),
+    "ck_tbsss_scr_stg": ("stage", MSG_STAGE_REQUIRED),
     "ck_tbsss_scr_int": ("interpreter", PATH_MESSAGES[Code.INTERPRETER_NOT_ALLOWED]),
     "ck_tbsss_scr_path": ("path_file", PATH_MESSAGES[Code.PATH_NOT_NORMALIZED]),
     "ck_tbsss_scr_paral": ("max_parallel_env", MSG_PARALLEL),
     "ck_tbsss_scr_tmout": ("timeout_s", MSG_TIMEOUT),
     "ck_tbsss_scr_ptype": ("param_type", MSG_PARAM_TYPE),
     "sss_scr_nenhum_vinculado": ("param_type", MSG_NONE_LINKED),
+}
+_REQUIRED_MESSAGES = {
+    "name": MSG_NAME_REQUIRED,
+    "script_group": MSG_GROUP_REQUIRED,
+    "category": MSG_CATEGORY_REQUIRED,
+    "stage": MSG_STAGE_REQUIRED,
+    "path_file": MSG_PATH_REQUIRED,
 }
 
 
@@ -342,7 +355,7 @@ class AdminScriptsService(object):
         value = admin_crud.text(data.get(field))
         if value is None:
             if required_flag:
-                errors[field] = MSG_NAME_REQUIRED if field == "name" else MSG_PATH_REQUIRED
+                errors[field] = _REQUIRED_MESSAGES.get(field, MSG_PATH_REQUIRED)
             return None
         if _RE_CONTROL.search(value):
             errors[field] = MSG_CONTROL_CHARS
@@ -364,9 +377,9 @@ class AdminScriptsService(object):
         reg = {
             "name": self._field_text(data, "name", errors, required_flag=True),
             "description": self._field_text(data, "description", errors),
-            "script_group": self._field_text(data, "script_group", errors),
-            "category": self._field_text(data, "category", errors),
-            "stage": self._field_text(data, "stage", errors),
+            "script_group": self._field_text(data, "script_group", errors, required_flag=True),
+            "category": self._field_text(data, "category", errors, required_flag=True),
+            "stage": self._field_text(data, "stage", errors, required_flag=True),
             "path_file": self._field_text(data, "path_file", errors, required_flag=True),
             "max_parallel_env": self._integer(data, "max_parallel_env", 1, 999, errors, MSG_PARALLEL),
             "timeout_s": self._integer(data, "timeout_s", 1, MAX_TIMEOUT, errors, MSG_TIMEOUT, optional=True),

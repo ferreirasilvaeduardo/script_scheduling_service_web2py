@@ -117,9 +117,9 @@ CREATE TABLE openrisow.tbsprd_scripts (
     id NUMBER(10) NOT NULL,
     name VARCHAR2(60 CHAR) NOT NULL,
     description VARCHAR2(200 CHAR),
-    script_group VARCHAR2(30 CHAR),
-    category VARCHAR2(30 CHAR),
-    stage VARCHAR2(30 CHAR),
+    script_group VARCHAR2(50 CHAR) NOT NULL,
+    category VARCHAR2(50 CHAR) NOT NULL,
+    stage VARCHAR2(50 CHAR) NOT NULL,
     interpreter VARCHAR2(100 CHAR) NOT NULL,
     path_file VARCHAR2(500 CHAR) NOT NULL,
     param_type VARCHAR2(15 CHAR) DEFAULT 'NAMED' NOT NULL,
@@ -362,6 +362,12 @@ ALTER TABLE openrisow.tbsprd_profile_env ADD CONSTRAINT ck_tbsprd_penv_upd CHECK
 ALTER TABLE openrisow.tbsprd_scripts ADD CONSTRAINT pk_tbsprd_scripts PRIMARY KEY (id);
 
 ALTER TABLE openrisow.tbsprd_scripts ADD CONSTRAINT uk_tbsprd_scr_name UNIQUE (name);
+
+ALTER TABLE openrisow.tbsprd_scripts ADD CONSTRAINT ck_tbsprd_scr_grp CHECK (LENGTH(TRIM(script_group)) > 0);
+
+ALTER TABLE openrisow.tbsprd_scripts ADD CONSTRAINT ck_tbsprd_scr_cat CHECK (LENGTH(TRIM(category)) > 0);
+
+ALTER TABLE openrisow.tbsprd_scripts ADD CONSTRAINT ck_tbsprd_scr_stg CHECK (LENGTH(TRIM(stage)) > 0);
 
 ALTER TABLE openrisow.tbsprd_scripts ADD CONSTRAINT ck_tbsprd_scr_ptype CHECK (param_type IN ('NAMED','POSITIONAL','NONE'));
 
@@ -996,9 +1002,9 @@ COMMENT ON TABLE openrisow.tbsprd_scripts IS 'Catalogo de rotinas e scripts homo
 COMMENT ON COLUMN openrisow.tbsprd_scripts.id IS 'Identificador unico sequencial do script (chave primaria)';
 COMMENT ON COLUMN openrisow.tbsprd_scripts.name IS 'Nome unico da rotina (ex: carga_diaria, relatorio_mensal)';
 COMMENT ON COLUMN openrisow.tbsprd_scripts.description IS 'Detalhamento da finalidade, regras e impacto da execucao do script';
-COMMENT ON COLUMN openrisow.tbsprd_scripts.script_group IS 'Grupo de exibicao da rotina na tela (texto livre)';
-COMMENT ON COLUMN openrisow.tbsprd_scripts.category IS 'Categoria de negocio ou agrupador funcional da rotina';
-COMMENT ON COLUMN openrisow.tbsprd_scripts.stage IS 'Etapa do processo de negocio a que a rotina pertence (texto livre)';
+COMMENT ON COLUMN openrisow.tbsprd_scripts.script_group IS 'Grupo de exibicao da rotina na tela (obrigatorio, ate 50 caracteres)';
+COMMENT ON COLUMN openrisow.tbsprd_scripts.category IS 'Categoria de negocio ou agrupador funcional da rotina (obrigatorio, ate 50 caracteres)';
+COMMENT ON COLUMN openrisow.tbsprd_scripts.stage IS 'Etapa do processo de negocio a que a rotina pertence (obrigatorio, ate 50 caracteres)';
 COMMENT ON COLUMN openrisow.tbsprd_scripts.interpreter IS 'Interpretador do cadastro (python, python3, sh, bash), usado quando nem o digitado nem o #! existem no servidor';
 COMMENT ON COLUMN openrisow.tbsprd_scripts.path_file IS 'Caminho normalizado do script: absoluto ou relativo a [agent] script_base_dir de cada agente';
 COMMENT ON COLUMN openrisow.tbsprd_scripts.param_type IS 'Montagem dos argumentos (NAMED, POSITIONAL, NONE)';

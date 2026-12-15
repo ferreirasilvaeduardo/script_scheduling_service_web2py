@@ -34,7 +34,7 @@ As entidades mestras nunca são excluídas, apenas desativadas (README §10).
 | Tipo de campo | Função | Regra |
 |---|---|---|
 | **Identificador** (nome de ambiente, de perfil, login, código de parâmetro) | `admin_crud.identifier` | **Não** é limpo: espaço no início ou no fim é recusado com "Não use espaços no início nem no fim.". O formato (maiúsculas, dígitos, `_` etc.) é validado depois |
-| **Texto livre** (nome de usuário e de script, `label`, `description`, `script_group`, `category`, `stage`) | `admin_crud.free_text` | Recebe `strip()` antes da validação e recusa caracteres de controle (`\x00-\x1f`, `\x7f`) com mensagem própria |
+| **Texto livre** (nome de usuário e de script, `label`, `description`, `script_group`, `category`, `stage`) | `admin_crud.free_text` | Recebe `strip()` antes da validação e recusa caracteres de controle (`\x00-\x1f`, `\x7f`) com mensagem própria; em `scripts`, `script_group`, `category` e `stage` são obrigatórios com teto de 50 caracteres (`NOT NULL` + `TRIM` no Oracle) |
 | Qualquer campo | — | Acima do limite, é **recusado** com o tamanho máximo na mensagem; nunca é truncado (README §10, AGENTS §3.4). Só o `detail` da auditoria, que é gerado pelo sistema, é cortado em 1.000 caracteres com `...` |
 
 ## Concorrência na edição (sem coluna nova)

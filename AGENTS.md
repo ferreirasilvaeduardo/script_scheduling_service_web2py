@@ -239,7 +239,7 @@ O código deve compilar e rodar em **CPython 3.6.0 ou superior**. As versões va
 * **Regex de parâmetro:** só no subconjunto seguro de `params_compiler.validate_registry_regex` (README §6.2, CR-007 D5), em que `{m,n}` com `n − m > 10` conta como ilimitado e, com algum ilimitado, valem no máximo 4 quantificadores de escolha (CR-008, R-06). Nunca execute regex de usuário fora dele.
 * **Texto de entrada nos cadastros** (README §10, CR-003):
   * **identificador** (nome de ambiente e de perfil, login, código de parâmetro): `admin_crud.identifier`. Não é limpo; espaço no início ou no fim é recusado;
-  * **texto livre** (nomes de exibição, `label`, `description`, `script_group`, `category`, `stage`): `admin_crud.free_text`. Recebe `strip()` e recusa caracteres de controle (`\x00-\x1f`, `\x7f`).
+  * **texto livre** (nomes de exibição, `label`, `description`, `script_group`, `category`, `stage`): `admin_crud.free_text`. Recebe `strip()` e recusa caracteres de controle (`\x00-\x1f`, `\x7f`); em scripts, `script_group`, `category` e `stage` são obrigatórios (1 a 50 caracteres).
 * **Download da saída do ticket (CR-012, README §8.13):** `GET`, com a mesma regra de leitura do log do ticket; só situação `AVAILABLE`; resposta `application/zip` como anexo, com `nosniff`, `no-store` e `Content-Length`, lida do BLOB em fatias (nunca o zip inteiro em memória); sem auditoria. O nome do arquivo é fixo (`ticket_<id>_saida.zip`), nunca vindo de dado.
 * **Telas de consulta** (README §2.4.3; ex.: O que eu posso fazer, Rodar um script, Histórico, Agenda, Quem pode o quê):
   * só `GET`; não gravam nada e não auditam;

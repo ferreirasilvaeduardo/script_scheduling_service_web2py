@@ -780,6 +780,15 @@ class TestAsciiSql(unittest.TestCase):
         for text in accented:
             self.assertIn("'%s'" % text, decoded)
 
+    def test_seed_scripts_tem_grupo_categoria_etapa_validos(self):
+        """Todos os 14 utilitarios de DEFAULT_SCRIPTS tem grupo, categoria e etapa <= 50 chars."""
+        self.assertEqual(len(ddl_builder.DEFAULT_SCRIPTS), 14)
+        for scr in ddl_builder.DEFAULT_SCRIPTS:
+            name, _desc, grp, cat, stg = scr[0], scr[1], scr[2], scr[3], scr[4]
+            for field_val in (grp, cat, stg):
+                self.assertTrue(isinstance(field_val, str) and field_val.strip(), name)
+                self.assertLessEqual(len(field_val.strip()), 50, name)
+
 
 if __name__ == "__main__":
     unittest.main()

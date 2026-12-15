@@ -143,6 +143,68 @@ class TestRoutineCatalog(_Base):
 
     def test_sem_exec_script_vazio(self):
         self.assertEqual(self.svc.routine_catalog(self._without("op.prod", "EXEC_SCRIPT")), [])
+        self.assertEqual(self.svc.routine_catalog_tree(self._without("op.prod", "EXEC_SCRIPT")), [])
+
+    def test_arvore_tres_niveis_salto_nulos_trilha_e_resumo_escopo(self):
+        from sss.services import ticket_service as ts_mod
+        cards = [
+            {"id": 1, "name": "s1", "script_group": "OPERACIONAL", "category": "SCRIPTS",
+             "stage": "EXECUCAO_BASE", "status_code": "FAILED"},
+            {"id": 2, "name": "s2", "script_group": "OPERACIONAL", "category": "SCRIPTS",
+             "stage": "EXECUCAO_BASE", "status_code": "SUCCESS"},
+            {"id": 3, "name": "s3", "script_group": "OPERACIONAL", "category": None,
+             "stage": "DIRETO_ETAPA", "status_code": "RUNNING"},
+            {"id": 4, "name": "s4", "script_group": None, "category": "AVULSOS",
+             "stage": "  ", "status_code": "NONE"},
+            {"id": 5, "name": "s5", "script_group": "", "category": None,
+             "stage": "", "status_code": "CANCELLED"},
+        ]
+        tree = ts_mod.build_catalog_tree(cards)
+        by_label = dict((n["label"], n) for n in tree)
+        self.assertEqual(sorted(by_label), ["AVULSOS", "OPERACIONAL", u"Sem classificação"])
+
+        op = by_label["OPERACIONAL"]
+        self.assertEqual((op["level"], op["trail"], op["routine_count"]), (1, "", 3))
+        self.assertEqual([(s["status"], s["count"]) for s in op["status_summary"]],
+                         [("FAILED", 1), ("RUNNING", 1), ("SUCCESS", 1)])
+        op_children = dict((c["label"], c) for c in op["children"])
+        self.assertEqual(sorted(op_children), ["DIRETO_ETAPA", "SCRIPTS"])
+
+        # Nivel 2 pulando categoria vazia liga Etapa direto sob Grupo com trilha Exemplo 2.
+        direto = op_children["DIRETO_ETAPA"]
+        self.assertEqual((direto["kind"], direto["level"], direto["trail"]),
+                         ("stage", 2, "em OPERACIONAL"))
+        self.assertEqual([c["id"] for c in direto["cards"]], [3])
+
+        scripts = op_children["SCRIPTS"]
+        self.assertEqual((scripts["level"], scripts["trail"], scripts["routine_count"]),
+                         (2, "em OPERACIONAL", 2))
+        etapa = scripts["children"][0]
+        self.assertEqual((etapa["label"], etapa["level"], etapa["trail"], etapa["routine_count"]),
+                         ("EXECUCAO_BASE", 3, "em OPERACIONAL > SCRIPTS", 2))
+        self.assertEqual([c["id"] for c in etapa["cards"]], [1, 2])
+
+        # Sem grupo nem etapa -> fica direto no nivel 1 em Categoria.
+        av = by_label["AVULSOS"]
+        self.assertEqual((av["kind"], av["level"], av["routine_count"]), ("category", 1, 1))
+        self.assertEqual([s["status"] for s in av["status_summary"]], ["NONE"])
+
+        # Escopo RBAC na arvore real (op.prod x sem VIEW_LOGS).
+        tree_admin = self.svc.routine_catalog_tree(self.ctx["admin"])
+        self.assertTrue(tree_admin)
+        ctx_no_logs = self._without("op.prod", "VIEW_LOGS")
+        tree_no_logs = self.svc.routine_catalog_tree(ctx_no_logs)
+        self.assertTrue(tree_no_logs)
+        for n1 in tree_no_logs:
+            all_cards = list(n1["cards"])
+            for n2 in n1["children"]:
+                all_cards.extend(n2["cards"])
+                for n3 in n2["children"]:
+                    all_cards.extend(n3["cards"])
+            for c in all_cards:
+                if c["last_run"]:
+                    t = self.tickets.get(c["last_run"]["id"])
+                    self.assertEqual(t["requested_by"], "op.prod")
 
 
 

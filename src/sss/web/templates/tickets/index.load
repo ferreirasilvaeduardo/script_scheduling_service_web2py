@@ -8,22 +8,37 @@ _lt_ncol = 10
 total = result['total']
 total_capped = result.get('total_capped', False)
 page_count = len(result['items'])
+_lt_multi_page = bool(total_capped or total > size)
 url_base = ('tickets', 'index')
-}}<div data-sss-fragment="tickets">
+_lt_cols = (
+    (0, '#', 'number', 'sss-col-num'),
+    (1, 'Script', 'text', ''),
+    (2, 'Ambiente', 'text', ''),
+    (3, u'Situação', 'text', ''),
+    (4, 'Prioridade', 'number', 'sss-col-num'),
+    (5, 'Solicitante', 'text', ''),
+    (6, 'Criado em', 'date', 'sss-col-data'),
+    (7, u'Início', 'date', 'sss-col-data'),
+    (8, u'Duração', 'number', 'sss-col-num'),
+)
+}}<div data-sss-fragment="tickets" data-multi-page="{{='1' if _lt_multi_page else '0'}}">
+  <div class="alert alert-info sss-alert sss-sort-page-notice mb-2" data-sort-page-notice role="note" hidden>
+    <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=URL('static', 'img/icons.svg')}}#icon-alert"></use></svg>
+    <span>Há mais de uma página: a ordenação por coluna organiza apenas os tickets exibidos na página atual.</span>
+  </div>
   <div class="table-responsive">
     <table class="table table-sm sss-table mb-0">
       <caption class="visually-hidden">Tickets{{if error:}} (erro ao carregar){{pass}}</caption>
       <thead>
         <tr>
-          <th scope="col" class="sss-col-num">#</th>
-          <th scope="col">Script</th>
-          <th scope="col">Ambiente</th>
-          <th scope="col">Situação</th>
-          <th scope="col" class="sss-col-num">Prioridade</th>
-          <th scope="col">Solicitante</th>
-          <th scope="col" class="sss-col-data">Criado em</th>
-          <th scope="col" class="sss-col-data">Início</th>
-          <th scope="col" class="sss-col-num">Duração</th>
+          {{for _c_idx, _c_label, _c_type, _c_cls in _lt_cols:}}
+          <th scope="col"{{if _c_cls:}} class="{{=_c_cls}}"{{pass}} aria-sort="none">
+            <button type="button" class="sss-sort-btn" data-action="sortColumn" data-sort-col="{{=_c_idx}}" data-sort-type="{{=_c_type}}" data-sort-label="{{=_c_label}}">
+              <span>{{=_c_label}}</span>
+              <span class="sss-sort-indicator" aria-hidden="true">↕</span>
+            </button>
+          </th>
+          {{pass}}
           <th scope="col"><span class="visually-hidden">Ações</span></th>
         </tr>
       </thead>
@@ -42,23 +57,29 @@ url_base = ('tickets', 'index')
           <td colspan="{{=_lt_ncol}}" class="sss-table-state sss-table-empty">Nenhum ticket encontrado para os filtros informados.</td>
         </tr>
         {{else:}}
-        {{for _lt in _lt_items:}}
-        <tr{{if _lt['status'] == 'RUNNING':}} class="sss-row-running"{{pass}}>
-          <td class="sss-col-num sss-mono"><a href="{{=URL(c='tickets', f='detail', args=[_lt['id']], extension=False)}}">{{=_lt['id']}}</a></td>
-          <td class="sss-mono">{{=_lt['script_name']}}{{if _lt['source'] == 'agendamento':}} <span class="badge text-bg-secondary" title="Criado por regra de agendamento">agend.</span>{{pass}}</td>
-          <td>{{=_lt['environment']}}</td>
-          <td>
+        {{for _lt_idx, _lt in enumerate(_lt_items):}}
+        {{
+        _lt_created_iso = _lt['created_at'].strftime('%Y-%m-%dT%H:%M:%S') if _lt.get('created_at') else ''
+        _lt_started_iso = _lt['started_at'].strftime('%Y-%m-%dT%H:%M:%S') if _lt.get('started_at') else ''
+        _lt_dur_val = _lt['duration_s'] if _lt.get('duration_s') is not None else ''
+        _lt_status_lbl = _lt.get('status_label') or ui_helpers.status_info(_lt['status'])['label']
+        }}
+        <tr data-ticket-row data-default-order="{{=_lt_idx}}"{{if _lt['status'] == 'RUNNING':}} class="sss-row-running"{{pass}}>
+          <td class="sss-col-num sss-mono" data-sort-value="{{=_lt['id']}}"><a href="{{=URL(c='tickets', f='detail', args=[_lt['id']], extension=False)}}">{{=_lt['id']}}</a></td>
+          <td class="sss-mono" data-sort-value="{{=_lt['script_name'].lower()}}">{{=_lt['script_name']}}{{if _lt['source'] == 'agendamento':}} <span class="badge text-bg-secondary" title="Criado por regra de agendamento">agend.</span>{{pass}}</td>
+          <td data-sort-value="{{=_lt['environment'].lower()}}">{{=_lt['environment']}}</td>
+          <td data-sort-value="{{=_lt_status_lbl.lower()}}">
             {{status = _lt['status']
             status_reason = None}}<span{{if _lt['reason_description']:}} title="{{=_lt['reason_description']}}"{{pass}}>{{include 'components/badge_status.html'}}</span>
             {{if _lt.get('scheduled_future'):}}<span class="sss-reason">Agendado p/ {{=_lt['scheduled_future'].strftime('%d/%m %H:%M')}}</span>{{pass}}
             {{if _lt['reason_name']:}}<span class="sss-reason">{{=_lt['reason_name']}}</span>{{pass}}
             {{if _lt['cancel_requested'] and _lt['status'] == 'RUNNING':}}<span class="sss-reason">Cancelamento solicitado</span>{{pass}}
           </td>
-          <td class="sss-col-num">{{=_lt['priority']}}</td>
-          <td>{{=_lt['requested_by']}}</td>
-          <td class="sss-col-data">{{=ui_helpers.format_date(_lt['created_at'])}}</td>
-          <td class="sss-col-data">{{=ui_helpers.format_date(_lt['started_at'])}}</td>
-          <td class="sss-col-num">{{=_lt['duration']}}</td>
+          <td class="sss-col-num" data-sort-value="{{=_lt['priority']}}">{{=_lt['priority']}}</td>
+          <td data-sort-value="{{=_lt['requested_by'].lower()}}">{{=_lt['requested_by']}}</td>
+          <td class="sss-col-data" data-sort-value="{{=_lt_created_iso}}">{{=ui_helpers.format_date(_lt['created_at'])}}</td>
+          <td class="sss-col-data" data-sort-value="{{=_lt_started_iso}}">{{=ui_helpers.format_date(_lt['started_at'])}}</td>
+          <td class="sss-col-num" data-sort-value="{{=_lt_dur_val}}">{{=_lt['duration']}}</td>
           <td><a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='tickets', f='detail', args=[_lt['id']], extension=False)}}" aria-label="Detalhes do ticket {{=_lt['id']}}">Detalhes</a></td>
         </tr>
         {{pass}}

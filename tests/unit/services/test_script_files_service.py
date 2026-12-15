@@ -62,6 +62,9 @@ class TestScriptFilesService(unittest.TestCase):
         return self.catalog.scripts_insert({
             "name": name,
             "description": "teste",
+            "script_group": "OPERACIONAL",
+            "category": "SCRIPTS",
+            "stage": "EXECUCAO",
             "interpreter": "python3",
             "path_file": path_file,
             "param_type": "NONE",

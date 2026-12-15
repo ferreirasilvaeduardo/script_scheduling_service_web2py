@@ -940,6 +940,7 @@ O catálogo fica num único lugar do código (`ui_helpers.py`), consumido pelas 
 * **Aviso de horário:** ao lado do campo de agendamento aparece "Horário do servidor do banco de dados" (§5.4, passo 4).
 * **Destino após criar o ticket:** no modal de confirmação de disparo **imediato** (`scheduled_at` em branco), o usuário escolhe entre **`Criar e ver detalhe`** (`after_create=detail`, padrão — leva a `tickets/detail/<id>`) e **`Criar e ir para a lista`** (`after_create=list` — leva a `tickets/index`). Quando o ticket é **agendado para data/hora futura** (`scheduled_at` preenchido), o modal oculta a opção de detalhe, avisa que o usuário será levado à lista e o servidor redireciona sempre para `tickets/index`.
 * **Atualização automática na lista (`tickets/index`):** o cabeçalho da fila traz um combo (`#auto-refresh`) com as opções `Não atualizar` (padrão), `3`, `5`, `10`, `30`, `60`, `120` e `180` segundos, selo de estado (`Desligada` ou `Ligada (X s)`), botão **`Atualizar agora`** e o horário da última atualização; pausa automaticamente quando a aba fica em segundo plano (`document.hidden`).
+* **Ordenação interativa por coluna (`tickets/index`, navegador):** clicar em qualquer cabeçalho (`#`, `Script`, `Ambiente`, `Situação`, `Prioridade`, `Solicitante`, `Criado em`, `Início`, `Duração`) ordena as linhas visíveis (`asc`/`desc`), respeitando valores numéricos, datas/horários e duração em segundos (`duration_s`), mantendo células vazias sempre ao final e sinalizando direção via `aria-sort` e indicador visual (`▲`/`▼`/`↕`, sem depender só de cor). O botão **`Limpar ordenação`** restaura a ordem padrão do servidor (`created_at DESC, id DESC`), a ordenação ativa é reaplicada automaticamente após recargas do `#auto-refresh` (`tickets.js`) e, havendo mais de uma página (`data-multi-page`), a tela exibe aviso claro informando que a ordenação vale apenas para os itens da página atual.
 * **Ambiente de produção (CR-017):** um ambiente com `is_production = 'Y'` (§10, tabela 1) aparece com o selo "Produção" na escolha do ambiente (etapa 2), no ambiente escolhido (etapa 3) e no formulário de agendamento. No modal de confirmação do disparo, mostra o alerta "Ambiente de produção" e o botão principal de confirmação em vermelho. A marcação é só do cadastro: o nome do ambiente não tem significado.
 
 ### 5.5 Reexecução
@@ -1032,13 +1033,16 @@ O topo do detalhe (`tickets/detail/<id>`) responde "o que está acontecendo?" an
 **Rodar um script** (`tickets/catalog`, exige `EXEC_SCRIPT`): responde "o que eu posso rodar?" e é a entrada do disparo (§5.4).
 
 * Um cartão por script em que o usuário tem `can_execute` em **pelo menos um** ambiente (admin: todo script ativo homologado em ambiente ativo). Cada cartão traz:
-  * nome, descrição, grupo e categoria;
+  * nome, descrição, grupo (`script_group`), categoria (`category`) e etapa (`stage`);
   * as **perguntas** que o script faz (rótulos, com "(obrigatório)" quando for o caso);
   * o botão "Rodar script" (`tickets/new?script_id=…`), que abre o disparo na etapa 2 (escolha do ambiente) ou, com um único ambiente para o usuário, direto na etapa 3 (§5.4);
   * a **última execução** que o usuário pode ver: o nome simples da situação, "há {tempo}" e o link para o ticket. Sem nenhuma: "Ainda não rodou";
   * o link "Ver histórico".
 * **Leitura do catálogo (CR-018c):** os cartões, o disparo, "O que eu posso fazer" e a nova regra montam os ambientes de cada script a partir de um retrato único do catálogo por tela (`ticket_service._catalog_view`: a lista de ambientes e a de scripts, que traz a homologação em lote), sem ler a homologação e os ambientes script a script. A decisão continua em `rbac.can_execute`, ambiente a ambiente. Um script além do teto da listagem (1.000, o mesmo limite da matriz, §4.3.B.1) tem a homologação lida só para ele. Os vínculos de parâmetros (as perguntas de cada cartão) continuam lidos por script.
-* Uma busca no topo filtra os cartões por nome, descrição, grupo, categoria e etapa (`stage`), no navegador (componente `scriptSearch`, `src/sss/web/static/js/app/components.js`). A lista completa já vem do servidor. Os cartões ficam agrupados por grupo, como no disparo.
+* **Árvore expansível e filtros no navegador (`catalogTree`, `src/sss/web/static/js/app/catalog.js`):** o catálogo já vem completo e montado pelo servidor (`ticket_service.routine_catalog_tree` / `build_catalog_tree`) em árvore de até 3 níveis (**Grupo** → **Categoria** → **Etapa**), pulando automaticamente eventuais níveis vazios e exibindo trilha de contexto nos subníveis (`<Categoria> (em <Grupo>)` e `<Etapa> (em <Grupo> > <Categoria>)`).
+  * Cada cabeçalho expansível exibe o nome do ramo, a quantidade de rotinas visíveis e o resumo compacto das situações simples no escopo RBAC do usuário (`Esperando`, `Rodando`, `Deu certo`, `Deu erro`, `Cancelado`, com ícone e texto).
+  * A árvore inicia **recolhida por padrão**, oferecendo botões **`Expandir tudo`** e **`Recolher tudo`**, filtro rápido por situação da última execução (`Todas`, `Deu erro`, `Rodando`, `Esperando`, `Deu certo`, `Cancelado`, `Sem execução`) e busca instantânea por nome, descrição, grupo, categoria e etapa (`stage`).
+  * Com busca ou filtro rápido ativo, apenas os ramos com correspondência são expandidos automaticamente; ao limpar os filtros ou recarregar a página, o estado expandido/recolhido escolhido pelo usuário é preservado via `sessionStorage`.
 * O **escopo da última execução** é o mesmo da lista de tickets (§4.3.C): com `VIEW_LOGS`, os tickets dos ambientes autorizados (admin: todos); sem `VIEW_LOGS`, só os próprios.
 * **Contrato (leitura nova):** `RepoTickets.last_runs(script_ids, environment_scope=None, requester=None)` devolve `{script_id: {id, status, status_reason, created_at, finished_at}}` com o ticket mais recente (`created_at DESC, id DESC`) de cada script no escopo. No Oracle, a consulta vai por índice (`ix_tbsss_tck_scr` com escopo de ambiente, ou `ix_tbsss_tck_usr`/`ix_tbsss_tck_hist` com solicitante; `docs/explain/TICKETS.md`) e usa um `ROW_NUMBER()` por script, que é sintaxe 11gR2.
 * O menu Operação tem um único item para rodar, "Rodar um script" (`EXEC_SCRIPT`), que abre esta tela (CR-017b). A funcionalidade correspondente se chama "Rodar Scripts" (CR-018b), e o disparo abre pelos cartões.
@@ -1872,6 +1876,7 @@ Não há filtro por pasta (CR-005) nem por pasta base (CR-023): o claim não olh
   * **caminho visível a todos (D8):** o caminho cadastrado (completo ou relativo, CR-023) aparece no cadastro, na prévia do argv, no disparo e no detalhe do ticket, junto do caminho executado, para todos que veem o script ou o ticket (a R-f foi revogada);
   * **nome reservado (D7):** o nome cuja pasta de log (§8.4, passo 3) seria `app` é recusado: "Este nome é reservado pelo sistema. Escolha outro.";
   * o `name` do script é texto livre de 1 a 60 caracteres (sem caracteres de controle), único e editável, porque o snapshot guarda o nome da época e tickets e agendamentos referenciam o `script_id`. Renomear um script muda a pasta dos **próximos** logs de execução; os antigos ficam onde estão;
+  * `script_group` (Grupo), `category` (Categoria) e `stage` (Etapa) são obrigatórios na inclusão e na edição (`1..50` caracteres após `strip()`, sem caracteres de controle nem truncamento silencioso), alimentando os 3 níveis da árvore em `tickets/catalog`;
   * a unicidade do `name` **diferencia maiúsculas de minúsculas**, como a UK `uk_tbsss_scr_name` no Oracle: `Carga` e `carga` são nomes distintos (e dividem a pasta de log `carga`, o que é aceito, porque o arquivo leva o número do ticket). O FAKE segue a mesma regra;
   * depois de salvar com sucesso, a tela **volta ao formulário do script**, e não à lista, para mostrar os atalhos de homologação e de vínculo de parâmetros. É uma exceção documentada ao `ADMIN_CRUD_PATTERN.md`.
 
@@ -2253,7 +2258,7 @@ END;
 * **Texto nos cadastros (regra global):**
   * O servidor valida tamanho e formato **exatos**. Valor maior que o limite, ou fora do formato, é **recusado** com mensagem no campo e nunca truncado em silêncio (vale para todas as telas, inclusive agendamentos, §7.6).
   * Campos de **identificador** (nome de ambiente, nome de perfil, login, código de parâmetro e de funcionalidade) não recebem `strip()`. Espaço no início ou no fim é um caractere inválido e gera recusa, para seguir a CK à risca.
-  * Campos de **texto livre** (nome de script, `label`, `description`, `script_group`, `category`, `stage`) recebem `strip()` e recusam caracteres de controle (`\x00-\x1f`, `\x7f`).
+  * Campos de **texto livre** (nome de script, `label`, `description`, `script_group`, `category`, `stage`) recebem `strip()` e recusam caracteres de controle (`\x00-\x1f`, `\x7f`); em `tbsss_scripts`, `script_group`, `category` e `stage` são obrigatórios e limitados a 50 caracteres (recusados sem truncamento se vazios ou maiores que 50).
 * **Concorrência otimista nos cadastros (sem coluna de versão):**
   * O formulário de edição carrega uma `version`: o sha256 dos campos editáveis, `active` incluído, calculado pelo servidor na leitura.
     * Campo **sensível** (`default_value` de parâmetro sensível, `default_value_override` de vínculo sensível, respostas sensíveis no `params_json` de agendamento) entra no hash como um **marcador fixo** (`<sensitive:preenchido>` ou `<sensitive:vazio>`), nunca pelo valor. A versão vai para o HTML e não pode permitir adivinhar o segredo por força bruta.
@@ -2352,14 +2357,17 @@ END;
   * `ck_tbsss_scr_int (interpreter IN ('python','python3','sh','bash'))` (CR-026: só o nome, procurado no `PATH` do agente quando nem o informado no disparo nem o `#!` existem no servidor, CR-027)
   * `ck_tbsss_scr_path (INSTR(path_file, '..') = 0 AND INSTR(path_file, '//') = 0 AND INSTR(path_file, '\') = 0)` (formato do §8.5, CR-005; desde o CR-023 sem exigir a `/` inicial, porque o caminho pode ser relativo a `[agent] script_base_dir`)
   * `ck_tbsss_scr_tmout (timeout_s IS NULL OR timeout_s > 0)`
+  * `ck_tbsss_scr_grp (LENGTH(TRIM(script_group)) > 0)`
+  * `ck_tbsss_scr_cat (LENGTH(TRIM(category)) > 0)`
+  * `ck_tbsss_scr_stg (LENGTH(TRIM(stage)) > 0)`
   * `ck_tbsss_scr_upd` (colunas de registro, CR-006)
 * **Colunas:**
   * `id`
   * `name VARCHAR2(60 CHAR) NOT NULL`
   * `description VARCHAR2(200 CHAR)`
-  * `script_group VARCHAR2(30 CHAR)`
-  * `category VARCHAR2(30 CHAR)`
-  * `stage VARCHAR2(30 CHAR)`
+  * `script_group VARCHAR2(50 CHAR) NOT NULL`
+  * `category VARCHAR2(50 CHAR) NOT NULL`
+  * `stage VARCHAR2(50 CHAR) NOT NULL`
   * `interpreter VARCHAR2(100 CHAR) NOT NULL` (CR-026: `python`, `python3`, `sh` ou `bash`; a ordem na execução é o informado no disparo, o `#!` e este, CR-027, §8.5)
   * `path_file VARCHAR2(500 CHAR) NOT NULL` (caminho do script, absoluto ou relativo a `[agent] script_base_dir` de cada agente, §8.5, CR-005, CR-023)
   * `param_type VARCHAR2(15 CHAR) DEFAULT 'NAMED' NOT NULL`

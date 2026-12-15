@@ -240,6 +240,17 @@ class RepoCatalogFake(RepoCatalog):
         base = dict(current_value or {}, **data)
         if not base.get("name"):
             raise RepoViolation("Nome de script e obrigatorio")
+        for field, cname, label in (
+            ("script_group", "ck_tbsss_scr_grp", "Grupo"),
+            ("category", "ck_tbsss_scr_cat", "Categoria"),
+            ("stage", "ck_tbsss_scr_stg", "Etapa"),
+        ):
+            val = base.get(field)
+            if val is None or not str(val).strip() or len(str(val)) > 50:
+                raise RepoViolation(
+                    "%s do script e obrigatorio (1 a 50 caracteres)" % label,
+                    constraint=cname,
+                )
         if base.get("param_type", "NAMED") not in ("NAMED", "POSITIONAL", "NONE"):
             raise RepoViolation("Tipo de parametro invalido", constraint="ck_tbsss_scr_ptype")
         if base.get("active", "Y") not in ("Y", "N"):

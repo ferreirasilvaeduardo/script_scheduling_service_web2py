@@ -562,6 +562,17 @@ class RepoCatalogOracle(BaseRepoOracle, RepoCatalog):
         """CKs da tabela 6 sobre o registro resultante, na ordem do FAKE (sem cortar nada)."""
         if not base.get("name"):
             raise repo_errors.RepoViolation("Nome de script e obrigatorio")
+        for field, suffix, label in (
+            ("script_group", "grp", "Grupo"),
+            ("category", "cat", "Categoria"),
+            ("stage", "stg", "Etapa"),
+        ):
+            val = base.get(field)
+            if val is None or not str(val).strip() or len(str(val)) > 50:
+                raise repo_errors.RepoViolation(
+                    "%s do script e obrigatorio (1 a 50 caracteres)" % label,
+                    constraint=self._ck("scripts", suffix),
+                )
         if base.get("param_type", "NAMED") not in ("NAMED", "POSITIONAL", "NONE"):
             raise repo_errors.RepoViolation("Tipo de parametro invalido", constraint=self._ck("scripts", "ptype"))
         if base.get("active", "Y") not in ("Y", "N"):

@@ -1,50 +1,75 @@
 {{extend 'layout.html'}}
 {{
-# Rodar um script (README §5.8, CR-004 T2, CR-017b): só leitura. A busca filtra no navegador (componente scriptSearch).
+# Rodar um script (README §5.8, CR-004 T2, CR-017b): arvore expansivel de ate 3 niveis (Exemplo 2),
+# filtro rapido por situacao e busca no navegador (componente catalogTree). So leitura.
 icons = URL('static', 'img/icons.svg')
 }}
 <div class="sss-page-header">
   <h1 class="sss-page-title">Rodar um script</h1>
-  <p class="sss-page-sub">Escolha aqui o script (a rotina) que você quer rodar e onde. Cada cartão mostra as perguntas que ele faz e como foi a última vez.</p>
+  <p class="sss-page-sub">Escolha aqui o script (a rotina) que você quer rodar e onde. Navegue pela árvore de Grupo, Categoria e Etapa ou filtre pelo nome e situação.</p>
 </div>
 
 {{if error:}}
 <div class="alert alert-danger sss-alert" role="alert"><span>{{=error}}</span></div>
-{{elif not groups:}}
+{{elif not tree:}}
 <section class="sss-card"><p class="sss-card-body mb-0">Nenhum script pode ser rodado agora com o seu perfil. Veja em <a href="{{=URL(c='default', f='permissions')}}">O que eu posso fazer</a> o motivo.</p></section>
 {{else:}}
-<section class="sss-card" data-component="scriptSearch" aria-label="Rotinas">
+<section class="sss-card" data-component="catalogTree" aria-label="Rotinas">
   <div class="sss-card-body">
-    <div class="sss-search mb-3">
-      <label class="form-label" for="search-routine">Buscar rotina</label>
-      <input class="form-control form-control-sm" type="search" id="search-routine" maxlength="60" autocomplete="off" placeholder="Nome, descrição, grupo ou categoria" data-ref="searchTerm" data-action="filter">
+    <div class="sss-catalog-toolbar mb-3">
+      <div class="sss-catalog-search">
+        <label class="form-label" for="search-routine">Buscar rotina</label>
+        <input class="form-control form-control-sm" type="search" id="search-routine" maxlength="60" autocomplete="off" placeholder="Nome, descrição, grupo, categoria ou etapa" data-ref="searchTerm" data-action="filter">
+      </div>
+      <div class="sss-catalog-status">
+        <label class="form-label" for="filter-routine-status">Situação</label>
+        <select class="form-select form-select-sm" id="filter-routine-status" data-ref="statusFilter" data-action="filterStatus">
+          {{for _st_val, _st_label in status_filters:}}
+          <option value="{{=_st_val}}">{{=_st_label}}</option>
+          {{pass}}
+        </select>
+      </div>
+      <div class="sss-catalog-actions">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-ref="expandAll" data-action="expandAll">Expandir tudo</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-ref="collapseAll" data-action="collapseAll">Recolher tudo</button>
+      </div>
     </div>
     <p class="sss-search-empty" data-ref="noResult" hidden role="status">Nenhuma rotina corresponde à busca.</p>
-    {{for _g in groups:}}
-    <section class="sss-group-scripts" data-group>
-      <h2 class="sss-group-title">{{=_g['script_group']}} <span class="sss-group-category">/ {{=_g['category']}}</span></h2>
-      <ul class="sss-cards-routine">
-        {{for _c in _g['cards']:}}
-        <li class="sss-card-routine" data-search="{{=(' '.join((_c['name'], _c['description'], _c['script_group'], _c['category'], _c['stage']))).lower()}}">
-          <h3 class="sss-card-routine-title sss-mono">{{=_c['name']}}</h3>
-          {{if _c['description']:}}<p class="mb-2">{{=_c['description']}}</p>{{pass}}
-          <p class="mb-1"><strong>Perguntas que faz:</strong>
-            {{if _c['questions']:}}{{=u', '.join(p['label'] + (u' (obrigatório)' if p['required'] else u'') for p in _c['questions'])}}{{else:}}nenhuma{{pass}}
-          </p>
-          <p class="mb-2"><strong>Última execução:</strong>
-            {{if _c['last_run']:}}
-            <a href="{{=URL(c='tickets', f='detail', args=[_c['last_run']['id']])}}"><span class="sss-status {{=_c['last_run']['css_class']}}"><svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=icons}}#{{=_c['last_run']['icon']}}"></use></svg><span>{{=_c['last_run']['state']}}</span></span></a>
-            <span class="sss-text-muted">{{=_c['last_run']['when']}}</span>
-            {{else:}}Ainda não rodou{{pass}}
-          </p>
-          <div class="sss-actions-inline">
-            <a class="btn btn-sm btn-primary" href="{{=URL(c='tickets', f='new', vars=dict(script_id=_c['id']))}}">Rodar script</a>
-            {{if can_schedule:}}<a class="btn btn-sm btn-outline-primary" href="{{=URL(c='schedules', f='form', vars=dict(script_id=_c['id']))}}">Agendar</a>{{pass}}
-            <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='tickets', f='history', args=[_c['id']])}}">Ver histórico</a>
-          </div>
-        </li>
+
+    {{for _n1 in tree:}}
+    <section class="sss-tree-node sss-tree-level-1" data-tree-node data-node-key="{{=_n1['key']}}">
+      {{_node = _n1}}
+      {{include 'tickets/_catalog_node_header.html'}}
+      <div class="sss-tree-body" data-tree-body hidden>
+        {{if _n1['cards']:}}
+        {{_cards = _n1['cards']}}
+        {{include 'tickets/_catalog_cards.html'}}
         {{pass}}
-      </ul>
+        {{for _n2 in _n1['children']:}}
+        <section class="sss-tree-node sss-tree-level-2" data-tree-node data-node-key="{{=_n2['key']}}">
+          {{_node = _n2}}
+          {{include 'tickets/_catalog_node_header.html'}}
+          <div class="sss-tree-body" data-tree-body hidden>
+            {{if _n2['cards']:}}
+            {{_cards = _n2['cards']}}
+            {{include 'tickets/_catalog_cards.html'}}
+            {{pass}}
+            {{for _n3 in _n2['children']:}}
+            <section class="sss-tree-node sss-tree-level-3" data-tree-node data-node-key="{{=_n3['key']}}">
+              {{_node = _n3}}
+              {{include 'tickets/_catalog_node_header.html'}}
+              <div class="sss-tree-body" data-tree-body hidden>
+                {{if _n3['cards']:}}
+                {{_cards = _n3['cards']}}
+                {{include 'tickets/_catalog_cards.html'}}
+                {{pass}}
+              </div>
+            </section>
+            {{pass}}
+          </div>
+        </section>
+        {{pass}}
+      </div>
     </section>
     {{pass}}
   </div>

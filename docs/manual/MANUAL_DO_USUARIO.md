@@ -188,10 +188,12 @@ Escolher um script homologado, selecionar o ambiente de destino, preencher os pa
 
 ### Passo a Passo com Campos
 
-#### Etapa 1 — Busca e seleção do script (Figuras 11 e 13)
-1. Use o campo de busca no topo para filtrar os cartões pelo **nome**, **descrição**, **grupo** ou **categoria** do script.
-2. Cada cartão mostra a descrição da rotina, os ambientes liberados e um link para o **Histórico** (Figura 12 — onde você pode ver execuções anteriores daquele script antes de rodar novamente).
-3. Clique no script desejado (ou diretamente no ambiente exibido no cartão).
+#### Etapa 1 — Busca e seleção do script em árvore expansível (Figuras 11 e 13)
+1. A tela **`Rodar um script`** organiza as rotinas liberadas em uma **árvore expansível de até 3 níveis** (**Grupo** → **Categoria** → **Etapa**), **recolhida por padrão**. Níveis vazios são pulados automaticamente e os subníveis exibem a trilha contextual no cabeçalho (por exemplo, `SCRIPTS (em OPERACIONAL)` e `EXECUCAO_BASE (em OPERACIONAL > SCRIPTS)`).
+2. Cada cabeçalho expansível informa a quantidade de rotinas visíveis no ramo e o **resumo compacto das situações simples** no seu escopo RBAC (`Esperando`, `Rodando`, `Deu certo`, `Deu erro`, `Cancelado`, sempre com ícone e texto).
+3. Use o campo de busca no topo para filtrar pelo **nome**, **descrição**, **grupo**, **categoria** ou **etapa**, combinando se desejar com o filtro rápido de **`Situação`** (*Todas*, *Deu erro*, *Rodando*, *Esperando*, *Deu certo*, *Cancelado*, *Sem execução*), ou use os botões **`Expandir tudo`** e **`Recolher tudo`**. Com filtro ativo, apenas os ramos correspondentes se abrem; ao limpar a busca ou recarregar a página, o SSS preserva os ramos que você havia expandido manualmente.
+4. Cada cartão dentro da árvore mostra grupo, categoria, etapa, descrição, perguntas, ambientes liberados, última execução e link para o **Histórico** (Figura 12 — onde você pode ver execuções anteriores daquele script antes de rodar novamente).
+5. Clique no script desejado (ou diretamente no ambiente exibido no cartão).
 
 #### Etapa 2 — Escolha do ambiente (Figura 14)
 1. Se o script estiver liberado em mais de um ambiente para o seu perfil, escolha em qual ambiente ele deve rodar (por exemplo, `GFPREPROD`, `CLONE2`, `CLONE6`, `CLONE7`).
@@ -238,7 +240,8 @@ Localizar tickets na fila, acompanhar execuções em tempo real pelo visualizado
    * **`Origem`**: `Manual` ou `Agendamento`.
 2. Clique em **`Filtrar`** (ou **`Limpar`** para voltar à lista padrão).
 3. Para acompanhar a fila sem apertar F5, escolha o intervalo desejado no combo **`Atualizar automaticamente`** (`Não atualizar`, `3`, `5`, `10`, `30`, `60`, `120` ou `180` segundos) no cabeçalho da tabela **`Fila de tickets`** — o selo ao lado indica **`Ligada (X s)`** ou **`Desligada`** (Figura 21), e o botão **`Atualizar agora`** permite recarregar a tabela manualmente a qualquer momento. Tickets agendados para data/hora futura exibem **`Agendado p/ DD/MM HH:MM`** abaixo do selo `Esperando` para diferenciá-los da fila imediata.
-4. Clique no número `#<id>` de qualquer ticket para abrir o detalhe completo.
+4. **Ordenação por coluna no navegador:** clique em qualquer cabeçalho da tabela (`#`, `Script`, `Ambiente`, `Situação`, `Prioridade`, `Solicitante`, `Criado em`, `Início` ou `Duração`) para alternar entre ordem crescente e decrescente (`▲` / `▼`, com valores vazios sempre ao final). Clique em **`Limpar ordenação`** no cabeçalho para voltar à ordem padrão do servidor (`Criado em` decrescente). A ordenação escolhida é mantida após recargas da atualização automática e, quando houver mais de uma página de resultados, um aviso acima da tabela informa que a ordenação atua apenas sobre os itens da página atual.
+5. Clique no número `#<id>` de qualquer ticket para abrir o detalhe completo.
 
 #### 4.2 Detalhe do ticket, fases e log em tempo real (Figuras 24 e 25)
 Na tela **`Ticket #<id>`**, as informações mais importantes para a operação aparecem logo no topo, seguidas pelos dados técnicos:
@@ -374,7 +377,7 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
   4. **Sobrescrita com backup automático (`.bkp/`) e restauração:**
      * Ao confirmar a sobrescrita na modal, a versão anterior é movida automaticamente para `<diretório>/.bkp/<arquivo>.AAAAMMDD_HHMMSS`.
      * Arquivos com histórico exibem o botão **`Versões (N)`**, permitindo listar os backups em `.bkp/`, baixar uma versão antiga ou clicar em **`Restaurar`** (a versão vigente também é preservada em `.bkp/` antes da restauração).
-  5. **Cadastrar diretamente como Script:** itens sem cadastro exibem o selo **`Não cadastrado`** e o botão **`Cadastrar como Script`**, que abre **`Gestão de Scripts → Novo script`** já preenchendo o `path_file` relativo e sugerindo o interpretador (`python3` para `.py`, `bash` para `.sh`).
+  5. **Cadastrar diretamente como Script:** itens sem cadastro exibem o selo **`Não cadastrado`** e o botão **`Cadastrar como Script`**, que abre **`Gestão de Scripts → Novo script`** já preenchendo o `path_file` relativo e sugerindo o interpretador (`python3` para `.py`, `bash` para `.sh`), restando informar **`Nome`**, **`Grupo`**, **`Categoria`** e **`Etapa`** (os três últimos são obrigatórios, com até **50 caracteres** cada, e definem a posição da rotina na árvore de `Rodar um script`).
   6. **Baixar arquivos e pastas:** clique em **`Baixar`** na linha de um arquivo ou em **`Baixar pasta atual (.zip)`** (ou `.zip` da subpasta) para download em streaming.
   7. **Proteções de exclusão, links simbólicos e reativação:**
      * Arquivos ou pastas referenciados por algum script **`Ativo`** exibem o selo **`Ativo`** e têm a exclusão **bloqueada** (a interface indica os nomes dos scripts ativos vinculados). Se referenciados apenas por script **`Inativo`**, a modal de exclusão exibe aviso explícito antes de confirmar.

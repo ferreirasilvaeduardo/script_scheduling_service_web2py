@@ -44,8 +44,10 @@ filters = {'id': 'filter-tickets', 'url_base': ('tickets', 'index'), 'keep': {'s
       </select>
       <span class="badge text-bg-secondary" data-ref="badge">Desligada</span>
       <button type="button" class="btn btn-sm btn-outline-secondary" data-ref="refreshNow" data-action="refreshNow">Atualizar agora</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-ref="resetSort" data-action="resetSort" hidden>Limpar ordenação</button>
     </div>
     <span class="sss-text-muted sss-auto-status-text" aria-live="polite" data-ref="status">Atualização automática desligada.</span>
+    <span class="sss-text-muted sss-auto-status-text" aria-live="polite" data-ref="sortStatus"></span>
   </div>
   {{include 'tickets/index.load'}}
 </section>

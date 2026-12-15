@@ -1,0 +1,19 @@
+{{
+# Cabeçalho de nó expansível da árvore de Rodar um script (Exemplo 2). Variáveis esperadas: _node, icons.
+}}<button type="button" class="sss-tree-toggle" data-action="toggleNode" aria-expanded="false">
+  <span class="sss-tree-heading">
+    <svg class="sss-icon sss-tree-chevron" aria-hidden="true" focusable="false"><use href="{{=icons}}#icon-chevron"></use></svg>
+    <span class="sss-tree-label">{{=_node['label']}}</span>
+    {{if _node['trail']:}}<span class="sss-tree-trail">({{=_node['trail']}})</span>{{pass}}
+    <span class="badge text-bg-secondary sss-tree-count" data-part="count">{{=_node['routine_count']}} {{=u'rotina' if _node['routine_count'] == 1 else u'rotinas'}}</span>
+  </span>
+  <span class="sss-tree-summary" data-part="summary">
+    {{for _st in _node['status_summary']:}}
+    <span class="sss-status sss-tree-pill {{=_st['css_class']}}" data-summary-status="{{=_st['status']}}">
+      <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=icons}}#{{=_st['icon']}}"></use></svg>
+      <span data-part="statusCount">{{=_st['count']}}</span>
+      <span>{{=_st['label']}}</span>
+    </span>
+    {{pass}}
+  </span>
+</button>

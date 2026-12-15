@@ -13,9 +13,12 @@ _fields_a = [
     {'name': 'description', 'label': u'Descrição', 'kind': 'textarea', 'value': _s.get('description'), 'error': errors.get('description'), 'maxlength': 200},
 ]
 _fields_b = [
-    {'name': 'script_group', 'label': 'Grupo', 'value': _s.get('script_group'), 'error': errors.get('script_group'), 'maxlength': 30},
-    {'name': 'category', 'label': 'Categoria', 'value': _s.get('category'), 'error': errors.get('category'), 'maxlength': 30},
-    {'name': 'stage', 'label': 'Etapa', 'value': _s.get('stage'), 'error': errors.get('stage'), 'maxlength': 30},
+    {'name': 'script_group', 'label': 'Grupo', 'value': _s.get('script_group'), 'error': errors.get('script_group'), 'required': True, 'maxlength': 50,
+     'help': u'Obrigatório, até 50 caracteres (ex.: OPERACIONAL, UTILITARIOS).'},
+    {'name': 'category', 'label': 'Categoria', 'value': _s.get('category'), 'error': errors.get('category'), 'required': True, 'maxlength': 50,
+     'help': u'Obrigatório, até 50 caracteres (ex.: SCRIPTS, ARQUIVOS).'},
+    {'name': 'stage', 'label': 'Etapa', 'value': _s.get('stage'), 'error': errors.get('stage'), 'required': True, 'maxlength': 50,
+     'help': u'Obrigatório, até 50 caracteres (ex.: EXECUCAO_BASE, COMPACTACAO).'},
 ]
 _help_path = (u'Caminho completo, começando por / (ex.: /opt/automacoes/scripts/carga.py), ou relativo à '
               u'pasta base de cada agente (ex.: faturamento/carga.py; [agent] script_base_dir), que cada agente '

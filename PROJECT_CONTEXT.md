@@ -256,7 +256,7 @@ A ordem das camadas é verificada estaticamente por AST em `tests/architecture/t
   3. `features` — `id`, `code`, `name`, `module`, `description`, `active`.
   4. `profile_feature` — `id`, `profile_id`, `feature_id`.
   5. `profile_env` — `id`, `profile_id`, `environment_id`.
-  6. `scripts` — `id`, `name`, `description`, `script_group`, `category`, `stage`, `interpreter`, `path_file`, `param_type`, `max_parallel_env`, `timeout_s`, `active`.
+  6. `scripts` — `id`, `name`, `description`, `script_group` (`VARCHAR2(50 CHAR) NOT NULL`), `category` (`VARCHAR2(50 CHAR) NOT NULL`), `stage` (`VARCHAR2(50 CHAR) NOT NULL`), `interpreter`, `path_file`, `param_type`, `max_parallel_env`, `timeout_s`, `active`.
   7. `profile_script` — `id`, `profile_id`, `script_id`.
   8. `script_env` — `id`, `script_id`, `environment_id`.
   9. `users` — `id`, `login`, `name`, `password_hash`, `profile_id`, `failed_attempts`, `locked_until`, `last_login_at`, `password_changed_at`, `session_epoch`, `active`.

@@ -1,6 +1,7 @@
-/* SSS - lista de tickets: atualizacao automatica configuravel (combo) e manual da tabela.
+/* SSS - lista de tickets: atualizacao automatica configuravel (combo), manual e ordenacao
+ * interativa por clique nos cabecalhos das colunas.
  * O fragmento (tickets/index.load) e renderizado e escapado pelo servidor, que reaplica os mesmos
- * guardas da pagina; aqui so se troca o no (SSS.dom.replaceFragment).
+ * guardas da pagina; aqui so se troca o no (SSS.dom.replaceFragment) mantendo a ordenacao ativa.
  */
 (function () {
   'use strict';
@@ -15,11 +16,45 @@
     return ALLOWED_INTERVALS[sec] ? sec : 0;
   }
 
+  function compareSortValues(a, b, type, dir, da, db) {
+    var aEmpty = a === '';
+    var bEmpty = b === '';
+    var cmp = 0;
+    var na;
+    var nb;
+
+    if (aEmpty && bEmpty) {
+      return da - db;
+    }
+    if (aEmpty) {
+      return 1;
+    }
+    if (bEmpty) {
+      return -1;
+    }
+
+    if (type === 'number') {
+      na = Number(a);
+      nb = Number(b);
+      cmp = na < nb ? -1 : (na > nb ? 1 : 0);
+    } else if (type === 'date') {
+      cmp = a < b ? -1 : (a > b ? 1 : 0);
+    } else {
+      cmp = a.localeCompare(b, 'pt-BR', { sensitivity: 'base' });
+    }
+    if (dir === 'desc') {
+      cmp = -cmp;
+    }
+    return cmp !== 0 ? cmp : (da - db);
+  }
+
   SSS.component('ticketsRefresh', function (root) {
     var select = dom.ref(root, 'interval');
     var badge = dom.ref(root, 'badge');
     var refreshNow = dom.ref(root, 'refreshNow');
     var status = dom.ref(root, 'status');
+    var resetSortBtn = dom.ref(root, 'resetSort');
+    var sortStatus = dom.ref(root, 'sortStatus');
     var intervalSec = 0;
     var loading = false;
     var skippedWhileHidden = false;
@@ -27,12 +62,110 @@
     var timer = null;
     // Incrementada ao desligar ou trocar o intervalo: respostas antigas sao descartadas.
     var generation = 0;
+    var sortState = { col: null, type: null, dir: null, label: '' };
 
     function clearTimer() {
       if (timer !== null) {
         window.clearTimeout(timer);
         timer = null;
       }
+    }
+
+    function renderSortUi(container) {
+      var active = sortState.col !== null;
+      var buttons = container ? container.querySelectorAll('[data-action="sortColumn"]') : [];
+      var notice = container ? container.querySelector('[data-sort-page-notice]') : null;
+      var isMultiPage = container ? container.getAttribute('data-multi-page') === '1' : false;
+      var i;
+      var btn;
+      var th;
+      var indicator;
+      var colIdx;
+      var ariaVal;
+
+      for (i = 0; i < buttons.length; i++) {
+        btn = buttons[i];
+        th = btn.closest('th');
+        indicator = btn.querySelector('.sss-sort-indicator');
+        colIdx = parseInt(btn.getAttribute('data-sort-col'), 10);
+        if (active && colIdx === sortState.col) {
+          ariaVal = sortState.dir === 'asc' ? 'ascending' : 'descending';
+          if (indicator) {
+            dom.setText(indicator, sortState.dir === 'asc' ? '▲' : '▼');
+          }
+        } else {
+          ariaVal = 'none';
+          if (indicator) {
+            dom.setText(indicator, '↕');
+          }
+        }
+        if (th) {
+          th.setAttribute('aria-sort', ariaVal);
+        }
+      }
+
+      if (resetSortBtn) {
+        dom.show(resetSortBtn, active);
+      }
+      if (sortStatus) {
+        dom.setText(
+          sortStatus,
+          active
+            ? 'Ordenado por ' + sortState.label + ' (' + (sortState.dir === 'asc' ? 'crescente' : 'decrescente') + ').'
+            : ''
+        );
+      }
+      if (notice) {
+        dom.show(notice, active && isMultiPage);
+      }
+    }
+
+    function applySort(container) {
+      var tbody;
+      var rows;
+      var arr;
+      var frag;
+      var i;
+
+      renderSortUi(container);
+      if (!container) {
+        return;
+      }
+      tbody = container.querySelector('tbody');
+      if (!tbody) {
+        return;
+      }
+      rows = tbody.querySelectorAll('tr[data-ticket-row]');
+      if (!rows.length) {
+        return;
+      }
+      arr = [];
+      for (i = 0; i < rows.length; i++) {
+        arr.push(rows[i]);
+      }
+
+      arr.sort(function (ra, rb) {
+        var da = parseInt(ra.getAttribute('data-default-order') || '0', 10);
+        var db = parseInt(rb.getAttribute('data-default-order') || '0', 10);
+        var ca;
+        var cb;
+        var va;
+        var vb;
+        if (sortState.col === null) {
+          return da - db;
+        }
+        ca = ra.cells[sortState.col];
+        cb = rb.cells[sortState.col];
+        va = ca ? (ca.getAttribute('data-sort-value') || '') : '';
+        vb = cb ? (cb.getAttribute('data-sort-value') || '') : '';
+        return compareSortValues(va, vb, sortState.type, sortState.dir, da, db);
+      });
+
+      frag = document.createDocumentFragment();
+      for (i = 0; i < arr.length; i++) {
+        frag.appendChild(arr[i]);
+      }
+      tbody.appendChild(frag);
     }
 
     function render() {
@@ -125,7 +258,9 @@
         if (current !== generation) {
           return;
         }
-        dom.replaceFragment(root, FRAGMENT_SELECTOR, html);
+        dom.replaceFragment(root, FRAGMENT_SELECTOR, html, function (fresh) {
+          applySort(fresh);
+        });
         last = dom.clockTime();
       }).catch(function () {
         if (current !== generation) {
@@ -155,11 +290,30 @@
     dom.on(root, 'click', 'refreshNow', function () {
       reload(false);
     });
+    dom.on(root, 'click', 'sortColumn', function (_evt, el) {
+      var colIdx = parseInt(el.getAttribute('data-sort-col'), 10);
+      var sortType = el.getAttribute('data-sort-type') || 'text';
+      var label = el.getAttribute('data-sort-label') || '';
+      if (sortState.col === colIdx) {
+        sortState.dir = sortState.dir === 'asc' ? 'desc' : 'asc';
+      } else {
+        sortState.col = colIdx;
+        sortState.type = sortType;
+        sortState.dir = 'asc';
+        sortState.label = label;
+      }
+      applySort(root.querySelector(FRAGMENT_SELECTOR));
+    });
+    dom.on(root, 'click', 'resetSort', function () {
+      sortState = { col: null, type: null, dir: null, label: '' };
+      applySort(root.querySelector(FRAGMENT_SELECTOR));
+    });
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && skippedWhileHidden && intervalSec > 0 && !loading) {
         reload(true);
       }
     });
     render();
+    applySort(root.querySelector(FRAGMENT_SELECTOR));
   });
 }());

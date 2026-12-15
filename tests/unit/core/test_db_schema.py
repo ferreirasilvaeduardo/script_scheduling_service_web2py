@@ -399,6 +399,17 @@ class TestDbSchema(unittest.TestCase):
             validate_registry("tbsss_", tables=reg_uk_invalid)
         self.assertIn("excede 30 caracteres", str(ctx.exception))
 
+    def test_scripts_grupo_categoria_etapa_obrigatorios_50_chars(self):
+        """tbsss_scripts exige grupo, categoria e etapa NOT NULL VARCHAR2(50 CHAR) com TRIM."""
+        scr = TABLES["scripts"]
+        for col in ("script_group", "category", "stage"):
+            meta = scr["colunas"][col]
+            self.assertEqual(meta["tipo"], "VARCHAR2(50 CHAR)")
+            self.assertTrue(meta["not_null"], col)
+        for ck_key, col in (("grp", "script_group"), ("cat", "category"), ("stg", "stage")):
+            self.assertIn(ck_key, scr["cks"])
+            self.assertEqual(scr["cks"][ck_key]["expr"], "LENGTH(TRIM(%s)) > 0" % col)
+
 
 if __name__ == "__main__":
     unittest.main()

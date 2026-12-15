@@ -111,7 +111,8 @@ class _Base(unittest.TestCase):
                 if a["entity"] == "tbsss_scripts" and a["id"] > self.aud_base]
 
     def _insert(self, svc=None, **changes):
-        data = {"name": "Novo script", "interpreter": "python3", "path_file": self._p("novo.py"),
+        data = {"name": "Novo script", "script_group": "OPERACIONAL", "category": "SCRIPTS",
+                 "stage": "EXECUCAO", "interpreter": "python3", "path_file": self._p("novo.py"),
                  "param_type": "POSITIONAL", "max_parallel_env": "2", "timeout_s": ""}
         data.update(changes)
         return (svc or self.svc).save(self.ctx["admin"], IP, None, data)
@@ -215,6 +216,41 @@ class TestRegistration(_Base):
         _sid, errors, _a = self._insert(name="CARGA_DIARIA")
         self.assertNotIn("name", errors)
 
+    def test_grupo_categoria_etapa_obrigatorios_e_limite_50(self):
+        """Grupo, categoria e etapa exigidos (sem truncar >50 e sem controle) no CRUD."""
+        expected_msgs = {
+            "script_group": scr_mod.MSG_GROUP_REQUIRED,
+            "category": scr_mod.MSG_CATEGORY_REQUIRED,
+            "stage": scr_mod.MSG_STAGE_REQUIRED,
+        }
+        for field, msg in expected_msgs.items():
+            for blank in ("", "   ", None):
+                _sid, errors, _ = self._insert(**{field: blank})
+                self.assertEqual(errors.get(field), msg, (field, blank))
+            _sid, errors, _ = self._insert(**{field: "abc\x07def"})
+            self.assertEqual(errors.get(field), scr_mod.MSG_CONTROL_CHARS, field)
+            _sid, errors, _ = self._insert(**{field: "X" * 51})
+            self.assertEqual(errors.get(field), u"Use no máximo 50 caracteres.", field)
+
+        # Exatamente 50 caracteres aceitos na inclusao e preservados sem truncar na edicao.
+        val_50 = "G" * 50
+        sid, errors, _ = self._insert(
+            name="Script 50 Chars",
+            script_group=val_50,
+            category="C" * 50,
+            stage="E" * 50,
+        )
+        self.assertEqual(errors, {})
+        saved = self.catalog.scripts_get(sid)
+        self.assertEqual((saved["script_group"], saved["category"], saved["stage"]),
+                         (val_50, "C" * 50, "E" * 50))
+        _sid2, edit_err_blank, _ = self._edit(sid, script_group="   ", stage="Y" * 51)
+        self.assertEqual(edit_err_blank.get("script_group"), scr_mod.MSG_GROUP_REQUIRED)
+        self.assertEqual(edit_err_blank.get("stage"), u"Use no máximo 50 caracteres.")
+        _sid3, edit_ok, _ = self._edit(sid, stage="S" * 50)
+        self.assertEqual(edit_ok, {})
+        self.assertEqual(self.catalog.scripts_get(sid)["stage"], "S" * 50)
+
     def test_nome_reservado_app(self):
         # CR-005 D7: a pasta de log do script nao pode ser 'app'.
         for name in ("app", "APP", "App.", "_app_", u"Áṕp"):
@@ -227,7 +263,9 @@ class TestRegistration(_Base):
     def test_edicao_e_reativacao_sem_conferir_o_arquivo(self):
         # CR-011 (S1): o estado do arquivo neste servidor nao impede editar, desativar nem reativar.
         svc = self._service()
-        sid = self.catalog.scripts_insert({"name": "Gravavel", "interpreter": "python3",
+        sid = self.catalog.scripts_insert({"name": "Gravavel", "script_group": "OPERACIONAL",
+                                             "category": "SCRIPTS", "stage": "EXECUCAO",
+                                             "interpreter": "python3",
                                              "path_file": self._p("gravavel.py"), "param_type": "POSITIONAL"}, actor="teste")["id"]
         f = svc.form(self.ctx["admin"], str(sid))
         data = dict((c, "" if f[c] is None else str(f[c])) for c in scr_mod.EDITABLE_FIELDS)
@@ -260,7 +298,8 @@ class TestRegistration(_Base):
         )
         # 1) Relativo existente na base: reativa normalmente.
         sid_rel = self.catalog.scripts_insert({
-            "name": "Rel Ok", "interpreter": "python3",
+            "name": "Rel Ok", "script_group": "OPERACIONAL", "category": "SCRIPTS", "stage": "EXECUCAO",
+            "interpreter": "python3",
             "path_file": "carga_diaria.py", "param_type": "POSITIONAL", "active": "N",
         }, actor="teste")["id"]
         ver = svc.form(self.ctx["admin"], str(sid_rel))["version"]
@@ -268,7 +307,8 @@ class TestRegistration(_Base):
 
         # 2) Relativo inexistente em script_base_dir: reativacao recusada.
         sid_miss_rel = self.catalog.scripts_insert({
-            "name": "Rel Ausente", "interpreter": "python3",
+            "name": "Rel Ausente", "script_group": "OPERACIONAL", "category": "SCRIPTS", "stage": "EXECUCAO",
+            "interpreter": "python3",
             "path_file": "nao_existe.py", "param_type": "POSITIONAL", "active": "N",
         }, actor="teste")["id"]
         ver_mr = svc.form(self.ctx["admin"], str(sid_miss_rel))["version"]
@@ -277,7 +317,8 @@ class TestRegistration(_Base):
 
         # 3) Absoluto dentro de script_base_dir ausente: reativacao recusada.
         sid_miss_abs = self.catalog.scripts_insert({
-            "name": "Abs Interno Ausente", "interpreter": "python3",
+            "name": "Abs Interno Ausente", "script_group": "OPERACIONAL", "category": "SCRIPTS", "stage": "EXECUCAO",
+            "interpreter": "python3",
             "path_file": os.path.join(self.base, "sumiu.py"),
             "param_type": "POSITIONAL", "active": "N",
         }, actor="teste")["id"]
@@ -287,7 +328,8 @@ class TestRegistration(_Base):
 
         # 4) Absoluto externo fora de script_base_dir: aceito sem exigir existencia local.
         sid_ext = self.catalog.scripts_insert({
-            "name": "Externo Remoto", "interpreter": "python3",
+            "name": "Externo Remoto", "script_group": "OPERACIONAL", "category": "SCRIPTS", "stage": "EXECUCAO",
+            "interpreter": "python3",
             "path_file": os.path.join(ext, "remoto.py"),
             "param_type": "POSITIONAL", "active": "N",
         }, actor="teste")["id"]

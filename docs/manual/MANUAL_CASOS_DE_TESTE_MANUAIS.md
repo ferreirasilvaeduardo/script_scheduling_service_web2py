@@ -258,7 +258,7 @@ Criar pela interface web 5 tickets reais de perfis e ambientes distintos (inclui
 `CT-04 — Rodar um script (cartões) e histórico do script`
 
 ### 2. Objetivo
-Validar a visualização dos cartões de rotinas, a busca instantânea no navegador, a exibição condicional do botão **Agendar** conforme permissão, a tela de **Histórico** (resumo + gráfico SVG de 30 dias + tabela numérica) e o bloqueio `403` para o perfil `CONSULTA`.
+Validar a árvore expansível em 3 níveis (**Grupo** → **Categoria** → **Etapa**, recolhida por padrão), o filtro rápido por situação e a busca instantânea com auto-expansão e preservação de estado, a exibição condicional do botão **Agendar** conforme permissão, a tela de **Histórico** (resumo + gráfico SVG de 30 dias + tabela numérica) e o bloqueio `403` para o perfil `CONSULTA`.
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/tickets/catalog`
@@ -267,17 +267,18 @@ Validar a visualização dos cartões de rotinas, a busca instantânea no navega
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
 1. Entre como **`homolog.restrito`** e clique em **OPERAÇÃO** → **Rodar um script**.
-2. Observe os cartões (descrição, contagem de perguntas, última execução, botões) e verifique se existe botão **Agendar**.
-3. No campo de busca, digite `gerar_hash_arquivo` e verifique a filtragem imediata.
-4. Troque o texto da busca para `nao_existe_xyz_999` e observe o retorno. Limpe a busca.
+2. Confira que a árvore inicia **recolhida por padrão**, exibindo os cabeçalhos com contagem de rotinas e o resumo compacto das situações simples (ícone + texto). Clique em **`Expandir tudo`** (e depois **`Recolher tudo`**) para conferir os níveis **Grupo** → **Categoria** → **Etapa** (trilha `em ...`).
+3. Abra manualmente o ramo do grupo **`ARQUIVOS`** e insira `gerar_hash_arquivo` (ou a etapa `UTILITARIO`) no campo de busca; verifique a **auto-expansão** automática dos ramos correspondentes, a descrição dos cartões, a contagem de perguntas, a última execução e se existe botão **Agendar**.
+4. Combine o filtro rápido **`Situação`** (por exemplo, **`Deu erro`** e depois **`Todas`**) com a busca para `nao_existe_xyz_999` e observe a mensagem de retorno; ao limpar a busca e recarregar a página, confira que os ramos abertos manualmente permaneceram preservados.
 5. No cartão de `contar_linhas_arquivo`, clique em **Histórico** e confira resumo, gráfico de 30 dias e tabela de números. Clique em **Sair**.
-6. Entre como **`admin`**, clique em **OPERAÇÃO** → **Rodar um script** e conte se todos os 14 cartões exibem o botão **Agendar**. Clique em **Sair**.
+6. Entre como **`admin`**, clique em **OPERAÇÃO** → **Rodar um script**, clique em **`Expandir tudo`** e conte se todos os 14 cartões exibem o botão **Agendar**. Clique em **Sair**.
 7. Entre como **`consulta`** e tente abrir diretamente na barra de endereços `http://127.0.0.1:18000/script_scheduling_service/tickets/catalog`.
 
 ### 5. Resultado Esperado (Critérios de Aceite)
-* Cartões exibem descrição, número de perguntas, última execução e botões de ação.
+* A árvore inicia recolhida, responde a **`Expandir tudo`** / **`Recolher tudo`**, exibe contagem e resumo de situações simples por ramo (sem depender apenas de cor) e preserva o estado manual do usuário via `sessionStorage`.
+* Cartões exibem grupo, categoria, etapa, descrição, número de perguntas, última execução e botões de ação.
 * Para `homolog.restrito` (sem permissão `MANAGE_SCHEDULES`), o botão **Agendar** **não** aparece; para `admin`, aparece nos **14 cartões**.
-* Busca por `gerar_hash_arquivo` filtra instantaneamente sem recarregar a página; busca sem correspondência exibe a mensagem literal **`Nenhuma rotina corresponde à busca.`**
+* Busca por nome/etapa e filtro rápido por **`Situação`** filtram instantaneamente no navegador com auto-expansão dos ramos correspondentes; filtro sem correspondência exibe a mensagem literal **`Nenhuma rotina corresponde aos filtros informados.`** (ou texto equivalente de vazio do catálogo).
 * Tela de **Histórico** exibe resumo de execuções, gráfico de barras empilhadas de 30 dias (com legenda e `<title>`) e tabela com os mesmos números.
 * Para `consulta`, o acesso direto retorna **HTTP 403** com a mensagem **`Você não tem permissão para abrir esta página.`**
 
@@ -348,7 +349,7 @@ Validar o fluxo completo em 3 etapas de criação de ticket (script → ambiente
 `CT-06 — Lista de tickets, filtros e escopo`
 
 ### 2. Objetivo
-Validar a fila de tickets (`/tickets/index`), coluna `Situação` com nomes simples de erro, filtro por situação `Rodando` sobre um ticket real em execução, atualização automática (`Atualizada às HH:MM:SS`), isolamento de ambientes para `homolog.restrito` e ocultação/ignoração de filtro `Solicitante (login)` para o perfil `consulta`.
+Validar a fila de tickets (`/tickets/index`), coluna `Situação` com nomes simples de erro, ordenação interativa no navegador ao clicar nos cabeçalhos das colunas (`Limpar ordenação` e preservação em recargas), filtro por situação `Rodando` sobre um ticket real em execução, atualização automática (`Atualizada às HH:MM:SS`), isolamento de ambientes para `homolog.restrito` e ocultação/ignoração de filtro `Solicitante (login)` para o perfil `consulta`.
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/tickets/index`
@@ -364,8 +365,9 @@ Validar a fila de tickets (`/tickets/index`), coluna `Situação` com nomes simp
 2. **Inspecionar lista como `admin`:**
    * Clique em **OPERAÇÃO** → **Tickets**.
    * Confira o nome da coluna (**`Situação`**, não `Status`), a presença do filtro **`Solicitante (login)`** e a descrição em linguagem simples na linha do ticket `erro_hml` (sem código técnico `EXIT_ERROR`).
+   * **Testar ordenação interativa por coluna:** clique no cabeçalho **`#`** (alternando crescente `▲` / decrescente `▼` com atualização de `aria-sort`) e depois em **`Duração`** ou **`Script`**; confirme o aparecimento do botão **`Limpar ordenação`** no topo da tabela, clique nele para voltar à ordem padrão do servidor e, caso haja mais de uma página, confira o aviso informando que a ordenação atua apenas sobre a página atual.
    * Em **Situação**, marque apenas **`Rodando`** e clique em **Filtrar**.
-   * No combo **`Atualizar automaticamente`** do cabeçalho da tabela, confirme que inicia em **`Não atualizar`** (selo **`Desligada`**) com as opções `3, 5, 10, 30, 60, 120 e 180 segundos`; selecione **`3 segundos`**, confirme o selo **`Ligada (3 s)`** e **`Atualizada às HH:MM:SS`**, clique em **`Atualizar agora`** e volte para **`Não atualizar`** (`Desligada`).
+   * No combo **`Atualizar automaticamente`** do cabeçalho da tabela, confirme que inicia em **`Não atualizar`** (selo **`Desligada`**) com as opções `3, 5, 10, 30, 60, 120 e 180 segundos`; ordene uma coluna, selecione **`3 segundos`**, confirme o selo **`Ligada (3 s)`**, **`Atualizada às HH:MM:SS`** e que a ordenação ativa permanece preservada após a recarga, clique em **`Atualizar agora`** e volte para **`Não atualizar`** (`Desligada`).
    * Teste também um disparo imediato clicando em **`Criar e ir para a lista`** no modal e confirme o redirecionamento para `/tickets/index` com a mensagem `Ticket #<N> criado com sucesso.`. Clique em **Sair**.
 3. **Conferir escopo do `homolog.restrito`:**
    * Entre como **`homolog.restrito`** e abra **OPERAÇÃO** → **Tickets**.
@@ -377,7 +379,7 @@ Validar a fila de tickets (`/tickets/index`), coluna `Situação` com nomes simp
 
 ### 5. Resultado Esperado (Critérios de Aceite)
 * Ticket longo de `zipar_arquivos` aparece como **`Rodando`** no agente `agente0001`.
-* `admin` visualiza tickets de todos os ambientes, coluna **`Situação`**, filtro **`Solicitante (login)`** e motivo do erro em texto simples (sem código técnico).
+* `admin` visualiza tickets de todos os ambientes, coluna **`Situação`**, filtro **`Solicitante (login)`** e motivo do erro em texto simples (sem código técnico); clicar nos cabeçalhos das colunas ordena corretamente os valores numéricos, de data e de duração (vazios sempre ao final), exibe **`Limpar ordenação`** e preserva a ordenação ativa durante o **`Atualizar automaticamente`**.
 * Filtro `Rodando` exibe apenas o ticket em execução; combo **`Atualizar automaticamente`** oferece `0, 3, 5, 10, 30, 60, 120, 180 s`, exibe selo **`Ligada (3 s)`** / **`Desligada`** e **`Atualizada às HH:MM:SS`**; disparo imediato via **`Criar e ir para a lista`** redireciona para `/tickets/index`.
 * `homolog.restrito` não enxerga nenhum ticket de `CLONE1` ou `CLONE2`.
 * `consulta` não tem o filtro **Solicitante**, vê solicitantes mascarados como `outra pessoa`, e a URL com `?requested_by=op.prod` é ignorada silenciosamente (devolve exatamente a mesma contagem de linhas).
@@ -791,7 +793,7 @@ Validar a listagem do Dicionário de Parâmetros (`/admin_parameters/`), a cria�
 `CT-16 — Gestão de Scripts, homologação e vínculo de parâmetros`
 
 ### 2. Objetivo
-Validar as regras de segurança de caminho de arquivo de script (`path_file` relativo à pasta base `scripts_ambiente/`, CR-023), a recusa de caminhos inseguros (`./`, `..`, diretórios do sistema, pasta do SSS, barra final), a recusa do nome reservado `App`, a nota de conferência pelo agente em caminho inexistente no nó web, a tela de **Homologação** por ambiente e a tela de **Parâmetros** com prévia do comando.
+Validar a obrigatoriedade e o limite de **50 caracteres** de **Grupo** (`script_group`), **Categoria** (`category`) e **Etapa** (`stage`), as regras de segurança de caminho de arquivo de script (`path_file` relativo à pasta base `scripts_ambiente/`, CR-023), a recusa de caminhos inseguros (`./`, `..`, diretórios do sistema, pasta do SSS, barra final), a recusa do nome reservado `App`, a nota de conferência pelo agente em caminho inexistente no nó web, a tela de **Homologação** por ambiente e a tela de **Parâmetros** com prévia do comando.
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/admin_scripts/index`
@@ -807,7 +809,9 @@ Validar as regras de segurança de caminho de arquivo de script (`path_file` rel
    * `/etc/passwd`
    * `/opt/automacoes/scripts/`
    * `/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/src/sss/x.py`
-4. **Testar nome reservado:** abra **Novo script**, digite **Nome:** `App`, preencha os demais obrigatórios e clique em **Salvar**.
+4. **Testar nome reservado e obrigatoriedade de Grupo / Categoria / Etapa (até 50 caracteres):**
+   * Abra **Novo script**, digite **Nome:** `App`, preencha **Grupo:** `DIAGNOSTICO`, **Categoria:** `HOMOLOGACAO`, **Etapa:** `TESTE` e os demais obrigatórios e clique em **Salvar**.
+   * Em **Novo script** (ou **Editar** em `contar_linhas_arquivo`), tente salvar com **Grupo**, **Categoria** ou **Etapa** vazio/apenas espaços, e depois com **51 caracteres**; confirme a recusa sem truncamento, verificando que exatamente **50 caracteres** são aceitos.
 5. **Testar arquivo inexistente no nó web:** reabra **Editar** em `contar_linhas_arquivo`, troque **Arquivo do script** para `/opt/automacoes/scripts/nao_existe_neste_no.sh` e clique em **Salvar**.
 6. **Restaurar caminho original (obrigatório) e conferir diretório automático `SSS_ENTRADA_*`:**
    * Reabra **Editar** em `contar_linhas_arquivo`, volte **Arquivo do script** para `utilitarios/contar_linhas_arquivo.sh` e clique em **Salvar**.
@@ -823,7 +827,7 @@ Validar as regras de segurança de caminho de arquivo de script (`path_file` rel
   * `..`: **`O caminho não pode conter '..'.`**
   * `/etc/passwd`: **`Scripts não podem ficar em pastas do sistema (/bin, /sbin, /usr, /lib, /etc, /boot, /proc, /sys, /dev, /root).`**
   * Pasta da aplicação: **`Scripts não podem ficar na pasta da aplicação do SSS, que é trocada a cada atualização. Use outra pasta.`**
-* Nome `App` é recusado com **`Este nome é reservado pelo sistema. Escolha outro.`**
+* Nome `App` é recusado com **`Este nome é reservado pelo sistema. Escolha outro.`**; **Grupo**, **Categoria** e **Etapa** vazios ou acima de **50 caracteres** são recusados com mensagem específica no campo (sem truncamento silencioso), aceitando até **50 caracteres**.
 * Caminho válido que não existe no nó web (`/opt/automacoes/scripts/nao_existe_neste_no.sh`) **é salvo** exibindo a nota informativa de que o agente confere o arquivo na execução (CR-011).
 * Telas **Homologação** (5 ambientes ativos) e **Parâmetros** (com prévia do comando) carregam corretamente.
 
@@ -1315,6 +1319,7 @@ Validar a gravação e preservação dos arquivos deixados pelo script em `SSS_O
 1. **Cadastrar, homologar e executar o script de diagnóstico `diag_gerar_saida` (`admin`):**
    * Em **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Novo script**:
      * **Nome:** `diag_gerar_saida`
+     * **Grupo:** `DIAGNOSTICO` · **Categoria:** `HOMOLOGACAO` · **Etapa:** `SAIDAS`
      * **Descrição:** `Diagnóstico da pasta de saída (CT-28)`
      * **Interpretador:** `bash`
      * **Arquivo do script:** `diagnostico/gerar_saida.sh`
@@ -1422,7 +1427,7 @@ Validar que, na Fase 2, `SSS_WORK_DIR` está unificado em `var/agente0001/works/
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
 1. Em **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Novo script**, cadastre:
-   * **Nome:** `diag_pasta_trabalho`, **Interpretador:** `bash`, **Arquivo do script:** `diagnostico/pasta_trabalho.sh`, **Montagem:** `POSITIONAL` → **Salvar**.
+   * **Nome:** `diag_pasta_trabalho`, **Grupo:** `DIAGNOSTICO`, **Categoria:** `HOMOLOGACAO`, **Etapa:** `EXECUCAO`, **Interpretador:** `bash`, **Arquivo do script:** `diagnostico/pasta_trabalho.sh`, **Montagem:** `POSITIONAL` → **Salvar**.
 2. Em **Homologação** de `diag_pasta_trabalho`, marque **`GFPREPROD`** → **Salvar**.
 3. Dispare `diag_pasta_trabalho` em `GFPREPROD` (sem parâmetros) e aguarde concluir em **`Deu certo`**.
 4. Leia o **Log de execução** no detalhe do ticket, conferindo os caminhos impressos de `SSS_WORK_DIR` e `HOME`.
@@ -1463,7 +1468,7 @@ Confirmar a exibição da pasta base (`scripts_ambiente`) no painel **Agentes**,
 1. Abra **OPERAÇÃO** → **Agentes** e confirme a coluna **Pasta base dos scripts** preenchida (`/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/scripts_ambiente`) no `agente0001`.
 2. Abra o detalhe do ticket criado no **`CT-05`** e confira na seção **Comando executado** os campos **Arquivo do script** (`utilitarios/gerar_hash_arquivo.py (relativo à pasta base do agente)`) e **Caminho executado** (caminho completo real dentro de `scripts_ambiente/`).
 3. **Testar caminho relativo ausente:**
-   * Cadastre o script `diag_nao_existe` (**Interpretador:** `bash`, **Arquivo do script:** `diagnostico/nao_existe_mesmo_xyz.sh`, **Montagem:** `POSITIONAL`), homologue em **`GFPREPROD`** e dispare 1 ticket. *(Nota — Decisão 1A: se `diag_nao_existe` já existir inativo de rodada anterior, atualize o `path_file` para um arquivo existente antes de reativar e só então aponte novamente para o caminho inexistente.)*
+   * Cadastre o script `diag_nao_existe` (**Grupo:** `DIAGNOSTICO`, **Categoria:** `HOMOLOGACAO`, **Etapa:** `PRECHECK`, **Interpretador:** `bash`, **Arquivo do script:** `diagnostico/nao_existe_mesmo_xyz.sh`, **Montagem:** `POSITIONAL`), homologue em **`GFPREPROD`** e dispare 1 ticket. *(Nota — Decisão 1A: se `diag_nao_existe` já existir inativo de rodada anterior, atualize o `path_file` para um arquivo existente antes de reativar e só então aponte novamente para o caminho inexistente.)*
    * Aguarde terminar e inspecione o detalhe e o log.
 4. **Desativar ao final:** abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Editar** em `diag_nao_existe` → clique em **Desativar** → confirme.
 
@@ -1498,7 +1503,7 @@ Validar os 4 nomes de interpretador do cadastro (`python3`, `python`, `bash`, `s
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
 1. **Conferir o formulário de script:** abra **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Novo script** e confira que **Interpretador** oferece exatamente `python3`, `python`, `bash` e `sh`, com texto de ajuda explicando a ordem *disparo → `#!` → cadastro*.
-2. **Cadastrar e homologar em `GFPREPROD` os 5 scripts de diagnóstico** (`Montagem: POSITIONAL`):
+2. **Cadastrar e homologar em `GFPREPROD` os 5 scripts de diagnóstico** (`Grupo: DIAGNOSTICO`, `Categoria: HOMOLOGACAO`, `Etapa: INTERPRETER`, `Montagem: POSITIONAL`):
    * `diag_interp_py36` → `diagnostico/interp_py36.py` (`python3`)
    * `diag_interp_info` → `diagnostico/interp_info.py` (`python3`)
    * `diag_interp_sem_shebang` → `diagnostico/interp_sem_shebang.sh` (`sh`)
@@ -1554,7 +1559,7 @@ Validar o ciclo completo do módulo **Upload** (`/upload/index`), 100% em disco 
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
 1. **Cadastrar e liberar `diag_upload_dirs` (`admin`):**
-   * Em **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Novo script**: **Nome:** `diag_upload_dirs`, **Interpretador:** `sh`, **Arquivo do script:** `diagnostico/upload_dirs.sh`, **Montagem:** `POSITIONAL` → **Salvar**.
+   * Em **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Novo script**: **Nome:** `diag_upload_dirs`, **Grupo:** `DIAGNOSTICO`, **Categoria:** `HOMOLOGACAO`, **Etapa:** `UPLOAD`, **Interpretador:** `sh`, **Arquivo do script:** `diagnostico/upload_dirs.sh`, **Montagem:** `POSITIONAL` → **Salvar**.
    * Homologue em **`GFPREPROD`**. Clique em **Sair**.
 2. **Navegar, criar pasta e enviar arquivo no File Explorer (`homolog.restrito`):**
    * Entre como **`homolog.restrito`**, clique em **OPERAÇÃO** → **Upload** e selecione o diretório **`CARGA_FISCAL`**.
@@ -1629,7 +1634,7 @@ Validar ponta a ponta o módulo **`ADMINISTRAÇÃO → Arquivos de Scripts`** (`
    * Reenvie apenas `rotina_a.py` (`v2_homolog`), confirme a sobrescrita na modal (**backup `.bkp/`**), verifique o botão **`Versões (1)`**, teste **Baixar** (individual) e **Baixar pasta atual (.zip)**.
    * Abra **`Versões (1)`**, baixe a versão antiga (devolve `v1_homolog`) e clique em **`Restaurar`** (disco volta para `v1_homolog` e o contador passa para **`Versões (2)`**).
 4. **Vínculos com Gestão de Scripts, exclusão protegida e Decisão 1A:**
-   * Clique em **`Cadastrar como Script`** na linha de `rotina_a.py`: confirme **`path_file`** pré-preenchido (`homolog_sf_<AAAAMMDD>/rotina_a.py`) e interpretador sugerido **`python3`**. Salve como `diag_sf_<AAAAMMDD>`.
+   * Clique em **`Cadastrar como Script`** na linha de `rotina_a.py`: confirme **`path_file`** pré-preenchido (`homolog_sf_<AAAAMMDD>/rotina_a.py`) e interpretador sugerido **`python3`**. Informe **Grupo:** `DIAGNOSTICO`, **Categoria:** `HOMOLOGACAO`, **Etapa:** `SCRIPT_FILES` e salve como `diag_sf_<AAAAMMDD>`.
    * Volte em **`Arquivos de Scripts`**: confirme selo **`Ativo`** e botão **`Excluir`** desabilitado em `rotina_a.py`, além de bloqueio ao tentar excluir a subpasta `homolog_sf_<AAAAMMDD>`.
    * Em **`Gestão de Scripts`**, desative `diag_sf_<AAAAMMDD>`. Em **`Arquivos de Scripts`**, confirme selo **`Inativo`**, clique em **`Excluir`** (modal exibe aviso explícito de script inativo vinculado) e confirme a exclusão de `rotina_a.py`.
    * Volte em **`Gestão de Scripts → Editar`** em `diag_sf_<AAAAMMDD>` e tente **Reativar**: confirme o bloqueio (**Decisão 1A**) indicando ausência física em `scripts_ambiente/`.
@@ -1714,7 +1719,7 @@ Use este roteiro em **DEV** (`http://127.0.0.1:18000/`) para validar em tela e n
 
 ### 2. Procedimento Passo a Passo
 1. **Validar vínculo em script `NONE` (Sem argumentos) e `NAMED` sem flag:**
-   * Em **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Novo script**, crie `diag_context_none` com **Interpretador:** `python3`, **Arquivo do script:** `operacional/teste_conexao_parametros/teste_conexao_parametros.py` e **Montagem:** `Sem argumentos (NENHUM)` → clique em **Salvar**.
+   * Em **ADMINISTRAÇÃO** → **Gestão de Scripts** → **Novo script**, crie `diag_context_none` com **Grupo:** `DIAGNOSTICO`, **Categoria:** `HOMOLOGACAO`, **Etapa:** `CONTEXTO`, **Interpretador:** `python3`, **Arquivo do script:** `operacional/teste_conexao_parametros/teste_conexao_parametros.py` e **Montagem:** `Sem argumentos (NENHUM)` → clique em **Salvar**.
    * Acesse **Parâmetros** do script `diag_context_none`:
      * Confirme que a busca oferece parâmetros sigilosos (`documento_cliente_hml`) e **não** exibe parâmetros comuns na sugestão; tente vincular um parâmetro comum via POST inválido se quiser testar a recusa (`Scripts "Sem argumentos" aceitam apenas parâmetros sigilosos.`).
      * Vincule **`documento_cliente_hml`** e salve normalmente.

@@ -26,6 +26,7 @@ _log = _security.LOG
 
 _PARAM_PREFIX = "p_"
 _JS_TRIGGER = "js/app/trigger.js"
+_JS_CATALOG = "js/app/catalog.js"
 _JS_TICKETS = "js/app/tickets.js"
 _JS_LOG = "js/app/log_viewer.js"
 _SIZES = (20, 50, 100)
@@ -109,12 +110,16 @@ def catalog():
     _require_method("GET", "HEAD")
     ctx = _require_func("EXEC_SCRIPT")
     response.title = u"Rodar um script — SSS"
+    response.sss_scripts = [_JS_CATALOG]
     can_schedule = ticket_service.can_schedule(ctx)
+    status_filters = ticket_service.CATALOG_STATUS_FILTERS
     try:
-        return dict(groups=ticket_service.routine_catalog(ctx), error=None, can_schedule=can_schedule)
+        return dict(tree=ticket_service.routine_catalog_tree(ctx), error=None,
+                    can_schedule=can_schedule, status_filters=status_filters)
     except RepoError:
         _log.exception("falha ao montar o catalogo de rotinas (login=%s)", ctx["login"], extra={"action": "CATALOGO"})
-        return dict(groups=[], error=ui_helpers.message("internal_error"), can_schedule=can_schedule)
+        return dict(tree=[], error=ui_helpers.message("internal_error"),
+                    can_schedule=can_schedule, status_filters=status_filters)
 
 
 def history():

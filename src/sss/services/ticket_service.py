@@ -56,6 +56,22 @@ _CHILDREN_MAX = 100
 STATUS_TICKET = ("PENDING", "RUNNING", "SUCCESS", "FAILED", "CANCELLED")
 TERMINAL_STATUSES = ("SUCCESS", "FAILED", "CANCELLED")
 CANCELLABLE_STATUSES = ("PENDING", "RUNNING")
+CATALOG_STATUS_ORDER = ("FAILED", "RUNNING", "PENDING", "SUCCESS", "CANCELLED", "NONE")
+CATALOG_STATUS_FILTERS = (
+    ("", u"Todas"),
+    ("FAILED", u"Deu erro"),
+    ("RUNNING", u"Rodando"),
+    ("PENDING", u"Esperando"),
+    ("SUCCESS", u"Deu certo"),
+    ("CANCELLED", u"Cancelado"),
+    ("NONE", u"Sem execução"),
+)
+_CATALOG_NONE_INFO = {
+    "label": u"Sem execução",
+    "css_class": "sss-status-none",
+    "icon": "status-unknown",
+}
+_CATALOG_FALLBACK_LABEL = u"Sem classificação"
 SOURCES = (("manual", u"Manual"), ("agendamento", u"Agendamento"))
 FILTERS = ("status", "environment", "script", "requested_by", "created_from", "created_to", "source")
 
@@ -229,6 +245,101 @@ def _duration(ticket, now):
     return ui_helpers.format_duration(ticket.get("started_at"), end)
 
 
+def _duration_seconds(ticket, now):
+    start = ticket.get("started_at")
+    end = ticket.get("finished_at")
+    if end is None and ticket.get("status") == "RUNNING":
+        end = now
+    if start is None or end is None:
+        return None
+    return max(0, int((end - start).total_seconds()))
+
+
+def _catalog_status_info(status_code):
+    if status_code in STATUS_TICKET:
+        return ui_helpers.status_info(status_code)
+    return _CATALOG_NONE_INFO
+
+
+def _clean_level(value):
+    return (str(value) if value is not None else "").strip()
+
+
+def _card_levels(card):
+    """Extrai os niveis preenchidos (Grupo -> Categoria -> Etapa), pulando nulos/vazios."""
+    raw_group = card["raw_group"] if "raw_group" in card else card.get("script_group")
+    raw_cat = card["raw_category"] if "raw_category" in card else card.get("category")
+    raw_stage = card["raw_stage"] if "raw_stage" in card else card.get("stage")
+    levels = []
+    for kind, raw in (("group", raw_group), ("category", raw_cat), ("stage", raw_stage)):
+        cleaned = _clean_level(raw)
+        if cleaned:
+            levels.append((kind, cleaned))
+    if not levels:
+        return [("group", _CATALOG_FALLBACK_LABEL)]
+    return levels
+
+
+def build_catalog_tree(cards):
+    """Monta arvore expansivel de ate 3 niveis (Exemplo 2) com contadores e resumo de situacoes."""
+    root_children = {}
+
+    for card in sorted(cards, key=lambda c: ((c.get("name") or "").lower(), c.get("name") or "", c.get("id") or 0)):
+        levels = _card_levels(card)
+        bucket = root_children
+        node = None
+        for depth, pair in enumerate(levels, 1):
+            if pair not in bucket:
+                bucket[pair] = {"kind": pair[0], "label": pair[1], "children": {}, "cards": []}
+            node = bucket[pair]
+            bucket = node["children"]
+        node["cards"].append(card)
+
+    def _finalize(children_map, ancestors, path_pairs):
+        result = []
+        ordered = sorted(children_map.items(), key=lambda kv: (kv[0][1].lower(), kv[0][1]))
+        for pair, raw_node in ordered:
+            next_pairs = path_pairs + (pair,)
+            sub_nodes = _finalize(raw_node["children"], ancestors + (raw_node["label"],), next_pairs)
+            counts = dict((code, 0) for code in CATALOG_STATUS_ORDER)
+            for c in raw_node["cards"]:
+                st = c.get("status_code") or (c.get("last_run") or {}).get("status") or "NONE"
+                counts[st if st in counts else "NONE"] += 1
+            for sub in sub_nodes:
+                for code, qty in sub["status_counts"].items():
+                    counts[code] += qty
+            routine_count = len(raw_node["cards"]) + sum(sub["routine_count"] for sub in sub_nodes)
+            summary = []
+            for code in CATALOG_STATUS_ORDER:
+                qty = counts[code]
+                if qty <= 0:
+                    continue
+                info = _catalog_status_info(code)
+                summary.append({
+                    "status": code,
+                    "label": info["label"],
+                    "css_class": info["css_class"],
+                    "icon": info["icon"],
+                    "count": qty,
+                })
+            trail = (u"em %s" % u" > ".join(ancestors)) if ancestors else ""
+            result.append({
+                "key": "|".join("%s:%s" % p for p in next_pairs),
+                "kind": raw_node["kind"],
+                "level": len(next_pairs),
+                "label": raw_node["label"],
+                "trail": trail,
+                "routine_count": routine_count,
+                "status_counts": counts,
+                "status_summary": summary,
+                "children": sub_nodes,
+                "cards": list(raw_node["cards"]),
+            })
+        return result
+
+    return _finalize(root_children, (), ())
+
+
 def _snapshot(ticket):
     try:
         snap = json.loads(ticket.get("submitted_params") or "")
@@ -359,12 +470,18 @@ class TicketService(object):
     def _groups(executable):
         groups = collections.OrderedDict()
         for script, _environments in executable:
-            key = (script.get("script_group") or u"Sem grupo", script.get("category") or u"Sem categoria")
+            raw_group = _clean_level(script.get("script_group"))
+            raw_category = _clean_level(script.get("category"))
+            raw_stage = _clean_level(script.get("stage"))
+            key = (raw_group or u"Sem grupo", raw_category or u"Sem categoria")
             groups.setdefault(key, []).append({
                 "id": script["id"],
                 "name": script["name"],
                 "description": script.get("description") or "",
-                "stage": script.get("stage") or "",
+                "stage": raw_stage,
+                "raw_group": raw_group,
+                "raw_category": raw_category,
+                "raw_stage": raw_stage,
             })
         return [{"script_group": g, "category": c, "scripts": items} for (g, c), items in groups.items()]
 
@@ -769,16 +886,26 @@ class TicketService(object):
                 questions = [{"label": v.get("label") or v["code"], "required": v.get("required") == "Y"}
                              for v in _sorted_items(self._links(s["id"]))]
                 last = None
+                status_code = "NONE"
                 if s["id"] in recent_runs:
                     u = recent_runs[s["id"]]
                     info = ui_helpers.status_info(u["status"])
-                    last = {"id": u["id"], "state": info["label"], "css_class": info["css_class"],
-                              "icon": info["icon"],
-                              "when": u"há %s" % ui_helpers.simple_time((now - u["created_at"]).total_seconds())}
-                cards.append(dict(s, script_group=g["script_group"], category=g["category"], questions=questions,
-                                    environments=[a["name"] for a in environments], last_run=last))
+                    status_code = u["status"]
+                    last = {"id": u["id"], "status": u["status"], "state": info["label"],
+                            "css_class": info["css_class"], "icon": info["icon"],
+                            "when": u"há %s" % ui_helpers.simple_time((now - u["created_at"]).total_seconds())}
+                cards.append(dict(s, script_group=g["script_group"], category=g["category"],
+                                  stage=s.get("stage") or "", status_code=status_code,
+                                  questions=questions,
+                                  environments=[a["name"] for a in environments], last_run=last))
             result.append({"script_group": g["script_group"], "category": g["category"], "cards": cards})
         return result
+
+    def routine_catalog_tree(self, ctx):
+        """Arvore expansivel de Rodar um script (Exemplo 2) com contadores e resumo de situacoes."""
+        groups = self.routine_catalog(ctx)
+        cards = [card for g in groups for card in g["cards"]]
+        return build_catalog_tree(cards)
 
     def can_schedule(self, ctx):
         """Botao "Agendar" nos cartoes (README §5.8, CR-017c): so com MANAGE_SCHEDULES.
@@ -900,6 +1027,7 @@ class TicketService(object):
                 "script_name": names.get(t["script_id"], "#%s" % t["script_id"]),
                 "environment": t["environment"],
                 "status": t["status"],
+                "status_label": ui_helpers.status_info(t["status"])["label"],
                 "status_reason": t.get("status_reason"),
                 "reason_description": ui_helpers.reason_description(t.get("status_reason")),
                 # Nome simples do motivo de erro, sem o codigo tecnico (README §2.4.2, CR-018b).
@@ -913,6 +1041,7 @@ class TicketService(object):
                 "scheduled_future": scheduled_future,
                 "started_at": t.get("started_at"),
                 "duration": _duration(t, now),
+                "duration_s": _duration_seconds(t, now),
             })
         return {"items": items, "total": result["total"], "page": result["page"],
                 "size": result["size"], "total_capped": result.get("total_capped", False)}
@@ -1381,6 +1510,11 @@ def can_schedule(ctx):
 def routine_catalog(ctx):
     """Rodar um script (servico padrao)."""
     return _service().routine_catalog(ctx)
+
+
+def routine_catalog_tree(ctx):
+    """Arvore expansivel de Rodar um script (servico padrao)."""
+    return _service().routine_catalog_tree(ctx)
 
 
 def has_last_run(ctx, script_id, environment):
