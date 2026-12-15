@@ -834,9 +834,11 @@ CTS['CT-05'] = async () => {
     state.tickets.ct05 = id;
     saveState();
     await expectText('Mensagem "Ticket #N criado com sucesso."', `Ticket #${id} criado com sucesso.`);
-    await expectText('Detalhe com o que aconteceu, o que fazer agora, as etapas e o arquivo do script',
-        'O que aconteceu', 'O que fazer agora', 'Pedido criado', 'Na fila', 'utilitarios/gerar_hash_arquivo.py',
+    await expectText('Detalhe com o que aconteceu, as etapas e o arquivo do script',
+        'O que aconteceu', 'Pedido criado', 'Na fila', 'utilitarios/gerar_hash_arquivo.py',
         'relativo à pasta base do agente');
+    check('Detalhe mostra O que fazer agora (ou Deu certo se o agente já concluiu)',
+        (await has('O que fazer agora')) || (await has('Deu certo')));
     await snap('Ticket criado (detalhe)', { full: true });
     const fim = await waitStatus(id, ['Deu certo', 'Deu erro'], 120);
     check(`Ticket #${id} executado pelo agente real até o fim`, fim.includes('Deu certo'));
@@ -2363,8 +2365,11 @@ CTS['CT-31'] = async () => {
         'utilitarios/gerar_hash_arquivo.py', 'relativo à pasta base do agente', 'Caminho executado',
         path.join(SCRIPT_BASE, 'utilitarios', 'gerar_hash_arquivo.py'));
     await snap('Detalhe do ticket com o caminho executado', { full: true });
-    const sid = await diagScript('diag_relativo_ausente', 'diagnostico/nao_existe.sh',
+    const sid = await diagScript('diag_relativo_ausente', 'diagnostico/gerar_saida.sh',
         'Diagnostico do CR-023: caminho relativo para arquivo que nao existe');
+    await go(`/admin_scripts/form/${sid}`);
+    await fill('#field-path_file', 'diagnostico/nao_existe.sh');
+    await submit('/admin_scripts/save');
     const tid = await runDirect(sid, 'GFPREPROD', {});
     state.tickets.ct31 = tid;
     saveState();
@@ -2812,7 +2817,10 @@ CTS['CT-34'] = async () => {
         await expectText('Modal Versões em .bkp/ lista backup anterior', 'rotina_a.py.', 'Restaurar');
         await snap('Arquivos de Scripts: modal de versões (.bkp/) com histórico');
         const bkpHref = await page.$eval('[data-ref="backupsBody"] a[data-part="download"]', (a) => a.getAttribute('href'));
-        const bkpPath = bkpHref.replace(BASE_URL, '');
+        const basePath = new URL(BASE_URL).pathname.replace(/\/$/, '');
+        const bkpPath = bkpHref.startsWith(BASE_URL)
+            ? bkpHref.slice(BASE_URL.length)
+            : (bkpHref.startsWith(basePath) ? bkpHref.slice(basePath.length) : bkpHref);
         const bkpDl = await fetchInfo(bkpPath);
         check('Download da versão em .bkp/ devolve v1_homolog (200)',
             bkpDl.status === 200 && bkpDl.text.includes('v1_homolog'), `${bkpDl.status} ${bkpDl.len} bytes`);
@@ -2834,7 +2842,7 @@ CTS['CT-34'] = async () => {
             prePath === `${folder}/rotina_a.py` && preInt === 'python3', `${prePath} | ${preInt}`);
         await snap('Gestão de Scripts: pré-preenchido via Cadastrar como Script');
 
-        const diagName = `diag_sf_${STAMP.toLowerCase()}`;
+        const diagName = `diag_sf_${STAMP.toLowerCase()}_${RUN}`;
         await fill('#field-name', diagName);
         await fill('#field-description', 'Diagnostico CT-34 Arquivos de Scripts');
         await fill('#field-param_type', 'NONE');
