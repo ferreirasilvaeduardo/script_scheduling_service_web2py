@@ -1,3 +1,7 @@
+scripts_ambiente/operacional/
+scripts_ambiente/operacional/upload/*
+scripts_ambiente/operacional/test/*
+
 # ==========================================
 # Caches e Bytecode Python
 # ==========================================
@@ -55,6 +59,7 @@ works/
 script_works/
 /var/
 /.update-*/
+
 
 # ==========================================
 # Sobras do web2py (removido no CR-021f)

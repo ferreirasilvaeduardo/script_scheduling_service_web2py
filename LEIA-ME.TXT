@@ -511,8 +511,11 @@ O navegador continua em `http://localhost:18000/script_scheduling_service`. Agor
 
 Se preferir que eu instale, autorize a ação quando eu tentar de novo. Também posso atualizar o `DEPLOYMENT.md` §22 com esse túnel fixo.
 
-
+Para apagar recursivamente todos os diretórios (e seus respectivos conteúdos) que correspondem a um nome específico no Unix/Linux, use o comando find combinado com -exec rm -rf:
+bash
+find . -type d -name "nome_do_diretorio" -exec rm -rf {} +
 ======================
+chmod -R u+w utilitarios/
 
 
 
