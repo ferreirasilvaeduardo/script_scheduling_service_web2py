@@ -717,7 +717,7 @@ sqlplus -L "$SSS_DB_USER@$DSN" @$HOME/sss_registro/${P}_00_contagem.sql   # sozi
 ```
 
 * **`0`:** o esquema é novo. Rode o passo 9 deste tipo a partir da conferência da DDL: o `01_deploy_sss_${O}_${P}.sql` e o `99_validate_deploy_${O}_${P}.sql`, com as mesmas conferências.
-* **`18`:** o esquema pode ser reaproveitado sem apagar dados apenas após validar também os objetos, colunas e funcionalidades do corte atual; a versão gravada, sozinha, não distingue o esquema antigo de 17 tabelas:
+* **`18`:** a contagem, sozinha, não comprova que o esquema corresponde ao corte vigente. Antes de reaproveitá-lo, confirme os 18 objetos de tabela do registro, inclusive `tbsss_param_records`, as colunas, os objetos e as 16 funcionalidades RBAC, inclusive `VIEW_PARAM_RECORDS` e `MANAGE_PARAM_RECORDS`. A versão gravada também não distingue esquemas antigos com a mesma versão:
 
 ```bash
 cat > ~/sss_registro/${P}_00_versao.sql <<EOF
@@ -733,34 +733,7 @@ sqlplus -L "$SSS_DB_USER@$DSN" @$HOME/sss_registro/${P}_00_versao.sql    # sozin
 
 * **Outro número de tabelas ou versão diferente:** **pare** e consulte o responsável. A recriação limpa do passo 15.2 apaga dados e exige autorização operacional explícita; não há migração automática dos esquemas anteriores.
 * **Recriar do zero (DEV e PROD — corte limpo):** somente com autorização e o código atualizado, siga o passo 15.2: `02_rollback_sss_<owner>_<prefixo>.sql` → `01_deploy_sss_<owner>_<prefixo>.sql` → `99_validate_deploy_<owner>_<prefixo>.sql`. Confirme **18 tabelas**, zero LOBs e zero falhas na validação. Configure os diretórios compartilhados e as instâncias antes de iniciar os processos. O agente aceita `params_sync_interval_seconds` e `params_max_backups` opcionais; consulte README §5.13.
-* **Atualizar banco já existente com o módulo Arquivos de Scripts (`MANAGE_SCRIPT_FILES`) sem zerar tabelas:** em DEV (`tbsdev_`) ou PROD (`tbsprd_`) já implantados com as 17 tabelas da Fase 5, execute via `sqlplus` o `MERGE` idempotente abaixo (substituindo `<PREFIXO>` por `tbsdev_` ou `tbsprd_`):
-
-  ```sql
-  MERGE INTO openrisow.<PREFIXO>features dst
-  USING (SELECT 'MANAGE_SCRIPT_FILES' AS code FROM DUAL) src
-  ON (dst.code = src.code)
-  WHEN NOT MATCHED THEN
-    INSERT (id, code, module, name, description, active, created_at, created_by)
-    VALUES (openrisow.sq_<PREFIXO>features.NEXTVAL, 'MANAGE_SCRIPT_FILES', 'ADMIN',
-            'Arquivos de Scripts',
-            UNISTR('Gerenciar arquivos, pastas e vers\00F5es de backup em scripts_ambiente/'),
-            'Y', SYSDATE, 'SYSTEM:init_db');
-
-  MERGE INTO openrisow.<PREFIXO>profile_feature dst
-  USING (
-    SELECT p.id AS profile_id, f.id AS feature_id
-      FROM openrisow.<PREFIXO>profiles p
-      JOIN openrisow.<PREFIXO>features f ON f.code = 'MANAGE_SCRIPT_FILES'
-     WHERE p.name = 'ADMINISTRADOR'
-  ) src
-  ON (dst.profile_id = src.profile_id AND dst.feature_id = src.feature_id)
-  WHEN NOT MATCHED THEN
-    INSERT (id, profile_id, feature_id, created_at, created_by)
-    VALUES (openrisow.sq_<PREFIXO>profile_feature.NEXTVAL, src.profile_id, src.feature_id,
-            SYSDATE, 'SYSTEM:init_db');
-
-  COMMIT;
-  ```
+* **Esquema legado de 17 tabelas:** o `MERGE` histórico que adicionava apenas `MANAGE_SCRIPT_FILES` não atualiza o esquema para o corte vigente. O código atual também exige `tbsss_param_records` e as funcionalidades `VIEW_PARAM_RECORDS` e `MANAGE_PARAM_RECORDS`; não há migração automática para esse salto. **Não aplique esse `MERGE` isoladamente nem inicie a versão atual sobre o esquema legado.** Pare e obtenha decisão operacional para a atualização. Se aprovada a recriação limpa, siga o passo 15.2, que remove os dados existentes.
 
 **d. Seed:** o `01` já traz o seed (passo 9). Num esquema reaproveitado, confira os perfis:
 

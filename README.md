@@ -435,7 +435,7 @@ A raiz é `/portaloptrib/TESHUVA/SSS/<TIPO>/script_scheduling_service`, com `<TI
 ### 4.1 Gestão de segredos
 
 * **Nenhum segredo** reside no `config.ini`, no repositório ou no banco.
-* Os segredos ficam num **único** `instance/secrets.cfg` por servidor (CR-032, D14), lido por todos os processos: cada um usa só o que precisa (o web, `[oracle]` e `[web]`; o agente, `[oracle]` e os `[environment:*]`), e as seções dos outros são ignoradas sem aviso. Um `secrets.cfg` antigo em `instance/<nome>/` ainda é lido, com aviso para mover. Recomenda-se modo `0600`, porém na inicialização web e daemon exigem apenas a permissão mínima (arquivo regular legível via `os.R_OK`) e **recusam a subida** caso ele:
+* Os segredos ficam num **único** `instance/secrets.cfg` por servidor (CR-032, D14), lido por todos os processos: cada um usa só o que precisa (o web, `[oracle]` e `[web]`; o agente, `[oracle]` e os `[environment:*]`), e as seções dos outros são ignoradas sem aviso. Um `secrets.cfg` antigo em `instance/<nome>/` ainda é lido, com aviso para mover. Recomenda-se modo `0600`; na inicialização web e daemon exigem apenas que o arquivo seja regular e legível pelo processo (`os.R_OK`), sem validar proprietário ou exigir esse modo, e **recusam a subida** caso ele:
   * não seja um arquivo regular;
   * não tenha permissão de leitura (`os.R_OK`) pelo usuário do processo.
 
@@ -466,7 +466,7 @@ password = ...
   A seção do outro papel não é validada, mas os valores dela entram no `masking` (revisão do CR-032): o script roda com a conta do agente e pode ler o arquivo, e o `cookie_key` ou a senha de outro ambiente nunca podem sair num log. `[purge]` e `[monitor]` (CR-032, D8) só geram aviso, e o valor nunca é lido. Ambiente atendido sem `[environment:X]` recusa a subida do agente (CR-032, D11: igual em DEV e PROD).
 * **Uma senha de `[oracle]` por servidor:** o `secrets.cfg` único tem um `[oracle] password`, usado por todos os processos do servidor. Web e agentes do mesmo servidor usam a mesma conta Oracle, ou contas com a mesma senha.
 * **Contas Oracle por papel (D1b):** dono do esquema (só DDL, usado pelo `init_db.py` com senha digitada, §11.1), **web** e **agente** (o monitor saiu no CR-032, D8: o `health.py` usa a conta do processo do `--name`). Os GRANTs de cada papel estão no §11.1. Nenhuma conta de aplicação (web, agente) altera ou apaga `tbsss_audit`; só a limpeza manual apaga (§11.3). Com uma conta só (CR-030), ela é a dona do esquema, faz os dois papéis e não precisa de GRANT; a conta igual ao owner é aceita (CR-032, D11). A seção `[purge]` antiga é ignorada com aviso.
-* **Conta do agente (CR-032, D7):** o script roda com a mesma conta do agente, que é a dona do `secrets.cfg` (`0600`). Metadados e diretórios não sensíveis chegam via arquivo `sss_context.env` (`SSS_CONTEXT_FILE`, §8.6); a credencial do ambiente (`SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD`) e parâmetros `sensitive = 'Y'` (`SSS_PARAM_<CODE_UPPER>`) chegam exclusivamente em memória no `os.environ` do filho (`child_env`, §8.6), nunca em `argv` nem no `sss_context.env`. Risco aceito: um script que leia arquivos do disco consegue ler o `secrets.cfg`, porque a conta é a mesma.
+* **Conta do agente (CR-032, D7):** o script roda com a mesma conta do agente e pode ler o `secrets.cfg` se o arquivo estiver legível para ela; o runtime exige arquivo regular e legível, mas não confere proprietário nem modo. O modo `0600` é recomendado para restringir o acesso no sistema operacional. Metadados e diretórios não sensíveis chegam via arquivo `sss_context.env` (`SSS_CONTEXT_FILE`, §8.6); a credencial do ambiente (`SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD`) e parâmetros `sensitive = 'Y'` (`SSS_PARAM_<CODE_UPPER>`) chegam exclusivamente em memória no `os.environ` do filho (`child_env`, §8.6), nunca em `argv` nem no `sss_context.env`. Risco aceito: um script que leia arquivos do disco consegue ler o `secrets.cfg`, porque a conta é a mesma.
 
 * `tbsss_environments.connection` armazena **somente o DSN** (Easy Connect `host[:porta]/servico` ou alias TNS), nunca credenciais. A CK `ck_tbsss_env_connection` rejeita qualquer valor contendo `@`.
 * Valores de segredo carregados são registrados no módulo `masking.py`. Eles são substituídos por `****` em todo log da aplicação e em tempo real na leitura/download Web do log de execução (Fase 4).
@@ -3120,16 +3120,16 @@ flowchart LR
         guards["path_guard.py<br/>env_builder.py"]
         platform["plataforma POSIX<br/>spawn e encerramento"]
         script["Script homologado<br/>conta do agente (CR-032)"]
-        local_log["Arquivo local de saída"]
+        execution_log["Log de execução em disco compartilhado"]
         entry --> loop
         loop --> batch
         loop --> executor --> guards --> platform
         platform --> script
-        script --> local_log
-        local_log --> loop
+        script --> execution_log
+        loop --> execution_log
     end
 
-    oracle[("Oracle Database<br/>estado, tickets, agenda,<br/>auditoria e log")]
+    oracle[("Oracle Database<br/>estado, tickets, agenda,<br/>auditoria")]
     pessoa --> browser --> wsgi
     ui_repos --> oracle
     batch --> oracle

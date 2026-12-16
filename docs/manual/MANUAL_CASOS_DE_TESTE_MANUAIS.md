@@ -250,7 +250,7 @@ Criar pela interface web 5 tickets reais de perfis e ambientes distintos (inclui
 * Nenhuma: os 5 tickets permanecem no histórico como massa base e evidência para os testes seguintes.
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* Sem figura própria (os tickets `#1` a `#5` criados aqui aparecem nas telas dos **CT-04** a **CT-09**, **CT-21** e **CT-23**).
+* Sem figura própria (os tickets criados aqui, identificados pelos IDs anotados durante a `MASSA`, aparecem nas telas dos **CT-04** a **CT-09**, **CT-21** e **CT-23**).
 
 ---
 
@@ -542,7 +542,7 @@ Confirmar que um usuário do perfil `CONSULTA` visualiza tickets e logs dos seus
 ### 4. Procedimento Passo a Passo (Ações na Tela)
 1. Faça login como **`consulta`**.
 2. Clique em **OPERAÇÃO** → **Tickets** e verifique que os tickets dos ambientes liberados aparecem na lista.
-3. Clique no ticket `ok_hml` (`#1`) para abrir o detalhe e verifique o quadro **Log de execução** e os botões do cabeçalho.
+3. Clique no ticket `ok_hml` (use o `#<id_ok_hml>` anotado durante a `MASSA`) para abrir o detalhe e verifique o quadro **Log de execução** e os botões do cabeçalho.
 4. Digite diretamente na barra de endereços `http://127.0.0.1:18000/script_scheduling_service/tickets/new` e pressione Enter.
 
 ### 5. Resultado Esperado (Critérios de Aceite)
@@ -1010,7 +1010,7 @@ Garantir que a autorização RBAC é aplicada estritamente no servidor (não ape
 
 ### 3. Pré-requisitos e Ambiente
 * **URL Base:** `http://127.0.0.1:18000/script_scheduling_service`
-* **Massa prévia:** Ticket `ok_prod` (`#4`, ambiente `CLONE2`, fora do escopo do `homolog.restrito`).
+* **Massa prévia:** Ticket `ok_prod` (use o `#<id_ok_prod>` anotado durante a `MASSA`, ambiente `CLONE2`, fora do escopo do `homolog.restrito`).
 * **Usuários:** `op.prod`, `homolog.restrito` e `consulta`.
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
