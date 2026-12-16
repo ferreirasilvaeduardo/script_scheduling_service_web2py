@@ -9,12 +9,11 @@ import os
 import shlex
 
 
-def load_sss_context(context_file=None):
-    """Le o arquivo POSIX apontado por SSS_CONTEXT_FILE (ou argumento) e devolve dict {chave: valor}."""
-    path = context_file if context_file is not None else os.environ.get("SSS_CONTEXT_FILE")
+def _parse_env_file(path):
+    """Le um arquivo POSIX KEY='val' e devolve um dict simples."""
     if not path or not os.path.isfile(path):
         return {}
-    ctx = {}
+    data = {}
     with open(path, "r", encoding="utf-8") as f:
         for raw_line in f:
             line = raw_line.strip()
@@ -22,5 +21,22 @@ def load_sss_context(context_file=None):
                 continue
             key, val = line.split("=", 1)
             tokens = shlex.split(val)
-            ctx[key.strip()] = tokens[0] if tokens else ""
-    return ctx
+            data[key.strip()] = tokens[0] if tokens else ""
+    return data
+
+
+def load_sss_context(context_file=None):
+    """Le o arquivo POSIX apontado por SSS_CONTEXT_FILE (e SSS_UPLOAD_DIRS_FILE se houver).
+
+    Variaveis especificas do ticket (sss_context.env) prevalecem sobre upload_dirs.env.
+    """
+    path = context_file if context_file is not None else os.environ.get("SSS_CONTEXT_FILE")
+    ticket_ctx = _parse_env_file(path)
+    if not ticket_ctx:
+        return {}
+    upload_file = ticket_ctx.get("SSS_UPLOAD_DIRS_FILE")
+    if upload_file and os.path.isfile(upload_file):
+        merged = _parse_env_file(upload_file)
+        merged.update(ticket_ctx)
+        return merged
+    return ticket_ctx

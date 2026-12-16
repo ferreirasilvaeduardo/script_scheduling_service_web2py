@@ -23,6 +23,7 @@ from unittest import mock
 
 from sss.scheduler import env_builder
 from sss.scheduler import executor
+from sss.scheduler import upload_dirs_sync
 from sss.core import params_compiler as pc
 from sss.platform import path_guard
 from sss.platform import os_platform
@@ -631,8 +632,117 @@ class TestSnapshotV4(_Base):
         self.assertEqual(ctx_mode, 0o600)
         self.stop(ex)
 
+    def test_oito_processos_paralelos_leem_upload_dirs_file_durante_sync_atomica(self):
+        agent_dir = os.path.dirname(self.work)
+        shared_a = os.path.join(self.root, "sh_a")
+        shared_b = os.path.join(self.root, "sh_b")
+        os.makedirs(shared_a, 0o755)
+        os.makedirs(shared_b, 0o755)
+        res = upload_dirs_sync.sync_upload_dirs_file(
+            agent_dir,
+            [{"code": "ALPHA", "path": shared_a}],
+            max_backups=5,
+        )
+        self.assertIsNone(res.error)
+        ud_file = res.file_path
+
+        py_script = os.path.join(self.base, "read_parallel.py")
+        os.chmod(self.base, 0o755)
+        util_dir = os.path.join(_testenv.APP_DIR, "scripts_ambiente", "utilitarios")
+        with open(py_script, "w", encoding="utf-8") as f:
+            f.write(
+                "import sys\n"
+                "sys.path.insert(0, %r)\n"
+                "import sss_context\n"
+                "ctx = sss_context.load_sss_context()\n"
+                "assert ctx.get('SSS_TICKET_ID'), ctx\n"
+                "assert ctx.get('SSS_UPLOAD_DIRS_FILE') == %r, ctx\n"
+                "assert 'SSS_UPLOAD_DIRS' in ctx and ctx['SSS_UPLOAD_DIRS'], ctx\n"
+                "print('PY_OK:' + ctx['SSS_TICKET_ID'] + ':' + ctx['SSS_UPLOAD_DIRS'])\n"
+                % (util_dir, ud_file)
+            )
+        os.chmod(py_script, 0o444)
+        os.chmod(self.base, 0o555)
+
+        cfg = _Cfg(_AgentStub("agente0001", "C.UTF-8", ()))
+        execs = []
+        for idx in range(8):
+            tid = 300 + idx
+            wd = executor.prepare_directory(self.work, tid)
+            fd, partial = executor.open_log(self.logs, "DEV", "Paralelo", STARTED_AT, tid, 15)
+            snap = {
+                "version": 7, "script_id": 15, "script_name": "Paralelo",
+                "interpreter": "sh" if idx % 2 == 0 else "python3",
+                "path_file": self.script if idx % 2 == 0 else py_script,
+                "param_type": "NONE", "args": [], "answers": {}, "sensitive": [],
+            }
+            ticket = {
+                "id": tid, "environment": "DEV", "priority": 2,
+                "requested_by": "op.prod", "started_at": STARTED_AT,
+            }
+            env, ctx_vars = env_builder.build(
+                cfg, Secrets("x" * 8, None, {}), ticket,
+                {"name": "DEV", "connection": None, "description": "Dev"},
+                self.script if idx % 2 == 0 else py_script,
+                wd, {}, os_platform.NAME, snapshot=snap, log_path=partial,
+                upload_dirs_file=ud_file,
+            )
+            if idx % 2 == 0:
+                sh_cmd = (
+                    'set -e\n'
+                    '. "$SSS_CONTEXT_FILE"\n'
+                    'if [ -n "${SSS_UPLOAD_DIRS_FILE:-}" ] && [ -f "$SSS_UPLOAD_DIRS_FILE" ]; '
+                    'then . "$SSS_UPLOAD_DIRS_FILE"; . "$SSS_CONTEXT_FILE"; fi\n'
+                    '[ -n "${SSS_UPLOAD_DIRS:-}" ]\n'
+                    'echo "SH_OK:${SSS_TICKET_ID}:${SSS_UPLOAD_DIRS}"\n'
+                )
+                argv = [SH, "-c", sh_cmd]
+            else:
+                argv = [sys.executable, py_script]
+            ex = executor.start(
+                tid, argv, fd, env, wd, os_platform.DEFAULT_RLIMITS, "SSS-agente0001-%d" % tid,
+                context_content=env_builder.format_context(ctx_vars),
+            )
+            self.execs.append(ex)
+            execs.append((tid, idx % 2 == 0, ex))
+
+        # Atualiza atomicamente upload_dirs.env enquanto os filhos estao sendo processados.
+        upload_dirs_sync.sync_upload_dirs_file(
+            agent_dir,
+            [{"code": "ALPHA", "path": shared_a}, {"code": "BETA", "path": shared_b}],
+            max_backups=5,
+        )
+        for tid, is_sh, ex in execs:
+            self.assertEqual(self.until_exit(ex), 0, _read(ex.log_path))
+            log_text = _read(ex.log_path)
+            marker = ("SH_OK:%d:" if is_sh else "PY_OK:%d:") % tid
+            self.assertIn(marker, log_text)
+            self.stop(ex)
+
 
 class TestSource(unittest.TestCase):
+
+    def test_examples_consume_params_csv(self):
+        with tempfile.TemporaryDirectory() as root:
+            csv_path = os.path.join(root, "params.csv")
+            context_path = os.path.join(root, "sss_context.env")
+            content = env_builder.format_params_csv([
+                {"id": 1, "group_code": "A", "sort_order": 2, "val_01": '"valor"'}
+            ])
+            with open(csv_path, "w", encoding="utf-8") as handle:
+                handle.write(content)
+            with open(context_path, "w", encoding="utf-8") as handle:
+                handle.write(env_builder.format_context({"SSS_PARAMS_CSV": csv_path}))
+            env = dict(os.environ, SSS_CONTEXT_FILE=context_path)
+            base = os.path.join(_testenv.APP_DIR, "scripts_ambiente", "diagnostico")
+            python_output = subprocess.check_output(
+                [sys.executable, os.path.join(base, "params_csv.py")], env=env
+            ).decode("utf-8")
+            shell_output = subprocess.check_output(
+                [SH, os.path.join(base, "params_csv.sh")], env=env
+            ).decode("utf-8")
+            self.assertEqual(python_output, 'A 2 "valor"\n')
+            self.assertEqual(shell_output, "1\n")
 
     def test_executor_sem_espera_pipe_shell_ou_environ(self):
         with open(executor.__file__, encoding="utf-8") as f:

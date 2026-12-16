@@ -11,6 +11,7 @@ WHENEVER SQLERROR CONTINUE;
 -- ------------------------------------------------------------------------------
 -- 1. DROP TRIGGERS
 -- ------------------------------------------------------------------------------
+DROP TRIGGER openrisow.tr_tbsdev_prc_bi;
 DROP TRIGGER openrisow.tr_tbsdev_upl_bi;
 DROP TRIGGER openrisow.tr_tbsdev_tck_bi;
 DROP TRIGGER openrisow.tr_tbsdev_sch_bi;
@@ -34,6 +35,7 @@ DROP TRIGGER openrisow.tr_tbsdev_ctl_bi;
 -- ------------------------------------------------------------------------------
 -- 2. DROP TABELAS (CASCADE CONSTRAINTS PURGE)
 -- ------------------------------------------------------------------------------
+DROP TABLE openrisow.tbsdev_param_records CASCADE CONSTRAINTS PURGE;
 DROP TABLE openrisow.tbsdev_upload_dirs CASCADE CONSTRAINTS PURGE;
 DROP TABLE openrisow.tbsdev_tickets CASCADE CONSTRAINTS PURGE;
 DROP TABLE openrisow.tbsdev_schedules CASCADE CONSTRAINTS PURGE;
@@ -55,6 +57,7 @@ DROP TABLE openrisow.tbsdev_control CASCADE CONSTRAINTS PURGE;
 -- ------------------------------------------------------------------------------
 -- 3. DROP SEQUENCES
 -- ------------------------------------------------------------------------------
+DROP SEQUENCE openrisow.sq_tbsdev_param_records;
 DROP SEQUENCE openrisow.sq_tbsdev_upload_dirs;
 DROP SEQUENCE openrisow.sq_tbsdev_tickets;
 DROP SEQUENCE openrisow.sq_tbsdev_schedules;

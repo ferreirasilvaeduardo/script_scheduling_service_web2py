@@ -38,6 +38,8 @@ class PermissionsService(object):
             for item in section["items"]:
                 # Um item por codigo; o primeiro vence (Tickets usa VIEW_LOGS como codigo do item).
                 routes.setdefault(item["code"], item["route"])
+        if admin or "MANAGE_PARAM_RECORDS" in (ctx.get("features") or ()):
+            routes.setdefault("MANAGE_PARAM_RECORDS", ("admin_param_records", "index"))
         screens = []
         for f in self._rbac.features_list():
             if f.get("active") != "Y" or not (admin or f["code"] in (ctx.get("features") or ())):

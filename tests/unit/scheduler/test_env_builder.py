@@ -4,7 +4,9 @@ POSIX, sem heranca de os.environ, passthrough, bloqueio, omissao da conexao e ma
 from tests.support import _testenv  # noqa: F401
 
 import collections
+import csv
 import datetime
+import io
 import os
 import shlex
 import unittest
@@ -37,6 +39,13 @@ TICKET = {"id": 41, "environment": "PRODUCAO"}
 
 
 class TestEnvBuilder(unittest.TestCase):
+
+    def test_params_csv_preserves_quotes_for_dict_reader(self):
+        records = [{"id": 1, "group_code": "GRUPO", "sort_order": 0,
+                    "val_01": '"texto"'}]
+        content = env_builder.format_params_csv(records)
+        rows = list(csv.DictReader(io.StringIO(content), delimiter="|"))
+        self.assertEqual(rows[0]["val_01"], '"texto"')
 
     def build(self, cfg=None, secrets=None, environment=AMB, environ=DAEMON, **kwargs):
         return env_builder.build(
@@ -334,6 +343,36 @@ class TestEnvBuilder(unittest.TestCase):
             set(("SSS_ENVIRONMENT", "SSS_OUTPUT_DIR", "SSS_WORK_DIR",
                  "SSS_UPLOAD_DIRS", "SSS_UPLOAD_CARGA_DIR", "SSS_SCHEDULE_NAME")) <= set(ctx)
         )
+
+    def test_upload_dirs_file_no_contexto_sem_duplicar_variaveis_por_ticket(self):
+        ticket = {"id": 42, "environment": "PRODUCAO", "priority": 2,
+                  "started_at": datetime.datetime(2026, 12, 16, 10, 0, 0)}
+        ud_file = env_builder.upload_dirs_file_path(os.path.join(WORK, "ticket_42"))
+        expected_ud_file = env_builder.upload_dirs_file_path("/srv/sss/var/agente0001/works")
+        self.assertEqual(
+            expected_ud_file,
+            os.path.join("/srv/sss/var/agente0001", "upload_dirs.env"),
+        )
+        with mock.patch.object(masking, "MASKER", masking.Masker()):
+            _env, ctx = env_builder.build(
+                _cfg(), _secrets({"PRODUCAO": EnvironmentSecret("fat_app", "S3nh@Forte")}),
+                ticket, dict(AMB, description="x"), SCRIPT, WORK, dict(DAEMON), "LINUX",
+                snapshot={"script_id": 12, "script_name": "C", "interpreter": "sh",
+                          "path_file": "/opt/automacoes/atual/carga.sh"},
+                upload_dirs={"CARGA": "/srv/u"},
+                upload_dirs_file=ud_file,
+            )
+        self.assertEqual(ctx["SSS_UPLOAD_DIRS_FILE"], ud_file)
+        self.assertNotIn("SSS_UPLOAD_DIRS", ctx)
+        self.assertNotIn("SSS_UPLOAD_CARGA_DIR", ctx)
+        formatted = env_builder.format_upload_dirs({"CARGA": "/srv/u"})
+        self.assertEqual(formatted, "SSS_UPLOAD_DIRS=CARGA\nSSS_UPLOAD_CARGA_DIR=/srv/u\n")
+        formatted_q = env_builder.format_upload_dirs({"CARGA": "/srv/meu dir"})
+        self.assertEqual(
+            formatted_q,
+            "SSS_UPLOAD_DIRS=CARGA\nSSS_UPLOAD_CARGA_DIR='/srv/meu dir'\n",
+        )
+        self.assertEqual(env_builder.format_upload_dirs([]), "")
 
     def test_entradas_invalidas(self):
         with self.assertRaises(ValueError):

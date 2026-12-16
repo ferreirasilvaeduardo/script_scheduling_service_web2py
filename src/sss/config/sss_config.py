@@ -265,6 +265,16 @@ SCHEMA = collections.OrderedDict([
         ("python_isolated", FieldDef("bool", required=False, default=False)),
         ("child_umask", FieldDef("str", required=False, regex=r"^[0-7]{2,3}[2367]$", default="0027")),
         ("extra_path", FieldDef("str", required=False, default=None)),
+        ("upload_dirs_max_backups", FieldDef("int", required=False, min_val=1, default=100)),
+        (
+            "upload_dirs_sync_interval_seconds",
+            FieldDef("int", required=False, min_val=1, default=30),
+        ),
+        ("params_max_backups", FieldDef("int", required=False, min_val=1, default=100)),
+        (
+            "params_sync_interval_seconds",
+            FieldDef("int", required=False, min_val=1, default=30),
+        ),
     ])),
     ("storage", collections.OrderedDict([
         # Fases 2, 3 e 4: retencao das pastas works, outputs e logs, diretorios base e limite de Upload.
@@ -343,11 +353,13 @@ class AgentConfig(_ItemAccessMixin, collections.namedtuple("AgentConfig", [
     "env_passthrough", "queue_aging_min",
     "log_dir_min_free_mb", "output_dir",
     "script_base_dir", "python_isolated", "child_umask", "extra_path",
+    "upload_dirs_max_backups", "upload_dirs_sync_interval_seconds",
+    "params_max_backups", "params_sync_interval_seconds",
 ])):
     __slots__ = ()
 
 
-AgentConfig.__new__.__defaults__ = (False, "0027", None)
+AgentConfig.__new__.__defaults__ = (False, "0027", None, 100, 30, 100, 30)
 
 
 class StorageConfig(_ItemAccessMixin, collections.namedtuple("StorageConfig", [

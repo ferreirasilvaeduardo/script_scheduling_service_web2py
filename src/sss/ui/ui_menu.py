@@ -27,6 +27,8 @@ _CATALOG = (
         ("MANAGE_SCRIPTS", u"Gestão de Scripts", "admin_scripts", "index", "icon-file-code"),
         ("MANAGE_SCRIPT_FILES", u"Arquivos de Scripts", "script_files", "index", "icon-folder"),
         ("MANAGE_PARAMETERS", u"Gestão de Parâmetros", "admin_parameters", "index", "icon-sliders"),
+        (("VIEW_PARAM_RECORDS", "MANAGE_PARAM_RECORDS"), u"Parâmetros CSV", "admin_param_records",
+         "index", "icon-sliders"),
         ("MANAGE_SCHEDULES", u"Regras de Agendamento", "schedules", "index", "icon-calendar"),
         ("MANAGE_UPLOAD_DIRS", u"Diretórios de Upload", "admin_upload_dirs", "index", "icon-folder"),
         ("VIEW_AUDIT", u"Auditoria", "audit", "index", "icon-audit"),

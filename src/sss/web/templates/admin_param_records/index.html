@@ -1,0 +1,120 @@
+{{extend 'layout.html'}}
+{{
+from sss.ui import ui_helpers
+_opt_active = [('', 'Todos'), ('Y', 'Ativos'), ('N', 'Inativos')]
+filters = {
+    'id': 'filter-param-records',
+    'url_base': ('admin_param_records', 'index'),
+    'keep': {'size': size},
+    'fields': [
+        {'name': 'group_code', 'label': 'Grupo', 'kind': 'text', 'value': active_filters.get('group_code')},
+        {'name': 'search', 'label': 'Busca nos valores', 'kind': 'text', 'value': active_filters.get('search')},
+        {'name': 'active', 'label': u'Situação', 'kind': 'select', 'value': active_filters.get('active'), 'options': _opt_active},
+    ],
+}
+_items = result['items']
+page = result['page']
+total = result['total']
+total_capped = result.get('total_capped', False)
+page_count = len(_items)
+url_base = ('admin_param_records', 'index')
+_col_count = 6 if can_manage else 5
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">Parâmetros CSV</h1>
+    <p class="sss-page-sub">Registros estruturados exportados periodicamente pelo agente para <code>params.csv</code> (delimitador <code>|</code>) e expostos aos scripts via <code>SSS_PARAMS_CSV</code> no <code>sss_context.env</code>.</p>
+  </div>
+  {{if can_manage:}}
+  <div class="sss-actions">
+    <a class="btn btn-sm btn-primary" href="{{=URL(c='admin_param_records', f='form')}}">Novo parâmetro</a>
+  </div>
+  {{pass}}
+</div>
+
+<section class="sss-card" aria-label="Filtros">
+  {{include 'components/filters.html'}}
+</section>
+
+<section class="sss-card" aria-label="Parâmetros CSV">
+  <div class="table-responsive">
+    <table class="table table-sm sss-table mb-0">
+      <caption class="visually-hidden">Registros de parâmetros CSV cadastrados</caption>
+      <thead>
+        <tr>
+          <th scope="col">Grupo</th>
+          <th scope="col">Ordem</th>
+          <th scope="col">Descrição</th>
+          <th scope="col">Valores</th>
+          <th scope="col">Situação</th>
+          {{if can_manage:}}<th scope="col">Ações</th>{{pass}}
+        </tr>
+      </thead>
+      <tbody>
+        {{if error:}}
+        <tr>
+          <td colspan="{{=_col_count}}" class="sss-table-state">
+            <div class="alert alert-danger mb-0" role="alert">
+              <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=URL('static', 'img/icons.svg')}}#icon-alert"></use></svg>
+              <span>{{=error}}</span>
+            </div>
+          </td>
+        </tr>
+        {{elif not _items:}}
+        <tr>
+          <td colspan="{{=_col_count}}" class="sss-table-state sss-table-empty">Nenhum registro de parâmetro CSV cadastrado.</td>
+        </tr>
+        {{else:}}
+        {{for _row in _items:}}
+        {{_active_info = ui_helpers.active_info(_row.get('active'))}}
+        <tr>
+          <td class="sss-mono">{{=_row['group_code']}}</td>
+          <td class="sss-mono">{{=_row['sort_order']}}</td>
+          <td>{{=_row.get('description') or '-'}}</td>
+          <td class="sss-mono">{{=_row.get('values_summary') or '-'}}</td>
+          <td>
+            <span class="sss-status {{=_active_info['css_class']}}">
+              <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=URL('static', 'img/icons.svg')}}#{{=_active_info['icon']}}"></use></svg>
+              <span>{{=_active_info['label']}}</span>
+            </span>
+          </td>
+          {{if can_manage:}}
+          <td class="sss-table-actions">
+            <div class="d-inline-flex flex-wrap gap-1 align-items-center">
+              <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_param_records', f='form', args=[_row['id']])}}" aria-label="Editar parâmetro {{=_row['group_code']}}">Editar</a>
+              {{_is_active = _row.get('active') == 'Y'}}
+              {{modal = {
+                  'id': 'param-toggle-%d' % _row['id'],
+                  'title': u'Desativar parâmetro CSV?' if _is_active else u'Reativar parâmetro CSV?',
+                  'text': (u"Ao desativar '%s' (ordem %s), o registro sai do params.csv na próxima sincronização." if _is_active else u"Ao reativar '%s' (ordem %s), o registro volta a ser exportado no params.csv na próxima sincronização.") % (_row['group_code'], _row['sort_order']),
+                  'trigger_label': 'Desativar' if _is_active else 'Reativar',
+                  'confirm_label': 'Desativar registro' if _is_active else 'Reativar registro',
+                  'variant': 'normal',
+                  'action': URL(c='admin_param_records', f='toggle'),
+                  'hidden_fields': {'id': _row['id']},
+              }
+              }}
+              {{include 'components/confirm_modal.html'}}
+              {{modal = {
+                  'id': 'param-delete-%d' % _row['id'],
+                  'title': u'Excluir parâmetro CSV permanentemente?',
+                  'text': u"Deseja excluir permanentemente o registro '%s' (ordem %s)? Esta ação não pode ser desfeita." % (_row['group_code'], _row['sort_order']),
+                  'trigger_label': 'Excluir',
+                  'confirm_label': 'Excluir permanentemente',
+                  'variant': 'danger',
+                  'action': URL(c='admin_param_records', f='delete'),
+                  'hidden_fields': {'id': _row['id']},
+              }
+              }}
+              {{include 'components/confirm_modal.html'}}
+            </div>
+          </td>
+          {{pass}}
+        </tr>
+        {{pass}}
+        {{pass}}
+      </tbody>
+    </table>
+  </div>
+  {{include 'components/pagination.html'}}
+</section>

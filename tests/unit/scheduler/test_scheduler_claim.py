@@ -41,8 +41,10 @@ _Agent = collections.namedtuple("_Agent", (
     "cancel_poll_interval_s", "orchestrator_interval_s", "max_parallel_jobs",
     "log_dir_min_free_mb", "script_timeout_s", "env_passthrough", "output_dir",
     "schedule_batch_size", "shutdown_mode", "shutdown_grace_s",
-    "script_base_dir", "extra_path"))
-_Agent.__new__.__defaults__ = (None, 50, "TERMINATE", 30, None, None)
+    "script_base_dir", "extra_path",
+    "upload_dirs_max_backups", "upload_dirs_sync_interval_seconds",
+    "params_max_backups", "params_sync_interval_seconds"))
+_Agent.__new__.__defaults__ = (None, 50, "TERMINATE", 30, None, None, 100, 30, 100, 30)
 _Log = collections.namedtuple("_Log", "log_dir max_local_log_size_bytes")
 _Storage = collections.namedtuple(
     "_Storage",
@@ -91,6 +93,7 @@ class _Db(object):
         self.node_offline_calls = 0
         self.sysdate_offset_s = 0
         self.upload_dirs = []
+        self.param_records = []
 
     def _fail(self, method):
         self.calls[method] += 1
@@ -143,6 +146,10 @@ class _Db(object):
     def active_upload_dirs(self, conn):
         self._fail("active_upload_dirs")
         return list(self.upload_dirs)
+
+    def active_param_records(self, conn):
+        self._fail("active_param_records")
+        return list(self.param_records)
 
     def check_config(self, conn, agent_id, critical, offline):
         self._fail("check_config")
@@ -313,7 +320,13 @@ class _Connection(object):
 @unittest.skipIf(os.geteuid() == 0, "o agente nunca roda como root")
 class _Base(unittest.TestCase):
 
-    _WITH_CTX = 'if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then set -a; . "$SSS_CONTEXT_FILE"; set +a; fi\n'
+    _WITH_CTX = (
+        'if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then '
+        'set -a; . "$SSS_CONTEXT_FILE"; '
+        'if [ -n "${SSS_UPLOAD_DIRS_FILE:-}" ] && [ -f "$SSS_UPLOAD_DIRS_FILE" ]; then '
+        '. "$SSS_UPLOAD_DIRS_FILE"; . "$SSS_CONTEXT_FILE"; fi; '
+        'set +a; fi\n'
+    )
 
     def setUp(self):
         self.root = os.path.realpath(tempfile.mkdtemp(prefix="sss_laco_"))
@@ -366,10 +379,11 @@ class _Base(unittest.TestCase):
     def start_agent(self, **changes):
         secrets_value = Secrets("SenhaOracle#1", None, {AMB: EnvironmentSecret("app_dev", ENV_PASSWORD)})
         plat = changes.pop("plat", None)
+        clock = changes.pop("clock", None)
         with mock.patch.object(sl.os, "geteuid", return_value=FAKE_AGENT):
             self.ag = sl.Agent(cfg=self.cfg(**changes), secrets=secrets_value, plat=plat, connection=self.connection,
                                 repo=self.db, hostname="host-t", pid=os.getpid(),
-                                repo_schedules=_EmptyAgenda())
+                                clock=clock, repo_schedules=_EmptyAgenda())
             self.ag.initialize()
         self.ag.prepare_loop(lambda s: self._wait_s.wait(min(s, 0.02)))
         return self.ag
@@ -524,6 +538,7 @@ class TestExecution(_Base):
         ]
         sid = self.db.script(
             self._WITH_CTX
+            + 'echo "ud_file=${SSS_UPLOAD_DIRS_FILE:-}"\n'
             + 'echo "dirs=$SSS_UPLOAD_DIRS"\n'
             + 'echo "c1=$SSS_UPLOAD_CARGA_FISCAL_DIR"\n'
             + 'echo "c2=$SSS_UPLOAD_TABELAS_NGIN_DIR"\n'
@@ -531,15 +546,90 @@ class TestExecution(_Base):
             + 'echo "leg=${SSS_INPUT_DIR:-}|${SSS_FILES_INPUTS_DIR:-}|${SSS_FILES_OUTPUTS_DIR:-}"\n'
         )
         tid = self.db.ticket(sid)
+        tid2 = self.db.ticket(sid)
         self.start_agent()
-        self.run_loop(self.finished(tid))
+        calls_after_startup = self.db.calls["active_upload_dirs"]
+        self.assertEqual(calls_after_startup, 1)
+        self.run_loop(lambda: self.finished(tid)() and self.finished(tid2)())
         self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
+        self.assertEqual(self.final(tid2), ("SUCCESS", "EXIT_OK", 0))
+        self.assertEqual(self.db.calls["active_upload_dirs"], calls_after_startup)
+        expected_ud_file = os.path.join(self.root, "upload_dirs.env")
+        self.assertTrue(os.path.isfile(expected_ud_file))
+        with open(
+            os.path.join(self.work, "ticket_%d" % tid, "sss_context.env"),
+            "r",
+            encoding="utf-8",
+        ) as ctx_handle:
+            ctx_text = ctx_handle.read()
+        self.assertIn("SSS_UPLOAD_DIRS_FILE=", ctx_text)
+        self.assertNotIn("SSS_UPLOAD_DIRS=", ctx_text)
         log = self._read_disk_log(tid)
+        self.assertIn("ud_file=%s\n" % expected_ud_file, log)
         self.assertIn("dirs=CARGA_FISCAL,TABELAS_NGIN\n", log)
         self.assertIn("c1=%s\n" % up1, log)
         self.assertIn("c2=%s\n" % up2, log)
         self.assertIn("wd=%s\n" % os.path.join(self.work, "ticket_%d" % tid), log)
         self.assertIn("leg=||\n", log)
+
+    def test_upload_dirs_sincronizado_apenas_no_intervalo_do_ini(self):
+        up1 = os.path.join(self.root, "carga_inicial")
+        up2 = os.path.join(self.root, "carga_nova")
+        os.mkdir(up1, 0o755)
+        os.mkdir(up2, 0o755)
+        self.db.upload_dirs = [{"code": "CARGA_1", "path": up1}]
+        ticks = [1000.0]
+        self.start_agent(clock=lambda: ticks[0], upload_dirs_sync_interval_seconds=25)
+        self.assertEqual(self.db.calls["active_upload_dirs"], 1)
+        self.assertEqual(len(self.ag.deadlines), 5)
+        self.ag.prepare_loop(lambda _s: None)
+        # Avanca 20s (< 25s): nao consulta o banco nem cria backup.
+        self.db.upload_dirs = [
+            {"code": "CARGA_1", "path": up1},
+            {"code": "CARGA_2", "path": up2},
+        ]
+        ticks[0] = 1020.0
+        self.ag.run(self.stopped, wait=lambda _s: None, limit_s=0.0)
+        self.assertEqual(self.db.calls["active_upload_dirs"], 1)
+        bkp_dir = os.path.join(self.root, ".bkp")
+        self.assertFalse(os.path.exists(bkp_dir))
+        # Avanca para 1025s (>= 25s): sincroniza, grava backup do anterior e atualiza o ativo.
+        ticks[0] = 1025.0
+        self.ag.run(self.stopped, wait=lambda _s: None, limit_s=0.0)
+        self.assertEqual(self.db.calls["active_upload_dirs"], 2)
+        self.assertTrue(os.path.isdir(bkp_dir))
+        self.assertEqual(len(os.listdir(bkp_dir)), 1)
+        with open(os.path.join(self.root, "upload_dirs.env"), "r", encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("CARGA_1,CARGA_2", text)
+
+    def test_params_csv_sync_no_startup_sem_consulta_por_ticket(self):
+        self.db.param_records = [{"id": 1, "group_code": "A", "sort_order": 0}]
+        sid = self.db.script(self._WITH_CTX + 'echo "csv=$SSS_PARAMS_CSV"\n')
+        tid = self.db.ticket(sid)
+        self.start_agent()
+        self.assertEqual(self.db.calls["active_param_records"], 1)
+        self.run_loop(self.finished(tid))
+        self.assertEqual(self.db.calls["active_param_records"], 1)
+        self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
+        path = os.path.join(self.root, "params.csv")
+        self.assertIn("csv=%s\n" % path, self._read_disk_log(tid))
+        self.assertTrue(os.path.isfile(path))
+
+    def test_params_csv_sync_respects_interval(self):
+        ticks = [1000.0]
+        self.start_agent(clock=lambda: ticks[0], params_sync_interval_seconds=25)
+        self.assertEqual(self.db.calls["active_param_records"], 1)
+        self.ag.prepare_loop(lambda _s: None)
+        self.db.param_records = [{"id": 1, "group_code": "A", "sort_order": 0}]
+        ticks[0] = 1024.0
+        self.ag.run(self.stopped, wait=lambda _s: None, limit_s=0.0)
+        self.assertEqual(self.db.calls["active_param_records"], 1)
+        ticks[0] = 1025.0
+        self.ag.run(self.stopped, wait=lambda _s: None, limit_s=0.0)
+        self.assertEqual(self.db.calls["active_param_records"], 2)
+        with open(os.path.join(self.root, "params.csv"), encoding="utf-8") as handle:
+            self.assertIn("A|0|", handle.read())
 
     def test_fase2_upload_dir_ausente_emite_aviso_e_nao_bloqueia_ticket(self):
         existing = os.path.join(self.root, "up_ok")

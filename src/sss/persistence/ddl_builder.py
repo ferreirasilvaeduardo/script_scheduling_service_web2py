@@ -29,6 +29,10 @@ FEATURE_CATALOG = (
     ("ADMIN", "MANAGE_SCRIPTS", "Gestão de Scripts", "Cadastrar rotinas e homologação por ambiente"),
     ("ADMIN", "MANAGE_SCRIPT_FILES", "Arquivos de Scripts", "Gerenciar arquivos, pastas e versões de backup em scripts_ambiente/"),
     ("ADMIN", "MANAGE_PARAMETERS", "Gestão de Parâmetros", "Gerenciar perguntas e flags reutilizáveis"),
+    ("ADMIN", "VIEW_PARAM_RECORDS", "Consultar Parâmetros CSV",
+     "Consultar registros de parâmetros globais sincronizados em params.csv"),
+    ("ADMIN", "MANAGE_PARAM_RECORDS", "Gerenciar Parâmetros CSV",
+     "Criar, editar, ativar, desativar e excluir registros de parâmetros em params.csv"),
     ("ADMIN", "MANAGE_SCHEDULES", "Regras de Agendamento", "Criar e gerenciar recorrências"),
     ("ADMIN", "MANAGE_UPLOAD_DIRS", "Diretórios de Upload", "Cadastrar e gerenciar diretórios físicos de Upload em disco"),
     ("ADMIN", "VIEW_AUDIT", "Auditoria", "Consultar a trilha de auditoria e os agentes"),
@@ -49,8 +53,8 @@ DEFAULT_PROFILES = (
     ("ADMINISTRADOR", "Acesso irrestrito a todas as funcionalidades e ambientes", "Y", (
         "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT", "UPLOAD_ACCESS",
         "MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_SCRIPTS",
-        "MANAGE_SCRIPT_FILES", "MANAGE_PARAMETERS", "MANAGE_SCHEDULES", "MANAGE_UPLOAD_DIRS",
-        "VIEW_AUDIT"
+        "MANAGE_SCRIPT_FILES", "MANAGE_PARAMETERS", "VIEW_PARAM_RECORDS", "MANAGE_PARAM_RECORDS",
+        "MANAGE_SCHEDULES", "MANAGE_UPLOAD_DIRS", "VIEW_AUDIT"
     ), ("CLONE2", "CLONE1", "CLONE6", "CLONE7", "GFPREPROD")),
     ("OPERADOR", "Operador Geral de Ambientes", "N", (
         "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT"
@@ -211,6 +215,7 @@ TABLE_COMMENTS = {
     "audit": "Trilha de auditoria imutavel para conformidade e rastreabilidade",
     "control": "Linha unica de controle global com a versao do esquema instalada",
     "upload_dirs": "Diretorios fisicos de Upload em disco gerenciados pela interface Web e injetados no sss_context.env (Fase 2)",
+    "param_records": "Registros de parametros globais sincronizados pelo agente em params.csv (SSS_PARAMS_CSV)",
 }
 
 COLUMN_COMMENTS = {
@@ -391,6 +396,23 @@ COLUMN_COMMENTS = {
         "allow_download": "Permite baixar arquivos e subpastas compactadas em zip (Y/N)",
         "allow_delete": "Permite excluir arquivos e subpastas no explorador (Y/N)",
         "active": "Indicador de vigencia do diretorio (Y=Ativo, N=Inativo)",
+    },
+    "param_records": {
+        "id": "Identificador unico sequencial do registro de parametro CSV (chave primaria)",
+        "group_code": "Codigo de agrupamento do conjunto de parametros (ate 500 caracteres)",
+        "active": "Indicador de vigencia do registro para exportacao em params.csv (Y=Ativo, N=Inativo)",
+        "sort_order": "Ordem de classificacao dentro do grupo na exportacao em params.csv",
+        "description": "Descricao ou finalidade do registro de parametro",
+        "val_01": "Valor posicional 01 exportado no params.csv (ate 500 caracteres)",
+        "val_02": "Valor posicional 02 exportado no params.csv (ate 500 caracteres)",
+        "val_03": "Valor posicional 03 exportado no params.csv (ate 500 caracteres)",
+        "val_04": "Valor posicional 04 exportado no params.csv (ate 500 caracteres)",
+        "val_05": "Valor posicional 05 exportado no params.csv (ate 500 caracteres)",
+        "val_06": "Valor posicional 06 exportado no params.csv (ate 500 caracteres)",
+        "val_07": "Valor posicional 07 exportado no params.csv (ate 500 caracteres)",
+        "val_08": "Valor posicional 08 exportado no params.csv (ate 500 caracteres)",
+        "val_09": "Valor posicional 09 exportado no params.csv (ate 500 caracteres)",
+        "val_10": "Valor posicional 10 exportado no params.csv (ate 500 caracteres)",
     },
 }
 
@@ -719,7 +741,8 @@ def build_grants_by_role(owner, prefix, user_roles):
             ))
 
         associations = (
-            "profile_feature", "profile_env", "profile_script", "script_env", "script_param"
+            "profile_feature", "profile_env", "profile_script", "script_env", "script_param",
+            "param_records",
         )
         for ent in associations:
             commands.append("GRANT SELECT, INSERT, UPDATE, DELETE ON {}.{} TO {};".format(
@@ -752,7 +775,7 @@ def build_grants_by_role(owner, prefix, user_roles):
         registries_and_assoc = (
             "environments", "profiles", "features", "profile_feature", "profile_env",
             "scripts", "profile_script", "script_env", "users", "parameters", "script_param",
-            "upload_dirs",
+            "upload_dirs", "param_records",
         )
         for ent in registries_and_assoc:
             commands.append("GRANT SELECT ON {}.{} TO {};".format(
@@ -1277,6 +1300,7 @@ def build_seed_script(owner, prefix, admin_login=None, admin_name=None, admin_pa
 
 
 ROLLBACK_ENTITY_ORDER = (
+    "param_records",
     "upload_dirs",
     "tickets",
     "schedules",

@@ -9,11 +9,14 @@ Modulo puro: nao importa gluon nem plataforma, nunca le o ambiente do processo (
 por parametro) e nao toca no sistema de arquivos. So monta caminhos, dicionarios e texto POSIX.
 """
 import collections
+import csv
+import io
 import logging
 import os
 import re
 import shlex
 import sys
+from typing import Any
 
 from sss.core import masking, params_compiler
 from sss.config import sss_config
@@ -28,6 +31,16 @@ CONTEXT_FILENAME = "sss_context.env"
 PARAM_ENV_PREFIX = "SSS_PARAM_"
 UPLOAD_ENV_PREFIX = "SSS_UPLOAD_"
 UPLOAD_DIRS_VAR = "SSS_UPLOAD_DIRS"
+UPLOAD_DIRS_FILE_VAR = "SSS_UPLOAD_DIRS_FILE"
+UPLOAD_DIRS_FILENAME = "upload_dirs.env"
+PARAMS_CSV_VAR = "SSS_PARAMS_CSV"
+PARAMS_CSV_FILENAME = "params.csv"
+PARAMS_CSV_DELIMITER = "|"
+PARAMS_CSV_VAL_COLUMNS = (
+    "val_01", "val_02", "val_03", "val_04", "val_05",
+    "val_06", "val_07", "val_08", "val_09", "val_10",
+)
+PARAMS_CSV_HEADER = ("group_code", "sort_order") + PARAMS_CSV_VAL_COLUMNS
 _DATE_FMT = "%Y-%m-%d %H:%M:%S"
 PLATFORMS = ("LINUX", "UNIX")
 _RE_ENV_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -71,6 +84,65 @@ def script_work_dir(work_dir_ticket):
 def context_file_path(work_dir_ticket):
     """Caminho do arquivo POSIX sss_context.env na pasta descartavel do ticket."""
     return os.path.join(work_dir_ticket, CONTEXT_FILENAME)
+
+
+def agent_data_dir(work_dir: str) -> str:
+    """Diretorio raiz de dados do agente (<RAIZ>/var/<agent_id>), pai de works/."""
+    return os.path.dirname(os.path.normpath(work_dir))
+
+
+def upload_dirs_file_path(work_dir: str) -> str:
+    """Caminho do arquivo dedicado de diretorios de Upload do agente (upload_dirs.env)."""
+    return os.path.join(agent_data_dir(work_dir), UPLOAD_DIRS_FILENAME)
+
+
+def format_upload_dirs(upload_dirs: Any) -> str:
+    """Formata SSS_UPLOAD_DIRS e SSS_UPLOAD_<CODE>_DIR em texto POSIX CHAVE='valor'."""
+    mapping = collections.OrderedDict()
+    _add_upload_dirs(mapping, upload_dirs)
+    return format_context(mapping)
+
+
+def params_csv_file_path(work_dir: str) -> str:
+    """Caminho do arquivo CSV de parametros do agente (var/<agent_id>/params.csv)."""
+    return os.path.join(agent_data_dir(work_dir), PARAMS_CSV_FILENAME)
+
+
+def _csv_cell(value: Any, field_name: str) -> str:
+    if value is None:
+        return ""
+    text = str(value)
+    if (
+        PARAMS_CSV_DELIMITER in text
+        or any(ord(ch) < 32 or ord(ch) == 127 for ch in text)
+    ):
+        raise ValueError("Caractere proibido no campo %s de params.csv" % field_name)
+    return text
+
+
+def format_params_csv(records: Any) -> str:
+    """Formata registros ativos de tbsss_param_records em CSV delimitado por '|'."""
+    rows = list(records or ())
+    rows.sort(
+        key=lambda r: (
+            str(r.get("group_code") or ""),
+            int(r.get("sort_order", 0)),
+            int(r.get("id", 0)),
+        )
+    )
+    output = io.StringIO(newline="")
+    writer = csv.writer(output, delimiter=PARAMS_CSV_DELIMITER, lineterminator="\n")
+    writer.writerow(PARAMS_CSV_HEADER)
+    for row in rows:
+        group_code = _csv_cell(row.get("group_code"), "group_code").strip()
+        if not group_code:
+            raise ValueError("group_code obrigatorio em params.csv")
+        sort_order = str(int(row.get("sort_order", 0)))
+        cells = [group_code, sort_order]
+        for col in PARAMS_CSV_VAL_COLUMNS:
+            cells.append(_csv_cell(row.get(col), col))
+        writer.writerow(cells)
+    return output.getvalue()
 
 
 def param_env_name(code):
@@ -200,7 +272,8 @@ def format_context(context_vars):
 
 def build(cfg, secrets, ticket, environment, script_real, work_dir_ticket, environ_daemon,
           platform_name, snapshot=None, schedule=None, log_path=None, timeout_sec=None,
-          hostname=None, version=None, output_dir=None, upload_dirs=None):
+          hostname=None, version=None, output_dir=None, upload_dirs=None,
+          upload_dirs_file=None, params_csv_file=None):
     """Monta (child_env, context_vars) do ticket (README §8.6; CR-010; Corte Limpo).
 
     child_env: dicionario minimo para o ambiente do filho (SO/runtime, env_passthrough,
@@ -278,7 +351,12 @@ def build(cfg, secrets, ticket, environment, script_real, work_dir_ticket, envir
 
     _set(context_vars, "SSS_OUTPUT_DIR", output_dir)
     _set(context_vars, "SSS_WORK_DIR", work_dir_ticket)
-    _add_upload_dirs(context_vars, upload_dirs)
+    if upload_dirs_file:
+        _set(context_vars, UPLOAD_DIRS_FILE_VAR, upload_dirs_file)
+    else:
+        _add_upload_dirs(context_vars, upload_dirs)
+    if params_csv_file:
+        _set(context_vars, PARAMS_CSV_VAR, params_csv_file)
     if log_path:
         _set(context_vars, "SSS_LOG_DIR", os.path.dirname(log_path))
         _set(context_vars, "SSS_LOG_FILE", os.path.basename(log_path))

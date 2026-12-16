@@ -50,6 +50,8 @@ CREATE SEQUENCE openrisow.sq_tbsprd_control START WITH 1 INCREMENT BY 1 CACHE 20
 
 CREATE SEQUENCE openrisow.sq_tbsprd_upload_dirs START WITH 1 INCREMENT BY 1 CACHE 20 NOCYCLE;
 
+CREATE SEQUENCE openrisow.sq_tbsprd_param_records START WITH 1 INCREMENT BY 1 CACHE 20 NOCYCLE;
+
 -- ------------------------------------------------------------------------------
 -- FASE 2: TABELAS
 -- ------------------------------------------------------------------------------
@@ -309,6 +311,28 @@ CREATE TABLE openrisow.tbsprd_upload_dirs (
     updated_by VARCHAR2(40 CHAR)
 );
 
+CREATE TABLE openrisow.tbsprd_param_records (
+    id NUMBER(10) NOT NULL,
+    group_code VARCHAR2(500 CHAR) NOT NULL,
+    active CHAR(1) DEFAULT 'Y' NOT NULL,
+    sort_order NUMBER(10) DEFAULT 0 NOT NULL,
+    description VARCHAR2(200 CHAR),
+    val_01 VARCHAR2(500 CHAR),
+    val_02 VARCHAR2(500 CHAR),
+    val_03 VARCHAR2(500 CHAR),
+    val_04 VARCHAR2(500 CHAR),
+    val_05 VARCHAR2(500 CHAR),
+    val_06 VARCHAR2(500 CHAR),
+    val_07 VARCHAR2(500 CHAR),
+    val_08 VARCHAR2(500 CHAR),
+    val_09 VARCHAR2(500 CHAR),
+    val_10 VARCHAR2(500 CHAR),
+    created_at DATE DEFAULT SYSDATE NOT NULL,
+    created_by VARCHAR2(40 CHAR) NOT NULL,
+    updated_at DATE,
+    updated_by VARCHAR2(40 CHAR)
+);
+
 -- ------------------------------------------------------------------------------
 -- FASE 3: CONSTRAINTS (PK, UK, CK)
 -- ------------------------------------------------------------------------------
@@ -505,6 +529,14 @@ ALTER TABLE openrisow.tbsprd_upload_dirs ADD CONSTRAINT ck_tbsprd_upl_active CHE
 
 ALTER TABLE openrisow.tbsprd_upload_dirs ADD CONSTRAINT ck_tbsprd_upl_upd CHECK ((updated_at IS NULL AND updated_by IS NULL) OR (updated_at IS NOT NULL AND updated_by IS NOT NULL));
 
+ALTER TABLE openrisow.tbsprd_param_records ADD CONSTRAINT pk_tbsprd_param_records PRIMARY KEY (id);
+
+ALTER TABLE openrisow.tbsprd_param_records ADD CONSTRAINT ck_tbsprd_prc_grp CHECK (LENGTH(TRIM(group_code)) > 0);
+
+ALTER TABLE openrisow.tbsprd_param_records ADD CONSTRAINT ck_tbsprd_prc_active CHECK (active IN ('Y', 'N'));
+
+ALTER TABLE openrisow.tbsprd_param_records ADD CONSTRAINT ck_tbsprd_prc_upd CHECK ((updated_at IS NULL AND updated_by IS NULL) OR (updated_at IS NOT NULL AND updated_by IS NOT NULL));
+
 -- ------------------------------------------------------------------------------
 -- FASE 4: CONSTRAINTS (FK)
 -- ------------------------------------------------------------------------------
@@ -598,6 +630,8 @@ CREATE INDEX openrisow.ix_tbsprd_aud_ent ON openrisow.tbsprd_audit (entity, enti
 CREATE INDEX openrisow.ix_tbsprd_aud_actor ON openrisow.tbsprd_audit (actor);
 
 CREATE INDEX openrisow.ix_tbsprd_upl_active ON openrisow.tbsprd_upload_dirs (active, code);
+
+CREATE INDEX openrisow.ix_tbsprd_prc_active ON openrisow.tbsprd_param_records (active, sort_order, id);
 
 -- ------------------------------------------------------------------------------
 -- FASE 6: TRIGGERS
@@ -945,6 +979,24 @@ BEGIN
 END;
 /
 
+-- ==============================================================================
+-- TRIGGER: openrisow.tr_tbsprd_prc_bi
+-- TABELA ALVO: openrisow.tbsprd_param_records
+-- EVENTO: BEFORE INSERT ON openrisow.tbsprd_param_records FOR EACH ROW
+-- FINALIDADE DE GOVERNANCA: Atribuicao automatica condicional de PK via sequence
+-- openrisow.sq_tbsprd_param_records. Preserva ID explicitamente informado (migracoes/carga).
+-- REGRA: AGENTS.md secao 4.2 e README secao 10.
+-- ==============================================================================
+CREATE OR REPLACE TRIGGER openrisow.tr_tbsprd_prc_bi
+BEFORE INSERT ON openrisow.tbsprd_param_records
+FOR EACH ROW
+BEGIN
+    IF :NEW.id IS NULL THEN
+        SELECT openrisow.sq_tbsprd_param_records.NEXTVAL INTO :NEW.id FROM DUAL;
+    END IF;
+END;
+/
+
 -- ------------------------------------------------------------------------------
 -- FASE 7: DICIONARIO E GOVERNANCA DE DADOS (COMMENTS)
 -- ------------------------------------------------------------------------------
@@ -1170,6 +1222,26 @@ COMMENT ON COLUMN openrisow.tbsprd_upload_dirs.created_at IS 'Data e hora da cri
 COMMENT ON COLUMN openrisow.tbsprd_upload_dirs.created_by IS 'Identificador do usuario ou servico responsavel pela criacao (imutavel)';
 COMMENT ON COLUMN openrisow.tbsprd_upload_dirs.updated_at IS 'Data e hora da ultima alteracao de negocio (nulo ate a primeira alteracao)';
 COMMENT ON COLUMN openrisow.tbsprd_upload_dirs.updated_by IS 'Identificador do usuario ou servico responsavel pela ultima alteracao';
+COMMENT ON TABLE openrisow.tbsprd_param_records IS 'Registros de parametros globais sincronizados pelo agente em params.csv (SSS_PARAMS_CSV)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.id IS 'Identificador unico sequencial do registro de parametro CSV (chave primaria)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.group_code IS 'Codigo de agrupamento do conjunto de parametros (ate 500 caracteres)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.active IS 'Indicador de vigencia do registro para exportacao em params.csv (Y=Ativo, N=Inativo)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.sort_order IS 'Ordem de classificacao dentro do grupo na exportacao em params.csv';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.description IS 'Descricao ou finalidade do registro de parametro';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.val_01 IS 'Valor posicional 01 exportado no params.csv (ate 500 caracteres)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.val_02 IS 'Valor posicional 02 exportado no params.csv (ate 500 caracteres)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.val_03 IS 'Valor posicional 03 exportado no params.csv (ate 500 caracteres)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.val_04 IS 'Valor posicional 04 exportado no params.csv (ate 500 caracteres)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.val_05 IS 'Valor posicional 05 exportado no params.csv (ate 500 caracteres)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.val_06 IS 'Valor posicional 06 exportado no params.csv (ate 500 caracteres)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.val_07 IS 'Valor posicional 07 exportado no params.csv (ate 500 caracteres)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.val_08 IS 'Valor posicional 08 exportado no params.csv (ate 500 caracteres)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.val_09 IS 'Valor posicional 09 exportado no params.csv (ate 500 caracteres)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.val_10 IS 'Valor posicional 10 exportado no params.csv (ate 500 caracteres)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.created_at IS 'Data e hora da criacao do registro no banco de dados (imutavel)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.created_by IS 'Identificador do usuario ou servico responsavel pela criacao (imutavel)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.updated_at IS 'Data e hora da ultima alteracao de negocio (nulo ate a primeira alteracao)';
+COMMENT ON COLUMN openrisow.tbsprd_param_records.updated_by IS 'Identificador do usuario ou servico responsavel pela ultima alteracao';
 
 
 -- ------------------------------------------------------------------------------
@@ -1373,6 +1445,42 @@ WHEN MATCHED THEN
 WHEN NOT MATCHED THEN
   INSERT (id, code, module, name, description, active, created_at, created_by)
   VALUES (openrisow.sq_tbsprd_features.NEXTVAL, 'MANAGE_PARAMETERS', 'ADMIN', UNISTR('Gest\00E3o de Par\00E2metros'), UNISTR('Gerenciar perguntas e flags reutiliz\00E1veis'), 'Y', SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsprd_features dst
+USING (SELECT 'VIEW_PARAM_RECORDS' AS code FROM DUAL) src
+ON (dst.code = src.code)
+WHEN MATCHED THEN
+  UPDATE SET dst.name = UNISTR('Consultar Par\00E2metros CSV'),
+             dst.module = 'ADMIN',
+             dst.description = UNISTR('Consultar registros de par\00E2metros globais sincronizados em params.csv'),
+             dst.active = 'Y',
+             dst.updated_at = SYSDATE,
+             dst.updated_by = 'SYSTEM:init_db'
+  WHERE dst.active <> 'Y'
+     OR dst.name <> UNISTR('Consultar Par\00E2metros CSV')
+     OR dst.module <> 'ADMIN'
+     OR dst.description <> UNISTR('Consultar registros de par\00E2metros globais sincronizados em params.csv')
+WHEN NOT MATCHED THEN
+  INSERT (id, code, module, name, description, active, created_at, created_by)
+  VALUES (openrisow.sq_tbsprd_features.NEXTVAL, 'VIEW_PARAM_RECORDS', 'ADMIN', UNISTR('Consultar Par\00E2metros CSV'), UNISTR('Consultar registros de par\00E2metros globais sincronizados em params.csv'), 'Y', SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsprd_features dst
+USING (SELECT 'MANAGE_PARAM_RECORDS' AS code FROM DUAL) src
+ON (dst.code = src.code)
+WHEN MATCHED THEN
+  UPDATE SET dst.name = UNISTR('Gerenciar Par\00E2metros CSV'),
+             dst.module = 'ADMIN',
+             dst.description = UNISTR('Criar, editar, ativar, desativar e excluir registros de par\00E2metros em params.csv'),
+             dst.active = 'Y',
+             dst.updated_at = SYSDATE,
+             dst.updated_by = 'SYSTEM:init_db'
+  WHERE dst.active <> 'Y'
+     OR dst.name <> UNISTR('Gerenciar Par\00E2metros CSV')
+     OR dst.module <> 'ADMIN'
+     OR dst.description <> UNISTR('Criar, editar, ativar, desativar e excluir registros de par\00E2metros em params.csv')
+WHEN NOT MATCHED THEN
+  INSERT (id, code, module, name, description, active, created_at, created_by)
+  VALUES (openrisow.sq_tbsprd_features.NEXTVAL, 'MANAGE_PARAM_RECORDS', 'ADMIN', UNISTR('Gerenciar Par\00E2metros CSV'), UNISTR('Criar, editar, ativar, desativar e excluir registros de par\00E2metros em params.csv'), 'Y', SYSDATE, 'SYSTEM:init_db');
 
 MERGE INTO openrisow.tbsprd_features dst
 USING (SELECT 'MANAGE_SCHEDULES' AS code FROM DUAL) src
@@ -1639,6 +1747,28 @@ USING (
   SELECT p.id AS profile_id, f.id AS feature_id
     FROM openrisow.tbsprd_profiles p, openrisow.tbsprd_features f
    WHERE p.name = 'ADMINISTRADOR' AND f.code = 'MANAGE_PARAMETERS'
+) src
+ON (dst.profile_id = src.profile_id AND dst.feature_id = src.feature_id)
+WHEN NOT MATCHED THEN
+  INSERT (id, profile_id, feature_id, created_at, created_by)
+  VALUES (openrisow.sq_tbsprd_profile_feature.NEXTVAL, src.profile_id, src.feature_id, SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsprd_profile_feature dst
+USING (
+  SELECT p.id AS profile_id, f.id AS feature_id
+    FROM openrisow.tbsprd_profiles p, openrisow.tbsprd_features f
+   WHERE p.name = 'ADMINISTRADOR' AND f.code = 'VIEW_PARAM_RECORDS'
+) src
+ON (dst.profile_id = src.profile_id AND dst.feature_id = src.feature_id)
+WHEN NOT MATCHED THEN
+  INSERT (id, profile_id, feature_id, created_at, created_by)
+  VALUES (openrisow.sq_tbsprd_profile_feature.NEXTVAL, src.profile_id, src.feature_id, SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsprd_profile_feature dst
+USING (
+  SELECT p.id AS profile_id, f.id AS feature_id
+    FROM openrisow.tbsprd_profiles p, openrisow.tbsprd_features f
+   WHERE p.name = 'ADMINISTRADOR' AND f.code = 'MANAGE_PARAM_RECORDS'
 ) src
 ON (dst.profile_id = src.profile_id AND dst.feature_id = src.feature_id)
 WHEN NOT MATCHED THEN

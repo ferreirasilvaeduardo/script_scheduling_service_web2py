@@ -41,13 +41,14 @@ def load_config(path: Optional[str] = None) -> Any:
 def controllers(cfg: Any) -> Dict[str, ModuleType]:
     """Registro dos controllers, por import explicito."""
     # pylint: disable=import-outside-toplevel
-    from sss.web.controllers import (admin_environments, admin_parameters, admin_profiles,
-                                     admin_scripts, admin_upload_dirs, admin_users, audit,
-                                     default, logs, outputs, schedules, script_files, tickets,
-                                     upload)
+    from sss.web.controllers import (admin_environments, admin_param_records, admin_parameters,
+                                     admin_profiles, admin_scripts, admin_upload_dirs,
+                                     admin_users, audit, default, logs, outputs, schedules,
+                                     script_files, tickets, upload)
     registry = {module.__name__.rsplit(".", 1)[1]: module for module in (
-        admin_environments, admin_parameters, admin_profiles, admin_scripts, admin_upload_dirs,
-        admin_users, audit, default, logs, outputs, schedules, script_files, tickets, upload)}
+        admin_environments, admin_param_records, admin_parameters, admin_profiles, admin_scripts,
+        admin_upload_dirs, admin_users, audit, default, logs, outputs, schedules, script_files,
+        tickets, upload)}
     if os.path.isfile(DEV_CONTROLLER):
         # Fora do pacote de implantacao (README §12.2): so se estiver presente (achado no ensaio do
         # pacote do CR-021f3: sem o arquivo, o servidor nao subia).

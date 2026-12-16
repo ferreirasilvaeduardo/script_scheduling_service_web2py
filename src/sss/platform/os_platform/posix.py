@@ -18,6 +18,7 @@ import stat
 import subprocess
 import sys
 import time
+import uuid
 
 _log = logging.getLogger("sss_scheduler")
 
@@ -190,16 +191,19 @@ def process_exists(pid):
 # -----------------------------------------------------------------------------
 
 def write_text_restricted(path, content):
-    """Texto UTF-8 em arquivo temporario + rename, 0600 (contexto sss_context.env e estados)."""
-    tmp = "%s.tmp.%d" % (path, os.getpid())
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    """Texto UTF-8 em arquivo temporario no mesmo diretorio + os.replace, 0600."""
+    folder = os.path.dirname(path) or "."
+    base = os.path.basename(path)
+    tmp = os.path.join(folder, ".%s.tmp.%d.%s" % (base, os.getpid(), uuid.uuid4().hex))
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(tmp, flags, 0o600)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(content)
             f.flush()
             os.fsync(f.fileno())
         os.chmod(tmp, 0o600)
-        os.rename(tmp, path)
+        os.replace(tmp, path)
     except Exception:
         try:
             os.unlink(tmp)

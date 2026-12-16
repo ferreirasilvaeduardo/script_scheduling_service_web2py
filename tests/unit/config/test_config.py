@@ -1035,6 +1035,8 @@ class TestConfigCR007(unittest.TestCase):
                     ("agent", "cron_horizon_days"): 1461, ("agent", "child_locale"): "C.UTF-8",
                     ("agent", "python_isolated"): False, ("agent", "child_umask"): "0027",
                     ("agent", "extra_path"): None,
+                    ("agent", "upload_dirs_max_backups"): 100,
+                    ("agent", "upload_dirs_sync_interval_seconds"): 30,
                     ("logging", "level"): "INFO", ("logging", "app_log_max_bytes"): 10485760,
                     ("logging", "log_dir"): os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "logs")),
                     ("logging", "max_local_log_size_bytes"): 52428800,
@@ -1113,6 +1115,17 @@ class TestConfigCR007(unittest.TestCase):
         self.assertTrue(ok_so.agent.python_isolated)
         self.assertEqual(ok_so.agent.child_umask, "0077")
         self.assertEqual(ok_so.agent.extra_path, "/opt/oracle/bin:/opt/sparta/bin")
+        for key in ("upload_dirs_max_backups", "upload_dirs_sync_interval_seconds"):
+            self._refusal(key, agent={key: "0"})
+            self._refusal(key, agent={key: "-1"})
+            self._refusal(key, agent={key: "abc"})
+            self._refusal(key, agent={key: "1.5"})
+        ok_ud = self._load(agent={
+            "upload_dirs_max_backups": "250",
+            "upload_dirs_sync_interval_seconds": "60",
+        })
+        self.assertEqual(ok_ud.agent.upload_dirs_max_backups, 250)
+        self.assertEqual(ok_ud.agent.upload_dirs_sync_interval_seconds, 60)
         self._refusal("work_dir_retention_days", storage={"work_dir_retention_days": "0"})
         self._refusal("upload_max_size_mb", storage={"upload_max_size_mb": "0"})
         self._refusal("script_upload_max_size_mb", storage={"script_upload_max_size_mb": "0"})
@@ -1173,6 +1186,16 @@ class TestConfigCR007(unittest.TestCase):
         self.assertEqual(self._load(oracle={"call_timeout_ms": "40000"}).oracle.call_timeout_ms, 40000)
         self.assertEqual(sss_config.call_timeout_s(30001), 31)
         self._load()  # o exemplo atende I3 = 70 <= 90 e I4 = 127 <= 180
+
+    def test_params_csv_opcoes_e_limites(self):
+        cfg = self._load()
+        self.assertEqual(cfg.agent.params_sync_interval_seconds, 30)
+        self.assertEqual(cfg.agent.params_max_backups, 100)
+        for key in ("params_sync_interval_seconds", "params_max_backups"):
+            for value in ("0", "-1", "abc"):
+                self._refusal(key, agent={key: value})
+            cfg = self._load(agent={key: "1"})
+            self.assertEqual(getattr(cfg.agent, key), 1)
 
     def test_cr030_sem_purge_nem_retencao(self):
         """CR-030: [retention], as retencoes de [logging] e [purge] dos segredos sao ignoradas com aviso."""

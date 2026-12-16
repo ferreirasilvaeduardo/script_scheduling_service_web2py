@@ -99,6 +99,9 @@ def _oracle_class(normalized_name):
     if normalized_name == "upload_dirs":
         from sss.persistence.oracle.upload_dirs import RepoUploadDirsOracle
         return RepoUploadDirsOracle
+    if normalized_name == "param_records":
+        from sss.persistence.oracle.param_records import RepoParamRecordsOracle
+        return RepoParamRecordsOracle
     return None
 
 
@@ -147,6 +150,7 @@ def get(name: str, config: Any = None) -> Any:
             from sss.persistence.fake.store import FakeDataStore
             from sss.persistence.fake.tickets import RepoTicketsFake
             from sss.persistence.fake.upload_dirs import RepoUploadDirsFake
+            from sss.persistence.fake.param_records import RepoParamRecordsFake
             from sss.persistence.fake.users import RepoUsersFake
             _fake_store = FakeDataStore()
             load_seed(_fake_store, dev_password=_dev_seed_password())
@@ -159,6 +163,7 @@ def get(name: str, config: Any = None) -> Any:
             _singletons["audit"] = RepoAuditFake(_fake_store)
             _singletons["agents"] = RepoAgentsFake(_fake_store)
             _singletons["upload_dirs"] = RepoUploadDirsFake(_fake_store)
+            _singletons["param_records"] = RepoParamRecordsFake(_fake_store)
 
         if name_norm not in _singletons:
             raise ValueError("Repositorio desconhecido: %s" % name)

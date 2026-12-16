@@ -717,7 +717,7 @@ sqlplus -L "$SSS_DB_USER@$DSN" @$HOME/sss_registro/${P}_00_contagem.sql   # sozi
 ```
 
 * **`0`:** o esquema é novo. Rode o passo 9 deste tipo a partir da conferência da DDL: o `01_deploy_sss_${O}_${P}.sql` e o `99_validate_deploy_${O}_${P}.sql`, com as mesmas conferências.
-* **`21`:** o esquema já existe. Ele é **reaproveitado, sem apagar nada**, se a versão gravada for a do código:
+* **`18`:** o esquema pode ser reaproveitado sem apagar dados apenas após validar também os objetos, colunas e funcionalidades do corte atual; a versão gravada, sozinha, não distingue o esquema antigo de 17 tabelas:
 
 ```bash
 cat > ~/sss_registro/${P}_00_versao.sql <<EOF
@@ -731,8 +731,8 @@ grep -n '^SCHEMA_VERSION' src/sss/core/sql_ident.py            # a versão do c�
 sqlplus -L "$SSS_DB_USER@$DSN" @$HOME/sss_registro/${P}_00_versao.sql    # sozinha; esperado: o mesmo número
 ```
 
-* **Outro número de tabelas (atual: 17 tabelas na Fase 5), ou versão diferente:** **pare** e siga a recriação limpa do passo 15.2 (`02_rollback` → `01_deploy` → `99_validate`), decidida pelo responsável.
-* **Recriar do zero (DEV e PROD — corte limpo da Fase 5):** com autorização e o código novo atualizado nos dois tipos (`15.1` sem o `start`), execute o passo `15.2` em DEV (`tbsdev_`) e depois em PROD (`tbsprd_`): `02_rollback_sss_<owner>_<prefixo>.sql` → `01_deploy_sss_<owner>_<prefixo>.sql` → `99_validate_deploy_<owner>_<prefixo>.sql`, conferindo **17 tabelas** (zero LOBs com `submitted_params`/`params_json` em `VARCHAR2(4000 CHAR)`), **0 falhas** no `99_validate`, alinhando `[storage]` em `instance/common.ini` (`output_base_dir = var/outputs`, `output_retention_days = 730`, `log_base_dir = var/logs`, `log_retention_days = 730`, `script_base_dir = scripts_ambiente`, `script_upload_max_size_mb = 1024`) e consolidando `instance/agente0001/config.ini` (`environments = GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7`, `max_parallel_jobs = 8`; remova `instance/agente0002`..`0005` se estiver migrando da topologia de 5 agentes) antes do `bin/sss-ctl.sh start`.
+* **Outro número de tabelas ou versão diferente:** **pare** e consulte o responsável. A recriação limpa do passo 15.2 apaga dados e exige autorização operacional explícita; não há migração automática dos esquemas anteriores.
+* **Recriar do zero (DEV e PROD — corte limpo):** somente com autorização e o código atualizado, siga o passo 15.2: `02_rollback_sss_<owner>_<prefixo>.sql` → `01_deploy_sss_<owner>_<prefixo>.sql` → `99_validate_deploy_<owner>_<prefixo>.sql`. Confirme **18 tabelas**, zero LOBs e zero falhas na validação. Configure os diretórios compartilhados e as instâncias antes de iniciar os processos. O agente aceita `params_sync_interval_seconds` e `params_max_backups` opcionais; consulte README §5.13.
 * **Atualizar banco já existente com o módulo Arquivos de Scripts (`MANAGE_SCRIPT_FILES`) sem zerar tabelas:** em DEV (`tbsdev_`) ou PROD (`tbsprd_`) já implantados com as 17 tabelas da Fase 5, execute via `sqlplus` o `MERGE` idempotente abaixo (substituindo `<PREFIXO>` por `tbsdev_` ou `tbsprd_`):
 
   ```sql

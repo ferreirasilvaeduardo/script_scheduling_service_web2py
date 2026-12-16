@@ -1,10 +1,14 @@
 #!/bin/sh
-# Diagnostico SSS (Fase 2): valida leitura de SSS_UPLOAD_DIRS e SSS_UPLOAD_<CODE>_DIR via sss_context.env.
+# Diagnostico SSS: valida leitura de SSS_UPLOAD_DIRS_FILE / SSS_UPLOAD_DIRS e SSS_UPLOAD_<CODE>_DIR.
 set -e
 
 if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then
     set -a
     . "$SSS_CONTEXT_FILE"
+    if [ -n "${SSS_UPLOAD_DIRS_FILE:-}" ] && [ -f "$SSS_UPLOAD_DIRS_FILE" ]; then
+        . "$SSS_UPLOAD_DIRS_FILE"
+        . "$SSS_CONTEXT_FILE"
+    fi
     set +a
 fi
 

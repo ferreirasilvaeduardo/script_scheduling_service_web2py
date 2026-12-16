@@ -56,7 +56,7 @@ def _params_json(resolved):
 
 _ACTOR_SEED = "SYSTEM:seed"
 _REGISTRIES = ("environments", "profiles", "features", "profile_feature", "profile_env", "scripts", "profile_script",
-              "script_env", "users", "parameters", "script_param", "schedules")
+              "script_env", "users", "parameters", "script_param", "schedules", "param_records")
 
 
 def _between(value, minimum, maximum):
@@ -147,7 +147,7 @@ def load_seed(store, force=False, dev_password=None):
                                 store.seqs["tbsss_environments"] = 8
 
                                 # ---------------------------------------------------------
-                                # 2. Funcionalidades canonicas (14) - Arquivos de Scripts (MANAGE_SCRIPT_FILES)
+                                # 2. Funcionalidades canonicas (16) - Parametros CSV (VIEW/MANAGE_PARAM_RECORDS)
                                 # ---------------------------------------------------------
                                 features = [
                                     {"id": 1, "code": "EXEC_SCRIPT", "name": "Rodar Scripts", "module": "OPERATION", "description": "Preencher questionários e abrir tickets", "active": "Y"},
@@ -164,10 +164,12 @@ def load_seed(store, force=False, dev_password=None):
                                     {"id": 12, "code": "UPLOAD_ACCESS", "name": "Upload de Arquivos", "module": "OPERATION", "description": "Acessar o explorador de diretórios de Upload em disco (enviar, baixar, criar pastas e excluir conforme cadastro)", "active": "Y"},
                                     {"id": 13, "code": "MANAGE_UPLOAD_DIRS", "name": "Diretórios de Upload", "module": "ADMIN", "description": "Cadastrar e gerenciar diretórios físicos de Upload em disco", "active": "Y"},
                                     {"id": 14, "code": "MANAGE_SCRIPT_FILES", "name": "Arquivos de Scripts", "module": "ADMIN", "description": "Gerenciar arquivos, pastas e versões de backup em scripts_ambiente/", "active": "Y"},
+                                    {"id": 15, "code": "VIEW_PARAM_RECORDS", "name": "Consultar Parâmetros CSV", "module": "ADMIN", "description": "Consultar registros de parâmetros globais sincronizados em params.csv", "active": "Y"},
+                                    {"id": 16, "code": "MANAGE_PARAM_RECORDS", "name": "Gerenciar Parâmetros CSV", "module": "ADMIN", "description": "Criar, editar, ativar, desativar e excluir registros de parâmetros em params.csv", "active": "Y"},
                                 ]
                                 for f in features:
                                     store.features[f["id"]] = f
-                                store.seqs["tbsss_features"] = 14
+                                store.seqs["tbsss_features"] = 16
 
                                 # ---------------------------------------------------------
                                 # 3. Perfis (3)
@@ -496,6 +498,41 @@ def load_seed(store, force=False, dev_password=None):
                                     "updated_by": None,
                                 }
                                 store.seqs["tbsss_upload_dirs"] = 1
+                                store.param_records[1] = {
+                                    "id": 1,
+                                    "group_code": "FISCAL_SPED",
+                                    "active": "Y",
+                                    "sort_order": 10,
+                                    "description": "Parametros padrao de validacao SPED",
+                                    "val_01": "01012026",
+                                    "val_02": "31012026",
+                                    "val_03": "001",
+                                    "val_04": None,
+                                    "val_05": None,
+                                    "val_06": None,
+                                    "val_07": None,
+                                    "val_08": None,
+                                    "val_09": None,
+                                    "val_10": None,
+                                }
+                                store.param_records[2] = {
+                                    "id": 2,
+                                    "group_code": "CARGA_LEGADO",
+                                    "active": "N",
+                                    "sort_order": 20,
+                                    "description": "Registro inativo de exemplo",
+                                    "val_01": "LOTE_ANTIGO",
+                                    "val_02": None,
+                                    "val_03": None,
+                                    "val_04": None,
+                                    "val_05": None,
+                                    "val_06": None,
+                                    "val_07": None,
+                                    "val_08": None,
+                                    "val_09": None,
+                                    "val_10": None,
+                                }
+                                store.seqs["tbsss_param_records"] = 2
 
                                 # ---------------------------------------------------------
                                 # 13. Auditoria (30 linhas)

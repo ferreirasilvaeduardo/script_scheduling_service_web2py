@@ -28,6 +28,7 @@ class FakeDataStore(object):
         self.lock_audit = threading.RLock()
         self.lock_agents = threading.RLock()
         self.lock_upload_dirs = threading.RLock()
+        self.lock_param_records = threading.RLock()
 
         self._clock_fn = clock or (lambda: datetime.datetime.now().replace(microsecond=0))
 
@@ -47,6 +48,8 @@ class FakeDataStore(object):
         self.agents = collections.OrderedDict()
         # Diretorios de Upload em disco (tabela 17, Fase 2/5).
         self.upload_dirs = collections.OrderedDict()
+        # Parametros CSV globais (tabela 18).
+        self.param_records = collections.OrderedDict()
         self.audit = collections.OrderedDict()
         # Linha unica de controle (tabela 16, CR-007 D4): versao do esquema.
         self.control = collections.OrderedDict()

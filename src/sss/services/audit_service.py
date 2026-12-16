@@ -26,7 +26,7 @@ FEATURE = "VIEW_AUDIT"
 ACTIONS = (
     "LOGIN_OK", "LOGIN_FAILED", "LOGIN_LOCKED", "LOGOUT",
     "TICKET_CREATE", "TICKET_CANCEL", "TICKET_RERUN",
-    "CREATE", "UPDATE", "DEACTIVATE", "PERM_UPDATE",
+    "CREATE", "UPDATE", "DEACTIVATE", "ACTIVATE", "DELETE", "PERM_UPDATE",
     "SCHEDULE_PAUSE", "AGENT_START", "AGENT_STOP", "PURGE",
     "AUDIT_EXPORT", "SCHEMA_MIGRATE", "OUTPUT_DOWNLOAD",
     "UPLOAD_FILE", "UPLOAD_MKDIR", "UPLOAD_DOWNLOAD", "UPLOAD_DELETE",
@@ -38,7 +38,8 @@ ACTION_LABELS = {
     "LOGIN_OK": u"Entrada no sistema", "LOGIN_FAILED": u"Senha errada", "LOGIN_LOCKED": u"Conta bloqueada",
     "LOGOUT": u"Saída do sistema", "TICKET_CREATE": u"Ticket criado", "TICKET_CANCEL": u"Cancelamento de ticket",
     "TICKET_RERUN": u"Ticket rodado de novo", "CREATE": u"Inclusão", "UPDATE": u"Alteração",
-    "DEACTIVATE": u"Desativação", "PERM_UPDATE": u"Permissões do perfil", "SCHEDULE_PAUSE": u"Regra pausada",
+    "DEACTIVATE": u"Desativação", "ACTIVATE": u"Reativação", "DELETE": u"Exclusão",
+    "PERM_UPDATE": u"Permissões do perfil", "SCHEDULE_PAUSE": u"Regra pausada",
     "AGENT_START": u"Agente iniciado", "AGENT_STOP": u"Agente parado", "PURGE": u"Limpeza por retenção",
     "AUDIT_EXPORT": u"Exportação da auditoria", "SCHEMA_MIGRATE": u"Atualização do esquema",
     "OUTPUT_DOWNLOAD": u"Download de saída",
@@ -57,6 +58,7 @@ ENTITY_LABELS = {
     "tbsss_audit": u"Auditoria", "tbsss_control": u"Controle do esquema", "tbsss_parameters": u"Parâmetros",
     "tbsss_profiles": u"Perfis", "tbsss_scripts": u"Scripts", "tbsss_tickets": u"Tickets",
     "tbsss_users": u"Usuários", "tbsss_upload_dirs": u"Diretórios de Upload",
+    "tbsss_param_records": u"Parâmetros CSV",
     "scripts_ambiente": u"Arquivos de Scripts",
 }
 
@@ -77,7 +79,7 @@ AUDIT_ENTITY = "tbsss_audit"
 ENTITIES = (
     "tbsss_schedules", "tbsss_agents", "tbsss_environments", "tbsss_audit", "tbsss_control",
     "tbsss_parameters", "tbsss_profiles", "tbsss_scripts", "tbsss_tickets", "tbsss_users",
-    "tbsss_upload_dirs", "scripts_ambiente",
+    "tbsss_upload_dirs", "tbsss_param_records", "scripts_ambiente",
 )
 
 # Rota da tela de cada entidade e funcionalidade exigida para exibir o link (decisao D6 do F6.1).
@@ -91,6 +93,7 @@ ENTITY_SCREENS = {
     "tbsss_scripts": ("admin_scripts", "form", "MANAGE_SCRIPTS"),
     "tbsss_parameters": ("admin_parameters", "form", "MANAGE_PARAMETERS"),
     "tbsss_upload_dirs": ("admin_upload_dirs", "form", "MANAGE_UPLOAD_DIRS"),
+    "tbsss_param_records": ("admin_param_records", "form", "MANAGE_PARAM_RECORDS"),
 }
 
 MAX_LENGTH = 100

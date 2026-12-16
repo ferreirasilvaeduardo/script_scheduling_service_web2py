@@ -40,7 +40,7 @@ FBI_TCK_OCCUR_EXPR = (
 
 # Versao do esquema que o codigo espera em tbsss_control (CR-007, D4). Toda mudanca de esquema a
 # incrementa e traz a migracao src/sss/cli/migrations/m<NNNN>_*.py no mesmo pacote (AGENTS §4.16).
-SCHEMA_VERSION = 1  # aberta ate a primeira producao (AGENTS §4.16): o CR-016a entra direto nela
+SCHEMA_VERSION = 1  # corte limpo de 18 tabelas autorizado em 16/12/2026 (AGENTS §4.16)
 
 # Prefixos oficiais fixos por ambiente (nao parametrizados pelo config; DEV = tbsdev_, PROD = tbsprd_).
 PREFIX_DEV = "tbsdev_"
@@ -745,6 +745,42 @@ def _build_table_registry():
         ])),
         ('indices', OrderedDict([
             ('active', {'sufixo': 'active', 'colunas': ('active', 'code'), 'expr': None, 'fbi': False}),
+        ])),
+        ('trigger_bu', None),
+    ])
+
+    # 18. Parametros CSV globais (params.csv): sincronizados pelo agente e editaveis pela Web.
+    r['param_records'] = OrderedDict([
+        ('entity', 'param_records'),
+        ('fisico', 'param_records'),
+        ('abrev', 'prc'),
+        ('rotulo', 'Parametros CSV'),
+        ('colunas', OrderedDict([
+            ('id', {'name': 'id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
+            ('group_code', {'name': 'group_code', 'tipo': 'VARCHAR2(500 CHAR)', 'not_null': True, 'default': None}),
+            ('active', {'name': 'active', 'tipo': 'CHAR(1)', 'not_null': True, 'default': "'Y'"}),
+            ('sort_order', {'name': 'sort_order', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': '0'}),
+            ('description', {'name': 'description', 'tipo': 'VARCHAR2(200 CHAR)', 'not_null': False, 'default': None}),
+            ('val_01', {'name': 'val_01', 'tipo': 'VARCHAR2(500 CHAR)', 'not_null': False, 'default': None}),
+            ('val_02', {'name': 'val_02', 'tipo': 'VARCHAR2(500 CHAR)', 'not_null': False, 'default': None}),
+            ('val_03', {'name': 'val_03', 'tipo': 'VARCHAR2(500 CHAR)', 'not_null': False, 'default': None}),
+            ('val_04', {'name': 'val_04', 'tipo': 'VARCHAR2(500 CHAR)', 'not_null': False, 'default': None}),
+            ('val_05', {'name': 'val_05', 'tipo': 'VARCHAR2(500 CHAR)', 'not_null': False, 'default': None}),
+            ('val_06', {'name': 'val_06', 'tipo': 'VARCHAR2(500 CHAR)', 'not_null': False, 'default': None}),
+            ('val_07', {'name': 'val_07', 'tipo': 'VARCHAR2(500 CHAR)', 'not_null': False, 'default': None}),
+            ('val_08', {'name': 'val_08', 'tipo': 'VARCHAR2(500 CHAR)', 'not_null': False, 'default': None}),
+            ('val_09', {'name': 'val_09', 'tipo': 'VARCHAR2(500 CHAR)', 'not_null': False, 'default': None}),
+            ('val_10', {'name': 'val_10', 'tipo': 'VARCHAR2(500 CHAR)', 'not_null': False, 'default': None}),
+        ])),
+        ('pk', {'colunas': ('id',), 'sufixo': None}),
+        ('uks', OrderedDict()),
+        ('fks', OrderedDict()),
+        ('cks', OrderedDict([
+            ('grp', {'sufixo': 'grp', 'expr': "LENGTH(TRIM(group_code)) > 0"}),
+            ('active', {'sufixo': 'active', 'expr': "active IN ('Y', 'N')"}),
+        ])),
+        ('indices', OrderedDict([
+            ('active', {'sufixo': 'active', 'colunas': ('active', 'sort_order', 'id'), 'expr': None, 'fbi': False}),
         ])),
         ('trigger_bu', None),
     ])

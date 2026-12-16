@@ -23,6 +23,8 @@ from sss.persistence import db_conn
 from sss.scheduler import schedule_expansion
 from sss.scheduler import env_builder
 from sss.scheduler import executor
+from sss.scheduler import params_csv_sync
+from sss.scheduler import upload_dirs_sync
 from sss.core import params_compiler
 from sss.config import log_paths
 from sss.platform import os_platform
@@ -129,6 +131,11 @@ class Agent(object):
         # Startup check: grupos ainda em encerramento (o laco avanca e limpa) e pastas preservadas.
         self.stopping = {}
         self.preserved = set()
+        self.upload_dirs_file = None
+        self._upload_dirs_synced_on_startup = False
+        self._missing_upload_dirs = ()
+        self.params_csv_file = None
+        self._params_csv_synced_on_startup = False
 
     # ------------------------------------------------------------------ util
 
@@ -178,6 +185,8 @@ class Agent(object):
         self._step6_database()
         self._step7_registration()
         self._step8_environments()
+        self._step_sync_upload_dirs()
+        self._step_sync_params_csv()
         self._step9_startup_check()
         self._check_single_thread()
 
@@ -385,6 +394,123 @@ class Agent(object):
             self.log.warning("ambiente atendido %s inativo: ignorado ate ser reativado", name)
         self.active_environments = active
 
+    def _sync_upload_dirs(self, startup=False):
+        """Sincroniza var/<agent_id>/upload_dirs.env com os diretorios ativos do banco."""
+        agent = self.cfg.agent
+        action = "INICIO" if startup else "UPLOAD_SYNC"
+        sync_log = _Log(_log, {"agent": self.agent_id, "ticket": "-", "action": action})
+        target_path = env_builder.upload_dirs_file_path(agent.work_dir)
+        self.upload_dirs_file = target_path
+        if self.repo is not None and hasattr(self.repo, "active_upload_dirs"):
+            try:
+                rows = self.repo.active_upload_dirs(self._conn())
+            except Exception as exc:  # noqa: BLE001
+                if startup:
+                    self._fail(EXIT_ENVIRONMENTS, "leitura dos diretorios de upload: %s", exc)
+                raise
+        else:
+            rows = []
+        storage = getattr(self.cfg, "storage", None)
+        shared_base = (
+            storage.shared_base_dir
+            if storage is not None
+            else sss_config.resolve_shared_base_dir(None)
+        )
+        resolved, missing = upload_dirs_sync.resolve_active_upload_dirs(
+            rows, shared_base, logger=sync_log
+        )
+        max_backups = getattr(
+            agent, "upload_dirs_max_backups", upload_dirs_sync.DEFAULT_MAX_BACKUPS
+        )
+        result = upload_dirs_sync.sync_upload_dirs_file(
+            env_builder.agent_data_dir(agent.work_dir),
+            resolved,
+            max_backups=max_backups,
+            plat=self.plat,
+            wall_clock=self.wall_clock,
+            pid=self.pid,
+            logger=sync_log,
+            missing_codes=missing,
+        )
+        if result.error:
+            if startup and not os.path.isfile(target_path):
+                self._fail(
+                    EXIT_DIRECTORIES, "falha ao gravar %s: %s", target_path, result.error
+                )
+            return result
+        self._missing_upload_dirs = result.missing_codes
+        if result.changed:
+            sync_log.info(
+                "%s atualizado (%d diretorio(s), backup=%s, expurgados=%d)",
+                env_builder.UPLOAD_DIRS_FILENAME,
+                len(resolved),
+                result.backup_path or "-",
+                result.pruned,
+                extra={"action": action},
+            )
+        return result
+
+    def _step_sync_upload_dirs(self):
+        result = self._sync_upload_dirs(startup=True)
+        if not result.error:
+            self._upload_dirs_synced_on_startup = True
+
+    def _upload_dirs_sync_cycle(self):
+        self._sync_upload_dirs(startup=False)
+
+    def _sync_params_csv(self, startup=False):
+        """Sincroniza var/<agent_id>/params.csv com os registros ativos do banco."""
+        agent = self.cfg.agent
+        action = "INICIO" if startup else "PARAMS_SYNC"
+        sync_log = _Log(_log, {"agent": self.agent_id, "ticket": "-", "action": action})
+        target_path = env_builder.params_csv_file_path(agent.work_dir)
+        self.params_csv_file = target_path
+        if self.repo is not None and hasattr(self.repo, "active_param_records"):
+            try:
+                rows = self.repo.active_param_records(self._conn())
+            except Exception as exc:  # noqa: BLE001
+                if startup:
+                    self._fail(EXIT_ENVIRONMENTS, "leitura dos parametros CSV: %s", exc)
+                raise
+        else:
+            rows = []
+        max_backups = getattr(
+            agent, "params_max_backups", params_csv_sync.DEFAULT_MAX_BACKUPS
+        )
+        result = params_csv_sync.sync_params_csv_file(
+            env_builder.agent_data_dir(agent.work_dir),
+            rows,
+            max_backups=max_backups,
+            plat=self.plat,
+            wall_clock=self.wall_clock,
+            pid=self.pid,
+            logger=sync_log,
+        )
+        if result.error:
+            if startup and not os.path.isfile(target_path):
+                self._fail(
+                    EXIT_DIRECTORIES, "falha ao gravar %s: %s", target_path, result.error
+                )
+            return result
+        if result.changed:
+            sync_log.info(
+                "%s atualizado (%d registro(s), backup=%s, expurgados=%d)",
+                env_builder.PARAMS_CSV_FILENAME,
+                result.record_count,
+                result.backup_path or "-",
+                result.pruned,
+                extra={"action": action},
+            )
+        return result
+
+    def _step_sync_params_csv(self):
+        result = self._sync_params_csv(startup=True)
+        if not result.error:
+            self._params_csv_synced_on_startup = True
+
+    def _params_csv_sync_cycle(self):
+        self._sync_params_csv(startup=False)
+
     def _check_single_thread(self):
         if threading.active_count() != 1:
             names = ", ".join(sorted(t.name for t in threading.enumerate()))
@@ -535,7 +661,25 @@ class Agent(object):
         self._node_offline_suspended_until = None
         self._wait = wait
         now = self.clock()
-        self.deadlines = {"rapido": now, "heartbeat": now, "orquestrador": now}
+        sync_interval = getattr(
+            self.cfg.agent,
+            "upload_dirs_sync_interval_seconds",
+            upload_dirs_sync.DEFAULT_SYNC_INTERVAL_S,
+        )
+        params_interval = getattr(
+            self.cfg.agent,
+            "params_sync_interval_seconds",
+            params_csv_sync.DEFAULT_SYNC_INTERVAL_S,
+        )
+        self.upload_dirs_file = env_builder.upload_dirs_file_path(self.cfg.agent.work_dir)
+        self.params_csv_file = env_builder.params_csv_file_path(self.cfg.agent.work_dir)
+        self.deadlines = {
+            "rapido": now,
+            "heartbeat": now,
+            "orquestrador": now,
+            "upload_dirs": (now + sync_interval) if self._upload_dirs_synced_on_startup else now,
+            "params_csv": (now + params_interval) if self._params_csv_synced_on_startup else now,
+        }
         self._last_disk_warning = None
         self.exit_code = 0
         return self
@@ -579,6 +723,26 @@ class Agent(object):
                     self.deadlines["orquestrador"] = now + agent.orchestrator_interval_s
                     if not self.fenced:
                         self._cycle("orquestrador", self._orchestrator_cycle)
+                        self._check_fence()
+                if now >= self.deadlines["upload_dirs"]:
+                    sync_interval = getattr(
+                        agent,
+                        "upload_dirs_sync_interval_seconds",
+                        upload_dirs_sync.DEFAULT_SYNC_INTERVAL_S,
+                    )
+                    self.deadlines["upload_dirs"] = now + sync_interval
+                    if not self.fenced:
+                        self._cycle("upload_dirs", self._upload_dirs_sync_cycle)
+                        self._check_fence()
+                if now >= self.deadlines["params_csv"]:
+                    params_interval = getattr(
+                        agent,
+                        "params_sync_interval_seconds",
+                        params_csv_sync.DEFAULT_SYNC_INTERVAL_S,
+                    )
+                    self.deadlines["params_csv"] = now + params_interval
+                    if not self.fenced:
+                        self._cycle("params_csv", self._params_csv_sync_cycle)
                         self._check_fence()
             except RegistrationLost as exc:
                 self.log.critical("REGISTRO_PERDIDO: %s; encerramento TERMINATE", exc, extra={"action": "HB"})
@@ -1151,25 +1315,17 @@ class Agent(object):
         ok, _reason = rbac.can_execute(context["ctx"], script, environment, context["homologations"])
         if not ok:
             return self._refuse(item, "NO_PERMISSION")
-        upload_dirs = self.repo.active_upload_dirs(conn) if hasattr(self.repo, "active_upload_dirs") else []
-        storage = getattr(self.cfg, "storage", None)
-        shared_base = storage.shared_base_dir if storage is not None else sss_config.resolve_shared_base_dir(None)
-        resolved_upload = []
-        for ud in upload_dirs:
-            raw_path = str(ud.get("path") or "").strip()
-            full_path = raw_path if os.path.isabs(raw_path) else os.path.normpath(os.path.join(shared_base, raw_path))
-            if not os.path.isdir(full_path):
-                item.log.warning(
-                    "diretorio de upload ativo ausente no disco; omitido de sss_context.env "
-                    "(code=%s path=%s)",
-                    ud["code"], full_path, extra={"action": "PRECHECK"},
-                )
-                item.notes.append(
-                    u"aviso: diretorio de upload ausente no disco (omitido): %s" % ud["code"]
-                )
-                continue
-            resolved_upload.append({"code": ud["code"], "path": full_path})
-        context = dict(context, upload_dirs=resolved_upload)
+        for code in getattr(self, "_missing_upload_dirs", ()):
+            item.log.warning(
+                "diretorio de upload ativo ausente no disco na ultima sincronizacao; "
+                "omitido de %s (code=%s)",
+                env_builder.UPLOAD_DIRS_FILENAME,
+                code,
+                extra={"action": "PRECHECK"},
+            )
+            item.notes.append(
+                u"aviso: diretorio de upload ausente no disco (omitido): %s" % code
+            )
         return snap, argv, script_real, context
 
     def _effective_search_path(self, agent):
@@ -1292,13 +1448,20 @@ class Agent(object):
                 output_spec = (out_env_base, relative)
                 output_folder = os.path.join(out_env_base, relative)
             ticket_env = dict(ticket, started_at=item.started_at)
+            upload_dirs_file = self.upload_dirs_file or env_builder.upload_dirs_file_path(
+                agent.work_dir
+            )
+            params_csv_file = self.params_csv_file or env_builder.params_csv_file_path(
+                agent.work_dir
+            )
             env, context_vars = env_builder.build(
                 self.cfg, self.secrets, ticket_env, context["environment"], script_real,
                 work_dir_ticket, dict(os.environ), self.plat.NAME, snapshot=snap,
                 schedule=context["schedule"], log_path=path,
                 timeout_sec=timeout, hostname=self.hostname, version=sss_config.SSS_VERSION,
                 output_dir=output_folder,
-                upload_dirs=context.get("upload_dirs"),
+                upload_dirs_file=upload_dirs_file,
+                params_csv_file=params_csv_file,
             )
             context_content = env_builder.format_context(context_vars)
             context_file = env.get(env_builder.CONTEXT_FILE_VAR)

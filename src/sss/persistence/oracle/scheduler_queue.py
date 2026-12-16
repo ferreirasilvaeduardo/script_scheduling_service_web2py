@@ -83,6 +83,7 @@ class RepoSchedulerQueue(object):
         self._pfea, self._penv, self._pscr = t("profile_feature"), t("profile_env"), t("profile_script")
         self._fea, self._senv, self._sch = t("features"), t("script_env"), t("schedules")
         self._upl = t("upload_dirs")
+        self._prc = t("param_records")
         self._seq_agt = sql_ident.sequence(owner, prefix, "agents")
         self._seq_aud = sql_ident.sequence(owner, prefix, "audit")
 
@@ -563,6 +564,23 @@ class RepoSchedulerQueue(object):
                 "FROM " + self._upl + " WHERE active = 'Y' ORDER BY code"
             )
             cols = ("id", "code", "name", "path", "allow_upload", "allow_download", "allow_delete", "active")
+            return [dict(zip(cols, row)) for row in cur.fetchall()]
+        finally:
+            cur.close()
+
+    def active_param_records(self, conn):
+        """Registros ativos de Parametros CSV (tbsss_param_records), ordenados por grupo/ordem/id."""
+        cur = conn.cursor()
+        try:
+            cols = (
+                "id", "group_code", "sort_order",
+                "val_01", "val_02", "val_03", "val_04", "val_05",
+                "val_06", "val_07", "val_08", "val_09", "val_10",
+            )
+            cur.execute(
+                "SELECT " + ", ".join(cols) + " FROM " + self._prc
+                + " WHERE active = 'Y' ORDER BY group_code ASC, sort_order ASC, id ASC"
+            )
             return [dict(zip(cols, row)) for row in cur.fetchall()]
         finally:
             cur.close()

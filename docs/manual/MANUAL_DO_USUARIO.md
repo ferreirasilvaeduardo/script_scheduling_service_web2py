@@ -441,7 +441,8 @@ O SSS adota o **modelo em dois canais** no processo filho executado pelo agente:
 1. **Arquivo de contexto (`sss_context.env`, apontado pela variável `SSS_CONTEXT_FILE`):** gravado com permissão restrita `0600` em `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>/sss_context.env`) e **preservado após o término do ticket** junto com a pasta de trabalho até o prazo de retenção configurado em `[storage] work_dir_retention_days` (padrão **365 dias**, com expurgo automático periódico no agente). Contém **apenas metadados e diretórios não sensíveis** no formato POSIX `CHAVE='valor'`:
    * Identificação e execução: `SSS_TICKET_ID`, `SSS_REQUESTED_BY`, `SSS_ENVIRONMENT`, `SSS_AGENT_ID`, `SSS_SCRIPT_ID`, `SSS_SCRIPT_NAME`, `SSS_SCRIPT_FILE`, `SSS_LOG_DIR` (`[storage] log_base_dir`, retenção padrão de **730 dias** na Fase 4), `SSS_LOG_FILE`, etc.
    * Trabalho e saída: `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>`, retenção padrão de **365 dias**) e `SSS_OUTPUT_DIR` (`<output_base_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>`, mantida diretamente em disco compartilhado após o término do ticket com retenção padrão de **730 dias**, sem empacotamento em BLOB).
-   * Diretórios de Upload ativos (`tbsss_upload_dirs`): `SSS_UPLOAD_DIRS` (lista CSV dos códigos ativos existentes no disco, ex.: `CARGA_FISCAL,TABELAS_NGIN`) e `SSS_UPLOAD_<CODE>_DIR` para cada diretório ativo encontrado (ex.: `SSS_UPLOAD_CARGA_FISCAL_DIR='/caminho/completo/carga_fiscal'`). Caso algum diretório ativo não exista no disco do agente, o agente registra um aviso no log e na nota do ticket e omite apenas esse diretório do `sss_context.env`, sem bloquear a execução.
+   * Diretórios de Upload ativos (`tbsss_upload_dirs`, arquivo `var/<agent_id>/upload_dirs.env` `0600`): `SSS_UPLOAD_DIRS_FILE` no `sss_context.env` aponta para o arquivo dedicado do agente contendo `SSS_UPLOAD_DIRS` (lista CSV ordenada por `CODE`, ex.: `CARGA_FISCAL,TABELAS_NGIN`) e `SSS_UPLOAD_<CODE>_DIR` para cada diretório ativo acessível no disco. O agente sincroniza `upload_dirs.env` exclusivamente na inicialização e a cada `[agent] upload_dirs_sync_interval_seconds` (padrão `30` s) por comparação SHA-256 + `os.replace`, gravando backup do conteúdo anterior em `var/<agent_id>/.bkp/upload_dirs_AAAAMMDD_HHMMSS_<pid>.env` (`0600`) somente quando há alteração real (retenção `[agent] upload_dirs_max_backups`, padrão `100`; falha em `.bkp/` aborta a troca sem perda). Diretórios ausentes no disco são omitidos com aviso sem bloquear a execução.
+   * Parâmetros CSV: `SSS_PARAMS_CSV` aponta para `var/<agent_id>/params.csv` (`0600`), atualizado no início e periodicamente pelo agente. A tela Administração → Parâmetros CSV exige `VIEW_PARAM_RECORDS` para consulta ou `MANAGE_PARAM_RECORDS` para alterações. O formato, os backups e exemplos de leitura estão no README §5.13; não use esse arquivo para segredos.
    * **Nunca leia essas variáveis diretamente de `os.environ`**: elas são entregues exclusivamente via `SSS_CONTEXT_FILE`.
 2. **Ambiente em memória (`os.environ` do filho / `$VAR` no Shell):** além das variáveis básicas de sistema (`PATH` incluindo `/usr/bin:/bin`, `/usr/local/bin`, `$ORACLE_HOME/bin` para `sqlplus`/`sqlldr`, `[agent] extra_path` e o Python do agente; `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`) e do `env_passthrough` (`ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG`, `LD_LIBRARY_PATH`, `PYTHONPATH`), recebe apenas:
    * `SSS_CONTEXT_FILE` — caminho absoluto do `sss_context.env` (`0600`);
@@ -452,9 +453,9 @@ O SSS adota o **modelo em dois canais** no processo filho executado pelo agente:
 > [!IMPORTANT]
 > Parâmetros marcados como **`Valor sigiloso`** **nunca** são passados na linha de comando (`argv`), **não** aparecem em `ps -ef` e **não** vão para o arquivo `sss_context.env`. Em scripts configurados como **`Sem argumentos (NONE)`** ou **`Por flag (NAMED)`** sem flag, parâmetros sigilosos podem ser vinculados normalmente para chegar apenas via ambiente em memória.
 
-### Como ler `SSS_CONTEXT_FILE` em Shell Script (`sh` / `bash`)
+### Como ler `SSS_CONTEXT_FILE` e `SSS_UPLOAD_DIRS_FILE` em Shell Script (`sh` / `bash`)
 
-Carregue o arquivo no início do script usando `set -a` e `. "$SSS_CONTEXT_FILE"`:
+Carregue o arquivo do ticket e, se presente, o arquivo de diretórios de Upload do agente (reaplicando `$SSS_CONTEXT_FILE` ao final para preservar a precedência do ticket):
 
 ```sh
 #!/bin/sh
@@ -463,43 +464,60 @@ set -e
 if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then
     set -a
     . "$SSS_CONTEXT_FILE"
+    if [ -n "${SSS_UPLOAD_DIRS_FILE:-}" ] && [ -f "$SSS_UPLOAD_DIRS_FILE" ]; then
+        . "$SSS_UPLOAD_DIRS_FILE"
+        . "$SSS_CONTEXT_FILE"
+    fi
     set +a
 fi
 
 echo "Ticket: ${SSS_TICKET_ID:-} | Solicitante: ${SSS_REQUESTED_BY:-}"
 echo "WorkDir (retido 365 dias): ${SSS_WORK_DIR:-}"
+echo "Arquivo Upload Dirs: ${SSS_UPLOAD_DIRS_FILE:-}"
 echo "Diretorios de Upload ativos: ${SSS_UPLOAD_DIRS:-}"
 echo "Caminho CARGA_FISCAL: ${SSS_UPLOAD_CARGA_FISCAL_DIR:-}"
 ```
 
-### Como ler `SSS_CONTEXT_FILE` em Python 3.6+ (autossuficiente, compatível também com `python3 -I`)
+### Como ler `SSS_CONTEXT_FILE` e `SSS_UPLOAD_DIRS_FILE` em Python 3.6+ (autossuficiente, compatível também com `python3 -I`)
 
-Por padrão (`[agent] python_isolated = false`), o agente executa scripts `python3` **sem** `-I` (permitindo `import` de módulos locais na pasta do script e bibliotecas do ambiente configurado). Ainda assim, caso um agente seja configurado com `python_isolated = true` (`python3 -I`), o `PYTHONPATH` e a pasta local do script ficam fora de `sys.path` — por isso, é boa prática incorporar a função autossuficiente `load_sss_context()` abaixo diretamente no seu script Python (zero dependências externas, 100% compatível com Python 3.6.0+):
+Por padrão (`[agent] python_isolated = false`), o agente executa scripts `python3` **sem** `-I` (permitindo `import` de módulos locais na pasta do script e bibliotecas do ambiente configurado). Ainda assim, caso um agente seja configurado com `python_isolated = true` (`python3 -I`), o `PYTHONPATH` e a pasta local do script ficam fora de `sys.path` — por isso, é boa prática incorporar as funções autossuficientes `_parse_env_file()` e `load_sss_context()` abaixo diretamente no seu script Python (zero dependências externas, 100% compatível com Python 3.6.0+, já resolvendo `SSS_UPLOAD_DIRS_FILE` mantendo precedência do ticket):
 
 ```python
 import os
 import shlex
 
 
-def load_sss_context():
-    context_file = os.environ.get("SSS_CONTEXT_FILE")
-    if not context_file or not os.path.isfile(context_file):
+def _parse_env_file(path):
+    if not path or not os.path.isfile(path):
         return {}
-    ctx = {}
-    with open(context_file, "r", encoding="utf-8") as f:
+    data = {}
+    with open(path, "r", encoding="utf-8") as f:
         for raw_line in f:
             line = raw_line.strip()
             if not line or line.startswith("#") or "=" not in line:
                 continue
             key, val = line.split("=", 1)
             tokens = shlex.split(val)
-            ctx[key.strip()] = tokens[0] if tokens else ""
-    return ctx
+            data[key.strip()] = tokens[0] if tokens else ""
+    return data
+
+
+def load_sss_context():
+    ticket_ctx = _parse_env_file(os.environ.get("SSS_CONTEXT_FILE"))
+    if not ticket_ctx:
+        return {}
+    upload_file = ticket_ctx.get("SSS_UPLOAD_DIRS_FILE")
+    if upload_file and os.path.isfile(upload_file):
+        merged = _parse_env_file(upload_file)
+        merged.update(ticket_ctx)
+        return merged
+    return ticket_ctx
 
 
 ctx = load_sss_context()
 ticket_id = ctx.get("SSS_TICKET_ID")
 work_dir = ctx.get("SSS_WORK_DIR")
+upload_dirs_file = ctx.get("SSS_UPLOAD_DIRS_FILE")
 upload_dirs = [c for c in ctx.get("SSS_UPLOAD_DIRS", "").split(",") if c]
 carga_fiscal_dir = ctx.get("SSS_UPLOAD_CARGA_FISCAL_DIR")
 ```

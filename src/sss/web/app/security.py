@@ -240,6 +240,17 @@ def require_func(code: str) -> Dict[str, Any]:
     return revalidated
 
 
+def require_any_func(*codes: str) -> Dict[str, Any]:
+    """Guarda de autorizacao: exige login e ao menos uma das funcionalidades informadas."""
+    revalidated = require_login()
+    if not any(rbac.has_feature(revalidated, code) for code in codes):
+        log().warning("acesso negado (login=%s funcionalidade=%s caminho=%s ip=%s)",
+                      revalidated["login"],  # pylint: disable=unsubscriptable-object
+                      "|".join(codes), path_info(), client_ip(), extra={"action": "RBAC"})
+        denied()
+    return revalidated
+
+
 def require_method(*allowed: str) -> None:
     """405 quando o metodo HTTP nao e um dos aceitos pela action."""
     if request.method not in allowed:

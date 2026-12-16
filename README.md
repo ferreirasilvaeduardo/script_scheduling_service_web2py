@@ -365,7 +365,7 @@ bin/
       static/                 # bootstrap/, js/app/ (dom.js primeiro), css/, img/, fonts/; servidos em /script_scheduling_service/static/
     cli/                      # [CR-022b8] código das ferramentas de operação; topo das camadas (pode usar todas)
       init_db.py              # [F7.1] bootstrap idempotente de DDL e seed, versão do esquema e migrações (§11)
-      migrations/             # vazia: a versão 1 do esquema segue aberta, sem migração (AGENTS §4.16)
+      migrations/             # vazia: o corte limpo de 18 tabelas não tem migração (AGENTS §4.16)
       health.py               # [F9.1] verificação de saúde no padrão Nagios (§13, CR-007); consultas em src/sss/persistence/oracle/health.py
       probe_driver.py         # [F7.0] sondagem isolada de um candidato de driver (Thin, Thick, cx_Oracle) (§2.3, CR-002)
       run_scheduler.py        # [F8.3] daemon do agente
@@ -643,7 +643,7 @@ Responde às duas perguntas mais comuns do administrador, sem abrir perfil por p
 | `MANAGE_SCRIPT_FILES` | Gerenciar arquivos, pastas, links simbólicos e backups (`.bkp/`) em `scripts_ambiente/` (`ADMINISTRAÇÃO → Arquivos de Scripts`, §5.12) |
 | `MANAGE_SCHEDULES` | Criar e editar regras. O `user_id` da regra é o criador, e cada desdobro roda sob os privilégios vigentes desse usuário |
 
-#### D. Catálogo canônico de funcionalidades (seed — 14 funcionalidades)
+#### D. Catálogo canônico de funcionalidades (seed — 16 funcionalidades)
 
 | Módulo | Código | Nome de exibição | Finalidade |
 | :--- | :--- | :--- | :--- |
@@ -658,6 +658,8 @@ Responde às duas perguntas mais comuns do administrador, sem abrir perfil por p
 | `ADMIN` | `MANAGE_SCRIPTS` | Gestão de Scripts | Cadastrar rotinas e homologação por ambiente |
 | `ADMIN` | `MANAGE_SCRIPT_FILES` | Arquivos de Scripts | Gerenciar arquivos, pastas e versões de backup em scripts_ambiente/ |
 | `ADMIN` | `MANAGE_PARAMETERS` | Gestão de Parâmetros | Gerenciar perguntas e flags reutilizáveis |
+| `ADMIN` | `VIEW_PARAM_RECORDS` | Consultar Parâmetros CSV | Consultar registros de parâmetros globais sincronizados em params.csv |
+| `ADMIN` | `MANAGE_PARAM_RECORDS` | Gerenciar Parâmetros CSV | Criar, editar, ativar, desativar e excluir registros de parâmetros em params.csv |
 | `ADMIN` | `MANAGE_SCHEDULES` | Regras de Agendamento | Criar e gerenciar recorrências |
 | `ADMIN` | `MANAGE_UPLOAD_DIRS` | Diretórios de Upload | Cadastrar e gerenciar diretórios físicos do módulo Upload |
 | `ADMIN` | `VIEW_AUDIT` | Auditoria | Consultar a trilha de auditoria e os agentes |
@@ -672,7 +674,7 @@ Responde às duas perguntas mais comuns do administrador, sem abrir perfil por p
 O processo de inicialização do banco (`init_db.py` e script SQL de implantação) cadastra de forma idempotente a matriz operacional inicial e os usuários para demonstração e homologação das telas (UI Freeze):
 
 1. **Perfis de Acesso (`tbsss_profiles`):** a descrição é a do `ddl_builder.DEFAULT_PROFILES` (o seed do FAKE usa outros textos para `ADMINISTRADOR` e `OPERADOR`). Todos os perfis recebem todos os scripts do seed em `tbsss_profile_script`.
-   * **`ADMINISTRADOR`** ("Acesso irrestrito a todas as funcionalidades e ambientes", `is_admin = 'Y'`): as 14 funcionalidades e os 5 ambientes do seed. Substituiu `ADMINISTRATOR`.
+  * **`ADMINISTRADOR`** ("Acesso irrestrito a todas as funcionalidades e ambientes", `is_admin = 'Y'`): as 16 funcionalidades e os 5 ambientes do seed. Substituiu `ADMINISTRATOR`.
    * **`OPERADOR`** ("Operador Geral de Ambientes", `is_admin = 'N'`): `EXEC_SCRIPT`, `VIEW_LOGS`, `CANCEL_TICKET` e `DOWNLOAD_OUTPUT` em `CLONE2`, `CLONE1`, `CLONE6`, `CLONE7` e `GFPREPROD` (`UPLOAD_ACCESS` pode ser concedida na matriz do perfil). Substituiu `OPERATOR_PROD`.
    * **`CONSULTA`** ("Perfil de Apenas Leitura e Consulta", `is_admin = 'N'`): só `VIEW_LOGS`, nos mesmos ambientes; sem disparo nem cadastro. Substituiu `READ_ONLY`.
    * O perfil `OPERATOR_HML` saiu do seed.
@@ -1124,7 +1126,7 @@ O topo do detalhe (`tickets/detail/<id>`) responde "o que está acontecendo?" an
 
 ### 5.12 Arquivos de Scripts (`MANAGE_SCRIPT_FILES`)
 
-**Arquivos de Scripts** (`script_files/index`, item "Arquivos de Scripts" do menu Administração, exige `MANAGE_SCRIPT_FILES`, concedida no seed apenas ao `ADMINISTRADOR`): explorador POSIX 100% em disco sobre `[storage] script_base_dir` (`scripts_ambiente/` por padrão), sem criar tabelas novas no Oracle (esquema permanece em **17 tabelas** e zero LOBs).
+**Arquivos de Scripts** (`script_files/index`, item "Arquivos de Scripts" do menu Administração, exige `MANAGE_SCRIPT_FILES`, concedida no seed apenas ao `ADMINISTRADOR`): explorador POSIX 100% em disco sobre `[storage] script_base_dir` (`scripts_ambiente/` por padrão), sem criar tabelas novas no Oracle (esquema atual com **18 tabelas** e zero LOBs).
 
 * **Operações e regras (`src/sss/platform/script_area.py`, `src/sss/services/script_files_service.py`):**
   * **Navegação e vínculos:** lista subpastas, arquivos (inclusive ocultos como `.env` e qualquer extensão; oculta `.sss_upload_tmp.*` e `.bkp/`), links simbólicos seguros e pontos de montagem válidos (fora de `SYSTEM_DIRS`, `var/` e diretórios internos da aplicação, profundidade até 20), cruzando com `tbsss_scripts` para exibir selo `Ativo`, `Inativo` ou botão **"Cadastrar como Script"** (pré-preenche `admin_scripts/form?path_file=...&interpreter=...` sugerindo `python3` para `.py` e `bash` para `.sh`).
@@ -1133,6 +1135,27 @@ O topo do detalhe (`tickets/detail/<id>`) responde "o que está acontecendo?" an
   * **Visualização e download:** leitura somente texto até **512 KiB** em modal (`<pre>` via `textContent`, 100% CSP), download individual e `.zip` em streaming (excluindo `.bkp/` e `.sss_upload_tmp.*`).
   * **Proteção na exclusão e reativação (Decisão 1A):** bloqueia exclusão de arquivo ou pasta referenciada por script ativo (`active = 'Y'`), exibe aviso quando referenciada apenas por inativos e remove symlinks apenas via `os.unlink()`. Na reativação de script (`N → Y`), `admin_scripts_service.py` exige existência e legibilidade física apenas quando `path_file` é relativo a `script_base_dir` ou absoluto dentro dela.
   * **Auditoria:** `SCRIPT_FILE_UPLOAD`, `SCRIPT_FILE_MKDIR`, `SCRIPT_FILE_DOWNLOAD`, `SCRIPT_FILE_DELETE` e `SCRIPT_FILE_RESTORE` em `tbsss_audit` (`entity = 'scripts_ambiente'`, `entity_id = NULL`), registrando caminho relativo, bytes, prefixo SHA-256 e referência ao `.bkp/`.
+
+### 5.13 Parâmetros CSV
+
+O menu Administração → Parâmetros CSV consulta `tbsss_param_records` com `VIEW_PARAM_RECORDS` ou `MANAGE_PARAM_RECORDS`. Criar, editar, ativar, desativar e excluir exigem `MANAGE_PARAM_RECORDS` e são auditados. `MANAGE_PARAMETERS` continua independente. O cadastro recusa `|`, quebras de linha e caracteres de controle nos textos, sem truncar.
+
+O agente consulta os registros ativos na inicialização e a cada `[agent] params_sync_interval_seconds`, sem consulta por ticket. Grava `var/<agente>/params.csv` em UTF-8 e modo `0600`, com cabeçalho `group_code|sort_order|val_01|val_02|val_03|val_04|val_05|val_06|val_07|val_08|val_09|val_10`, ordenado por grupo, ordem e id. As aspas seguem o formato CSV. O caminho é exportado no `SSS_PARAMS_CSV` de `sss_context.env`.
+
+O SHA-256 evita regravações sem alteração. Antes de substituir o arquivo atomicamente, o agente preserva o anterior em `.bkp/params_AAAAMMDD_HHMMSS_<pid>.csv`, modo `0600`; falha no backup aborta a troca e gera ERROR. A retenção `params_max_backups` considera apenas backups de parâmetros, por timestamp e `mtime`, sem afetar os de Upload.
+
+Leitura em Python após carregar o contexto:
+
+```python
+import csv
+import os
+
+with open(os.environ["SSS_PARAMS_CSV"], encoding="utf-8", newline="") as handle:
+  for row in csv.DictReader(handle, delimiter="|"):
+    print(row["group_code"], row["val_01"])
+```
+
+Para inspecionar colunas simples: `awk -F'|' 'NR > 1 {print $1, $2}' "$SSS_PARAMS_CSV"`. O `awk` não interpreta o escape de aspas CSV; use um leitor CSV para valores arbitrários.
 
 ## 6. Parâmetros, Validação e Compilação do Snapshot
 
@@ -1669,8 +1692,9 @@ O arquivo `work_dir/sss-<agent_id>.stop` também aciona a flag.
 inicialização (§8.12) -> loop (uma coisa por vez, sem espera dentro das operações):
   toda iteração                 : checagem do fence (§8.9) + máquinas de encerramento (SIGTERM → prazo → SIGKILL) + coleta dos processos que terminaram
   a cada cancel_poll_interval_s : varredura própria (§8.7) + cancelamentos + timeouts + finalizações pendentes
-  a cada heartbeat_interval_s   : heartbeat (§8.7) + log pump (§8.10)
-  a cada orchestrator_interval_s: releitura dos ambientes ativos + conferência da configuração crítica (§8.12) + NODE_OFFLINE (§8.8) + desdobro (§7.5) + claim (§8.2-8.4) + expurgo periódico de work_dir e outputs (§8.14)
+  a cada heartbeat_interval_s   : heartbeat (§8.7)
+  a cada orchestrator_interval_s: releitura dos ambientes ativos + conferência da configuração crítica (§8.12) + NODE_OFFLINE (§8.8) + desdobro (§7.5) + claim (§8.2-8.4) + expurgo periódico de work_dir, outputs e logs (§8.14)
+  a cada upload_dirs_sync_interval_seconds: sincronização atômica de var/<agente>/upload_dirs.env com backup/retenção em .bkp/ (§8.15)
   sinal SIGTERM/SIGINT ou arquivo .stop : graceful shutdown (§8.11)
   entre iterações               : select/sleep até o próximo prazo, no máximo 1 s
 ```
@@ -1919,14 +1943,14 @@ Gravado atomicamente pelo executor em `work_dir/ticket_<id>/sss_context.env` (`0
 | `SSS_SCRIPT_LINK` | o `path_file` cadastrado, já junto da pasta base quando é relativo (CR-023), só quando ele difere do real (há link simbólico no caminho; CR-011) |
 | `SSS_OUTPUT_DIR` | pasta de saída do ticket em disco compartilhado (§8.13, Fase 3), mantida após o fim do ticket até `[storage] output_retention_days` (padrão 730 dias); omitida quando `[agent] output_dir =` está vazio |
 | `SSS_WORK_DIR` | pasta persistente de trabalho do ticket (`var/<agente>/works/ticket_<id>`, Fase 2), mantida após o fim do ticket até `work_dir_retention_days` (padrão 365 dias). Contém `sss_context.env` (`0600`) e `exec/` (`HOME`/`cwd`) |
-| `SSS_UPLOAD_DIRS` | lista CSV com os códigos (`CODE`) de todos os diretórios ativos cadastrados em `tbsss_upload_dirs` (ex.: `CARGA_FISCAL,TABELAS_NGIN`); omitida se não houver nenhum diretório ativo (Fase 2) |
-| `SSS_UPLOAD_<CODE>_DIR` | caminho absoluto no servidor de cada diretório ativo cadastrado em `tbsss_upload_dirs` (ex.: `SSS_UPLOAD_CARGA_FISCAL_DIR='/caminho/completo/carga_fiscal'`), validado no disco antes do spawn (Fase 2) |
+| `SSS_UPLOAD_DIRS_FILE` | caminho absoluto do arquivo dedicado de diretórios de Upload do agente (`var/<agente>/upload_dirs.env`, `0600`), sincronizado no laço do agente (§8.15) contendo `SSS_UPLOAD_DIRS` e `SSS_UPLOAD_<CODE>_DIR` |
 | `SSS_LOG_DIR`, `SSS_LOG_FILE` | pasta do log da execução (§8.4, passo 3) e o nome do arquivo no início (`ticket_<id>.log.parcial`, renomeado para `ticket_<id>_<PID>.log` logo depois do spawn). Informativas: a saída do script já é o log (CR-010) |
 | `SSS_AGENT_ID`, `SSS_AGENT_HOST`, `SSS_PLATFORM`, `SSS_VERSION` | agente que executa, hostname, `LINUX` ou `UNIX` e versão do SSS (CR-010) |
 
-* **Leitura pelos scripts:**
-  * Em **Shell POSIX (`sh`/`bash`)**: `if [ -n "$SSS_CONTEXT_FILE" ] && [ -f "$SSS_CONTEXT_FILE" ]; then set -a; . "$SSS_CONTEXT_FILE"; set +a; fi`.
-  * Em **Python 3.6+**: importar `load_sss_context()` de `scripts_ambiente/utilitarios/sss_context.py` (ou módulos na pasta do próprio script, acessível no padrão `[agent] python_isolated = false`) ou incorporar o snippet autossuficiente (stdlib `os` + `shlex`), recomendado caso o agente rode com `python_isolated = true` (`python3 -I`).
+* **Leitura pelos scripts (Opção A — formato declarativo estrito `CHAVE='valor'`):**
+  * Em **Shell POSIX (`sh`/`bash`)**:
+    `if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then set -a; . "$SSS_CONTEXT_FILE"; if [ -n "${SSS_UPLOAD_DIRS_FILE:-}" ] && [ -f "$SSS_UPLOAD_DIRS_FILE" ]; then . "$SSS_UPLOAD_DIRS_FILE"; . "$SSS_CONTEXT_FILE"; fi; set +a; fi`
+  * Em **Python 3.6+**: `load_sss_context()` de `scripts_ambiente/utilitarios/sss_context.py` (ou o snippet autossuficiente com `os` + `shlex`, recomendado para `python_isolated = true` / `-I`) carrega automaticamente `SSS_UPLOAD_DIRS_FILE` quando presente e reaplica `SSS_CONTEXT_FILE` por cima, preservando a precedência das variáveis do ticket.
 * **Bloqueadas** mesmo se listadas em `env_passthrough` (a configuração que as contiver é rejeitada na inicialização):
   * `LD_PRELOAD`, `LD_AUDIT` e qualquer `LD_*` exceto `LD_LIBRARY_PATH`; `BASH_FUNC_*`; `GCONV_PATH`, `LOCPATH`, `NLSPATH`, `HOSTALIASES`, `GLIBC_TUNABLES`, `MALLOC_*`;
   * `PYTHONHOME`, `PYTHONSTARTUP`, `PYTHONINSPECT`, `PERL5LIB`, `PERL5OPT` (`PYTHONPATH` é permitido via `env_passthrough`);
@@ -2099,7 +2123,7 @@ O daemon aborta com código diferente de zero e log CRITICAL ao falhar em qualqu
    * Auditar `AGENT_START`.
    * **Configuração crítica igual em todos os nós (CR-007, R-23):** `critical_config` é o texto canônico `call=<call_timeout_s>;misfire=<misfire_policy>` (CR-032, D16: os outros tempos são fixos no código; antes do CR-032, o texto tinha também `hb`, `fence`, `offline`, `kill`, `tol`, `horizonte` e `envelhecimento`, e a troca exige parar todos os agentes). Se outro agente `ACTIVE` com heartbeat recente tiver um valor diferente, a subida é recusada com CRITICAL (as duas configurações no log). A cada ciclo do orquestrador a conferência se repete: divergência é ERROR `CONFIG_DIVERGENTE`, e a tela de agentes mostra (§13).
    * `last_hb_ok` é inicializado aqui (§8.9).
-8. **Ambientes atendidos:** todos existem em `tbsss_environments` com `active = 'Y'`. Um ambiente inexistente é ERROR fatal; um ambiente inativo gera WARN e é ignorado.
+8. **Ambientes atendidos:** todos existem em `tbsss_environments` com `active = 'Y'`. Um ambiente inexistente é ERROR fatal; um ambiente inativo gera WARN e é ignorado. Em seguida, o agente realiza a sincronização inicial de `var/<agente>/upload_dirs.env` (§8.15).
 9. **Startup check pelo estado local (CR-007, R-01).** O disco do agente é a fonte de verdade sobre o que ele iniciou, seja qual for o status no banco (o ticket pode já ter sido marcado `NODE_OFFLINE` por outro nó enquanto o filho seguia vivo):
    * para **cada** `work_dir/ticket_<id>/` com `.sss_proc`: se o grupo existe e a identidade do líder confere (ou o líder morreu e o grupo ainda tem membros), o grupo é encerrado sem bloquear (§8.9). Identidade desconhecida (`None`, §8.0) com PID vivo **não** recebe sinal: WARN `ORFAO_SEM_IDENTIDADE`, para intervenção manual;
    * para **cada** `work_dir/ticket_<id>/` com `.sss_spawn` e **sem** `.sss_proc` ("talvez iniciado", CR-008 R-01): `os_platform.stop_ticket` (§8.0), que espera o próprio `kill_grace_s`; o ticket nunca volta à fila;
@@ -2135,14 +2159,21 @@ Na Fase 2, a pasta de trabalho do ticket foi unificada em `var/<agente>/works/ti
 * **Expurgo periódico de logs de execução (`executor.purge_expired_log_dirs`, Fase 4):** varre `<log_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>_*.log` (e `.log.parcial`) exclusivamente nos ambientes atendidos pelo agente (nunca tocando em `internal/`) e remove arquivos concluídos cujo `mtime` seja anterior a `now - log_retention_days` (padrão `[storage] log_retention_days = 730`, 2 anos), limpando diretórios pai de minuto/hora/dia/mês/ano que ficarem vazios.
 * **Proteção contra concorrência:** nenhum dos três expurgos remove dados cujo `ticket_id` esteja em execução ativa no agente (`executions`, `stopping`, `preserved`) ou com marcador `.sss_spawn` ativo sem `.sss_result`, nem segue links simbólicos.
 
-### 8.15 Diretórios de Upload no Agente e `sss_context.env` (Fase 2)
+### 8.15 Diretórios de Upload no Agente (`upload_dirs.env`, `.bkp/` e `SSS_UPLOAD_DIRS_FILE`)
 
-Os diretórios cadastrados em `tbsss_upload_dirs` (§5.10, §5.11) são carregados pelo agente antes do spawn de qualquer ticket (independentemente do script).
+Os diretórios cadastrados em `tbsss_upload_dirs` (§5.10, §5.11) são centralizados em um arquivo dedicado por instância de agente (`var/<agente>/upload_dirs.env`, permissão `0600`), referenciado por `SSS_UPLOAD_DIRS_FILE` no `sss_context.env` de cada ticket.
 
-* **Verificação física não bloqueante:** o agente consulta todos os registros com `active = 'Y'` (`RepoSchedulerQueue.active_upload_dirs`) e verifica `os.path.isdir(path)` para cada um. Se algum diretório ativo estiver ausente ou inacessível no servidor do agente, ele é omitido de `sss_context.env` com `WARNING` no log do agente e linha `[SSS]` no log do ticket, sem bloquear a execução de outros scripts.
-* **Injeção no `sss_context.env`:** todos os diretórios ativos entram em `sss_context.env` com `shlex.quote`:
-  * `SSS_UPLOAD_DIRS='CARGA_FISCAL,TABELAS_NGIN'` (ordenados por `CODE`);
-  * `SSS_UPLOAD_<CODE>_DIR='/caminho/completo/...'` para cada diretório ativo.
+* **Sincronização exclusiva no laço do agente (`src/sss/scheduler/upload_dirs_sync.py`):** ocorre na inicialização do agente e periodicamente a cada `[agent] upload_dirs_sync_interval_seconds` (padrão `30` s; inteiro `>= 1`), **sem consultar o banco a cada disparo de ticket**.
+* **Verificação física não bloqueante:** a sincronização consulta `active_upload_dirs` (`active = 'Y'`), resolve caminhos relativos contra `[storage] shared_base_dir` e verifica `os.path.isdir(path)`. Diretórios ausentes ou inacessíveis no disco do agente são omitidos com `WARNING` no log do agente (e nota `[SSS]` em memória para o log do ticket), sem bloquear a execução de outros scripts.
+* **Formato POSIX e comparação por hash:** grava `CHAVE='valor'` (`shlex.quote`) ordenado por `CODE`:
+  * `SSS_UPLOAD_DIRS='CARGA_FISCAL,TABELAS_NGIN'`
+  * `SSS_UPLOAD_<CODE>_DIR='/caminho/completo/...'`
+  * O SHA-256 do novo snapshot é comparado ao conteúdo vigente de `upload_dirs.env`; **se não houver alteração real, nenhuma escrita nem backup é realizada**.
+* **Escrita atômica, backup em `.bkp/` e aborto seguro:**
+  * Havendo alteração real sobre um `upload_dirs.env` anterior, o agente garante `var/<agente>/.bkp/` (`0700`) e grava o conteúdo **anterior** atomicamente em `upload_dirs_AAAAMMDD_HHMMSS_<pid>.env` (`0600`) antes de substituir o ativo.
+  * Qualquer falha ao criar `.bkp/` ou gravar o backup registra `ERROR` explícito e **aborta** a atualização de `upload_dirs.env`, preservando o arquivo ativo intacto.
+  * Confirmado o backup (ou na criação inicial), `upload_dirs.env` é substituído via arquivo temporário no mesmo diretório (`O_EXCL | O_NOFOLLOW`, `0600`, `fsync`) + `os.replace`, garantindo leitura consistente sob execuções paralelas (`max_parallel_jobs = 8`).
+* **Retenção parametrizada de backups:** após cada troca, `.bkp/` mantém no máximo `[agent] upload_dirs_max_backups` arquivos (padrão **`100`**; inteiro `>= 1`), ordenados pelo timestamp embutido no nome (`AAAAMMDD_HHMMSS`) com desempate por `mtime` (removendo apenas os excedentes mais antigos).
 * **Zero BLOB e sem vínculo por script:** o agente não transfere nem compacta arquivos desses diretórios; leitura, escrita e organização ficam sob controle dos operadores via `OPERAÇÃO → Upload` e dos próprios scripts.
 
 ## 9. Convenção de Identificadores (Oracle 11g ≤ 30 caracteres)
@@ -2198,10 +2229,11 @@ UK/FK/CK/IX = {uk|fk|ck|ix}_{prefixo}{abrev}_{sufixo}   ix_tbsss_tck_queue
 | Auditoria | `tbsss_audit` | `aud` | `sq_tbsss_audit` | `tr_tbsss_aud_bi` | `pk_tbsss_audit` |
 | Controle (CR-007) | `tbsss_control` | `ctl` | `sq_tbsss_control` | `tr_tbsss_ctl_bi` | `pk_tbsss_control` |
 | Diretórios de Upload (Fase 2) | `tbsss_upload_dirs` | `upl` | `sq_tbsss_upload_dirs` | `tr_tbsss_upl_bi` | `pk_tbsss_upload_dirs` |
+| Parâmetros CSV | `tbsss_param_records` | `prc` | `sq_tbsss_param_records` | `tr_tbsss_prc_bi` | `pk_tbsss_param_records` |
 
 ---
 
-## 10. Modelo de Dados Completo (17 tabelas)
+## 10. Modelo de Dados Completo (18 tabelas)
 
 **Padrões globais:**
 
@@ -2637,6 +2669,31 @@ END;
 * **Gravação:** cadastro administrativo pela web (`MANAGE_UPLOAD_DIRS`, §5.11), auditado na mesma transação (`CREATE`/`UPDATE`/`DEACTIVATE`). As operações em disco no Explorer (`UPLOAD_FILE`, `UPLOAD_MKDIR`, `UPLOAD_DOWNLOAD`, `UPLOAD_DELETE`) gravam apenas a trilha em `tbsss_audit`, sem conteúdo no banco.
 * **Privilégios:** web com `SELECT`, `INSERT` e `UPDATE` (e a sequence `sq_tbsss_upload_dirs`); agente com `SELECT`.
 
+### 18. `tbsss_param_records`
+* PK `pk_tbsss_param_records`; índice `ix_tbsss_prc_active (active, sort_order, id)`, sem índice B-tree sobre `group_code`.
+* CK `ck_tbsss_prc_grp`, `ck_tbsss_prc_active` e `ck_tbsss_prc_upd`.
+* **Colunas:**
+  * `id`
+  * `group_code VARCHAR2(500 CHAR) NOT NULL`
+  * `active CHAR(1) DEFAULT 'Y' NOT NULL`
+  * `sort_order NUMBER(10) DEFAULT 0 NOT NULL`
+  * `description VARCHAR2(200 CHAR)`
+  * `val_01 VARCHAR2(500 CHAR)`
+  * `val_02 VARCHAR2(500 CHAR)`
+  * `val_03 VARCHAR2(500 CHAR)`
+  * `val_04 VARCHAR2(500 CHAR)`
+  * `val_05 VARCHAR2(500 CHAR)`
+  * `val_06 VARCHAR2(500 CHAR)`
+  * `val_07 VARCHAR2(500 CHAR)`
+  * `val_08 VARCHAR2(500 CHAR)`
+  * `val_09 VARCHAR2(500 CHAR)`
+  * `val_10 VARCHAR2(500 CHAR)`
+  * `created_at DATE DEFAULT SYSDATE NOT NULL`
+  * `created_by VARCHAR2(40 CHAR) NOT NULL`
+  * `updated_at DATE`
+  * `updated_by VARCHAR2(40 CHAR)`
+* **Privilégios:** web com `SELECT`, `INSERT`, `UPDATE`, `DELETE` e `SELECT` na sequence; agente com `SELECT`.
+
 ---
 
 ## 11. Bootstrap, Seed e Limpeza
@@ -2657,9 +2714,9 @@ END;
 * **Conexão do `init_db`:** com a conta **dona do esquema** (`--owner-user`, padrão o `owner`), senha lida por `getpass` ou de `SSS_INIT_DB_PASSWORD`, nunca de arquivo nem de argumento. É a única conta com privilégio de DDL (CR-007, D1b).
 * **Versão do esquema e migração (CR-007, D4):**
   * base vazia: cria tudo e grava `tbsss_control` com `schema_version = sql_ident.SCHEMA_VERSION`;
-  * base com versão menor: **ainda não há migração** (a pasta `src/sss/cli/migrations/` está vazia, porque a versão 1 segue aberta, item abaixo). Quando a primeira produção congelar a versão 1, cada mudança de esquema trará a sua migração `m<NNNN>_<descricao>.py` (idempotente, auditada como `SCHEMA_MIGRATE`, atualizando `tbsss_control`), e o `init_db` passará a aplicá-las em ordem. Hoje, com versão menor, o `init_db` só refaz as fases com `SKIP` e não atualiza `tbsss_control`;
+  * base com versão menor: **ainda não há mecanismo de migração**; a pasta `src/sss/cli/migrations/` está vazia. O `init_db` só refaz as fases com `SKIP` e não atualiza `tbsss_control`;
   * base com versão maior que a do código: aborta (aplicação mais antiga que o banco);
-  * **Versão 1 congelada (AGENTS §4.16):** a versão 1 ficou aberta até a primeira produção e congelou com o PROD do 3067 (30/10/2026). Daí em diante, toda mudança de esquema é `SCHEMA_VERSION + 1` com a migração `m0002_*` (e assim por diante). A troca de prefixo não muda o esquema (DEPLOYMENT-SERVER §15.3). O `tbsdev_` do `GFPR` é o DEV do 3067: só é recriado com o 3067 avisado (§2.5);
+  * **Corte limpo autorizado (16/12/2026):** a inclusão de `tbsss_param_records` é uma exceção explícita: o esquema consolidado tem 18 tabelas e permanece na versão 1, sem migração. Os seis scripts oficiais representam a recriação limpa; não execute rollback ou recriação de banco compartilhado sem autorização operacional. Mudanças posteriores exigem incremento e migração conforme AGENTS §4.16; o mecanismo de aplicação ainda precisa ser implementado;
   * **Nomes em inglês (CR-016a):** entraram direto na versão 1, pela regra acima. O esquema anterior (nomes em português) não convive com o novo: com `<prefixo>controle` no owner (o prefixo do ambiente; `sql_ident.LEGACY_CONTROL_TABLE`), o `init_db` aborta (código 3) e pede o `02_rollback_sss.sql` **da versão anterior** antes. Um esquema antigo com outro prefixo (ex.: `tbsss_controle`) não é detectado. Web e agente do código novo não acham `tbsss_control` num banco antigo e recusam subir (código 15);
   * depois das fases, **conferência do esquema real contra o registro**: colunas (`ALL_TAB_COLUMNS`: presença, `NULLABLE`, `DATA_DEFAULT` e coluna sobrando; tipo e tamanho não são comparados), CKs (`SEARCH_CONDITION`), índices (`ALL_INDEXES`: só existência e unicidade; colunas e expressões não são comparadas) e objetos inválidos (`ALL_OBJECTS.STATUS = 'INVALID'` e `ALL_ERRORS`, inclusive triggers compiladas com erro, que o modo Thin só reporta como aviso). Divergência aborta com a lista; o `init_db` nunca corrige sozinho um objeto existente.
   * **Normalização antes de comparar (CR-008, R-14):** o Oracle devolve os textos reescritos, então a comparação literal acusaria divergência sempre. Os dois lados (o do dicionário e o do registro `sql_ident`) passam pela mesma função `sql_ident.normalize_expression`: remove aspas duplas, converte para maiúsculas fora de literais entre aspas simples, colapsa espaços, tabulações e quebras de linha num espaço, remove espaços junto de `(`, `)`, `,`, `=`, `<>`, `<=`, `>=`, `<` e `>`, tira espaços nas pontas (o `DATA_DEFAULT` costuma vir com espaço ou quebra final) e tira os parênteses mais externos quando envolvem a expressão inteira. CKs de sistema `SYS_C%` cuja condição é só `"<COLUNA>" IS NOT NULL` são ignoradas (repetem o `NULLABLE`). O F7.1 testa a normalização com textos reais do 11gR2.
@@ -2682,7 +2739,7 @@ END;
   * **Só ASCII (decisão 16 A, 30/10/2026):** os scripts gerados não têm byte acima de 127. Os literais com acento saem em `UNISTR('Gest\00E3o ...')`, e comentários e `PROMPT`, sem acento. Assim o SQL*Plus grava o mesmo texto com qualquer `NLS_LANG` do cliente e qualquer conjunto de caracteres do banco (no 3067, o arquivo em UTF-8 lido com `NLS_LANG=...WE8MSWIN1252` gravou `GestÃ£o` no lugar de `Gestão`). O `init_db` pelo driver não passa por isso: o texto vai como Unicode;
   * não há opção de `DROP` nem `--recreate`, inclusive em DEV. Objetos existentes nunca são removidos automaticamente por `init_db.py`.
 * **Seed Completo** via `MERGE` (idempotente):
-  * **Funcionalidades e Controle:** catálogo canônico de 14 funcionalidades (§4.3.D) e a linha de `tbsss_control` (versão do esquema e auditoria de versão).
+  * **Funcionalidades e Controle:** catálogo canônico de 16 funcionalidades (§4.3.D) e a linha de `tbsss_control` (versão do esquema e auditoria de versão).
   * **Ambientes Padrão (`tbsss_environments`):** os 5 ambientes homologados (`CLONE2`, `CLONE1`, `CLONE6`, `CLONE7`, `GFPREPROD`), todos com `is_production = 'Y'` (CR-017). A marcação só é gravada na inclusão: o `MERGE` não desfaz uma alteração feita no cadastro.
   * **Gestão de Parâmetros (`tbsss_parameters`):** 19 parâmetros reutilizáveis (`TEXT`, `NUMBER`, `SELECT`).
   * **Catálogo de Scripts Utilitários (`tbsss_scripts`):** 14 rotinas de manipulação de arquivos em Python 3, `sh` e `bash` (`zipar_arquivos`, `descompactar_zip`, `quebrar_arquivo`, `juntar_arquivos`, `converter_encoding`, `substituir_texto`, `remover_duplicadas`, `gerar_hash_arquivo`, `compactar_targz`, `descompactar_targz`, `contar_linhas_arquivo`, `filtrar_linhas`, `ordenar_arquivo`, `limpar_linhas_vazias`). Especificação completa em `docs/UTILITY_SCRIPTS.md`.
@@ -2712,8 +2769,8 @@ END;
 
   | Papel | Privilégios no esquema |
   |---|---|
-  | web | `SELECT, INSERT, UPDATE` nos cadastros, agendamentos e `tbsss_upload_dirs`; `DELETE` só nas associações (`profile_feature`, `profile_env`, `profile_script`, `script_env`, `script_param`); `SELECT, INSERT, UPDATE` em `tbsss_tickets`; `SELECT, INSERT` em `tbsss_audit`; `SELECT` em `tbsss_agents` e `tbsss_control`; `SELECT` nas sequences que usa (inclusive `sq_tbsss_upload_dirs`) |
-  | agente | `SELECT` nos cadastros, associações e `tbsss_upload_dirs` (RBAC, catálogo, compilação do snapshot e diretórios de Upload); `SELECT, UPDATE` em `tbsss_schedules`; `SELECT, INSERT, UPDATE` em `tbsss_tickets` e `tbsss_agents`; `INSERT` em `tbsss_audit`; `SELECT` em `tbsss_control`; `SELECT` nas sequences de tickets, agentes e auditoria |
+  | web | `SELECT, INSERT, UPDATE` nos cadastros, agendamentos e `tbsss_upload_dirs`; `DELETE` nas associações (`profile_feature`, `profile_env`, `profile_script`, `script_env`, `script_param`) e `SELECT, INSERT, UPDATE, DELETE` em `tbsss_param_records`; `SELECT, INSERT, UPDATE` em `tbsss_tickets`; `SELECT, INSERT` em `tbsss_audit`; `SELECT` em `tbsss_agents` e `tbsss_control`; `SELECT` nas sequences que usa, inclusive `sq_tbsss_param_records` |
+  | agente | `SELECT` nos cadastros, associações, `tbsss_upload_dirs` e `tbsss_param_records`; `SELECT, UPDATE` em `tbsss_schedules`; `SELECT, INSERT, UPDATE` em `tbsss_tickets` e `tbsss_agents`; `INSERT` em `tbsss_audit`; `SELECT` em `tbsss_control`; `SELECT` nas sequences de tickets, agentes e auditoria |
 
   O papel agente lê `tbsss_users` inteira, inclusive `password_hash` (o Oracle 11g não tem `GRANT SELECT` por coluna). O risco é aceito no §14 (hash PBKDF2 com 200.000 iterações); restringir por view fica como melhoria (CR-008, R-30).
 
@@ -2858,6 +2915,10 @@ Toda chave é validada por tipo e faixa na inicialização (`sss_config.py`). Ch
 | `[agent]` | `python_isolated` | não | `False` | `true`/`false`; quando `false` (padrão), executa scripts Python sem `-I` nem `-E -s` (enxergando módulos da pasta do script e pacotes do ambiente); quando `true`, reativa `-I`/`-E -s` |
 | `[agent]` | `child_umask` | não | `0027` | máscara octal `^[0-7]{2,3}[2367]$` (bloqueia escrita para *others*) aplicada aos processos filhos (`0027` → arquivos `0640`, pastas `0750`; `sss_context.env` permanece `0600`) |
 | `[agent]` | `extra_path` | não | vazio | diretórios absolutos separados por `:` anexados ao `PATH` dos scripts filhos (além de `/usr/bin:/bin`, `/usr/local/bin`, `$ORACLE_HOME/bin` e a pasta do Python do agente) |
+| `[agent]` | `upload_dirs_max_backups` | não | `100` | inteiro `>= 1`; quantidade máxima de backups anteriores de `upload_dirs.env` mantidos em `var/<agente>/.bkp/` (§8.15) |
+| `[agent]` | `upload_dirs_sync_interval_seconds` | não | `30` | inteiro `>= 1`; intervalo em segundos entre sincronizações de `var/<agente>/upload_dirs.env` no laço do agente (§8.15) |
+| `[agent]` | `params_max_backups` | não | `100` | inteiro `>= 1`; número máximo de backups de `params.csv` (§5.13) |
+| `[agent]` | `params_sync_interval_seconds` | não | `30` | inteiro `>= 1`; intervalo de sincronização de `params.csv` em segundos (§5.13) |
 | `[logging]` | `level` | não | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` |
 | `[logging]` | `app_log_max_bytes` | não | `10485760` | 1.024 a 1.073.741.824 (troca de arquivo do log da aplicação, §13) |
 | `[logging]` | `log_dir` (Fase 4) | não | herda `[storage] log_base_dir` | caminho absoluto (normalizado na leitura); se omitida, herda `[storage] log_base_dir` (padrão `var/logs`) |

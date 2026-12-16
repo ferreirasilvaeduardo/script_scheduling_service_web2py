@@ -68,10 +68,10 @@ class TestDdlBuilder(unittest.TestCase):
     def test_triggers_bi_e_bu_literais(self):
         """Valida que toda trigger _bi segue o template do AGENTS §4.2 e _bu aplica imutabilidade."""
         triggers = [item for item in self.statements if item.kind == "TRIGGER"]
-        self.assertEqual(len(triggers), 19, "Devem existir 17 triggers _bi e 2 _bu")
+        self.assertEqual(len(triggers), 20, "Devem existir 18 triggers _bi e 2 _bu")
 
         bi_triggers = [t for t in triggers if t.name.endswith("_bi")]
-        self.assertEqual(len(bi_triggers), 17)
+        self.assertEqual(len(bi_triggers), 18)
 
         template_expected = (
             "BEGIN\n"
@@ -222,6 +222,14 @@ class TestGrantsByRole(unittest.TestCase):
         }
         self.grants = ddl_builder.build_grants_by_role("openrisow", "tbsss_", self.roles)
         self.grants_text = "\n".join(self.grants)
+
+    def test_param_records_grants(self):
+        self.assertIn(
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON openrisow.tbsss_param_records TO sss_web;",
+            self.grants,
+        )
+        self.assertIn("GRANT SELECT ON openrisow.tbsss_param_records TO sss_agente;", self.grants)
+        self.assertIn("GRANT SELECT ON openrisow.sq_tbsss_param_records TO sss_web;", self.grants)
 
     def test_auditoria_protegida_contra_update_e_delete(self):
         """Web e agente nunca tem UPDATE ou DELETE em tbsss_audit (CR-007, D1b)."""
@@ -579,7 +587,7 @@ class TestDdlSeedAndRollback(unittest.TestCase):
         self.assertIn("MERGE INTO openrisow.tbsss_profile_feature", sql_seed)
         self.assertIn("MERGE INTO openrisow.tbsss_environments", sql_seed)
         self.assertIn("MERGE INTO openrisow.tbsss_control", sql_seed)
-        self.assertEqual(len(ddl_builder.FEATURE_CATALOG), 14)
+        self.assertEqual(len(ddl_builder.FEATURE_CATALOG), 16)
         self.assertIn("'MANAGE_SCRIPT_FILES'", sql_seed)
         admin_features = [p[3] for p in ddl_builder.DEFAULT_PROFILES if p[0] == "ADMINISTRADOR"][0]
         self.assertIn("MANAGE_SCRIPT_FILES", admin_features)
@@ -597,13 +605,13 @@ class TestDdlSeedAndRollback(unittest.TestCase):
         sql_rb = ddl_builder.build_rollback_script(self.owner, self.prefixo)
 
         # 19 triggers
-        self.assertEqual(sql_rb.count("DROP TRIGGER openrisow.tr_"), 19)
+        self.assertEqual(sql_rb.count("DROP TRIGGER openrisow.tr_"), 20)
 
         # 17 tabelas
-        self.assertEqual(sql_rb.count("CASCADE CONSTRAINTS PURGE;"), 17)
+        self.assertEqual(sql_rb.count("CASCADE CONSTRAINTS PURGE;"), 18)
 
         # 17 sequences
-        self.assertEqual(sql_rb.count("DROP SEQUENCE openrisow.sq_"), 17)
+        self.assertEqual(sql_rb.count("DROP SEQUENCE openrisow.sq_"), 18)
 
         # Ordem de remocao: tickets antes de ambientes e perfis
         pos_tck = sql_rb.index("DROP TABLE openrisow.tbsss_tickets")

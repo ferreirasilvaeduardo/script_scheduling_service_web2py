@@ -105,6 +105,34 @@ class RegistryTest(unittest.TestCase):
                  if name.endswith(".py") and name != "__init__.py"}
         self.assertEqual(set(bootstrap.controllers(self._cfg())), files)
 
+    def test_param_records_actions_are_registered(self):
+        controller = bootstrap.controllers(self._cfg())["admin_param_records"]
+        self.assertEqual(set(bootstrap.actions(controller)),
+                         {"index", "form", "save", "toggle", "delete"})
+
+    def test_param_records_views_render(self):
+        ctx = _context(controller="admin_param_records")
+        context.bind(ctx)
+        ctx.session.csrf_token = "token"
+        ctx.response.env_label = "DEV"
+        ctx.response.sss_menu = []
+        ctx.response.sss_version = "test"
+        ctx.response.sss_scripts = []
+        ctx.response.flash = None
+        data = {
+            "result": {"items": [{"id": 1, "group_code": "A", "sort_order": 0,
+                                  "active": "Y"}], "page": 1, "total": 1},
+            "size": 20, "can_manage": True, "error": None,
+            "active_filters": {}, "query_params": {},
+        }
+        html = bootstrap.render_view(ctx, "admin_param_records/index.html", data)
+        self.assertIn("param-delete-1", html)
+        form_data = {"param_record": {"id": None, "active": "Y"},
+                     "val_fields": ("val_01",), "errors": {},
+                     "general_error": None, "focus_field": None}
+        html = bootstrap.render_view(ctx, "admin_param_records/form.html", form_data)
+        self.assertIn('name="val_01"', html)
+
     def test_dev_without_file_is_not_registered(self):
         """Instalado pelo pacote (sem controllers/dev.py): o servidor sobe sem a rota dev."""
         with mock.patch.object(bootstrap, "DEV_CONTROLLER", os.path.join(APP_DIR, "nao_existe.py")):

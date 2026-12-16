@@ -1,0 +1,109 @@
+{{extend 'layout.html'}}
+{{
+from sss.ui import ui_helpers
+_new = not param_record.get('id')
+_state = ui_helpers.active_info(param_record.get('active'))
+_main_fields = [
+    {
+        'name': 'group_code',
+        'label': u'Código do grupo',
+        'value': param_record.get('group_code'),
+        'error': errors.get('group_code'),
+        'required': True,
+        'maxlength': 500,
+        'help': u'Identificador de agrupamento exportado na 1ª coluna do params.csv (até 500 caracteres; sem | ou quebra de linha, ex.: FISCAL_SPED).',
+    },
+    {
+        'name': 'sort_order',
+        'label': 'Ordem de classificação',
+        'kind': 'number',
+        'value': param_record.get('sort_order'),
+        'error': errors.get('sort_order'),
+        'required': True,
+        'help': u'Número inteiro que define a ordenação dentro do grupo no params.csv (ex.: 10, 20, 30).',
+    },
+    {
+        'name': 'active',
+        'label': u'Situação',
+        'kind': 'select',
+        'value': param_record.get('active') or 'Y',
+        'error': errors.get('active'),
+        'required': True,
+        'options': [('Y', 'Ativo (exportado em params.csv)'), ('N', u'Inativo (não exportado)')],
+    },
+    {
+        'name': 'description',
+        'label': u'Descrição',
+        'value': param_record.get('description'),
+        'error': errors.get('description'),
+        'required': False,
+        'maxlength': 200,
+        'help': u'Descrição operacional opcional (até 200 caracteres; não entra no params.csv).',
+    },
+]
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">
+      {{if _new:}}Novo parâmetro CSV{{else:}}Parâmetro <span class="sss-mono">{{=param_record['group_code']}}</span>
+      <span class="sss-status {{=_state['css_class']}}">
+        <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=URL('static', 'img/icons.svg')}}#{{=_state['icon']}}"></use></svg>
+        <span>{{=_state['label']}}</span>
+      </span>{{pass}}
+    </h1>
+  </div>
+  <div class="sss-actions">
+    <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_param_records', f='index')}}">Voltar à lista</a>
+  </div>
+</div>
+
+<section class="sss-card" aria-labelledby="title-param-record-form">
+  <h2 class="sss-card-title" id="title-param-record-form">Dados do registro</h2>
+  <form class="sss-card-body" method="post" action="{{=URL(c='admin_param_records', f='save')}}" autocomplete="off">
+    {{=csrf_field()}}
+    {{if not _new:}}
+    <input type="hidden" name="id" value="{{=param_record['id']}}">
+    <input type="hidden" name="version" value="{{=param_record['version']}}">
+    {{pass}}
+    {{if general_error:}}
+    <div class="alert alert-danger sss-alert" role="alert">
+      <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=URL('static', 'img/icons.svg')}}#icon-alert"></use></svg>
+      <span>{{=general_error}}</span>
+    </div>
+    {{pass}}
+    {{for field in _main_fields:}}
+    {{include 'components/form_field.html'}}
+    {{pass}}
+
+    <fieldset class="mb-3">
+      <legend class="form-label fw-semibold">Valores posicionais (<code>val_01</code> a <code>val_10</code>)</legend>
+      <p class="form-text mb-3">Cada campo aceita até 500 caracteres. Caracteres <code>|</code>, quebras de linha e controles são recusados para preservar o formato linha a linha do <code>params.csv</code>.</p>
+      <div class="row g-3">
+        {{for _col in val_fields:}}
+        <div class="col-md-6">
+          {{field = {
+              'name': _col,
+              'label': _col,
+              'value': param_record.get(_col),
+              'error': errors.get(_col),
+              'required': False,
+              'maxlength': 500,
+          }
+          }}
+          {{include 'components/form_field.html'}}
+        </div>
+        {{pass}}
+      </div>
+    </fieldset>
+
+    <div class="sss-form-actions">
+      <button type="submit" class="btn btn-primary">{{='Incluir registro' if _new else u'Salvar alterações'}}</button>
+      <a class="btn btn-outline-secondary" href="{{=URL(c='admin_param_records', f='index')}}">Cancelar</a>
+    </div>
+  </form>
+</section>
+
+{{if not _new and param_record.get('record'):}}
+{{record = param_record['record']}}
+{{include 'components/record.html'}}
+{{pass}}

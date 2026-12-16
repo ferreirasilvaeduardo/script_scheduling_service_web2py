@@ -18,6 +18,8 @@ CATALOG = {
     "MANAGE_SCRIPTS": u"Gestão de Scripts",
     "MANAGE_SCRIPT_FILES": u"Arquivos de Scripts",
     "MANAGE_PARAMETERS": u"Gestão de Parâmetros",
+    "VIEW_PARAM_RECORDS": u"Consultar Parâmetros CSV",
+    "MANAGE_PARAM_RECORDS": u"Gerenciar Parâmetros CSV",
     "MANAGE_SCHEDULES": u"Regras de Agendamento", "VIEW_AUDIT": u"Auditoria",
     "DOWNLOAD_OUTPUT": u"Baixar Saídas",
     "UPLOAD_ACCESS": u"Upload de Arquivos",

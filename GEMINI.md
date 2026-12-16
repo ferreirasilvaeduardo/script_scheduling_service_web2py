@@ -20,9 +20,9 @@ Ordem de leitura: `AGENTS.md`, depois `README.md`.
 O mesmo bloco está no `CLAUDE.md` e no `GEMINI.md`; a fonte de cada regra é a seção citada.
 
 - **Compatibilidade:** Python 3.6 estrito. Não use sintaxes modernas proibidas (dataclasses, walrus operator, pos-only args, f-string com `=` do 3.8). F-strings simples são permitidas, porque existem no 3.6 (AGENTS §2.1; CR-034, D8).
-- **Banco de Dados Oracle:** SQL 11gR2 estrito, com binds obrigatórios e nomes físicos só por `sql_ident` (AGENTS §3.1 e §4). Prefixo de tabela fixo por ambiente, não parametrizado pelo config: `tbsdev_` no DEV e `tbsprd_` no PROD, pela regra de `sss_config.install_env()`/`table_prefix()` (nas instalações, a pasta `<TIPO>`; `SSS_ENV` e `SSS_INSTALL_TYPE` só nos testes). O esquema atual (Fases 2 a 5, `SCHEMA_VERSION = 1`) tem 17 tabelas (com `tbsss_upload_dirs`, zero LOBs com `submitted_params`/`params_json` em `VARCHAR2(4000 CHAR)`).
+- **Banco de Dados Oracle:** SQL 11gR2 estrito, com binds obrigatórios e nomes físicos só por `sql_ident` (AGENTS §3.1 e §4). Prefixo fixo: `tbsdev_` no DEV e `tbsprd_` no PROD. O corte limpo autorizado em 16/12/2026 mantém `SCHEMA_VERSION = 1` com 18 tabelas, incluindo `tbsss_upload_dirs` e `tbsss_param_records`, e zero LOBs; consulte README §11.1 antes de operar um banco existente.
 - **Governança de Instâncias (Fase 2):** todo identificador de agente deve iniciar com `agente` (`agente*`) e toda instância web com `web` (`web*`), validado no boot.
-- **Perfis e Acesso (RBAC):** Os 3 perfis padrão homologados têm nomes em português: `ADMINISTRADOR`, `OPERADOR` e `CONSULTA` (14 funcionalidades no catálogo, com `UPLOAD_ACCESS`, `MANAGE_UPLOAD_DIRS` e `MANAGE_SCRIPT_FILES`). Usuários padrão do seed: `admin`, `op.prod` e `consulta` (perfil `OPERATOR_HML` e usuário `op.hml` foram aposentados).
+- **Perfis e Acesso (RBAC):** Os 3 perfis padrão homologados são `ADMINISTRADOR`, `OPERADOR` e `CONSULTA`. O catálogo tem 16 funcionalidades, inclusive `VIEW_PARAM_RECORDS` e `MANAGE_PARAM_RECORDS`. Usuários padrão: `admin`, `op.prod` e `consulta`.
 - **Scripts:** as ferramentas de homologação ficam em `dev/others/homologation/tools/`; em `<RAIZ>/scripts_ambiente/` ficam os scripts dos ambientes (exemplos, `utilitarios/` do seed e `diagnostico/` usados pelos casos de homologação).
 - **Segurança & CSP:** Ambiente hermético (AGENTS §2.3). Nenhum `<script>` inline nem atributo de evento inline, nenhum `style=` inline (estilo só por classe CSS), nenhuma CDN nem URL remota. Todos os assets devem ser locais.
 - **Relatórios:** Toda entrega deve finalizar com o relatório estrito no padrão de `AGENTS.md` §9, com veredito (PASS/FAIL) e checklist do §8.
@@ -63,9 +63,9 @@ O mesmo bloco está no `CLAUDE.md` e no `GEMINI.md`; a fonte de cada regra é a 
 - **Fila (`CR-013`):** a seleção de candidatos (`candidates` em `persistence/oracle/scheduler_queue.py`) lê só a janela de `ix_tbsss_tck_queue`, índice baseado em função `(status, environment, priority, GREATEST(scheduled_at, created_at), id, script_id)` (`sql_ident.FBI_TCK_QUEUE_EXPR`); a query repete a expressão textualmente (`FBI_TCK_QUEUE_START`). Proibido `SELECT *` fora do envelope de paginação. Toda FK tem índice com a FK na liderança.
 - **Zero LOBs, Saídas e Logs:** desde a Fase 5, o esquema não possui nenhuma coluna LOB (`submitted_params` e `params_json` são `VARCHAR2(4000 CHAR)`, validados em caracteres e bytes UTF-8). Na Fase 3, as saídas de `SSS_OUTPUT_DIR` ficam em disco compartilhado (`output_base_dir`) com streaming pela web (`src/sss/platform/output_area.py`). Na Fase 4, os logs ficam em `<log_base_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log` (`0600`) com leitura/mascaramento em streaming direto do disco (`src/sss/platform/log_area.py`).
 - **Status do ticket:** `PENDING`, `RUNNING`, `SUCCESS`, `FAILED`, `CANCELLED`.
-- **Colunas de registro (`CR-006`):** 15 das 17 tabelas têm `created_at`, `created_by`, `updated_at`, `updated_by`; `tbsss_audit` só tem `created_at` e `tbsss_control` nenhuma. `updated_*` só muda em alteração de negócio (heartbeat, PID e contadores não gravam). Ator obrigatório.
+- **Colunas de registro (`CR-006`):** 16 das 18 tabelas têm `created_at`, `created_by`, `updated_at`, `updated_by`; `tbsss_audit` só tem `created_at` e `tbsss_control` nenhuma. `updated_*` só muda em alteração de negócio. Ator obrigatório.
 - **Auditoria:** a ação auditável passa `audit=` ao repositório, gravada na mesma transação.
-- **Versão do esquema:** `SCHEMA_VERSION = 1` (Fases 2 a 5 em corte limpo com 17 tabelas e os 6 scripts oficiais `01_deploy`/`02_rollback`/`99_validate` em `docs/sql/`). Mudanças futuras após produção com usuários incrementam `sql_ident.SCHEMA_VERSION` e trazem migração `m0002_*` em `src/sss/cli/migrations/`.
+- **Versão do esquema:** `SCHEMA_VERSION = 1` no corte limpo autorizado de 18 tabelas; os seis scripts oficiais estão em `docs/sql/`. Mudanças posteriores exigem incremento e migração `m0002_*` (AGENTS §4.16).
 - **SQL gerado em ASCII (decisão 16 A):** `ddl_builder.ascii_sql` converte acentos em `UNISTR`; `docs/sql/*.sql` só tem bytes ≤ 127.
 
 ### 2.4 Camada Web e Repositórios (`AGENTS.md` §5)
@@ -133,16 +133,16 @@ ui           ui_helpers, ui_menu
 services     admin_crud, admin_*_service (incl. admin_upload_dirs_service), agents, audit,
              auth, output_browse, permissions, schedules, script_files, ticket, upload_explorer (*_service)
 web          framework/, app/, controllers/, templates/, static/
-scheduler    scheduler_loop, executor, env_builder, schedule_expansion
+scheduler    scheduler_loop, executor, env_builder, upload_dirs_sync, schedule_expansion
 cli          run_web, run_scheduler, init_db, generate_sql, check_env, health,
              probe_driver, migrations/  -> invocados por scripts/<nome>.py
 ```
 
 ### 3.2 Banco e Seed
 
-- **17 tabelas (`sql_ident.TABLES`, com o prefixo lógico):** `tbsss_environments`, `tbsss_profiles`, `tbsss_features`, `tbsss_profile_feature`, `tbsss_profile_env`, `tbsss_scripts`, `tbsss_profile_script`, `tbsss_script_env`, `tbsss_users`, `tbsss_parameters`, `tbsss_script_param`, `tbsss_schedules`, `tbsss_tickets`, `tbsss_agents`, `tbsss_audit`, `tbsss_control`, `tbsss_upload_dirs`.
-- **14 funcionalidades RBAC:** `EXEC_SCRIPT`, `VIEW_LOGS`, `CANCEL_TICKET`, `DOWNLOAD_OUTPUT`, `UPLOAD_ACCESS`, `MANAGE_USERS`, `MANAGE_PROFILES`, `MANAGE_ENVIRONMENTS`, `MANAGE_SCRIPTS`, `MANAGE_SCRIPT_FILES`, `MANAGE_PARAMETERS`, `MANAGE_SCHEDULES`, `MANAGE_UPLOAD_DIRS`, `VIEW_AUDIT`.
-- **Perfis do seed (`ddl_builder.DEFAULT_PROFILES`):** `ADMINISTRADOR` (`is_admin = 'Y'`, todas as 14 funcionalidades), `OPERADOR` (execução, logs, cancelamento e saídas; `UPLOAD_ACCESS` atribuível pela matriz) e `CONSULTA` (só `VIEW_LOGS`), nos 5 ambientes. Usuários: `admin`, `op.prod` e `consulta`. O perfil `OPERATOR_HML` e o usuário `op.hml` foram aposentados.
+- **18 tabelas (`sql_ident.TABLES`):** as 17 tabelas anteriores e `tbsss_param_records`; a lista completa está no README §10.
+- **16 funcionalidades RBAC:** as 14 anteriores mais `VIEW_PARAM_RECORDS` e `MANAGE_PARAM_RECORDS`; catálogo completo no README §4.3.D.
+- **Perfis do seed (`ddl_builder.DEFAULT_PROFILES`):** `ADMINISTRADOR` tem as 16 funcionalidades; `OPERADOR` e `CONSULTA` mantêm as permissões descritas no README §4.3.D.1.
 - **Driver (`[oracle] driver_mode`):** padrão `auto` (Thin → Thick → cx_Oracle por sondagem); recomendado `thick`.
 
 ### 3.3 Instalação

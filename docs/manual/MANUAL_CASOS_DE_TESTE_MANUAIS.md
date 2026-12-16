@@ -1,13 +1,15 @@
 # Manual de Casos de Teste Manuais — Roteiro Passo a Passo de Homologação em DEV
 
 **Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev+2612151140` (Fases 1 a 5 + Arquivos de Scripts)
-**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (17 tabelas · zero LOBs · 14 funcionalidades RBAC)
+**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (18 tabelas · zero LOBs · 16 funcionalidades RBAC). As evidências históricas abaixo não cobrem Parâmetros CSV.
 **URL Base no Navegador (Google Chrome via túnel):** `http://127.0.0.1:18000/script_scheduling_service/`
 **Referência Oficial de Evidências:** `docs/homologation/SSS_Homologation_Evidence_2026-12-15_r2.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-15_r2.md` (**37 casos · 458/458 verificações OK · 125 figuras**)
 
 ---
 
 ## Orientações Gerais antes de Iniciar a Homologação Manual
+
+**Parâmetros CSV:** em um ambiente de teste autorizado, verifique consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|` e caracteres de controle, propagação após o intervalo configurado e remoção de registros inativos do arquivo. Confirme que uma falha de backup preserva o arquivo anterior e gera ERROR. Registre novas evidências para essa rodada; não reutilize as evidências históricas como aprovação do módulo.
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
 1. Confirme com a equipe que a **Perna 1** está ativa no bastion **Clone 7 (`10.238.10.109`)**, encaminhando a porta `18000` para `127.0.0.1:18000` no servidor destino `10.129.164.55`.
@@ -1548,7 +1550,7 @@ Validar os 4 nomes de interpretador do cadastro (`python3`, `python`, `bash`, `s
 `CT-33 — Fase 2: Módulo Upload estilo File Explorer em disco (zero BLOB), RBAC em duas camadas e consumo via SSS_UPLOAD_*`
 
 ### 2. Objetivo
-Validar o ciclo completo do módulo **Upload** (`/upload/index`), 100% em disco e sem vínculo por script: controle em duas camadas (RBAC `UPLOAD_ACCESS` → `403` fora dela + flags `ALLOW_UPLOAD`/`ALLOW_DOWNLOAD`/`ALLOW_DELETE`), navegação por subpastas com **Breadcrumb** e **"Subir um nível"**, criação de pasta (**Nova Pasta**, modo explícito `0750`), upload atômico (`.sss_upload_tmp.<uuid>` → `os.replace()`, modo explícito `0640`), proteção contra sobrescrita e contra path traversal, download individual e `.zip` em streaming, exclusão com modal de confirmação, injeção de `SSS_UPLOAD_DIRS` / `SSS_UPLOAD_<CODE>_DIR` no `sss_context.env` (com omissão não bloqueante e aviso caso algum diretório ativo esteja ausente no disco) e auditoria completa.
+Validar o ciclo completo do módulo **Upload** (`/upload/index`), 100% em disco e sem vínculo por script: controle em duas camadas (RBAC `UPLOAD_ACCESS` → `403` fora dela + flags `ALLOW_UPLOAD`/`ALLOW_DOWNLOAD`/`ALLOW_DELETE`), navegação por subpastas com **Breadcrumb** e **"Subir um nível"**, criação de pasta (**Nova Pasta**, modo explícito `0750`), upload atômico (`.sss_upload_tmp.<uuid>` → `os.replace()`, modo explícito `0640`), proteção contra sobrescrita e contra path traversal, download individual e `.zip` em streaming, exclusão com modal de confirmação, sincronização atômica de `var/<agente>/upload_dirs.env` (backup `.bkp/` apenas em alteração real) referenciada via `SSS_UPLOAD_DIRS_FILE` no `sss_context.env` (com omissão não bloqueante e aviso caso algum diretório ativo esteja ausente no disco) e auditoria completa.
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/upload/index`
@@ -1572,7 +1574,7 @@ Validar o ciclo completo do módulo **Upload** (`/upload/index`), 100% em disco 
    * Confirme a exclusão e verifique no disco que apenas o link foi removido e o arquivo original permaneceu intacto.
 4. **Executar script lendo `SSS_UPLOAD_DIRS` e `SSS_UPLOAD_CARGA_FISCAL_DIR` (`admin`):**
    * Dispare `diag_upload_dirs` em `GFPREPROD` e aguarde **`Deu certo`**.
-   * Confira no log que o script carregou `SSS_CONTEXT_FILE`, listou `SSS_UPLOAD_DIRS` contendo `CARGA_FISCAL` e imprimiu o caminho absoluto em `SSS_UPLOAD_CARGA_FISCAL_DIR` junto com `lote_2026`.
+   * Confira no log que o script carregou `SSS_CONTEXT_FILE` + `SSS_UPLOAD_DIRS_FILE` (`var/agente0001/upload_dirs.env`), listou `SSS_UPLOAD_DIRS` contendo `CARGA_FISCAL` e imprimiu o caminho absoluto em `SSS_UPLOAD_CARGA_FISCAL_DIR` junto com `lote_2026`.
 5. **Testar download individual, `.zip` de pasta, path traversal e exclusão (`homolog.restrito`):**
    * Volte em **OPERAÇÃO** → **Upload** (`CARGA_FISCAL` → `lote_2026`).
    * Clique em **`Baixar`** no CSV (confirme conteúdo íntegro) e clique em **`Subir um nível`** → clique em **`Baixar .zip`** na pasta `lote_2026` (confirme `.zip` válido).
@@ -1730,7 +1732,7 @@ Use este roteiro em **DEV** (`http://127.0.0.1:18000/`) para validar em tela e n
 3. **Conferir o log do ticket e o isolamento do `os.environ` vs `sss_context.env`:**
    * Aguarde o ticket concluir em **`Deu certo`** e abra o **Log de execução**:
      * Em **`--- Variaveis do ambiente (os.environ) ---`**: confira que constam **`SSS_CONTEXT_FILE`** (apontando para `.../works/ticket_<id>/sss_context.env`), **`SSS_ENVIRONMENT_CONNECTION`**, **`PADRAO_VALOR_RUN_CONEXAO_BD`**, **`SSS_PARAM_DOCUMENTO_CLIENTE_HML`** (mascarado como `****` no log), variáveis base do SO (`PATH` com `/usr/local/bin`, `$ORACLE_HOME/bin`, `extra_path` e Python do agente; `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`) e `env_passthrough` (inclusive `PYTHONPATH` se configurado), **sem** `SSS_TICKET_ID`, `SSS_WORK_DIR`, `SSS_UPLOAD_DIRS` ou qualquer variável legada no `os.environ`.
-     * Em **`--- Contexto SSS (SSS_CONTEXT_FILE) ---`**: confira todas as chaves não sensíveis carregadas por `load_sss_context()` (`SSS_TICKET_ID`, `SSS_REQUESTED_BY=admin`, `SSS_ENVIRONMENT=GFPREPROD`, `SSS_AGENT_ID=agente0001`, `SSS_SCRIPT_NAME=diag_context_none`, `SSS_OUTPUT_DIR`, `SSS_WORK_DIR`, `SSS_UPLOAD_DIRS`, `SSS_UPLOAD_<CODE>_DIR`), **sem** `SSS_ENVIRONMENT_CONNECTION`, `PADRAO_VALOR_RUN_CONEXAO_BD` nem `SSS_PARAM_DOCUMENTO_CLIENTE_HML`.
+     * Em **`--- Contexto SSS (SSS_CONTEXT_FILE) ---`**: confira todas as chaves não sensíveis carregadas por `load_sss_context()` (`SSS_TICKET_ID`, `SSS_REQUESTED_BY=admin`, `SSS_ENVIRONMENT=GFPREPROD`, `SSS_AGENT_ID=agente0001`, `SSS_SCRIPT_NAME=diag_context_none`, `SSS_OUTPUT_DIR`, `SSS_WORK_DIR`, `SSS_UPLOAD_DIRS_FILE` apontando para `var/agente0001/upload_dirs.env`, `SSS_UPLOAD_DIRS`, `SSS_UPLOAD_<CODE>_DIR`), **sem** `SSS_ENVIRONMENT_CONNECTION`, `PADRAO_VALOR_RUN_CONEXAO_BD` nem `SSS_PARAM_DOCUMENTO_CLIENTE_HML`.
 4. **Conferir permissão `0600` e preservação de `SSS_WORK_DIR` pós-término:**
    * Após a conclusão do ticket, confira no servidor do agente:
      `stat -c '%a %U' <RAIZ>/var/agente0001/works/ticket_<id>/sss_context.env` → deve retornar `600` com o dono do agente, permanecendo preservada até `work_dir_retention_days` (365 dias).

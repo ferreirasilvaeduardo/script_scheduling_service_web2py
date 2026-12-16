@@ -57,8 +57,9 @@ class TestDbSchema(unittest.TestCase):
             "audit",
             "control",
             "upload_dirs",
+            "param_records",
         ]
-        self.assertEqual(len(TABLES), 17, "Devem existir exatamente 17 tabelas (Fase 5)")
+        self.assertEqual(len(TABLES), 18, "Devem existir exatamente 18 tabelas")
         self.assertEqual(list(TABLES.keys()), entities_expected)
 
     def test_reproducao_exata_readme_9_2(self):
@@ -82,6 +83,7 @@ class TestDbSchema(unittest.TestCase):
             ("audit", "aud", "sq_tbsss_audit", "tr_tbsss_aud_bi", "pk_tbsss_audit"),
             ("control", "ctl", "sq_tbsss_control", "tr_tbsss_ctl_bi", "pk_tbsss_control"),
             ("upload_dirs", "upl", "sq_tbsss_upload_dirs", "tr_tbsss_upl_bi", "pk_tbsss_upload_dirs"),
+            ("param_records", "prc", "sq_tbsss_param_records", "tr_tbsss_prc_bi", "pk_tbsss_param_records"),
         ]
 
         schema = names("tbsss_")
@@ -251,7 +253,7 @@ class TestDbSchema(unittest.TestCase):
             self.assertIn("ck_tbsss_{}_upd".format(abbr), schema[entity]["cks"])
         self.assertEqual(sql_ident.TABLES_WITHOUT_RECORD, ("audit", "control"))
         self.assertEqual(
-            sum(1 for e in TABLES if "upd" in TABLES[e]["cks"]), 15)
+            sum(1 for e in TABLES if "upd" in TABLES[e]["cks"]), 16)
 
     def test_registro_cr007(self):
         """CR-007: versao do esquema, controle de linha unica, indice unico da ocorrencia, colunas e tamanhos."""
@@ -278,6 +280,11 @@ class TestDbSchema(unittest.TestCase):
         for ent, col in (("scripts", "sha256_homologado"), ("tickets", "arquivo_sha256")):
             self.assertNotIn(col, TABLES[ent]["colunas"])
             self.assertNotIn("sha", TABLES[ent]["cks"])
+
+    def test_param_records_index_avoids_large_text_columns(self):
+        indexes = TABLES["param_records"]["indices"]
+        self.assertEqual(indexes["active"]["colunas"], ("active", "sort_order", "id"))
+        self.assertFalse(any("group_code" in index["colunas"] for index in indexes.values()))
 
     def test_readme_10_colunas_iguais_ao_registro(self):
         """README §10 lista exatamente as colunas do registro, na mesma ordem (fonte unica)."""
