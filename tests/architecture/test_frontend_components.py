@@ -184,6 +184,20 @@ class EvidenceScriptContractTest(unittest.TestCase):
         self.assertTrue(used, "nenhum seletor data-* no roteiro")
         self.assertEqual(sorted(a for a in used if a not in markup), [])
 
+    def test_catalog_runner_expands_groups_before_clicking_cards(self):
+        """Os links de execucao ficam dentro de grupos recolhidos no catalogo."""
+        script = _read(EVIDENCE_SCRIPT)
+        start = script.index("async function clickRunOnCard")
+        end = script.index("// Disparo pelos cartoes", start)
+        click_helper = script[start:end]
+        self.assertIn('data-action="expandAll"', click_helper)
+        self.assertIn("a.offsetParent !== null", click_helper)
+
+        catalog_start = script.index("CTS['CT-04']")
+        catalog_end = script.index("CTS['MASSA']", catalog_start)
+        catalog_case = script[catalog_start:catalog_end]
+        self.assertIn('data-action="expandAll"', catalog_case)
+
 
 if __name__ == "__main__":
     unittest.main()

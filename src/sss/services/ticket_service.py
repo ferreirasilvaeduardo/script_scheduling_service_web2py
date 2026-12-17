@@ -1211,16 +1211,28 @@ class TicketService(object):
 
     @staticmethod
     def _trim_secret_boundary(raw, masker):
+        secrets = [value.encode("utf-8") for value in masker.snapshot_secrets()]
         nl = raw.rfind(b"\n")
         if nl >= 0:
-            return raw[:nl + 1]
-        hold = max(masker.max_len, masking.MAX_HELD_TOKEN, 0)
-        cut = len(raw) - hold
-        if cut <= 0:
-            return raw
-        while cut > 0 and 0x80 <= raw[cut] <= 0xBF:
+            cut = nl + 1
+            multiline_lengths = [len(value) for value in secrets if b"\n" in value]
+            if multiline_lengths:
+                cut = min(cut, max(0, len(raw) - max(multiline_lengths) + 1))
+        else:
+            hold = max([masking.MAX_HELD_TOKEN] + [len(value) for value in secrets])
+            cut = max(0, len(raw) - hold)
+        cut = masking.safe_byte_boundary(raw, cut)
+        while 0 < cut < len(raw) and 0x80 <= raw[cut] <= 0xBF:
             cut -= 1
-        return raw[:cut] if cut > 0 else raw
+        previous = -1
+        while cut != previous:
+            previous = cut
+            for value in secrets:
+                start = raw.rfind(value, max(0, cut - len(value) + 1),
+                                  min(len(raw), cut + len(value) - 1))
+                if start >= 0 and start < cut < start + len(value):
+                    cut = start
+        return raw[:cut]
 
     def read_log(self, ctx, ticket_id, offset):
         """Bloco do log em disco a partir de offset (bytes, base 0), no maximo LOG_MAX_CHARS bytes.
@@ -1243,18 +1255,29 @@ class TicketService(object):
         masker = masking.ticket_masker(self._masker, snap)
         try:
             raw, next_value, has_more = log_area.read_slice(self._log_base_dir, log_path, off, LOG_MAX_CHARS)
+            prefix = b""
+            if off and raw:
+                secret_bytes = [len(value.encode("utf-8")) for value in masker.snapshot_secrets()]
+                window = max([masking.MAX_HELD_TOKEN] + secret_bytes) + 4
+                start = max(0, off - window)
+                prefix, _end, _more = log_area.read_slice(
+                    self._log_base_dir, log_path, start, off - start + min(4, len(raw))
+                )
+                prefix = prefix[:off - start]
         except log_area.LogNotFound:
             return {"text": "", "next_offset": off, "terminal": bool(terminal),
                     "status": status, "has_more": False, "unavailable": False}
         except log_area.LogAreaError:
             raise RepoError("falha na leitura do log")
-        if has_more and raw:
+        if raw and (has_more or not terminal):
             trimmed = self._trim_secret_boundary(raw, masker)
             if len(trimmed) < len(raw):
                 raw = trimmed
                 next_value = off + len(raw)
-                has_more = True
-        text = masker.mask(raw.decode("utf-8", "replace"))
+            has_more = bool(raw)
+        text = masker.mask((prefix + raw).decode("utf-8", "replace"))
+        if prefix:
+            text = text[len(masker.mask(prefix.decode("utf-8", "replace"))):]
         if not terminal and not has_more:
             status = self._tickets.get(ticket["id"])["status"]
             terminal = status in TERMINAL_STATUSES
@@ -1342,7 +1365,9 @@ class TicketService(object):
                     safe = stream.feed(decoder.decode(raw))
                     if safe:
                         yield safe
-                tail = stream.feed(decoder.decode(b"", final=True)) + stream.finalize()
+                tail = stream.feed(decoder.decode(b"", final=True))
+                if ticket["status"] in TERMINAL_STATUSES:
+                    tail += stream.finalize()
                 if tail:
                     yield tail
             except OSError:

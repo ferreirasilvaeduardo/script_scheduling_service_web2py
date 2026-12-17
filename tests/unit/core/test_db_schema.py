@@ -37,6 +37,17 @@ from sss.core.sql_ident import (
 class TestDbSchema(unittest.TestCase):
     """Bateria de testes de schema do modelo Oracle 11gR2."""
 
+    def test_environment_credentials_schema(self):
+        environment = TABLES["environments"]
+        columns = environment["colunas"]
+        self.assertEqual(columns["environment_user"]["tipo"], "VARCHAR2(128 CHAR)")
+        self.assertEqual(columns["environment_password_enc"]["tipo"], "VARCHAR2(4000 CHAR)")
+        self.assertFalse(environment["indices"], "credenciais nao introduzem indice")
+        self.assertIn("environment_user IS NULL", environment["cks"]["cred"]["expr"])
+        self.assertIn("environment_password_enc IS NOT NULL", environment["cks"]["cred"]["expr"])
+        self.assertIn("environment_password_enc LIKE 'enc1:%'", environment["cks"]["cred"]["expr"])
+        self.assertIn("INSTR(connection, '@') = 0", environment["cks"]["connection"]["expr"])
+
     def test_dezessete_tabelas_exatas(self):
         """Verifica presenca e contagem exata das 17 tabelas do README §10 (Fase 5)."""
         entities_expected = [

@@ -183,6 +183,7 @@ class Agent(object):
         self._step4_directories()
         self._step5_instance()
         self._step6_database()
+        self._step6_environment_credentials()
         self._step7_registration()
         self._step8_environments()
         self._step_sync_upload_dirs()
@@ -358,6 +359,33 @@ class Agent(object):
             raise
         except Exception as exc:  # noqa: BLE001 - driver, versao do esquema ou leitura: CRITICAL
             self._fail(EXIT_DATABASE, "banco: %s", exc)
+
+    def _step6_environment_credentials(self):
+        """Valida DSNs atendidos contra credencial do banco ou fallback legado, sem decifrar."""
+        try:
+            credentials = self.repo.environment_credentials(self._conn(), self.cfg.agent.environments)
+        except Exception as exc:  # noqa: BLE001 - consulta de startup; detalhe seguro do erro
+            self._fail(EXIT_ENVIRONMENTS, "leitura das credenciais dos ambientes: %s", exc)
+        legacy = getattr(self.secrets, "environments", {}) or {}
+        missing = []
+        for name in self.cfg.agent.environments:
+            environment = credentials.get(name)
+            if environment is None:
+                continue
+            user = environment.get("environment_user")
+            encrypted = environment.get("environment_password_enc")
+            if bool(user) != bool(encrypted):
+                self._fail(EXIT_ENVIRONMENTS, "credencial incompleta no cadastro do ambiente %s", name)
+            if encrypted:
+                if not encrypted.startswith("enc1:") or len(encrypted) > 4000:
+                    self._fail(EXIT_ENVIRONMENTS, "token de credencial invalido no ambiente %s", name)
+                if not getattr(self.secrets, "crypto_master_key", None):
+                    self._fail(EXIT_SECRETS, "[crypto] master_key obrigatoria para credenciais do ambiente")
+            elif environment.get("connection") and name not in legacy:
+                missing.append(name)
+        if missing:
+            self._fail(EXIT_SECRETS, "ambientes com DSN sem credencial no banco ou secrets.cfg: %s",
+                       ", ".join(sorted(missing)))
 
     def _step7_registration(self):
         agent = self.cfg.agent

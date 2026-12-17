@@ -61,6 +61,8 @@ CREATE TABLE openrisow.tbsdev_environments (
     name VARCHAR2(30 CHAR) NOT NULL,
     description VARCHAR2(100 CHAR),
     connection VARCHAR2(250 CHAR),
+    environment_user VARCHAR2(128 CHAR),
+    environment_password_enc VARCHAR2(4000 CHAR),
     active CHAR(1) DEFAULT 'Y' NOT NULL,
     is_production CHAR(1) DEFAULT 'N' NOT NULL,
     created_at DATE DEFAULT SYSDATE NOT NULL,
@@ -348,6 +350,8 @@ ALTER TABLE openrisow.tbsdev_environments ADD CONSTRAINT ck_tbsdev_env_prod CHEC
 ALTER TABLE openrisow.tbsdev_environments ADD CONSTRAINT ck_tbsdev_env_name CHECK (REGEXP_LIKE(name, '^[A-Z0-9_]{1,30}$'));
 
 ALTER TABLE openrisow.tbsdev_environments ADD CONSTRAINT ck_tbsdev_env_connection CHECK (connection IS NULL OR INSTR(connection, '@') = 0);
+
+ALTER TABLE openrisow.tbsdev_environments ADD CONSTRAINT ck_tbsdev_env_cred CHECK ((environment_user IS NULL AND environment_password_enc IS NULL) OR (environment_user IS NOT NULL AND environment_password_enc IS NOT NULL AND environment_password_enc LIKE 'enc1:%'));
 
 ALTER TABLE openrisow.tbsdev_environments ADD CONSTRAINT ck_tbsdev_env_upd CHECK ((updated_at IS NULL AND updated_by IS NULL) OR (updated_at IS NOT NULL AND updated_by IS NOT NULL));
 
@@ -1006,6 +1010,8 @@ COMMENT ON COLUMN openrisow.tbsdev_environments.id IS 'Identificador unico seque
 COMMENT ON COLUMN openrisow.tbsdev_environments.name IS 'Nome mnemonico unico do ambiente em maiusculas (chave natural imutavel)';
 COMMENT ON COLUMN openrisow.tbsdev_environments.description IS 'Descricao detalhada do ambiente, servidor host e finalidade';
 COMMENT ON COLUMN openrisow.tbsdev_environments.connection IS 'String de conexao ou alias DSN/TNS sugerido para o banco de dados do ambiente';
+COMMENT ON COLUMN openrisow.tbsdev_environments.environment_user IS 'Usuario do banco de dados do ambiente; credencial opcional';
+COMMENT ON COLUMN openrisow.tbsdev_environments.environment_password_enc IS 'Senha do ambiente cifrada no formato enc1; nunca armazenada em claro';
 COMMENT ON COLUMN openrisow.tbsdev_environments.active IS 'Indicador de vigencia do ambiente (Y=Ativo, N=Inativo)';
 COMMENT ON COLUMN openrisow.tbsdev_environments.is_production IS 'Ambiente de producao: o disparo mostra alerta e confirmacao em vermelho (Y/N)';
 COMMENT ON COLUMN openrisow.tbsdev_environments.created_at IS 'Data e hora da criacao do registro no banco de dados (imutavel)';

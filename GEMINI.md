@@ -1,6 +1,6 @@
 # Script Scheduling Service (SSS) — Atalho de Regras para Agentes (GEMINI.md)
 
-Este arquivo é carregado automaticamente pelo Antigravity no início de toda conversa neste workspace. O `AGENTS.md` (~117 KiB) sofre truncamento na injeção automática após ~24 KB, por volta da §3.2; por isso, a §2 abaixo resume as §3.3 a §9 do `AGENTS.md`. Quando a tarefa tocar execução de processos (§3.2), leia o `AGENTS.md` diretamente.
+Este arquivo é carregado automaticamente pelo Antigravity no início de toda conversa neste workspace. O `AGENTS.md` (~123 KiB) sofre truncamento na injeção automática após ~24 KB, por volta da §3.2; por isso, a §2 abaixo resume as §3.3 a §9 do `AGENTS.md`. Quando a tarefa tocar execução de processos (§3.2), leia o `AGENTS.md` diretamente.
 
 ---
 
@@ -20,7 +20,8 @@ Ordem de leitura: `AGENTS.md`, depois `README.md`.
 O mesmo bloco está no `CLAUDE.md` e no `GEMINI.md`; a fonte de cada regra é a seção citada.
 
 - **Compatibilidade:** Python 3.6 estrito. Não use sintaxes modernas proibidas (dataclasses, walrus operator, pos-only args, f-string com `=` do 3.8). F-strings simples são permitidas, porque existem no 3.6 (AGENTS §2.1; CR-034, D8).
-- **Banco de Dados Oracle:** SQL 11gR2 estrito, com binds obrigatórios e nomes físicos só por `sql_ident` (AGENTS §3.1 e §4). Prefixo fixo: `tbsdev_` no DEV e `tbsprd_` no PROD. O corte limpo autorizado em 16/12/2026 mantém `SCHEMA_VERSION = 1` com 18 tabelas, incluindo `tbsss_upload_dirs` e `tbsss_param_records`, e zero LOBs; consulte README §11.1 antes de operar um banco existente.
+- **Banco de Dados Oracle:** SQL 11gR2 estrito, com binds obrigatórios e nomes físicos só por `sql_ident` (AGENTS §3.1 e §4). Prefixo de tabela fixo por ambiente: `tbsdev_` no DEV e `tbsprd_` no PROD. O corte limpo autorizado em 16/12/2026 mantém `SCHEMA_VERSION = 1` com 18 tabelas, incluindo `tbsss_upload_dirs` e `tbsss_param_records`, e zero LOBs; a exceção autorizada em 17/12/2026 acrescenta, ainda na versão 1, as colunas opcionais `environment_user` e `environment_password_enc` e a CK `ck_tbsss_env_cred` em `tbsss_environments` (esquema v1 anterior sem elas é incompatível e só é recriado com autorização operacional; AGENTS §4.16). Consulte README §11.1 antes de operar um banco existente.
+- **Segredos (AGENTS §3.3 e §8; README §4.1):** nenhum segredo em código, `config.ini`, testes ou fixtures. A única exceção no banco é a senha de ambiente, guardada só como token autenticado `enc1:` em `tbsss_environments.environment_password_enc`; a chave fica só em `[crypto] master_key` do `secrets.cfg` (mínimo de 32 bytes UTF-8). Só o agente decifra, em memória, e registra a senha no `masking` antes de qualquer log; senha e token nunca vão para UI, auditoria, log ou `sss_context.env`.
 - **Governança de Instâncias (Fase 2):** todo identificador de agente deve iniciar com `agente` (`agente*`) e toda instância web com `web` (`web*`), validado no boot.
 - **Perfis e Acesso (RBAC):** Os 3 perfis padrão homologados são `ADMINISTRADOR`, `OPERADOR` e `CONSULTA`. O catálogo tem 16 funcionalidades, inclusive `VIEW_PARAM_RECORDS` e `MANAGE_PARAM_RECORDS`. Usuários padrão: `admin`, `op.prod` e `consulta`.
 - **Scripts:** as ferramentas de homologação ficam em `dev/others/homologation/tools/`; em `<RAIZ>/scripts_ambiente/` ficam os scripts dos ambientes (exemplos, `utilitarios/` do seed e `diagnostico/` usados pelos casos de homologação).
@@ -38,10 +39,11 @@ O mesmo bloco está no `CLAUDE.md` e no `GEMINI.md`; a fonte de cada regra é a 
 
 ### 2.1 Segredos e PII (`AGENTS.md` §3.3)
 
-- **Proibido em git, código, `config.ini`, banco, testes ou fixtures:** senhas, hashes reais, `cookie_key`, tokens ou chaves privadas. Modelos usam `CHANGE_ME`.
-- **Arquivos (`CR-032` + Fases 2 a 4 + Arquivos de Scripts):** um `instance/secrets.cfg` por servidor (modo `0600`, dono = usuário do processo) e um `instance/common.ini` com `[oracle]` e `[storage]` (`work_dir_retention_days = 365`, `shared_base_dir = var/shared`, `upload_max_size_mb = 15360`, `output_base_dir = var/outputs`, `output_retention_days = 730`, `log_base_dir = var/logs`, `log_retention_days = 730`, `script_base_dir = scripts_ambiente`, `script_upload_max_size_mb = 1024` — sobrescrevíveis por instância `web*`/`agente*`). Seções de segredos: `[oracle] password`, `[web] cookie_key` (só o web) e `[environment:<NOME>] password` (só o agente). A seção do outro papel é ignorada.
-- **Senhas de usuário:** só `src/sss/core/security.py`: PBKDF2-HMAC-SHA256, sal de 16 bytes, **200.000** iterações, comparação com `hmac.compare_digest`. Troca e redefinição de senha, desativação e troca de perfil incrementam `session_epoch`.
-- **Mascaramento (`src/sss/core/masking.py`):** todo segredo carregado é registrado (mínimo de 4 caracteres); logs da aplicação e mensagens de erro passam pelo filtro na gravação, e logs de execução de tickets passam pelo mascaramento em tempo real (`ticket_masker`) na leitura e download Web.
+- **Proibido em git, código, `config.ini`, testes ou fixtures:** senhas, hashes reais, `cookie_key`, `master_key`, tokens ou chaves privadas. Modelos usam `CHANGE_ME`. No banco, a única exceção é `tbsss_environments.environment_password_enc`, só com o token autenticado `enc1:`; senha em claro nunca é persistida.
+- **Arquivos (`CR-032` + Fases 2 a 4 + Arquivos de Scripts):** um `instance/secrets.cfg` por servidor (precisa ser regular e legível pelo processo; `0600` recomendado, sem exigir dono nem modo) e um `instance/common.ini` com `[oracle]` e `[storage]` (`work_dir_retention_days = 365`, `shared_base_dir = var/shared`, `upload_max_size_mb = 15360`, `output_base_dir = var/outputs`, `output_retention_days = 730`, `log_base_dir = var/logs`, `log_retention_days = 730`, `script_base_dir = scripts_ambiente`, `script_upload_max_size_mb = 1024` — sobrescrevíveis por instância `web*`/`agente*`). Seções de segredos: `[oracle] password`, `[web] cookie_key` (só o web), `[crypto] master_key` (compartilhada pelos dois papéis) e `[environment:<NOME>]` (só o agente, como fallback legado). A seção do outro papel não é validada nem entregue ao chamador, mas os segredos dela entram no `masking`.
+- **Senhas de usuário:** só `src/sss/core/security.py`: PBKDF2-HMAC-SHA256, sal de 16 bytes, **200.000** iterações, comparação com `hmac.compare_digest`. Logout, troca e redefinição de senha, desativação e troca de perfil incrementam `session_epoch`.
+- **Credenciais de ambiente:** o par completo de `tbsss_environments` (`environment_user` + `environment_password_enc`) vence; só com os dois nulos vale o `[environment:<NOME>]` legado. Par parcial, token sem `[crypto] master_key` (mínimo de 32 bytes UTF-8) ou ausência de ambas as fontes recusa a subida do agente. Cifra `enc1:` autenticada, sem dependência externa (`sss_config.encrypt_secret`/`decrypt_secret`); senha de 4 a 2.930 bytes UTF-8. O web cifra; só o agente decifra, em memória, e registra senha e conexão completa no `masking` antes de qualquer log. Senha e token nunca vão para UI, auditoria, log ou `sss_context.env`.
+- **Mascaramento (`src/sss/core/masking.py`):** todo segredo carregado ou decifrado é registrado (mínimo de 4 caracteres); logs da aplicação e mensagens de erro passam pelo filtro na gravação, e logs de execução de tickets passam pelo mascaramento em tempo real (`ticket_masker`) na leitura e download Web.
 - **Proibido em logs, HTML ou URL:** senhas, `cookie_key`, hashes de senha, token CSRF, cabeçalho `Cookie` e valores de parâmetros `sensitive = 'Y'`.
 
 ### 2.2 Web (`AGENTS.md` §3.4)
@@ -65,7 +67,7 @@ O mesmo bloco está no `CLAUDE.md` e no `GEMINI.md`; a fonte de cada regra é a 
 - **Status do ticket:** `PENDING`, `RUNNING`, `SUCCESS`, `FAILED`, `CANCELLED`.
 - **Colunas de registro (`CR-006`):** 16 das 18 tabelas têm `created_at`, `created_by`, `updated_at`, `updated_by`; `tbsss_audit` só tem `created_at` e `tbsss_control` nenhuma. `updated_*` só muda em alteração de negócio. Ator obrigatório.
 - **Auditoria:** a ação auditável passa `audit=` ao repositório, gravada na mesma transação.
-- **Versão do esquema:** `SCHEMA_VERSION = 1` no corte limpo autorizado de 18 tabelas; os seis scripts oficiais estão em `docs/sql/`. Mudanças posteriores exigem incremento e migração `m0002_*` (AGENTS §4.16).
+- **Versão do esquema:** `SCHEMA_VERSION = 1` no corte limpo autorizado de 18 tabelas; os seis scripts oficiais estão em `docs/sql/`. Exceção autorizada em 17/12/2026: `environment_user`, `environment_password_enc` e `ck_tbsss_env_cred` entram ainda na versão 1, sem `m0002`; esquema v1 anterior sem elas é incompatível (o `init_db` detecta e não corrige; recriação só com autorização operacional). Mudanças posteriores exigem incremento e migração `m0002_*` (AGENTS §4.16).
 - **SQL gerado em ASCII (decisão 16 A):** `ddl_builder.ascii_sql` converte acentos em `UNISTR`; `docs/sql/*.sql` só tem bytes ≤ 127.
 
 ### 2.4 Camada Web e Repositórios (`AGENTS.md` §5)
@@ -130,17 +132,20 @@ core         cron_parser, masking, params_compiler, rbac, recurrence, security, 
 config       app_context, log_paths, sss_config, sss_logging
 persistence  db_conn, ddl_builder, repo_errors, repo_factory, contracts/, oracle/, fake/
 ui           ui_helpers, ui_menu
-services     admin_crud, admin_*_service (incl. admin_upload_dirs_service), agents, audit,
+services     admin_crud, admin_*_service (incl. admin_upload_dirs_service e
+             admin_param_records_service), agents, audit,
              auth, output_browse, permissions, schedules, script_files, ticket, upload_explorer (*_service)
 web          framework/, app/, controllers/, templates/, static/
-scheduler    scheduler_loop, executor, env_builder, upload_dirs_sync, schedule_expansion
-cli          run_web, run_scheduler, init_db, generate_sql, check_env, health,
-             probe_driver, migrations/  -> invocados por scripts/<nome>.py
+scheduler    scheduler_loop, executor, env_builder, upload_dirs_sync, params_csv_sync,
+             schedule_expansion
+cli          run_web, run_scheduler, init_db, generate_sql, generate_environment_seed,
+             check_env, health, probe_driver, migrations/  -> invocados por scripts/<nome>.py
 ```
 
 ### 3.2 Banco e Seed
 
 - **18 tabelas (`sql_ident.TABLES`):** as 17 tabelas anteriores e `tbsss_param_records`; a lista completa está no README §10.
+- **Credenciais em `tbsss_environments`:** `connection` só com o DSN (`ck_tbsss_env_connection` recusa `@`); `environment_user VARCHAR2(128 CHAR)` e `environment_password_enc VARCHAR2(4000 CHAR)` opcionais, preenchidos ou nulos juntos (`ck_tbsss_env_cred`); README §4.1 e §10.
 - **16 funcionalidades RBAC:** as 14 anteriores mais `VIEW_PARAM_RECORDS` e `MANAGE_PARAM_RECORDS`; catálogo completo no README §4.3.D.
 - **Perfis do seed (`ddl_builder.DEFAULT_PROFILES`):** `ADMINISTRADOR` tem as 16 funcionalidades; `OPERADOR` e `CONSULTA` mantêm as permissões descritas no README §4.3.D.1.
 - **Driver (`[oracle] driver_mode`):** padrão `auto` (Thin → Thick → cx_Oracle por sondagem); recomendado `thick`.
@@ -148,7 +153,7 @@ cli          run_web, run_scheduler, init_db, generate_sql, check_env, health,
 ### 3.3 Instalação
 
 - **Raiz:** `/portaloptrib/TESHUVA/SSS/<TIPO>/script_scheduling_service` (DEV e PROD). Configuração em `instance/<nome>/config.ini` (modelos em `instance/exemplos/`); dados em `var/<nome>/`.
-- **Processos padrão (1 web + 1 agente multi-ambiente):** `web0001`; `agente0001` (`GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7`, `max_parallel_jobs = 8`), divisível em múltiplos agentes apenas quando houver isolamento em servidores físicos distintos.
+- **Processos padrão (1 web + 1 agente multi-ambiente):** `web0001`; `agente0001` (`GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7`, `max_parallel_jobs = 8`), divisível em múltiplos agentes apenas quando houver isolamento em servidores físicos distintos. O agente aceita `[connection_map]` opcional no próprio `config.ini`, que troca só o `host:porta` inicial do DSN de ambiente na conexão em memória (README §12.1 e §8.6.2).
 - **Scripts:** as ferramentas de homologação ficam em `dev/others/homologation/tools/`; em `<RAIZ>/scripts_ambiente/` ficam os scripts dos ambientes (exemplos, `utilitarios/` do seed e `diagnostico/` usados pelos casos de homologação).
 
 ### 3.4 Documentação (`docs/`)
@@ -156,4 +161,4 @@ cli          run_web, run_scheduler, init_db, generate_sql, check_env, health,
 - **Manuais:** `DEPLOYMENT.md` (normativo, testado por `test_deployment_doc.py`), `DEPLOYMENT-SERVER.md`, `DEV_ENVIRONMENT.md`, `HOMOLOGATION_RUNBOOK.md`, `UTILITY_SCRIPTS.md`, `ADMIN_CRUD_PATTERN.md`.
 - **`docs/explain/`:** 6 planos EXPLAIN: `AUDIT_AGENTS.md`, `CATALOG.md`, `RBAC_USERS.md`, `SCHEDULER.md`, `SCHEDULES.md`, `TICKETS.md` (planos históricos de 19–20/10/2026, tirados com o prefixo físico `tbsss_` e o driver Thin; leia `TBSSS_*` como `{prefixo}`).
 - **`docs/architecture/`:** os CRs e `DEPLOYMENT-history.md`.
-- **`docs/sql/`:** `01_deploy_sss_<owner>_<prefixo>.sql`, `02_rollback_sss_<owner>_<prefixo>.sql` e `99_validate_deploy_<owner>_<prefixo>.sql` (gerados pelo `generate_sql`, 100% ASCII).
+- **`docs/sql/`:** `01_deploy_sss_<owner>_<prefixo>.sql`, `02_rollback_sss_<owner>_<prefixo>.sql` e `99_validate_deploy_<owner>_<prefixo>.sql` (gerados pelo `generate_sql`, 100% ASCII). O `make sql-env-seed` gera à parte `03_seed_environment_credentials_<owner>_<prefixo>.sql` (só usernames e tokens `enc1:`, lidos do `secrets.cfg` local; exige `[crypto] master_key`; README §11.1).

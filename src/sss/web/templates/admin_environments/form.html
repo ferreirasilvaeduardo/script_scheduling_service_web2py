@@ -10,7 +10,13 @@ _fields = [
      'help': u'Letras maiúsculas, dígitos e _ (ex.: PRODUCAO). Não pode ser alterado depois de criado.'},
     {'name': 'description', 'label': u'Descrição', 'value': env.get('description'), 'error': errors.get('description'), 'maxlength': 100},
     {'name': 'connection', 'label': 'DSN', 'value': env.get('connection'), 'error': errors.get('connection'), 'maxlength': 250,
-     'help': u'host[:porta]/serviço (ex.: db01.local:1521/svc ou db01.local/svc, que usa a porta 1521) ou alias TNS. Sem usuário nem senha: credenciais ficam no secrets.cfg.'},
+      'help': u'host[:porta]/serviço (ex.: db01.local:1521/svc ou db01.local/svc, que usa a porta 1521) ou alias TNS. A senha fica cifrada no cadastro.'},
+        {'name': 'environment_user', 'label': 'Usuário do banco do ambiente', 'value': env.get('environment_user'),
+      'error': errors.get('environment_user'), 'maxlength': 128,
+          'help': u'Informe o nome da conta do banco (ex.: app_prod).'},
+        {'name': 'environment_password', 'label': 'Senha do banco do ambiente', 'kind': 'password',
+      'error': errors.get('environment_password'), 'maxlength': 2930, 'autocomplete': 'new-password',
+          'help': u'Use de 4 a 2.930 bytes UTF-8 (ex.: Senha#Ambiente2026). A senha é cifrada e nunca reaparece. Deixe vazia para manter a atual.'},
 ]
 if not _new:
     _deactivate = env.get('active') == 'Y'
@@ -64,6 +70,13 @@ pass
     {{pass}}
     {{for field in _fields:}}
     {{include 'components/form_field.html'}}
+    {{pass}}
+    {{if not _new and env.get('environment_credential_set'):}}
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="checkbox" id="field-remove_environment_credential" name="remove_environment_credential" value="Y"{{if env.get('remove_environment_credential') == 'Y':}} checked{{pass}}>
+      <label class="form-check-label" for="field-remove_environment_credential">Remover credencial do cadastro</label>
+      <div class="form-text" id="field-remove_environment_credential-help">Se houver credencial legada em secrets.cfg, ela será usada depois da remoção.</div>
+    </div>
     {{pass}}
     <div class="form-check mb-3">
       <input class="form-check-input" type="checkbox" id="field-is_production" name="is_production" value="Y" aria-describedby="field-is_production-help"{{if env.get('is_production') == 'Y':}} checked{{pass}}>

@@ -257,7 +257,7 @@ EOF
     chmod 0640 "${R}/instance/${SSS_WEB}/config.ini"
 
     # instance/<agente>/config.ini (0640; padrao Fase 5: 1 agente multi-ambiente)
-    for a in ${SSS_AGENTES:-agente0001:GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7}; do
+    for a in ${SSS_AGENTES:-agente0001:GFPREPROD agente0002:CLONE2,CLONE1,CLONE6,CLONE7}; do
         name="${a%%:*}"
         env_name="${a#*:}"
         mkdir -p -m 0750 "${R}/instance/${name}"

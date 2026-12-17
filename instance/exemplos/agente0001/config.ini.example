@@ -4,8 +4,7 @@
 ; Os segredos ficam no instance/secrets.cfg unico do servidor (modelo: instance/exemplos/secrets.cfg.example).
 ; O banco ([oracle]) e [storage] (work_dir_retention_days, shared_base_dir, output_base_dir,
 ; output_retention_days, log_base_dir, log_retention_days) ficam no instance/common.ini e podem ser sobrescritos aqui.
-; Padrao de servidor unico (Fase 5): 1 Web (web0001) + 1 Agente multi-ambiente (agente0001) com
-; max_parallel_jobs = 8. Divida em multiplos agentes (agente0002...) somente ao isolar servidores fisicos distintos.
+; Topologia temporaria Etapa 1: agente0001 atende ambientes sem CLONE; agente0002 atende ambientes CLONE.
 ; Suba com: bin/sss-scheduler.sh agente0001
 ;
 ; DEV e PROD sao iguais (CR-032): o ambiente mostrado vem da pasta acima da raiz (DEV ou PROD).
@@ -16,13 +15,16 @@
 name = agente0001                 ; obrigatorio iniciar com 'agente' (ex.: agente0001, agente_fiscal)
 
 [agent]
-environments = GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7 ; ambientes atendidos (multi-ambiente padrao em servidor unico)
+environments = GFPREPROD         ; ambientes cujo nome nao contem CLONE
 max_parallel_jobs = 8
 env_passthrough = ORACLE_HOME,TNS_ADMIN,NLS_LANG,LD_LIBRARY_PATH
 ; upload_dirs_sync_interval_seconds = 30  ; intervalo (s, >= 1) de sincronizacao de var/<agente>/upload_dirs.env
 ; upload_dirs_max_backups = 100           ; maximo de backups mantidos em var/<agente>/.bkp/ (>= 1)
 ; params_sync_interval_seconds = 30       ; intervalo (s, >= 1) de sincronizacao de var/<agente>/params.csv
 ; params_max_backups = 100                ; maximo de backups params_*.csv em var/<agente>/.bkp/ (>= 1)
+; Mapa opcional local, aplicado somente a DSN com host e porta explicitos:
+; [connection_map]
+; banco-origem:1521 = banco-destino:1522
 ; output_dir =                    ; vazio desliga SSS_OUTPUT_DIR; omitido herda [storage] output_base_dir (padrao var/outputs)
 ; [storage]
 ; output_base_dir = /mnt/sss_shared/outputs  ; sobrescrita por instancia quando necessario

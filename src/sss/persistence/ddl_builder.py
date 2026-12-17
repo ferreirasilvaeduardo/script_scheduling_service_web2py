@@ -224,6 +224,8 @@ COLUMN_COMMENTS = {
         "name": "Nome mnemonico unico do ambiente em maiusculas (chave natural imutavel)",
         "description": "Descricao detalhada do ambiente, servidor host e finalidade",
         "connection": "String de conexao ou alias DSN/TNS sugerido para o banco de dados do ambiente",
+        "environment_user": "Usuario do banco de dados do ambiente; credencial opcional",
+        "environment_password_enc": "Senha do ambiente cifrada no formato enc1; nunca armazenada em claro",
         "active": "Indicador de vigencia do ambiente (Y=Ativo, N=Inativo)",
         "is_production": "Ambiente de producao: o disparo mostra alerta e confirmacao em vermelho (Y/N)",
     },

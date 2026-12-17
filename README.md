@@ -226,7 +226,7 @@ As telas novas do CR-004 são **somente de consulta**: não gravam nada, não au
 * **DEV igual ao PROD (CR-032, D11):**
   * Não há `[app] sss_env`: a linha antiga só gera aviso (`sss_config.IGNORED_KEYS`), e nenhum código decide comportamento pelo ambiente, salvo o prefixo físico das tabelas (§9.1). **Exceção explícita ao D11:** o ambiente vem de `sss_config.install_env()`: `SSS_ENV`, senão `SSS_INSTALL_TYPE`, senão a pasta `<TIPO>` acima da raiz, e o prefixo de `sss_config.table_prefix()`, que usa `sql_ident.default_prefix(env)`; só `PROD` dá `tbsprd_`, qualquer outro valor dá `tbsdev_`. `SSS_ENV` e `SSS_INSTALL_TYPE` são só para testes: nas instalações, o tipo vem da pasta `<TIPO>` (não defina as duas no crontab nem nos launchers). A chave `[oracle] table_prefix` é ignorada com aviso (`sss_config.IGNORED_KEYS`).
   * O FAKE (só de teste) e a tela `/dev` só existem onde a pasta `dev/` existe (no repositório, só com `dev/others/`) (`sss_config.has_dev_dir`); o pacote não a leva, e a factory recusa o FAKE sem ela.
-  * O comportamento é único: cookie `Secure` só quando a requisição chega por HTTPS (§4.2); origem das `allowed_origins` e do próprio `Host` (§4.2); conta Oracle igual ao owner aceita (§4.1); seção de outro papel no `secrets.cfg` ignorada (§4.1); ambiente atendido sem credencial recusa a subida do agente (§4.1); o `init_db.py` só toca um esquema real com `--real-schema` (§11.1). A faixa de ambiente, o rodapé, o `[DEV]` no título da aba e a cor do cabeçalho seguem a mesma regra do prefixo (`sss_config.env_label`, que usa `sss_config.install_env()`): a tela nunca mostra um ambiente diferente do das tabelas; em `PROD` a faixa não aparece, e o cabeçalho tem outra cor só em `DEV`. O web e o agente registram na subida a linha `ambiente da instalação: <TIPO> (<raiz>)`.
+  * O comportamento é único: cookie `Secure` só quando a requisição chega por HTTPS (§4.2); origem das `allowed_origins` e do próprio `Host` (§4.2); conta Oracle igual ao owner aceita (§4.1); seção de outro papel no `secrets.cfg` ignorada (§4.1); ambiente atendido com DSN sem credencial efetiva no banco nem fallback legado recusa a subida do agente (§4.1); o `init_db.py` só toca um esquema real com `--real-schema` (§11.1). A faixa de ambiente, o rodapé, o `[DEV]` no título da aba e a cor do cabeçalho seguem a mesma regra do prefixo (`sss_config.env_label`, que usa `sss_config.install_env()`): a tela nunca mostra um ambiente diferente do das tabelas; em `PROD` a faixa não aparece, e o cabeçalho tem outra cor só em `DEV`. O web e o agente registram na subida a linha `ambiente da instalação: <TIPO> (<raiz>)`.
   * **DEV e PROD se separam pelo prefixo fixo do ambiente** (`tbsdev_` ou `tbsprd_`) e pelo owner do config: os dois podem dividir o mesmo owner.
 * O daemon (`run_scheduler.py`) usa sempre o Oracle: não passa pelo `repo_factory`, e o FAKE não tem os repositórios internos dele (`scheduler_*`, AGENTS §5).
 
@@ -434,8 +434,8 @@ A raiz é `/portaloptrib/TESHUVA/SSS/<TIPO>/script_scheduling_service`, com `<TI
 
 ### 4.1 Gestão de segredos
 
-* **Nenhum segredo** reside no `config.ini`, no repositório ou no banco.
-* Os segredos ficam num **único** `instance/secrets.cfg` por servidor (CR-032, D14), lido por todos os processos: cada um usa só o que precisa (o web, `[oracle]` e `[web]`; o agente, `[oracle]` e os `[environment:*]`), e as seções dos outros são ignoradas sem aviso. Um `secrets.cfg` antigo em `instance/<nome>/` ainda é lido, com aviso para mover. Recomenda-se modo `0600`; na inicialização web e daemon exigem apenas que o arquivo seja regular e legível pelo processo (`os.R_OK`), sem validar proprietário ou exigir esse modo, e **recusam a subida** caso ele:
+* **Nenhuma senha em claro** reside no `config.ini`, no repositório ou no banco. A exceção são as senhas dos bancos de ambiente, guardadas em `tbsss_environments.environment_password_enc` no formato cifrado e autenticado `enc1:`; a chave mestra nunca fica no banco nem no código.
+* Os segredos ficam num **único** `instance/secrets.cfg` por servidor (CR-032, D14), lido por todos os processos: o web usa `[oracle]`, `[web]` e `[crypto]`; o agente usa `[oracle]`, `[crypto]` e, como fallback legado, `[environment:*]`. A seção `[crypto] master_key` é compartilhada por todos os webs/agentes que atendem o mesmo esquema, tem no mínimo 32 bytes UTF-8 e precisa ser protegida como senha; perder ou trocar a chave sem recifrar as credenciais torna os tokens ilegíveis. Um `secrets.cfg` antigo em `instance/<nome>/` ainda é lido, com aviso para mover. Recomenda-se modo `0600`; na inicialização web e daemon exigem apenas que o arquivo seja regular e legível pelo processo (`os.R_OK`), sem validar proprietário ou exigir esse modo, e **recusam a subida** caso ele:
   * não seja um arquivo regular;
   * não tenha permissão de leitura (`os.R_OK`) pelo usuário do processo.
 
@@ -447,7 +447,10 @@ password = ...                 ; senha do [oracle] user (do instance/common.ini 
 [web]
 cookie_key = ...               ; chave que assina o cookie da sessão (HMAC-SHA256; o conteúdo é legível, não alterável), igual em todos os nós web
 
-[environment:PRODUCAO]         ; um bloco por ambiente atendido pelos agentes do servidor
+[crypto]
+master_key = CHANGE_ME         ; substitua por chave aleatoria com pelo menos 32 bytes UTF-8
+
+[environment:PRODUCAO]         ; fallback legado opcional; nao e necessario quando a credencial esta no banco
 user = app_prod
 password = ...
 
@@ -460,17 +463,19 @@ password = ...
 
   | Papel | Lê e exige | Ignora (sem validar) |
   |---|---|---|
-  | `web` | `[web] cookie_key`; `[oracle] password` (salvo no FAKE dos testes) | `[environment:*]` |
-  | `agent` | `[oracle] password`; `[environment:X]` de cada ambiente atendido | `[web]` |
+  | `web` | `[web] cookie_key`; `[oracle] password` (salvo no FAKE dos testes); `[crypto] master_key` quando configurada | `[environment:*]` |
+  | `agent` | `[oracle] password`; `[crypto] master_key` quando configurada; `[environment:X]` como fallback legado | `[web]` |
 
-  A seção do outro papel não é validada, mas os valores dela entram no `masking` (revisão do CR-032): o script roda com a conta do agente e pode ler o arquivo, e o `cookie_key` ou a senha de outro ambiente nunca podem sair num log. `[purge]` e `[monitor]` (CR-032, D8) só geram aviso, e o valor nunca é lido. Ambiente atendido sem `[environment:X]` recusa a subida do agente (CR-032, D11: igual em DEV e PROD).
+  A seção do outro papel não é validada, mas os valores dela entram no `masking` (revisão do CR-032): o script roda com a conta do agente e pode ler o arquivo, e o `cookie_key` ou a senha de outro ambiente nunca podem sair num log. `[crypto]` é lida pelos dois papéis e sua chave é registrada no `masking`. `[purge]` e `[monitor]` (CR-032, D8) só geram aviso, e o valor nunca é lido. Após conectar ao Oracle, o agente valida cada ambiente atendido com DSN: o par completo do banco tem precedência; se os dois campos do banco forem nulos, usa o par legado; par parcial ou token sem chave válida falha fechado. A ausência da seção legada não impede a subida quando o banco possui o par completo. Não há migração automática do `secrets.cfg` para o banco.
 * **Uma senha de `[oracle]` por servidor:** o `secrets.cfg` único tem um `[oracle] password`, usado por todos os processos do servidor. Web e agentes do mesmo servidor usam a mesma conta Oracle, ou contas com a mesma senha.
 * **Contas Oracle por papel (D1b):** dono do esquema (só DDL, usado pelo `init_db.py` com senha digitada, §11.1), **web** e **agente** (o monitor saiu no CR-032, D8: o `health.py` usa a conta do processo do `--name`). Os GRANTs de cada papel estão no §11.1. Nenhuma conta de aplicação (web, agente) altera ou apaga `tbsss_audit`; só a limpeza manual apaga (§11.3). Com uma conta só (CR-030), ela é a dona do esquema, faz os dois papéis e não precisa de GRANT; a conta igual ao owner é aceita (CR-032, D11). A seção `[purge]` antiga é ignorada com aviso.
 * **Conta do agente (CR-032, D7):** o script roda com a mesma conta do agente e pode ler o `secrets.cfg` se o arquivo estiver legível para ela; o runtime exige arquivo regular e legível, mas não confere proprietário nem modo. O modo `0600` é recomendado para restringir o acesso no sistema operacional. Metadados e diretórios não sensíveis chegam via arquivo `sss_context.env` (`SSS_CONTEXT_FILE`, §8.6); a credencial do ambiente (`SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD`) e parâmetros `sensitive = 'Y'` (`SSS_PARAM_<CODE_UPPER>`) chegam exclusivamente em memória no `os.environ` do filho (`child_env`, §8.6), nunca em `argv` nem no `sss_context.env`. Risco aceito: um script que leia arquivos do disco consegue ler o `secrets.cfg`, porque a conta é a mesma.
 
-* `tbsss_environments.connection` armazena **somente o DSN** (Easy Connect `host[:porta]/servico` ou alias TNS), nunca credenciais. A CK `ck_tbsss_env_connection` rejeita qualquer valor contendo `@`.
-* Valores de segredo carregados são registrados no módulo `masking.py`. Eles são substituídos por `****` em todo log da aplicação e em tempo real na leitura/download Web do log de execução (Fase 4).
-  * Valores com menos de 4 caracteres não são registrados, porque mascará-los apagaria trechos comuns do texto. Segredos reais devem ter 12 caracteres ou mais (§4.2); o risco está aceito no §14.
+* `tbsss_environments.connection` armazena **somente o DSN** (Easy Connect `host[:porta]/servico` ou alias TNS), nunca credenciais; `environment_user` armazena o usuário e `environment_password_enc` somente tokens `enc1:`. A CK `ck_tbsss_env_connection` rejeita qualquer valor contendo `@`; `ck_tbsss_env_cred` exige usuário e token cifrado juntos ou ambos nulos.
+* A senha do ambiente tem de ter ao menos 4 caracteres e no máximo 2.930 bytes UTF-8, que deixam espaço para o envelope `enc1:` em `VARCHAR2(4000 CHAR)`. Web cifra com `[crypto] master_key`; somente o agente decifra em memória ao montar o ambiente do filho. Nunca exibir o campo cifrado nem registrar senha em claro na UI, logs, auditoria ou `sss_context.env`.
+* A cifra protege o valor em repouso no Oracle contra leitura direta da coluna; não protege contra comprometimento da conta de SO do SSS ou de um processo web/agente que leia a chave mestra. Todos os nós que compartilham o esquema precisam usar a mesma chave.
+* Cada processo registra no módulo `masking.py` os segredos e conexões que conhece. O web não recebe a senha de ambiente decifrada pelo agente; seu mascarador é independente. Segredos conhecidos são substituídos por `****` nos logs da aplicação e na leitura/download Web do log de execução (Fase 4).
+  * Valores textuais não vazios, inclusive os com menos de 4 caracteres, são registrados. Valores curtos podem mascarar trechos comuns dos logs. Os limites de senha e parâmetros sensíveis permanecem os das respectivas validações.
 
 ### 4.2 Autenticação e sessão web
 
@@ -1177,7 +1182,7 @@ Para todos os tipos, **nesta ordem**:
 1. o valor recebe `strip()`, que remove espaços, tabulações e quebras de linha das pontas;
 2. o resultado é texto UTF-8 com até 500 caracteres;
 3. o resultado não pode conter NUL nem caracteres de controle `\x00-\x1f` e `\x7f`. Um controle que estava só nas pontas já foi removido no passo 1 e não causa rejeição;
-4. em parâmetro **sensível** que não é `CHECKBOX`, o valor não vazio tem pelo menos 4 caracteres (CR-007, R-25): valores mais curtos não podem ser mascarados com segurança (§4.1). Mensagem: "O valor sigiloso precisa ter pelo menos 4 caracteres." Vale para respostas, `default_value` e `default_value_override`.
+4. em parâmetro **sensível** que não é `CHECKBOX`, o valor não vazio tem pelo menos 4 caracteres (CR-007, R-25). Mensagem: "O valor sigiloso precisa ter pelo menos 4 caracteres." Vale para respostas, `default_value` e `default_value_override`.
 
 | Tipo | Regra |
 |---|---|
@@ -1331,7 +1336,7 @@ JSON serializado com `json.dumps(obj, ensure_ascii=False, sort_keys=True)`:
   * **Não entram em `argv` (linha de comando / `ps`), nem no `sss_context.env`:** quando respondidos (não vazios/`None`), são injetados **exclusivamente em memória** no `os.environ` do processo filho como `SSS_PARAM_<CODE_UPPER>` (§8.6; `CHECKBOX` como `"1"`/`"0"`).
   * Ficam mascarados nos logs da aplicação e na exibição/download Web em tempo real (§8.10).
   * Se um valor sensível aparecer também no `argv` (por exemplo, repetido em parâmetro não sensível), o token segue mascarado como `****` no `argv` exibido. Na dúvida, o sistema prefere mascarar a mais.
-  * **Continuam visíveis no banco (`submitted_params`) e legíveis via `/proc/<pid>/environ` pela mesma conta de SO do agente (§4.1, CR-032).** Por isso, continua **proibido** cadastrar parâmetro destinado a credencial de acesso de ambiente, que deve vir de `secrets.cfg` (§8.6).
+  * **Continuam visíveis no banco (`submitted_params`) e legíveis via `/proc/<pid>/environ` pela mesma conta de SO do agente (§4.1, CR-032).** Por isso, continua **proibido** cadastrar parâmetro destinado a credencial de acesso de ambiente, que deve vir de `tbsss_environments` cifrada ou do fallback legado em `secrets.cfg` (§4.1 e §8.6).
 
 ---
 
@@ -1921,7 +1926,7 @@ Não há filtro por pasta (CR-005) nem por pasta base (CR-023): o claim não olh
 | `PYTHONIOENCODING` | `utf-8` (mesma observação) |
 | `env_passthrough` | copiadas do ambiente do daemon (por exemplo, `ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG`, `LD_LIBRARY_PATH`, `PYTHONPATH`) |
 | `SSS_CONTEXT_FILE` | caminho absoluto do arquivo `work_dir/ticket_<id>/sss_context.env` (`0600`) |
-| `SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD` | o mesmo valor `user/password@dsn`, com credenciais de `secrets.cfg [environment:<NOME>]` e DSN de `tbsss_environments.connection`; mantidas **exclusivamente em memória** no `child_env` (nunca em `sss_context.env`). Omitidas se o ambiente não tiver DSN ou credencial. Mascaradas em todo log |
+| `SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD` | o mesmo valor `user/password@dsn`, com credencial completa de `tbsss_environments` (banco vence) ou, se o par do banco estiver nulo, de `secrets.cfg [environment:<NOME>]`; a senha de banco é decifrada pelo agente e mantida **exclusivamente em memória** no `child_env` (nunca em `sss_context.env`). Omitidas se não houver DSN ou credencial efetiva. Mascaradas em todo log |
 | `SSS_PARAM_<CODE_UPPER>` | valor de cada parâmetro do ticket marcado com `sensitive = 'Y'` (ex.: código `token_api` → `SSS_PARAM_TOKEN_API`), injetado **exclusivamente em memória** no `child_env` (nunca em `argv` nem em `sss_context.env`). Parâmetro opcional sem resposta (`None`/vazio) é omitido; `CHECKBOX` é `'1'` ou `'0'`. Mascarado em todo log |
 
 #### 2. Metadados e diretórios no arquivo `sss_context.env` (`0600`)
@@ -1937,7 +1942,7 @@ Gravado atomicamente pelo executor em `work_dir/ticket_<id>/sss_context.env` (`0
 | `SSS_STARTED_AT`, `SSS_SCHEDULED_AT` | `started_at` (relógio do banco, devolvido pelo claim) e `scheduled_at`, no formato `AAAA-MM-DD HH:MI:SS` (CR-010) |
 | `SSS_PRIORITY`, `SSS_TIMEOUT_SECONDS` | prioridade do ticket e prazo efetivo (`timeout_s` do script ou `script_timeout_s`) (CR-010) |
 | `SSS_ENVIRONMENT`, `SSS_ENVIRONMENT_DESCRIPTION` | nome e descrição do ambiente do ticket |
-| `SSS_ENVIRONMENT_DSN`, `SSS_ENVIRONMENT_USER` | DSN de `tbsss_environments.connection` (sem credencial) e o usuário de `secrets.cfg [environment:<NOME>]` (CR-010) |
+| `SSS_ENVIRONMENT_DSN`, `SSS_ENVIRONMENT_USER` | DSN de `tbsss_environments.connection` (sem credencial) e o usuário do par completo em `tbsss_environments`, ou do fallback legado `secrets.cfg [environment:<NOME>]` (CR-010) |
 | `SSS_SCRIPT_ID`, `SSS_SCRIPT_NAME`, `SSS_INTERPRETER` | do snapshot (o nome da época da criação do ticket, §6.5) (CR-010). `SSS_INTERPRETER` é o nome do cadastro (`python3`, `bash`...; desde o CR-026, em minúsculas) |
 | `SSS_SCRIPT_FILE`, `SSS_SCRIPT_DIR` | `script_real` (o arquivo real, que é o executado) e `os.path.dirname(script_real)` |
 | `SSS_SCRIPT_LINK` | o `path_file` cadastrado, já junto da pasta base quando é relativo (CR-023), só quando ele difere do real (há link simbólico no caminho; CR-011) |
@@ -1956,6 +1961,7 @@ Gravado atomicamente pelo executor em `work_dir/ticket_<id>/sss_context.env` (`0
   * `PYTHONHOME`, `PYTHONSTARTUP`, `PYTHONINSPECT`, `PERL5LIB`, `PERL5OPT` (`PYTHONPATH` é permitido via `env_passthrough`);
   * `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `IFS`, `PS4`, `PROMPT_COMMAND`, `CDPATH`, `GLOBIGNORE`.
 * **Separação dos dados:** o prefixo `SSS_` é reservado ao SSS. Variável sem valor é omitida (tanto no `sss_context.env` quanto em `SSS_PARAM_*` no `child_env`). Parâmetros **não sensíveis** (`sensitive = 'N'`) chegam exclusivamente via `argv` (§6.4); parâmetros **sensíveis** (`sensitive = 'Y'`) e credenciais chegam exclusivamente via `os.environ` (`child_env`), nunca em `argv` nem em `sss_context.env`.
+* **Redirecionamento local opcional:** `[connection_map]` do agente troca somente o `host:porta` inicial do DSN de ambiente ao montar as duas variáveis de conexão em memória. A correspondência é textual e exata, respeitando maiúsculas e minúsculas, e acontece uma única vez. Sem correspondência, sem porta explícita ou com alias TNS, o DSN não muda. `SSS_ENVIRONMENT_DSN` no arquivo de contexto continua com o DSN cadastrado; a conexão efetiva e a senha são registradas no mascarador, nunca no arquivo de contexto ou nos logs.
 * **Chaves fixas** também são recusadas no `env_passthrough`, porque o agente as define (CR-007, R-32): `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_*`, `TZ`, `SSS_*`, `PADRAO_VALOR_RUN_CONEXAO_BD` e `PYTHON*` (exceto `PYTHONPATH`).
 * **`PATH` e `umask` do filho:** o `PATH` inclui `/usr/bin:/bin`, `/usr/local/bin` (se existir), `$ORACLE_HOME/bin` (se existir — liberando `sqlplus`/`sqlldr`), `[agent] extra_path` e a pasta do Python do agente. O `umask` do filho segue `[agent] child_umask` (padrão `0027` → arquivos `0640`, pastas `0750`), mantendo `sss_context.env` em `0600`.
 * **Isolamento (CR-032, D7):** o script roda com a conta do agente e recebe só o `child_env` e o `sss_context.env` (`0600`) montados aqui. O `/proc/<pid>/environ` de um script fica legível pela mesma conta (o agente e os outros scripts, de qualquer ambiente) e pelo root, aceito no §14.
@@ -2070,7 +2076,8 @@ O relógio de referência é sempre o `SYSDATE` do banco, nunca o relógio do n�
 * **Leitura Web, mascaramento em tempo real e download (`ticket_service.py` + `log_area.py`):**
   * A camada Web localiza o arquivo correspondente em `<log_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log` usando primitivas POSIX seguras (`realpath` + `commonpath` + `O_NOFOLLOW`, contra *path traversal*).
   * Se `log_base_dir` estiver indisponível no servidor Web (montagem pendente), `read_log` devolve `{unavailable: true}` e a interface exibe aviso sem erro 500.
-  * **Mascaramento em tempo real:** na leitura incremental (`logs/chunk`) e no download (`logs/download`), `masking.ticket_masker` (com segredos de `secrets.cfg`, credencial do ambiente e respostas `sensitive = 'Y'` do snapshot) mascara segredos em trânsito antes de responder ao navegador (respeitando limites de tokens multibyte UTF-8 e linhas inteiras no fim da fatia).
+  * **Mascaramento em tempo real:** na leitura incremental (`logs/chunk`) e no download (`logs/download`), `masking.ticket_masker` usa os segredos conhecidos pelo web e as respostas `sensitive = 'Y'` do snapshot; também identifica conexões reconhecíveis no texto. O web não recebe a senha decifrada pelo agente, portanto não pode reconhecer uma senha desconhecida impressa isoladamente. A leitura preserva limites UTF-8 e retém a cauda incompleta de um ticket em execução.
+  * **Máscara conservadora:** ao reconhecer uma possível conexão em uma linha, o mascarador oculta o restante da linha após o usuário, inclusive o endereço e texto posterior, para não expor o sufixo de senha contendo `@` ou espaços. O download de um ticket em execução pode omitir a cauda ainda incompleta.
   * **UI `VIEW_LOGS`:** polling a cada `log_poll_interval_s` enviando o offset em **bytes** a partir de `0`, lendo blocos de até 65.536 bytes (`has_more` indica se há mais bytes disponíveis além do bloco lido). O texto é exibido só por `textContent`.
   * A tela mantém no máximo cerca de 5 milhões de caracteres. Ao passar desse limite, descarta o início e mantém os últimos 4 milhões, com um aviso. O log completo e mascarado fica disponível no **download** em streaming (`StreamMasker`).
   * Em erro transitório, o polling continua com intervalo três vezes maior. Sessão expirada interrompe o polling e pede um novo login.
@@ -2115,7 +2122,7 @@ O daemon aborta com código diferente de zero e log CRITICAL ao falhar em qualqu
    * com `output_dir` (CR-012): a pasta existe (ou é criada com `0755`, CR-032 D12), é gravável pelo agente e fica fora das pastas do sistema; as pastas de cada ambiente saem sob demanda;
    * `script_base_dir` (CR-023): criada com `0755` se faltar (CR-032, D12; INFO `pasta criada`); INFO com a pasta base, INFO "sem pasta base" quando vazia, ou WARNING se ela não puder ser criada (a subida segue; os tickets com caminho relativo terminam em `NOT_FOUND`). O formato já foi conferido na carga da configuração.
 5. **Instância única por host:** `os_platform.lock_instance` em `work_dir/sss-<agent_id>.lock`. Um arquivo `.stop` antigo é removido com WARN, para o daemon não parar logo depois de subir (CR-007, R-32).
-6. **Banco:** selecionar o driver (§2.3; a sondagem roda aqui), conectar e confirmar o relógio do banco (`SELECT SYSDATE FROM DUAL`). WARN se o `SYSDATE` divergir do relógio local em mais de 60 s (§7.1). **Versão do esquema (CR-007, D4):** `SELECT schema_version FROM {owner}.{prefixo}control WHERE id = 1` precisa ser igual a `sql_ident.SCHEMA_VERSION`; diferente ou ausente, CRITICAL com as duas versões.
+6. **Banco:** selecionar o driver (§2.3; a sondagem roda aqui), conectar e confirmar o relógio do banco (`SELECT SYSDATE FROM DUAL`). WARN se o `SYSDATE` divergir do relógio local em mais de 60 s (§7.1). **Versão do esquema (CR-007, D4):** `SELECT schema_version FROM {owner}.{prefixo}control WHERE id = 1` precisa ser igual a `sql_ident.SCHEMA_VERSION`; diferente ou ausente, CRITICAL com as duas versões. Antes do registro do agente, validar para cada ambiente servido a credencial efetiva (par do banco ou fallback legado); esta validação não decifra a senha.
 7. **Registro em `tbsss_agents`**, numa transação (CR-007, R-11):
    * travar a linha do mesmo `code` com `SELECT ... FOR UPDATE WAIT 5`. Sem linha, a inclusão pode disputar com outro processo: a violação de `uk_tbsss_agt_code` leva a `ROLLBACK` e a uma nova tentativa, que encontra a linha;
    * recusar a subida (`agent_id` duplicado) se a linha estiver `ACTIVE` com `heartbeat_at` recente (menor que `node_offline_timeout_s`) e: `hostname` diferente, **ou** o mesmo `hostname` com um `daemon_pid` diferente do próprio que ainda existe (`os_platform.process_exists`). Mesmo host com o PID antigo morto é a religação depois de uma queda, e segue;
@@ -2123,7 +2130,7 @@ O daemon aborta com código diferente de zero e log CRITICAL ao falhar em qualqu
    * Auditar `AGENT_START`.
    * **Configuração crítica igual em todos os nós (CR-007, R-23):** `critical_config` é o texto canônico `call=<call_timeout_s>;misfire=<misfire_policy>` (CR-032, D16: os outros tempos são fixos no código; antes do CR-032, o texto tinha também `hb`, `fence`, `offline`, `kill`, `tol`, `horizonte` e `envelhecimento`, e a troca exige parar todos os agentes). Se outro agente `ACTIVE` com heartbeat recente tiver um valor diferente, a subida é recusada com CRITICAL (as duas configurações no log). A cada ciclo do orquestrador a conferência se repete: divergência é ERROR `CONFIG_DIVERGENTE`, e a tela de agentes mostra (§13).
    * `last_hb_ok` é inicializado aqui (§8.9).
-8. **Ambientes atendidos:** todos existem em `tbsss_environments` com `active = 'Y'`. Um ambiente inexistente é ERROR fatal; um ambiente inativo gera WARN e é ignorado. Em seguida, o agente realiza a sincronização inicial de `var/<agente>/upload_dirs.env` (§8.15).
+8. **Ambientes atendidos e credenciais:** todos existem em `tbsss_environments`; para cada ambiente com DSN, o agente exige o par completo no banco ou no fallback legado de `secrets.cfg`. O par completo do banco vence; par parcial, token `enc1:` sem `[crypto] master_key` ou ausência de ambas as fontes recusa a subida antes do registro do agente. A senha não é decifrada nesta etapa. Um ambiente inexistente é ERROR fatal; um ambiente inativo gera WARN e é ignorado. Em seguida, o agente realiza a sincronização inicial de `var/<agente>/upload_dirs.env` (§8.15).
 9. **Startup check pelo estado local (CR-007, R-01).** O disco do agente é a fonte de verdade sobre o que ele iniciou, seja qual for o status no banco (o ticket pode já ter sido marcado `NODE_OFFLINE` por outro nó enquanto o filho seguia vivo):
    * para **cada** `work_dir/ticket_<id>/` com `.sss_proc`: se o grupo existe e a identidade do líder confere (ou o líder morreu e o grupo ainda tem membros), o grupo é encerrado sem bloquear (§8.9). Identidade desconhecida (`None`, §8.0) com PID vivo **não** recebe sinal: WARN `ORFAO_SEM_IDENTIDADE`, para intervenção manual;
    * para **cada** `work_dir/ticket_<id>/` com `.sss_spawn` e **sem** `.sss_proc` ("talvez iniciado", CR-008 R-01): `os_platform.stop_ticket` (§8.0), que espera o próprio `kill_grace_s`; o ticket nunca volta à fila;
@@ -2313,6 +2320,7 @@ END;
   * `ck_tbsss_env_active`
   * `ck_tbsss_env_name (REGEXP_LIKE(name, '^[A-Z0-9_]{1,30}$'))`; o nome `INTERNAL` é reservado à pasta dos logs sem ambiente (CR-009) e é recusado pelo cadastro (`admin_environments_service`), sem constraint no banco
   * `ck_tbsss_env_connection (connection IS NULL OR INSTR(connection, '@') = 0)`
+  * `ck_tbsss_env_cred` (usuário e senha cifrada são preenchidos ou nulos em conjunto)
   * `ck_tbsss_env_prod (is_production IN ('Y', 'N'))` (CR-017)
   * `ck_tbsss_env_upd` (colunas de registro, CR-006)
 * Trigger extra: `tr_tbsss_env_bu` (nome imutável)
@@ -2321,6 +2329,8 @@ END;
   * `name VARCHAR2(30 CHAR) NOT NULL`
   * `description VARCHAR2(100 CHAR)`
   * `connection VARCHAR2(250 CHAR)` (somente DSN, opcional)
+  * `environment_user VARCHAR2(128 CHAR)` (usuário do banco do ambiente, opcional)
+  * `environment_password_enc VARCHAR2(4000 CHAR)` (token `enc1:` cifrado; nunca senha em claro)
   * `active CHAR(1) DEFAULT 'Y' NOT NULL`
   * `is_production CHAR(1) DEFAULT 'N' NOT NULL` (CR-017: ambiente de produção, §5.4)
   * `created_at DATE DEFAULT SYSDATE NOT NULL`
@@ -2332,7 +2342,7 @@ END;
   * `connection` é opcional, como a coluna. Quando preenchida, aceita apenas:
     * Easy Connect: `^[A-Za-z0-9._-]+(:[0-9]{1,5})?/[A-Za-z0-9._-]+$`, com a porta opcional, como o Oracle aceita (sem ela, 1521; CR-018: os DSNs do seed não têm porta);
     * alias TNS: `^[A-Za-z0-9._-]{1,128}$`.
-  * Um `@` é recusado com "Informe apenas o DSN; credenciais ficam no secrets.cfg."
+  * Um `@` é recusado com "Informe apenas o DSN, sem usuário e senha."
   * `description` é opcional, com até 100 caracteres e sem caracteres de controle.
   * `is_production` é uma caixa de marcar "Ambiente de produção": marcada grava `'Y'`; desmarcada, `'N'` (CR-017). Entra na versão do formulário e na auditoria (`CREATE` com `is_production: S|N`; `UPDATE` com `is_production: N → S`), e a lista de ambientes mostra a coluna "Produção".
 
@@ -2717,6 +2727,7 @@ END;
   * base com versão menor: **ainda não há mecanismo de migração**; a pasta `src/sss/cli/migrations/` está vazia. O `init_db` só refaz as fases com `SKIP` e não atualiza `tbsss_control`;
   * base com versão maior que a do código: aborta (aplicação mais antiga que o banco);
   * **Corte limpo autorizado (16/12/2026):** a inclusão de `tbsss_param_records` é uma exceção explícita: o esquema consolidado tem 18 tabelas e permanece na versão 1, sem migração. Os seis scripts oficiais representam a recriação limpa; não execute rollback ou recriação de banco compartilhado sem autorização operacional. Mudanças posteriores exigem incremento e migração conforme AGENTS §4.16; o mecanismo de aplicação ainda precisa ser implementado;
+  * **Exceção de credenciais de ambiente (17/12/2026):** as colunas opcionais `environment_user` e `environment_password_enc` e a CK `ck_tbsss_env_cred` entram na instalação limpa consolidada, mantendo `SCHEMA_VERSION = 1`, sem `m0002` nem executor novo. Isso só é compatível com esquema v1 que contenha essas colunas e a CK. A validação real do esquema detecta a estrutura antiga; não altera tabelas existentes. Atualização de um v1 anterior exige recriação limpa autorizada, sem apagar banco compartilhado por este procedimento.
   * **Nomes em inglês (CR-016a):** entraram direto na versão 1, pela regra acima. O esquema anterior (nomes em português) não convive com o novo: com `<prefixo>controle` no owner (o prefixo do ambiente; `sql_ident.LEGACY_CONTROL_TABLE`), o `init_db` aborta (código 3) e pede o `02_rollback_sss.sql` **da versão anterior** antes. Um esquema antigo com outro prefixo (ex.: `tbsss_controle`) não é detectado. Web e agente do código novo não acham `tbsss_control` num banco antigo e recusam subir (código 15);
   * depois das fases, **conferência do esquema real contra o registro**: colunas (`ALL_TAB_COLUMNS`: presença, `NULLABLE`, `DATA_DEFAULT` e coluna sobrando; tipo e tamanho não são comparados), CKs (`SEARCH_CONDITION`), índices (`ALL_INDEXES`: só existência e unicidade; colunas e expressões não são comparadas) e objetos inválidos (`ALL_OBJECTS.STATUS = 'INVALID'` e `ALL_ERRORS`, inclusive triggers compiladas com erro, que o modo Thin só reporta como aviso). Divergência aborta com a lista; o `init_db` nunca corrige sozinho um objeto existente.
   * **Normalização antes de comparar (CR-008, R-14):** o Oracle devolve os textos reescritos, então a comparação literal acusaria divergência sempre. Os dois lados (o do dicionário e o do registro `sql_ident`) passam pela mesma função `sql_ident.normalize_expression`: remove aspas duplas, converte para maiúsculas fora de literais entre aspas simples, colapsa espaços, tabulações e quebras de linha num espaço, remove espaços junto de `(`, `)`, `,`, `=`, `<>`, `<=`, `>=`, `<` e `>`, tira espaços nas pontas (o `DATA_DEFAULT` costuma vir com espaço ou quebra final) e tira os parênteses mais externos quando envolvem a expressão inteira. CKs de sistema `SYS_C%` cuja condição é só `"<COLUNA>" IS NOT NULL` são ignoradas (repetem o `NULLABLE`). O F7.1 testa a normalização com textos reais do 11gR2.
@@ -2733,10 +2744,12 @@ END;
   * `--dry-run` imprime o DDL (com os `COMMENT ON`) sem conectar;
   * `--generate-sql <pasta>`: chama o `generate_sql` com o owner, o prefixo, a pasta e, se informados, `--grants-to`, `--admin-login` e `--admin-name` (não há `--admin-password-hash` aqui);
   * `scripts/generate_sql.py`: `--name`/`--config` (opcionais), `--owner` (padrão `OPENRISOW`), `--prefix`, `--out-dir` (padrão `docs/sql`), `--stdout {deploy,rollback,validate,grants}` (imprime um script e não grava), `--grants-to`, `--admin-login`, `--admin-name` e `--admin-password-hash`. Sai com código 2 em argumento ou config inválido;
+  * `make sql-env-seed` gera `03_seed_environment_credentials_<owner>_<prefix>.sql` para `SQL_PREFIXES` (padrão `tbsdev_ tbsprd_`), lendo `ENVIRONMENT_SECRETS` (padrão `instance/secrets.cfg`). Exige `[crypto] master_key` e os cinco pares legados completos; cifra as senhas em memória e grava apenas username e tokens `enc1:`. Falta de chave/par falha antes de criar arquivos; o comando não conecta nem executa SQL;
   * **Prefixo no `generate_sql`:** `--prefix` aceita só `tbsdev_` ou `tbsprd_`; outro valor sai com código 2, sem gravar. A precedência é `--prefix`, depois o prefixo do config, depois `sss_config.table_prefix()`, pela mesma regra do §9.1. O `make sql` usa `PREFIX := tbsdev_`;
   * os dois comandos geram scripts SQL puros e autocontidos (`01_deploy_sss_<owner>_<prefixo>.sql` com DDL/DML de seed/estatísticas, `02_rollback_sss_<owner>_<prefixo>.sql` para desinstalação total e `99_validate_deploy_<owner>_<prefixo>.sql`, só de leitura) para execução direta por DBAs via SQL*Plus em homologação/produção sem execução Python no servidor de banco;
   * **Nome dos arquivos (CR-024):** `<base>_<owner>_<prefixo>.sql`, com o owner em minúsculas e o prefixo sem o `_` final (ex.: owner `OPENRISOW` e prefixo `tbsprd_` geram `01_deploy_sss_openrisow_tbsprd.sql`, `02_rollback_sss_openrisow_tbsprd.sql`, `99_validate_deploy_openrisow_tbsprd.sql` e, com `--grants-to`, `03_grants_sss_openrisow_tbsprd.sql`). Esquemas diferentes ficam lado a lado na mesma pasta; gerar de novo para o mesmo owner e prefixo sobrescreve. O deploy cita o nome do rollback correspondente. Os arquivos versionados em `docs/sql/` são os do PROD (`openrisow`, `tbsprd_`) e os do DEV (`openrisow`, `tbsdev_`) desta máquina, lado a lado.
   * **Só ASCII (decisão 16 A, 30/10/2026):** os scripts gerados não têm byte acima de 127. Os literais com acento saem em `UNISTR('Gest\00E3o ...')`, e comentários e `PROMPT`, sem acento. Assim o SQL*Plus grava o mesmo texto com qualquer `NLS_LANG` do cliente e qualquer conjunto de caracteres do banco (no 3067, o arquivo em UTF-8 lido com `NLS_LANG=...WE8MSWIN1252` gravou `GestÃ£o` no lugar de `Gestão`). O `init_db` pelo driver não passa por isso: o texto vai como Unicode;
+  * **Seed de credenciais:** o gerador lê a chave e os valores somente do `secrets.cfg` local, nunca recebe chave/senha por argumento e nunca grava os valores em claro. Os SQL gerados contêm ciphertext, mas exigem a mesma `[crypto] master_key` nos nós DEV e PROD para decifrar os tokens; aplique cada arquivo apenas ao prefixo indicado e depois do deploy dos ambientes padrão. Regerar cria novos tokens aleatórios para as mesmas senhas;
   * não há opção de `DROP` nem `--recreate`, inclusive em DEV. Objetos existentes nunca são removidos automaticamente por `init_db.py`.
 * **Seed Completo** via `MERGE` (idempotente):
   * **Funcionalidades e Controle:** catálogo canônico de 16 funcionalidades (§4.3.D) e a linha de `tbsss_control` (versão do esquema e auditoria de versão).
@@ -2890,6 +2903,15 @@ name = agente0001                 ; também o agent_id, único em toda a instala
 environments = GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7
 max_parallel_jobs = 8
 ```
+
+O agente aceita uma seção local opcional `[connection_map]`, exclusiva de seu `config.ini`:
+
+```ini
+[connection_map]
+banco-origem:1521 = banco-destino:1522
+```
+
+Cada lado exige host ASCII (letras, números, `.`, `_` ou `-`) e porta explícita de 1 a 65535. A chave usa `=` como separador; origem repetida ou regra malformada recusa a subida. A seção ausente ou vazia não altera conexões. O mapeamento é local ao agente, lido na inicialização; não altera o cadastro, a conexão do SSS com seu próprio banco, nem a configuração de outros agentes. Reinicie o agente após mudar o arquivo. São suportados DSNs `host:porta/servico`; o serviço permanece intacto. Não há correspondência por DNS, normalização de maiúsculas, substituição em cadeia ou suporte a IPv6.
 
 Toda chave é validada por tipo e faixa na inicialização (`sss_config.py`). Chave desconhecida, obrigatória ausente ou fora da faixa interrompe a subida com a chave e o motivo no log. Uma seção sem chave obrigatória (`[logging]`) pode faltar inteira; a seção `[secrets]` antiga só gera aviso (CR-032, D14).
 
@@ -3067,7 +3089,7 @@ O `sss-scheduler.sh` aceita só a linha do daemon: o nome do processo, `--config
 | Risco | Mitigação vigente |
 |---|---|
 | Tela exposta na rede por HTTP (CR-032, D19, aceito pelo responsável em 2026-10-28): com `<nome>:0.0.0.0:<porta>` no keepalive, os usuários entram direto pela porta do servidor, sem HTTPS; a senha e o cookie de sessão trafegam sem criptografia na rede interna | Rede interna da empresa; senha com política e bloqueio por tentativas (§4.2); `allowed_origins`, CSRF e checagem de origem continuam; o padrão do keepalive segue `127.0.0.1` |
-| Uma conta só de sistema operacional (CR-032, D7, aceito pelo responsável em 2026-10-27): o script roda com a conta do agente e consegue ler o `secrets.cfg`, os logs e o `/proc/<pid>/environ` do agente e dos outros scripts, de qualquer ambiente | Servidor restrito, sem login interativo nessa conta; scripts homologados no catálogo, com conteúdo e versão controlados pelo ambiente; o ambiente do filho é montado do zero (§8.6) e as pastas do SSS são `0700`/`0750`. O usuário de execução por ambiente (CR-007, D1) saiu porque o ambiente não tem root para criar usuários nem regras de `sudo` |
+| Uma conta só de sistema operacional (CR-032, D7, aceito pelo responsável em 2026-10-27): o script roda com a conta do agente e consegue ler o `secrets.cfg`, incluindo `[crypto] master_key`, os logs e o `/proc/<pid>/environ` do agente e dos outros scripts, de qualquer ambiente; o processo do agente decifra credenciais de ambiente em memória | Servidor restrito, sem login interativo nessa conta; scripts homologados no catálogo, com conteúdo e versão controlados pelo ambiente; o ambiente do filho é montado do zero (§8.6) e as pastas do SSS são `0700`/`0750`. A cifra `enc1:` protege contra leitura isolada da tabela, não contra comprometimento da conta do SSS. O usuário de execução por ambiente (CR-007, D1) saiu porque o ambiente não tem root para criar usuários nem regras de `sudo` |
 | Argumentos visíveis em `ps`/lista de processos | Parâmetros `sensitive = 'Y'` não entram em `argv`; vão exclusivamente em memória via `SSS_PARAM_<CODE_UPPER>` em `child_env` (§8.6). Proibição de cadastrar credencial de ambiente em parâmetro; restante da proteção via conta do agente (risco `/proc/<pid>/environ` já aceito acima) |
 | Script que faça `setsid`/double-fork escapa do `killpg` | Homologação do script no catálogo; política de revisão de código; o processo fugido fica com a conta do agente (CR-032), e os netos que ficam no grupo são encerrados sempre (§8.7, R-02) |
 | Conteúdo e versão do script sob controle do ambiente (CR-011): sem hash nem conferência de dono, um arquivo alterado no disco, ou um link simbólico trocado por quem grava na pasta dele, executa o novo conteúdo sem aviso | O arquivo real não pode ser gravável por grupo nem por outros, nem ficar nas pastas do sistema ou do SSS (§8.5); o script roda com a conta do agente, nunca como root (CR-032); a gestão de versões e de permissões dos scripts é do ambiente |
@@ -3076,7 +3098,8 @@ O `sss-scheduler.sh` aceita só a linha do daemon: o nome do processo, `--config
 | Granularidade fina "perfil × script × ambiente" | Não suportada; a intersecção `profile_env ∩ script_env` atende ao escopo atual |
 | Semântica de horário de verão | Horário de parede do servidor Oracle (§7.1), com o pré-requisito de banco sem horário de verão (D3). Se ele não for cumprido: com `SKIP`, a ocorrência que cai no avanço do relógio é perdida; o recuo atrasa a regra pelo tamanho do recuo; a detecção de nó offline é suspensa pela trava de salto de relógio (§8.8) |
 | Lacunas em sequences | Aceitas por design |
-| Segredos com menos de 4 caracteres não são mascarados nos logs (§4.1) | Política de senha de 12 caracteres ou mais para contas; valores de parâmetros sensíveis com menos de 4 caracteres são recusados (§6.2, R-25) |
+| Segredos curtos conhecidos podem ocultar trechos comuns nos logs (§4.1) | O mascaramento prioriza a proteção do segredo; a política de senha e o mínimo de parâmetros sensíveis continuam aplicáveis (§4.2 e §6.2) |
+| Senha de ambiente cifrada no banco é desconhecida pelo processo web: se impressa isoladamente por um script, não pode ser identificada por comparação | Somente o agente decifra a senha; scripts não devem imprimir credenciais. O web mascara os segredos que conhece e conexões reconhecíveis (§8.10) |
 | Bloqueio simulado de login inexistente fica na memória de cada processo web (§4.2) | Mensagem genérica e hash fictício; o bloqueio real das contas existentes fica no banco e vale para todos os nós |
 | Sessão aberta continua válida depois de um bloqueio por falhas de terceiros (§4.2) | O bloqueio impede novos logins; o administrador pode desativar o usuário ou redefinir a senha, o que revoga as sessões na hora (`session_epoch`, CR-008 E2), e toda sessão expira em `session_max_hours` |
 | Papel agente lê `tbsss_users.password_hash` (§11.1; o 11g não tem `GRANT SELECT` por coluna) | Hash PBKDF2-SHA256 com 200.000 iterações e salt; o servidor do agente é restrito; restringir por view fica como melhoria (CR-008, R-30) |

@@ -121,6 +121,23 @@ class RepoSchedulerQueue(object):
             cur.close()
         return [n for n in names if found.get(n) == "Y"], [n for n in names if n not in found]
 
+    def environment_credentials(self, conn, served):
+        """Credenciais internas dos ambientes atendidos; nunca usadas em listagens Web."""
+        names = sorted(set(served or ()))
+        if not names:
+            return {}
+        placeholders, binds = _placeholders("env", names)
+        cur = conn.cursor()
+        try:
+            cur.execute("SELECT name, connection, environment_user, environment_password_enc FROM " + self._env +
+                        " WHERE name IN (" + placeholders + ")", binds)
+            return dict((row[0], {
+                "name": row[0], "connection": row[1], "environment_user": row[2],
+                "environment_password_enc": row[3],
+            }) for row in cur.fetchall())
+        finally:
+            cur.close()
+
     def candidates(self, conn, environments, batch, aging_min):
         """Lote de tickets PENDING vencidos, pela prioridade efetiva (README §8.2; CR-007 R-07; CR-008 R-20;
         CR-013).
@@ -266,10 +283,13 @@ class RepoSchedulerQueue(object):
             r = cur.fetchone()
             script = None if r is None else dict(zip(
                 ("id", "name", "interpreter", "path_file", "active", "timeout_s"), r))
-            cur.execute("SELECT id, name, description, connection, active FROM " + self._env + " WHERE name = :name",
+            cur.execute("SELECT id, name, description, connection, environment_user, "
+                        "environment_password_enc, active FROM " + self._env + " WHERE name = :name",
                         name=ticket["environment"])
             r = cur.fetchone()
-            environment = None if r is None else dict(zip(("id", "name", "description", "connection", "active"), r))
+            environment = None if r is None else dict(zip(
+                ("id", "name", "description", "connection", "environment_user",
+                 "environment_password_enc", "active"), r))
             homologations = frozenset()
             if script is not None:
                 cur.execute("SELECT environment_id FROM " + self._senv + " WHERE script_id = :id", id=script["id"])

@@ -5,10 +5,13 @@ usuario de SO e um de banco, sem root); os registros antigos foram para docs/arc
 """
 from tests.support import _testenv  # noqa: F401
 
+import configparser
 import io
 import os
 import re
 import unittest
+
+from sss.persistence import ddl_builder
 
 APP = _testenv.APP_DIR
 ROOT = APP  # CR-022a: a aplicacao e a raiz do repositorio
@@ -22,6 +25,35 @@ def _body():
 
 
 class TestDeploymentGuide(unittest.TestCase):
+
+    def test_initial_agent_topology_partitions_seed_environments(self):
+        vars_path = os.path.join(APP, "sss_vars.sh")
+        with io.open(vars_path, encoding="utf-8") as source:
+            match = re.search(r'(?m)^SSS_AGENTES="([^"]+)"$', source.read())
+        self.assertIsNotNone(match, "SSS_AGENTES deve definir a topologia inicial")
+        assignments = {}
+        for item in match.group(1).split():
+            name, environments = item.split(":", 1)
+            assignments[name] = environments.split(",")
+
+        self.assertEqual(set(assignments), {"agente0001", "agente0002"})
+        all_environments = [name for values in assignments.values() for name in values]
+        expected = {name for name, _description, _dsn, _production in ddl_builder.DEFAULT_ENVIRONMENTS}
+        self.assertEqual(set(all_environments), expected)
+        self.assertEqual(len(all_environments), len(set(all_environments)))
+        self.assertTrue(all("CLONE" not in name for name in assignments["agente0001"]))
+        self.assertTrue(all("CLONE" in name for name in assignments["agente0002"]))
+
+        installer = os.path.join(APP, "bin", "sss-install.sh")
+        with io.open(installer, encoding="utf-8") as source:
+            self.assertIn("agente0001:GFPREPROD agente0002:CLONE2,CLONE1,CLONE6,CLONE7", source.read())
+
+        for agent_name in ("agente0001", "agente0002"):
+            path = os.path.join(APP, "instance", "exemplos", agent_name, "config.ini.example")
+            config = configparser.ConfigParser(inline_comment_prefixes=(";", "#"))
+            self.assertEqual(config.read(path, encoding="utf-8"), [path])
+            self.assertEqual(config.get("app", "name"), agent_name)
+            self.assertEqual(config.get("agent", "environments").split(","), assignments[agent_name])
 
     def test_comandos_citados_existem(self):
         body = _body()
@@ -68,7 +100,7 @@ class TestDeploymentGuide(unittest.TestCase):
         shared = body.split("### 4.1 Raiz compartilhada por vários servidores", 1)[1].split("### 4.2", 1)[0]
         for rule in ("Nome único por processo", "Cada agente roda sempre no mesmo servidor",
                      "Não mude um agente de servidor com ticket rodando", "Atualização com tudo parado em todos",
-                     "`secrets.cfg` com todos os ambientes", "A mesma conta, com o mesmo UID",
+                     "Credenciais efetivas dos ambientes", "A mesma conta, com o mesmo UID",
                      "Webs com nome e porta próprios", "flock"):
             self.assertIn(rule, shared)
         history = os.path.join(APP, "docs", "architecture", "DEPLOYMENT-history.md")

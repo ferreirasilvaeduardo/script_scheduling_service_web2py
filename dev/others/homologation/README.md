@@ -10,7 +10,7 @@ Geram e conferem as figuras dos documentos de homologação em `docs/homologatio
 
 | Arquivo | Uso |
 |---|---|
-| `tools/capture_evidence.js` | Executa os casos (PREPARO, CT-01 a CT-34 e ENCERRAMENTO; incluindo CT-29 Diretórios de Upload com confirmação `confirm_create`, CT-30 `SSS_WORK_DIR`/`sss_context.env`/`child_umask`, CT-31 caminho relativo, CT-32 interpretadores, CT-33 Módulo Upload em disco com links simbólicos e `SSS_UPLOAD_*` e CT-34 Módulo Arquivos de Scripts com `.bkp/` e Decisões 1A/2A/3A) no navegador (Puppeteer), confere o resultado esperado de cada passo e grava as telas, `results.json`, `state.json` e o log em `evidence_<data>[_r<n>]/` |
+| `tools/capture_evidence.js` | Executa os casos (PREPARO, CT-01 a CT-35 e ENCERRAMENTO; incluindo CT-29 Diretórios de Upload com confirmação `confirm_create`, CT-30 `SSS_WORK_DIR`/`sss_context.env`/`child_umask`, CT-31 caminho relativo, CT-32 interpretadores, CT-33 Módulo Upload em disco, CT-34 Arquivos de Scripts e CT-35 Parâmetros CSV: RBAC, validação, `params.csv`, backups, retenção e `SSS_PARAMS_CSV`) no navegador (Puppeteer), confere o resultado esperado e grava as telas, `results.json`, `state.json` e o log em `evidence_<data>[_r<n>]/` |
 | `tools/build_evidence_docx.py` | Gera o `.docx` de evidências de uma rodada, `evidence_<SSS_EVIDENCE_DATE>[_r<SSS_EVIDENCE_ROUND>]/` (`python-docx`) |
 | `evidence_20261022/results.json`, `execucao.log` | Resultado de cada verificação e o log da execução que gerou o documento (versionados) |
 | `evidence_20261022/*.png`, `state.json` | Capturas e estado da rodada; não versionados, porque as capturas já estão dentro do `.docx` |

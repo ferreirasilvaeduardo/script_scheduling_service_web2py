@@ -122,6 +122,67 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(sss_config.critical_config(cfg),
                          "call=30;misfire=RUN_ONCE")
 
+    def test_connection_map_preserves_host_and_port(self):
+        path = self._copy_and_edit_ini()
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write("\n[connection_map]\nHostA:1521 = DestA:1522\nHostA:1523 = DestB:1524\n")
+        cfg = sss_config.load(path)
+        self.assertEqual(dict(cfg.connection_map), {
+            "HostA:1521": "DestA:1522", "HostA:1523": "DestB:1524",
+        })
+
+    def test_connection_map_absent_or_empty(self):
+        path = self._copy_and_edit_ini()
+        self.assertEqual(sss_config.load(path).connection_map, ())
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write("\n[connection_map]\n")
+        self.assertEqual(sss_config.load(path).connection_map, ())
+
+    def test_connection_map_rejects_invalid_entries(self):
+        entries = (
+            "source = target:1521", "source:1521 = target", "source:0 = target:1521",
+            "source:1521 = target:65536", "source:xyz = target:1521",
+            "source:1521 = target:1521/service", "source:1521: target:1522",
+            "source:1521 = target:1522\nsource:1521 = target:1523",
+            "source:1521 = target:1522\n[connection_map]\nother:1521 = target:1523",
+        )
+        for entry in entries:
+            path = self._copy_and_edit_ini()
+            with open(path, "a", encoding="utf-8") as handle:
+                handle.write("\n[connection_map]\n%s\n" % entry)
+            with self.assertRaises(sss_config.ConfigError, msg=entry):
+                sss_config.load(path)
+
+    def test_connection_map_rejected_for_web(self):
+        path = self._copy_and_edit_ini(changes={"web": {}})
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write("\n[connection_map]\nsource:1521 = target:1522\n")
+        with self.assertRaises(sss_config.ConfigError):
+            sss_config.load(path)
+
+    def test_connection_map_header_in_multiline_value_is_not_section(self):
+        path = self._copy_and_edit_ini()
+        with open(path, encoding="utf-8") as handle:
+            content = handle.read()
+        content = content.replace("dsn = localhost:2424/servico_homolog",
+                                  "dsn = localhost:2424/servico_homolog\n    [connection_map]")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(content)
+        cfg = sss_config.load(path)
+        self.assertIn("[connection_map]", cfg.oracle.dsn)
+        self.assertEqual(cfg.connection_map, ())
+
+    def test_connection_map_preserves_colon_separator_in_other_sections(self):
+        path = self._copy_and_edit_ini()
+        with open(path, encoding="utf-8") as handle:
+            content = handle.read()
+        content = content.replace("max_parallel_jobs =", "max_parallel_jobs :")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(content + "\n[connection_map]\nsource:1521 = target:1522\n")
+        cfg = sss_config.load(path)
+        self.assertGreater(cfg.agent.max_parallel_jobs, 0)
+        self.assertEqual(dict(cfg.connection_map), {"source:1521": "target:1522"})
+
     def test_config_valido(self):
         """Verifica carga do config.ini.example valido e integridade dos tipos."""
         cfg = sss_config.load(self.example_ini)
@@ -597,6 +658,54 @@ class TestConfig(unittest.TestCase):
         path_sec, tokens = self._create_temp_secrets(mode=0o600, include_oracle=False)
         sss_config.load_secrets(path_sec, data_backend="FAKE")
         self.assertEqual(sorted(self.masked), sorted([tokens["cookie_key"], tokens["prod_pwd"], tokens["hml_pwd"]]))
+
+    def test_enc1_round_trip_limite_e_autenticacao(self):
+        key = secrets.token_hex(32)
+        password = u"S3nh@-ambiente-ç"
+        token = sss_config.encrypt_secret(password, key)
+        self.assertTrue(token.startswith("enc1:"))
+        self.assertLessEqual(len(token), sss_config.ENVIRONMENT_PASSWORD_TOKEN_MAX_CHARS)
+        self.assertEqual(sss_config.decrypt_secret(token, key), password)
+        self.assertIn(password, self.masked)
+        with self.assertRaises(sss_config.ConfigError):
+            sss_config.decrypt_secret(token, secrets.token_hex(32))
+        tampered = token[:30] + ("A" if token[30] != "A" else "B") + token[31:]
+        with self.assertRaises(sss_config.ConfigError):
+            sss_config.decrypt_secret(tampered, key)
+
+        maximum = sss_config.encrypt_secret("p" * 2930, key)
+        self.assertLessEqual(len(maximum), 4000)
+        with self.assertRaises(sss_config.ConfigError):
+            sss_config.encrypt_secret("p" * 2931, key)
+
+    def test_crypto_master_key_e_lida_e_mascarada(self):
+        path_sec, _tokens = self._create_temp_secrets(mode=0o600)
+        key = secrets.token_hex(32)
+        with open(path_sec, "a", encoding="utf-8") as f:
+            f.write("\n[crypto]\nmaster_key = %s\n" % key)
+        web_secrets = sss_config.load_secrets(path_sec, role="web")
+        agent_secrets = sss_config.load_secrets(path_sec, role="agent")
+        self.assertEqual(web_secrets.crypto_master_key, key)
+        self.assertEqual(agent_secrets.crypto_master_key, key)
+        self.assertIn(key, self.masked)
+        self.assertNotIn(key, repr(web_secrets))
+        self.assertNotIn(key, str(agent_secrets))
+
+    def test_crypto_master_key_valida_faixa_e_chaves_desconhecidas(self):
+        path_sec, _tokens = self._create_temp_secrets(mode=0o600)
+        with open(path_sec, "a", encoding="utf-8") as f:
+            f.write("\n[crypto]\nmaster_key = %s\n" % ("x" * 31))
+        with self.assertRaises(sss_config.ConfigError) as ctx:
+            sss_config.load_secrets(path_sec)
+        self.assertIn("pelo menos 32 bytes", str(ctx.exception))
+        self.assertNotIn("x" * 31, str(ctx.exception))
+
+        path_sec, _tokens = self._create_temp_secrets(mode=0o600)
+        with open(path_sec, "a", encoding="utf-8") as f:
+            f.write("\n[crypto]\nmaster_key = %s\nextra = nao-permitida\n" % ("k" * 32))
+        with self.assertRaises(sss_config.ConfigError) as ctx:
+            sss_config.load_secrets(path_sec)
+        self.assertIn("Chave desconhecida em [crypto]", str(ctx.exception))
 
     def test_carga_de_segredos_sem_masking_falha(self):
         """Regressao: sem masking.py a carga falha, em vez de seguir sem mascaramento."""
@@ -1281,14 +1390,26 @@ class TestConfigCR007(unittest.TestCase):
         with self.assertRaises(sss_config.ConfigError):
             sss_config.load_secrets(self._secrets(web), role="monitor")
 
-    def test_segredos_do_agente_cobrem_os_ambientes(self):
-        """CR-032 (D11): ambiente atendido sem credencial recusa a subida, em DEV e PROD."""
+    def test_segredos_legados_podem_ser_parciais_ate_a_validacao_no_banco(self):
+        """O agente valida credenciais efetivas depois de consultar os ambientes no Oracle."""
         cfg = self._load()
         only_prod = [("oracle", {"password": "senha-agt-123"}),
                    ("environment:PRODUCAO", {"user": "app", "password": "senha-amb-123"})]
-        with self.assertRaises(sss_config.ConfigError) as ctx:
-            sss_config.load_secrets(self._secrets(only_prod), cfg=cfg, role="agent")
-        self.assertIn("HOMOLOGACAO", str(ctx.exception))
+        loaded = sss_config.load_secrets(self._secrets(only_prod), cfg=cfg, role="agent")
+        self.assertEqual(loaded.get_environment("PRODUCAO").user, "app")
+        self.assertIsNone(loaded.get_environment("HOMOLOGACAO"))
+
+    def test_secao_legada_incompleta_e_ignorada_sem_vazar_senha_no_masking(self):
+        path = self._secrets([
+            ("oracle", {"password": "senha-oracle-123"}),
+            ("environment:PRODUCAO", {"password": "senha-legada-parcial-123"}),
+        ])
+        with self.assertLogs(sss_config._log, "WARNING") as logs:
+            loaded = sss_config.load_secrets(path, role="agent")
+        self.assertIsNone(loaded.get_environment("PRODUCAO"))
+        self.assertIn("PRODUCAO", logs.output[0])
+        self.assertNotIn("senha-legada-parcial-123", logs.output[0])
+        self.assertIn("senha-legada-parcial-123", self.masked)
 
     def test_codificacao_utf8_obrigatoria(self):
         with mock.patch.object(sss_config.sys, "getfilesystemencoding", return_value="ascii"):

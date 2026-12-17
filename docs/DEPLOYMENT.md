@@ -36,7 +36,7 @@ O README.md é a especificação. Quando este guia e o README divergirem, vale o
 |---|---|---|
 | Conta do sistema operacional (uma só) | Roda o web, os agentes, o keepalive, o `health.py` e os scripts | — |
 | Conta de banco (uma só) | Dona do esquema e conta da aplicação: web e agentes (CR-032, D11: a conta igual ao owner é aceita) | `[oracle] password` do `instance/secrets.cfg` |
-| Contas dos bancos dos scripts | Cada ambiente tem a sua; os scripts as recebem pelas variáveis do README §8.6 | `[environment:<NOME>]` do `instance/secrets.cfg` |
+| Contas dos bancos dos scripts | Cada ambiente tem a sua; os scripts as recebem pelas variáveis do README §8.6 | `tbsss_environments` (senha em `enc1:`) ou fallback legado `[environment:<NOME>]` do `instance/secrets.cfg` |
 
 O `health.py` usa a conta do processo do `--name` (CR-032, D8: não há papel monitor). Contas separadas por papel (web e agente) no mesmo servidor precisam ter a mesma senha, porque o `secrets.cfg` tem um só `[oracle] password` (CR-032, D20); os privilégios delas estão no README §11.1 e saem do gerador de scripts SQL (§5.2).
 
@@ -69,10 +69,12 @@ O `health.py` usa a conta do processo do `--name` (CR-032, D8: não há papel mo
 │   ├── common.ini  secrets.cfg         # do servidor: [oracle] comum (D18) e segredos (D14)
 │   ├── env.sh                          # opcional (0600): variáveis de runtime (Oracle 12c, Python 3.8, locale; §10.5)
 │   ├── web0001/      config.ini        # do nó web
-│   └── agente0001/   config.ini        # agente multi-ambiente padrão (agente0002/... se multi-servidor)
+│   ├── agente0001/   config.ini        # ambientes sem CLONE
+│   └── agente0002/   config.ini        # ambientes cujo nome contém CLONE
 ├── var/                                # PRESERVADO; de preferência numa partição própria (§4.3)
 │   ├── web0001/      logs/  tmp/
 │   ├── agente0001/   logs/  works/
+│   ├── agente0002/   logs/  works/
 │   ├── outputs/      base padrão [storage] output_base_dir (disco compartilhado entre web e agentes, Fase 3)
 │   └── shared/       base padrão [storage] shared_base_dir para Diretórios de Upload (Fase 2)
 │   └── update/<data>/                  # sss-retorno-<data>.tar.gz e SHA256SUMS do sss-update.sh
@@ -171,7 +173,7 @@ O pacote só tem o `bin/` e a aplicação (o código, os templates e os estátic
 
 1. **Pacote (§3)** extraído na `<RAIZ>` com a conta do SSS.
 2. **Banco (§5):** a conta única é a **dona do esquema**. Não há GRANT a aplicar (pule o `03_grants`); o `init_db.py --name agente0001` precisa de `--real-schema`, porque o esquema não é descartável: sem ele, o `init_db` só aceita o esquema descartável dos testes (`SSS_TEST_DSN`, `SSS_TEST_OWNER` com prefixo `SSS_TEST_` e `SSS_TEST_SCHEMA_DISPOSABLE=1`) e sai com 1 antes de qualquer DDL (README §11.1).
-3. **Configuração (§7):** um `instance/common.ini` com o `[oracle]` (conta única, DSN, owner e `driver_mode`; o prefixo das tabelas é fixo pelo ambiente, §10.5), um `instance/secrets.cfg` com `[oracle] password`, `[web] cookie_key` e os `[environment:<NOME>]` dos ambientes atendidos (os bancos que os scripts usam têm usuários próprios), e um `instance/<nome>/config.ini` por processo, com `[app] name` igual ao nome da pasta.
+3. **Configuração (§7):** um `instance/common.ini` com o `[oracle]` (conta única, DSN, owner e `driver_mode`; o prefixo das tabelas é fixo pelo ambiente, §10.5), um `instance/secrets.cfg` com `[oracle] password`, `[web] cookie_key` e `[crypto] master_key`, além de blocos `[environment:<NOME>]` somente como fallback legado, e um `instance/<nome>/config.ini` por processo, com `[app] name` igual ao nome da pasta.
 4. **Pastas:** nada a fazer. Na subida, cada processo cria as que faltarem em `var/<nome>/` (o web, `var/<web>/tmp`), e só o agente cria a pasta base `scripts_ambiente/` (CR-032, D12), com uma linha `pasta criada` no log para cada pasta do agente (o `log_dir` é criado sem essa linha).
 5. **Subida e permanência (§10.6):** `bin/sss-keepalive.sh` no `crontab` da conta, com `@reboot` e a cada 5 minutos.
 6. **Monitoração (§13)** e **limpeza manual (§12, README §11.3)** pelo mesmo `crontab`.
@@ -205,7 +207,7 @@ LD_LIBRARY_PATH=/opt/oracle/instantclient_19_27
 | Item | Como fica |
 |---|---|
 | Conta Oracle | Pode ser a dona do esquema; guarde a senha como a do dono do esquema |
-| Segredos | Um `secrets.cfg` por servidor (§7.2); cada processo usa só o que precisa. Ambiente atendido sem `[environment:<NOME>]` recusa a subida do agente |
+| Segredos | Um `secrets.cfg` por servidor (§7.2); `[crypto] master_key` é comum a web e agentes. O banco vence o fallback legado. Agente recusa ambiente com DSN sem credencial completa em nenhuma fonte |
 | Cookie de sessão | `Secure` só quando a requisição chega por HTTPS; com acesso por HTTP, o cookie vai sem `Secure` |
 | Origem | `allowed_origins` e a do próprio `Host` da requisição |
 | Scripts dentro da raiz | Recusados, salvo `scripts_ambiente/` e `dev/` onde ela existe; o pacote não leva `dev/`, então não crie essa pasta na `<RAIZ>` |
@@ -232,7 +234,7 @@ Regras:
 2. **Cada agente roda sempre no mesmo servidor, e só no cron dele.** O `crontab` de cada servidor lista só os seus nomes (no exemplo, `bin/sss-keepalive.sh agente0003` só no servidor B). O keepalive só enxerga os processos da própria máquina: com o mesmo nome no cron de dois servidores, os dois tentam subir o agente; o banco recusa o segundo (`agent_id` duplicado, código 16, §15.1), mas o keepalive insiste a cada 5 minutos.
 3. **Não mude um agente de servidor com ticket rodando.** Na subida, o agente procura os processos órfãos dos seus tickets só na máquina local. Para trocar de servidor: `bin/sss-keepalive.sh --pause <nome>` e `bin/sss-stop.sh <nome>` no servidor antigo (a parada termina os tickets), tire o nome do cron dele, ponha no cron do novo e só então `--resume`.
 4. **Atualização com tudo parado em todos os servidores.** O `bin/sss-update.sh` troca o código de todos de uma vez, e a conferência de "processo do SSS rodando" que ele faz é local. Antes de atualizar (§18.1), pause e pare os processos de **todos** os servidores, não só os do servidor em que você roda o comando.
-5. **`secrets.cfg` com todos os ambientes.** Ele precisa ter o `[environment:<NOME>]` de todos os ambientes atendidos por qualquer agente da raiz: o agente sem a credencial do seu ambiente não sobe (CR-032, D11).
+5. **Credenciais efetivas dos ambientes.** Para cada ambiente servido com DSN, configure o par no cadastro de Ambientes ou mantenha um bloco legado `[environment:<NOME>]`. O par completo do banco tem precedência; par parcial ou ausência das duas fontes impede o agente de subir. A ausência do bloco legado é válida quando o cadastro do banco contém o par completo.
 6. **A mesma conta, com o mesmo UID, em todos os servidores.** As pastas de runtime são `0700`/`0750` e o `secrets.cfg` (recomendado `0600`) precisa ser legível pela conta do processo: com UIDs diferentes, o acesso falha e a subida é recusada (código 12 ou 13, §15.1).
 7. **Webs com nome e porta próprios.** Dois webs no mesmo servidor precisam de portas diferentes (`web0001:0.0.0.0:18000`, `web0002:0.0.0.0:18001` no keepalive); o `[web] allowed_origins` de cada um traz a URL pela qual os usuários chegam a ele.
 
@@ -367,7 +369,11 @@ As pastas (`log_dir`, `work_dir` e `script_base_dir`) saem do nome e não precis
 
 Confira que a linha é igual em todos. Se um agente subir com valores diferentes dos que já estão ativos, ele é recusado (código 16, §15).
 
-**Topologia padrão (Fase 5 — agente único multi-ambiente em servidor único):** por padrão, cada instalação sobe **1 Web (`web0001`) + 1 Agente (`agente0001`)** atendendo todos os ambientes (`environments = GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7`, `max_parallel_jobs = 8`), evitando conexões redundantes ao Oracle. Múltiplos agentes no mesmo servidor ou em servidores distintos (`agente0002`...) podem ser adicionados a partir do modelo `instance/exemplos/agente0001/config.ini.example` quando houver necessidade de isolamento físico de execução entre ambientes; cada um mantém `var/<nome>/` próprio e o nome na linha do keepalive. Em vários servidores com a mesma raiz, veja o §4.1. Para apenas aumentar a concorrência num servidor único, aumente `[agent] max_parallel_jobs`.
+**Topologia temporária da Etapa 1:** até existir vinculação de agentes pela tela (Etapa 2), cada instalação inicial sobe **1 Web (`web0001`) + 2 agentes**: `agente0001` atende ambientes sem `CLONE` (atualmente `GFPREPROD`) e `agente0002` atende ambientes cujo nome contém `CLONE` (atualmente `CLONE1`, `CLONE2`, `CLONE6`, `CLONE7`). As listas são explícitas em `[agent] environments`, têm de ser disjuntas e cobrir todos os ambientes ativos; `sss_vars.sh` também mantém essa partição para instalações limpas DEV/PROD. Ao criar ambiente, inclua seu nome na lista do agente correspondente e atualize `SSS_AGENTES` para futuras instalações; depois reinicie somente o agente afetado em janela operacional. Cada agente mantém `var/<nome>/` próprio. Em vários servidores com a mesma raiz, cada `agent_id` continua único. Para apenas aumentar concorrência dentro de cada grupo, ajuste `[agent] max_parallel_jobs`.
+
+**Redirecionamento local de conexão:** cada agente pode definir `[connection_map]` no seu `config.ini`, por exemplo `banco-origem:1521 = banco-destino:1522`. A troca exige correspondência textual exata de host e porta explícitos e só altera a conexão entregue em memória ao script; o banco cadastrado e `SSS_ENVIRONMENT_DSN` permanecem iguais. DSN sem porta, alias TNS e origens não mapeadas não mudam. Portas devem estar entre 1 e 65535; regras inválidas impedem a subida. O mapa não altera a conexão do próprio SSS ao Oracle e só passa a valer após reiniciar o agente. Veja README §12.1.
+
+Proteja a edição do `config.ini` do agente: quem altera o mapa pode direcionar a conexão e a credencial do ambiente para outro servidor. Configure apenas destinos autorizados.
 
 ### 7.2 `secrets.cfg` [ensaiado]
 
@@ -377,14 +383,20 @@ Um arquivo **único por servidor**, em `<RAIZ>/instance/secrets.cfg` (CR-032, D1
 |---|---|
 | `[oracle] password` | todos (a senha da conta do `[oracle] user`) |
 | `[web] cookie_key` | o web (igual em todos os nós web) |
-| `[environment:<NOME>]` com `user` e `password` | os agentes, um bloco por ambiente atendido (bancos dos scripts) |
+| `[crypto] master_key` | web e agentes quando houver credencial cifrada no banco; mínimo de 32 bytes UTF-8, chave idêntica em todos os nós que compartilham o esquema |
+| `[environment:<NOME>]` com `user` e `password` | fallback legado opcional para agentes, usado somente quando `environment_user` e `environment_password_enc` do banco estão ambos nulos |
 
 ```bash
 # na <RAIZ>
 cp instance/exemplos/secrets.cfg.example instance/secrets.cfg && chmod 0600 instance/secrets.cfg
 vi instance/secrets.cfg
 python3 -c "import secrets; print(secrets.token_urlsafe(48))"   # um cookie_key novo, para o [web]
+python3 -c "import secrets; print(secrets.token_hex(32))"        # chave aleatoria para [crypto] master_key
 ```
+
+Copie o valor da segunda linha diretamente para `[crypto] master_key` em `instance/secrets.cfg`, sem o registrar em logs, tickets ou arquivos versionados. O token de senha de ambiente usa `enc1:` autenticado, no máximo 2.930 bytes UTF-8 de senha e até 4.000 caracteres cifrados. A rotação da chave mestra não é automática: não substitua a chave enquanto houver tokens cifrados com a anterior.
+
+Para preparar os usuários e senhas padrão dos cinco ambientes, configure primeiro os pares legados em `instance/secrets.cfg` e a chave `[crypto]`; então, na raiz DEV, rode `make sql-env-seed OWNER=openrisow SQL_PREFIXES="tbsdev_ tbsprd_"`. O gerador usa essa configuração como fonte comum e grava um arquivo `03_seed_environment_credentials_openrisow_<prefix>.sql` por prefixo. Os arquivos contêm usuários e tokens `enc1:` apenas, nunca senha em claro nem chave mestra. Revise e versiona os artefatos depois de gerá-los; execute o SQL correspondente somente após o `01_deploy` do prefixo alvo. `make sql-env-seed` não conecta nem escreve no Oracle. Os dois destinos precisam receber a mesma `[crypto] master_key` confirmada para esses tokens.
 
 Um `secrets.cfg` antigo dentro de `instance/<nome>/` ainda é lido, com um aviso no log para movê-lo para `instance/secrets.cfg`.
 
@@ -645,7 +657,7 @@ Procure a linha indicada no log da aplicação do processo (§14.2). As mensagen
 | 11 | `configuracao invalida: Arquivo de configuracao nao encontrado: <caminho>` | `config.ini` ausente ou `--config` errado | §7.1 |
 | 11 | `configuracao invalida: [secao] chave: <motivo>` | Chave ausente, desconhecida ou fora da faixa | Compare com o modelo de `instance/exemplos/`; uma chave retirada só gera aviso "apague a linha" (CR-036, D6) |
 | 11 | `child_locale <x> nao consta em locale -a, e nao ha outro locale UTF-8 (CR-007, R-17)` | Nenhum locale UTF-8 instalado | Instale o `C.UTF-8` (ou outro UTF-8, como `en_US.utf8`). Sem o `C.UTF-8` mas com outro UTF-8, o agente sobe com um WARNING e usa o substituto nos scripts (README §8.12, passo 2) |
-| 12 | `secrets.cfg invalido: <reason>` (ex.: `Arquivo de segredos sem permissao de leitura`, `Arquivo de segredos deve ser um arquivo regular`, `Ambientes atendidos sem credencial em secrets.cfg: X`) | Leitura, tipo de arquivo ou seções do `secrets.cfg` | Garanta leitura pela conta do SSS (recomendado `chmod 0600`, §7.2) e confira as seções (§4.1) |
+| 12 | `secrets.cfg invalido: <reason>` (ex.: `Arquivo de segredos sem permissao de leitura`, chave `[crypto]` inválida) | Leitura, tipo de arquivo ou seções do `secrets.cfg` | Garanta leitura pela conta do SSS (recomendado `chmod 0600`, §7.2), chave mestra com pelo menos 32 bytes e confira §4.1 |
 | 13 | `work_dir <pasta> recusado: <motivo>` (ou `output_dir`) | A pasta existe mas não pode ser usada (arquivo no lugar, sem escrita, pasta do sistema); a que falta é criada na subida (CR-032, D12) | Corrija ou apague o que está no caminho e suba de novo |
 | 13 | `<nome> <caminho> recusado: <código>` (`log_dir`, `work_dir`, `output_dir`) | Pasta sem escrita ou nas pastas do sistema | §4 e §8 |
 | 14 | `Outra instancia do agente ja esta em execucao (<work_dir>/sss-<agent_id>.lock)` | Outro agente com o mesmo `work_dir` e `agent_id` | Pare o outro, ou use `config.ini` próprio (§7.1) |
@@ -749,7 +761,8 @@ Procure a linha indicada no log da aplicação do processo (§14.2). As mensagen
 
 * **`cookie_key`** (nó web): gere um novo (§7.2), grave no `instance/secrets.cfg` e reinicie todos os webs juntos. **Todas as sessões são invalidadas**; os usuários entram de novo.
 * **Senha da conta Oracle** (a conta única do §4.0, ou `sss_web`/`sss_agente`): troque a senha no banco, grave a nova no `[oracle] password` do `instance/secrets.cfg` e reinicie os processos. Com a senha antiga, a cadeia de driver para em `ORA-01017` (§15.2).
-* **Senha de ambiente** (`[environment:X]`): grave a nova no `instance/secrets.cfg` e reinicie os agentes que atendem o ambiente. A senha chega ao script pela variável `PADRAO_VALOR_RUN_CONEXAO_BD`, só na próxima execução.
+* **Senha de ambiente no banco:** altere em Administração → Ambientes. Campo de senha vazio mantém o valor atual; a opção explícita de remoção limpa o par e reativa o fallback legado, se houver. O agente usa a alteração no próximo ticket, sem precisar reiniciar.
+* **Senha de ambiente legada** (`[environment:X]`): atualize o bloco em `instance/secrets.cfg`; agentes em execução já carregaram esse fallback, então reinicie os agentes que atendem o ambiente. O processo recebe a senha somente em `PADRAO_VALOR_RUN_CONEXAO_BD` e `SSS_ENVIRONMENT_CONNECTION`, em memória.
 
 ---
 
@@ -793,6 +806,8 @@ O código é trocado **no lugar** pelo `bin/sss-update.sh`. `instance/`, `var/` 
 Do mais novo para o mais antigo. Quem vem de uma versão anterior aplica na ordem cronológica. As notas da instalação anterior ao CR-028 (`/opt/sss/app`) estão em `docs/architecture/DEPLOYMENT-history.md`.
 
 * **Parâmetros CSV (16/12/2026):** corte limpo autorizado com 18 tabelas e `SCHEMA_VERSION = 1`, incluindo `tbsss_param_records` e as funcionalidades `VIEW_PARAM_RECORDS` e `MANAGE_PARAM_RECORDS`. Um banco anterior também pode informar versão 1: confira sua estrutura e obtenha autorização operacional antes de qualquer recriação, que apaga dados. O agente sincroniza `params.csv` na inicialização e periodicamente; as opções e a leitura estão no README §5.13.
+
+* **Credenciais de ambiente (17/12/2026):** a instalação limpa v1 inclui `environment_user`, `environment_password_enc` e `ck_tbsss_env_cred`; `SCHEMA_VERSION` continua 1, sem migração. Um esquema v1 anterior sem esses objetos não é atualizado automaticamente; a validação do `init_db` o recusa. Recriação de esquema exige autorização operacional e backup, mesmo quando se planeja instalação limpa.
 
 * **11966d7: perfis renomeados (sem mudança de esquema; muda o seed).**
   * `ADMINISTRATOR` → `ADMINISTRADOR`, `OPERATOR_PROD` → `OPERADOR`, `READ_ONLY` → `CONSULTA`; o perfil `OPERATOR_HML` e o usuário `op.hml` saíram do seed.
@@ -852,7 +867,7 @@ Do mais novo para o mais antigo. Quem vem de uma versão anterior aplica na orde
     * o `[oracle]` pode ir para `instance/common.ini` (D18; opcional, a chave do processo vence).
   * **Sem helper:** saem o `bin/sss-helper`, o usuário de execução e o `sudoers`. Se uma instalação antiga os tinha, apague `/etc/sudoers.d/sss`, a pasta `sss-root/` ao lado da `<RAIZ>` e `var/exec/` (com root).
   * **Sem monitor:** o `health.py` usa a conta do `--name`; a conta `sss_monitor` pode ser removida pelo DBA.
-  * **Ambiente sem credencial:** agente com ambiente atendido sem `[environment:<NOME>]` não sobe mais, nem no DEV. Confira o `secrets.cfg` antes.
+  * **Ambiente sem credencial efetiva:** agente com ambiente atendido com DSN precisa do par completo em `tbsss_environments` ou do fallback `[environment:<NOME>]`; a chave mestra deve estar em `[crypto]` para credencial de banco. Sem fonte válida, a subida é recusada.
   * **Retorno:** a versão anterior volta a exigir o que ela usava (por exemplo, o helper e o `sudoers` dela fora de DEV).
 * **Purge retirado (CR-030): com tudo parado.**
   * Saíram o comando `purge.py`, a conta e o papel `purge`, a seção `[retention]`, as retenções de `[logging]` e a limpeza automática dos logs da aplicação. A limpeza passa a ser manual (§12, README §11.3).
@@ -869,7 +884,7 @@ Do mais novo para o mais antigo. Quem vem de uma versão anterior aplica na orde
 
 - [ ] Estrutura por processo (CR-028): `<RAIZ>` = `/portaloptrib/TESHUVA/SSS/PROD/script_scheduling_service`, um `instance/<nome>/` por processo com `[app] name` igual ao nome da pasta, e nomes únicos em toda a instalação
 - [ ] `instance/common.ini` com o `[oracle]` (CR-032, D18) e nenhum `config.ini` de processo repetindo o `[oracle]` sem motivo
-- [ ] `instance/secrets.cfg` único, com `0600` e dono a conta do SSS, com o `[environment:*]` de todo ambiente atendido
+- [ ] `instance/secrets.cfg` único, legível pela conta do SSS (recomendado `0600`), com `[crypto] master_key` e, apenas se necessário, fallback `[environment:*]`; cada ambiente com DSN tem credencial efetiva no banco ou no fallback
 - [ ] Nenhuma linha `[app] sss_env`, `data_backend`, `exec_users`, `exec_work_dir`, `helper_path`, `script_owner_uids`, `ambientes_exigem_hash`, `output_max_bytes`, `output_max_files`, `[retention]`, `*_retention_days`, `[purge]` nem `[monitor]` (só geram aviso)
 - [ ] Espaço da partição do `var/` e dos diretórios cadastrados em `tbsss_upload_dirs` acompanhado (§4.3)
 - [ ] Alerta de espaço do tablespace do esquema combinado com o DBA: o zip da saída vai inteiro para o banco, sem teto por ticket (§5.5, CR-036)

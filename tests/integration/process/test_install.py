@@ -87,7 +87,7 @@ class TestSssInstall(unittest.TestCase):
                 'SSS_PORTA_DEV=18000\n'
                 'SSS_PORTA_PROD=18001\n'
                 'SSS_WEB=web0001\n'
-                'SSS_AGENTES="agente0001:GFPREPROD agente0002:CLONE2"\n'
+                'SSS_AGENTES="agente0001:GFPREPROD agente0002:CLONE2,CLONE1,CLONE6,CLONE7"\n'
                 'SSS_MAX_PARALLEL=25\n'
                 'SSS_TZ=America/Sao_Paulo\n'
                 'PYTHON="%s"\n'
@@ -95,7 +95,7 @@ class TestSssInstall(unittest.TestCase):
                 'SSS_IC_DIR=/opt/oracle/12c/lib\n'
                 'SSS_DRIVER_MODE=cx_oracle\n'
                 'SSS_LOCALE=en_US.utf8\n'
-                'SSS_AMBIENTES="CLONE2 GFPREPROD"\n'
+                'SSS_AMBIENTES="CLONE1 CLONE2 CLONE6 CLONE7 GFPREPROD"\n'
                 'sss_tipo() {\n'
                 '  T=$1; R=$SSS_BASE/$T/script_scheduling_service\n'
                 '  case $T in PROD) PREFIX=tbsprd_;; *) PREFIX=tbsdev_;; esac\n'
@@ -175,6 +175,8 @@ class TestSssInstall(unittest.TestCase):
             self.assertNotIn("cookie_key = CHANGE_ME", sec_txt)
             self.assertIn("[environment:GFPREPROD]", sec_txt)
             self.assertIn("[environment:CLONE2]", sec_txt)
+            for name in ("CLONE1", "CLONE6", "CLONE7"):
+                self.assertIn("[environment:%s]" % name, sec_txt)
 
             web_cfg = os.path.join(root, "instance", "web0001", "config.ini")
             with open(web_cfg, encoding="utf-8") as f:
@@ -186,6 +188,12 @@ class TestSssInstall(unittest.TestCase):
             self.assertIn("environments = GFPREPROD", ag_txt)
             self.assertIn("max_parallel_jobs = 25", ag_txt)
             self.assertIn("PYTHONPATH", ag_txt)
+
+            clone_cfg = os.path.join(root, "instance", "agente0002", "config.ini")
+            with open(clone_cfg, encoding="utf-8") as f:
+                clone_text = f.read()
+            self.assertIn("environments = CLONE2,CLONE1,CLONE6,CLONE7", clone_text)
+            self.assertFalse(os.path.exists(os.path.join(root, "instance", "agente0003")))
 
         # Sem --force: recusa sobrescrever e preserva secrets.cfg intacto
         dev_sec = os.path.join(

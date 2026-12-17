@@ -1,0 +1,2297 @@
+{
+  "PREPARO": {
+    "title": "Preparação: perfil restrito e usuário de teste da homologação (massa própria, pela tela)",
+    "checks": [
+      {
+        "desc": "Perfil HOMOLOG_RESTRITO incluído pela tela",
+        "ok": true
+      },
+      {
+        "desc": "Perfil HOMOLOG_RESTRITO cadastrado",
+        "ok": true,
+        "detail": "#4"
+      },
+      {
+        "desc": "HOMOLOG_RESTRITO ativo e não administrativo",
+        "ok": true
+      },
+      {
+        "desc": "Scripts do seed lidos da matriz do OPERADOR (os 14 utilitários presentes)",
+        "ok": true,
+        "detail": "14 script(s): compactar_targz, contar_linhas_arquivo, converter_encoding, descompactar_targz, descompactar_zip, filtrar_linhas, gerar_hash_arquivo, juntar_arquivos, limpar_linhas_vazias, ordenar_arquivo, quebrar_arquivo, remover_duplicadas, substituir_texto, zipar_arquivos"
+      },
+      {
+        "desc": "Matriz do HOMOLOG_RESTRITO salva pela tela",
+        "ok": true
+      },
+      {
+        "desc": "HOMOLOG_RESTRITO: as 5 funcionalidades de operação (Fase 2), sem as de administração",
+        "ok": true,
+        "detail": "CANCEL_TICKET, DOWNLOAD_OUTPUT, EXEC_SCRIPT, UPLOAD_ACCESS, VIEW_LOGS"
+      },
+      {
+        "desc": "HOMOLOG_RESTRITO: ambientes CLONE6, CLONE7 e GFPREPROD (CLONE1 e CLONE2 fora)",
+        "ok": true,
+        "detail": "CLONE6, CLONE7, GFPREPROD"
+      },
+      {
+        "desc": "HOMOLOG_RESTRITO: os mesmos scripts do OPERADOR",
+        "ok": true,
+        "detail": "14 script(s)"
+      },
+      {
+        "desc": "Usuário homolog.restrito incluído pela tela",
+        "ok": true
+      },
+      {
+        "desc": "Usuário homolog.restrito cadastrado",
+        "ok": true,
+        "detail": "#4"
+      },
+      {
+        "desc": "homolog.restrito no perfil HOMOLOG_RESTRITO",
+        "ok": true
+      },
+      {
+        "desc": "homolog.restrito entra com a senha inicial documentada",
+        "ok": true
+      },
+      {
+        "desc": "homolog.restrito: sem Administração",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "PREPARO_1.png",
+        "caption": "Matriz do perfil restrito HOMOLOG_RESTRITO (aba Ambientes)",
+        "url": "/admin_profiles/matrix/4",
+        "at": "2026-12-16T18:54:11.984Z"
+      },
+      {
+        "n": 2,
+        "file": "PREPARO_2.png",
+        "caption": "Usuário de teste homolog.restrito no perfil restrito",
+        "url": "/admin_users/index?login=homolog.restrito",
+        "at": "2026-12-16T18:54:18.132Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T18:53:49.403Z",
+    "finished_at": "2026-12-16T18:54:24.735Z"
+  },
+  "CT-01": {
+    "title": "Login, sessão e troca de senha",
+    "checks": [
+      {
+        "desc": "Endereço raiz redireciona para Entrar",
+        "ok": true,
+        "detail": "/default/login?next=%2Fscript_scheduling_service%2F"
+      },
+      {
+        "desc": "Faixa amarela do ambiente DEV no topo",
+        "ok": true
+      },
+      {
+        "desc": "Senha incorreta não entra",
+        "ok": true
+      },
+      {
+        "desc": "Mensagem genérica, sem dizer se o erro foi no login ou na senha",
+        "ok": true
+      },
+      {
+        "desc": "Login com espaços em volta entra (o login é limpo antes da validação)",
+        "ok": true,
+        "detail": "/default/index"
+      },
+      {
+        "desc": "Confirmação divergente: campo destacado com mensagem em português",
+        "ok": true
+      },
+      {
+        "desc": "Confirmação divergente marca o campo como inválido",
+        "ok": true
+      },
+      {
+        "desc": "Troca válida: mensagem de sucesso e a sessão continua ativa",
+        "ok": true,
+        "detail": "/default/index"
+      },
+      {
+        "desc": "GET em /default/logout não faz logout (405)",
+        "ok": true,
+        "detail": "status 405"
+      },
+      {
+        "desc": "Sair volta ao login com \"Você saiu do sistema.\"",
+        "ok": true
+      },
+      {
+        "desc": "Depois de Sair a página é a de login",
+        "ok": true
+      },
+      {
+        "desc": "admin entra com a senha nova",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-01_1.png",
+        "caption": "Tela de login",
+        "url": "/default/login?next=%2Fscript_scheduling_service%2F",
+        "at": "2026-12-16T18:54:26.184Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-01_2.png",
+        "caption": "Mensagem após senha incorreta",
+        "url": "/default/login",
+        "at": "2026-12-16T18:54:29.165Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-01_3.png",
+        "caption": "Tela Minha senha com a confirmação divergente",
+        "url": "/default/my_password",
+        "at": "2026-12-16T18:54:39.375Z"
+      }
+    ],
+    "notes": [
+      "A senha do admin passou a ser a senha escolhida pelo responsável pela homologação (os demais usuários continuam com a senha inicial)."
+    ],
+    "started_at": "2026-12-16T18:54:24.736Z",
+    "finished_at": "2026-12-16T18:54:47.509Z"
+  },
+  "CT-02": {
+    "title": "Painel inicial por perfil",
+    "checks": [
+      {
+        "desc": "admin: cartões de tickets 24 h, meus tickets, agendamentos e saúde dos agentes",
+        "ok": true
+      },
+      {
+        "desc": "admin: menu com Rodar um script, Tickets, Agenda, Agentes e Administração",
+        "ok": true
+      },
+      {
+        "desc": "Painel sem atalho de disparo e sem o menu repetido (CR-017b)",
+        "ok": true
+      },
+      {
+        "desc": "Painel inicial do admin exibe atalhos rápidos conforme RBAC",
+        "ok": true
+      },
+      {
+        "desc": "op.prod: Rodar um script no menu, tickets 24 h e meus tickets",
+        "ok": true
+      },
+      {
+        "desc": "op.prod: sem agendamentos, agentes e Administração",
+        "ok": true
+      },
+      {
+        "desc": "homolog.restrito: Rodar um script no menu, tickets 24 h e meus tickets",
+        "ok": true
+      },
+      {
+        "desc": "homolog.restrito: sem Administração",
+        "ok": true
+      },
+      {
+        "desc": "consulta: tickets 24 h e meus tickets",
+        "ok": true
+      },
+      {
+        "desc": "consulta: sem Rodar um script",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-02_1.png",
+        "caption": "Painel inicial do admin",
+        "url": "/default/index",
+        "at": "2026-12-16T18:54:52.420Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-02_2.png",
+        "caption": "Painel inicial do op.prod",
+        "url": "/default/index",
+        "at": "2026-12-16T18:54:57.364Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-02_3.png",
+        "caption": "Painel inicial do homolog.restrito",
+        "url": "/default/index",
+        "at": "2026-12-16T18:55:01.394Z"
+      },
+      {
+        "n": 4,
+        "file": "CT-02_4.png",
+        "caption": "Painel inicial do consulta",
+        "url": "/default/index",
+        "at": "2026-12-16T18:55:05.392Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T18:54:47.512Z",
+    "finished_at": "2026-12-16T18:55:05.392Z"
+  },
+  "CT-03": {
+    "title": "O que eu posso fazer",
+    "checks": [
+      {
+        "desc": "Quadros do perfil e a frase de mais acesso",
+        "ok": true
+      },
+      {
+        "desc": "homolog.restrito: ambientes do perfil (CLONE6, CLONE7 e GFPREPROD)",
+        "ok": true
+      },
+      {
+        "desc": "homolog.restrito: CLONE1 e CLONE2 (fora do perfil) não aparecem",
+        "ok": true
+      },
+      {
+        "desc": "Telas com os nomes do menu: Rodar Scripts e Consultar Tickets (CR-018b)",
+        "ok": true
+      },
+      {
+        "desc": "Scripts que posso rodar: só a contagem e o link para os cartões (CR-018b)",
+        "ok": true
+      },
+      {
+        "desc": "Sem os botões Rodar em… que repetiam os cartões (CR-018b)",
+        "ok": true
+      },
+      {
+        "desc": "Abrir Rodar um script leva aos cartões",
+        "ok": true,
+        "detail": "/tickets/catalog"
+      },
+      {
+        "desc": "consulta: ainda não pode rodar scripts",
+        "ok": true
+      },
+      {
+        "desc": "consulta: sem o nome antigo Disparar Scripts",
+        "ok": true
+      },
+      {
+        "desc": "admin: frase de administrador",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-03_1.png",
+        "caption": "O que eu posso fazer (homolog.restrito)",
+        "url": "/default/permissions",
+        "at": "2026-12-16T18:55:09.464Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T18:55:05.393Z",
+    "finished_at": "2026-12-16T18:55:19.951Z"
+  },
+  "MASSA": {
+    "title": "Preparação da massa: tickets reais criados pelas telas e executados pelo agente",
+    "checks": [
+      {
+        "desc": "Scripts do seed nos cartões de Rodar um script do admin",
+        "ok": true,
+        "detail": "14 script(s): contar_linhas_arquivo, gerar_hash_arquivo, compactar_targz, zipar_arquivos, juntar_arquivos, converter_encoding, descompactar_targz, descompactar_zip, quebrar_arquivo, filtrar_linhas, limpar_linhas_vazias, remover_duplicadas, ordenar_arquivo, substituir_texto"
+      },
+      {
+        "desc": "Execução do roteiro sem erro",
+        "ok": false,
+        "detail": "Error: Node is either not clickable or not an Element     at CdpElementHandle.clickablePoint (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/api/ElementHandle.js:694:23)     at async CdpElementHandle.<anonymous> (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/api/ElementHandle.js:121:20)"
+      }
+    ],
+    "figures": [],
+    "notes": [],
+    "started_at": "2026-12-16T18:55:19.952Z",
+    "finished_at": "2026-12-16T18:55:28.993Z"
+  },
+  "CT-04": {
+    "title": "Rodar um script (cartões) e histórico do script",
+    "checks": [
+      {
+        "desc": "Cartões com perguntas, última execução e botões",
+        "ok": false,
+        "detail": "faltou: Perguntas que faz | Última execução | Ver histórico"
+      },
+      {
+        "desc": "homolog.restrito (sem Regras de Agendamento): sem o botão Agendar",
+        "ok": true
+      },
+      {
+        "desc": "A busca filtra na hora",
+        "ok": true,
+        "detail": "gerar_hash_arquivo"
+      },
+      {
+        "desc": "Sem resultado: \"Nenhuma rotina corresponde à busca.\"",
+        "ok": true
+      },
+      {
+        "desc": "admin: botão Agendar em cada cartão (CR-017c)",
+        "ok": true,
+        "detail": "14/14 botão(ões)"
+      },
+      {
+        "desc": "Histórico: resumo, gráfico de 30 dias e números",
+        "ok": true
+      },
+      {
+        "desc": "consulta: acesso negado (403)",
+        "ok": true
+      },
+      {
+        "desc": "Status HTTP 403",
+        "ok": true,
+        "detail": "status 403"
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-04_1.png",
+        "caption": "Rodar um script (homolog.restrito)",
+        "url": "/tickets/catalog",
+        "at": "2026-12-16T18:55:34.904Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-04_2.png",
+        "caption": "Histórico do contar_linhas_arquivo",
+        "url": "/tickets/history/11",
+        "at": "2026-12-16T18:55:41.202Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T18:55:28.993Z",
+    "finished_at": "2026-12-16T18:55:45.372Z"
+  },
+  "CT-05": {
+    "title": "Disparo de script (criação de ticket)",
+    "checks": [
+      {
+        "desc": "Disparo sem script abre Rodar um script, onde o script é escolhido (CR-017b)",
+        "ok": true,
+        "detail": "/tickets/catalog"
+      },
+      {
+        "desc": "Etapa 1: scripts ativos autorizados ao perfil e homologados (os 14 utilitários presentes)",
+        "ok": true,
+        "detail": "14 script(s): contar_linhas_arquivo, gerar_hash_arquivo, compactar_targz, zipar_arquivos, juntar_arquivos, converter_encoding, descompactar_targz, descompactar_zip, quebrar_arquivo, filtrar_linhas, limpar_linhas_vazias, remover_duplicadas, ordenar_arquivo, substituir_texto"
+      },
+      {
+        "desc": "Etapa 2: ambientes ativos do perfil em que o script está homologado, com o selo Produção",
+        "ok": true,
+        "detail": "CLONE1 Produção, CLONE2 Produção, CLONE6 Produção, CLONE7 Produção, GFPREPROD Produção"
+      },
+      {
+        "desc": "A lista de prioridades do op.prod começa em 2 (a 1 é só de administradores)",
+        "ok": true,
+        "detail": "2,3,4"
+      },
+      {
+        "desc": "Ajuda da prioridade com o envelhecimento da fila",
+        "ok": true
+      },
+      {
+        "desc": "Sem o botão Pré-visualizar comando: o comando fica no modal (CR-017b)",
+        "ok": true
+      },
+      {
+        "desc": "Confirmação com a frase-resumo e o comando que será executado, com o arquivo do script (relativo, CR-023)",
+        "ok": true
+      },
+      {
+        "desc": "Ambiente de produção: alerta na confirmação (CR-017a)",
+        "ok": true
+      },
+      {
+        "desc": "Ambiente de produção: botão principal Criar e ver detalhe em vermelho",
+        "ok": true
+      },
+      {
+        "desc": "Disparo imediato: modal oferece escolha entre Criar e ver detalhe e Criar e ir para a lista",
+        "ok": true
+      },
+      {
+        "desc": "Mensagem \"Ticket #N criado com sucesso.\"",
+        "ok": true
+      },
+      {
+        "desc": "Detalhe com o que aconteceu, as etapas e o arquivo do script",
+        "ok": true
+      },
+      {
+        "desc": "Detalhe mostra O que fazer agora (ou Deu certo se o agente já concluiu)",
+        "ok": true
+      },
+      {
+        "desc": "Ticket #1 executado pelo agente real até o fim",
+        "ok": false
+      },
+      {
+        "desc": "Aviso de respostas carregadas da última execução",
+        "ok": true
+      },
+      {
+        "desc": "Campos preenchidos com as respostas do ticket anterior",
+        "ok": true,
+        "detail": "/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/shared/homolog_massa/clone2/gerar_hash_arquivo/extrato_20261022.csv"
+      },
+      {
+        "desc": "Nada é criado até confirmar (a página continua no disparo)",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-05_1.png",
+        "caption": "Etapa 1: escolha do script nos cartões",
+        "url": "/tickets/catalog",
+        "at": "2026-12-16T18:55:49.814Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-05_2.png",
+        "caption": "Etapa 2: escolha do ambiente",
+        "url": "/tickets/new?script_id=8",
+        "at": "2026-12-16T18:55:51.438Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-05_3.png",
+        "caption": "Etapa 3: questionário",
+        "url": "/tickets/new?environment=CLONE2&script_id=8",
+        "at": "2026-12-16T18:55:52.757Z"
+      },
+      {
+        "n": 4,
+        "file": "CT-05_4.png",
+        "caption": "Confirmação do disparo, com o resumo e o alerta de produção",
+        "url": "/tickets/new?environment=CLONE2&script_id=8",
+        "at": "2026-12-16T18:55:54.367Z"
+      },
+      {
+        "n": 5,
+        "file": "CT-05_5.png",
+        "caption": "Ticket criado (detalhe)",
+        "url": "/tickets/detail/1",
+        "at": "2026-12-16T18:55:56.515Z"
+      },
+      {
+        "n": 6,
+        "file": "CT-05_6.png",
+        "caption": "Questionário preenchido com a última execução",
+        "url": "/tickets/new?environment=CLONE2&last=1&script_id=8",
+        "at": "2026-12-16T18:56:09.376Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T18:55:45.373Z",
+    "finished_at": "2026-12-16T18:56:09.377Z"
+  },
+  "CT-06": {
+    "title": "Lista de tickets, filtros e escopo",
+    "checks": [
+      {
+        "desc": "Execução do roteiro sem erro",
+        "ok": false,
+        "detail": "Error: Node is either not clickable or not an Element     at CdpElementHandle.clickablePoint (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/api/ElementHandle.js:694:23)     at async CdpElementHandle.<anonymous> (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/api/ElementHandle.js:121:20)"
+      }
+    ],
+    "figures": [],
+    "notes": [],
+    "started_at": "2026-12-16T18:56:09.380Z",
+    "finished_at": "2026-12-16T18:56:14.220Z"
+  },
+  "CT-07": {
+    "title": "Detalhe do ticket e visualizador de log",
+    "checks": [
+      {
+        "desc": "Execução do roteiro sem erro",
+        "ok": false,
+        "detail": "Error: Node is either not clickable or not an Element     at CdpElementHandle.clickablePoint (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/api/ElementHandle.js:694:23)     at async CdpElementHandle.<anonymous> (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/api/ElementHandle.js:121:20)"
+      }
+    ],
+    "figures": [],
+    "notes": [],
+    "started_at": "2026-12-16T18:56:14.221Z",
+    "finished_at": "2026-12-16T18:56:18.509Z"
+  },
+  "CT-08": {
+    "title": "Cancelamento de ticket",
+    "checks": [
+      {
+        "desc": "Execução do roteiro sem erro",
+        "ok": false,
+        "detail": "Error: Node is either not clickable or not an Element     at CdpElementHandle.clickablePoint (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/api/ElementHandle.js:694:23)     at async CdpElementHandle.<anonymous> (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/api/ElementHandle.js:121:20)"
+      }
+    ],
+    "figures": [],
+    "notes": [],
+    "started_at": "2026-12-16T18:56:18.510Z",
+    "finished_at": "2026-12-16T18:56:23.176Z"
+  },
+  "CT-09": {
+    "title": "Reexecução de ticket",
+    "checks": [
+      {
+        "desc": "A janela explica que um novo pedido será criado com as mesmas respostas",
+        "ok": false,
+        "detail": "faltou: Um novo pedido será criado com as mesmas respostas"
+      },
+      {
+        "desc": "\"Ticket #N criado como reexecução do ticket #orig.\"",
+        "ok": false,
+        "detail": "faltou: Ticket #null criado como reexecução do ticket #undefined."
+      },
+      {
+        "desc": "O ticket original lista a reexecução",
+        "ok": false,
+        "detail": "faltou: #null"
+      },
+      {
+        "desc": "Vínculo obrigatório novo (termo_busca) salvo no gerar_hash_arquivo",
+        "ok": true
+      },
+      {
+        "desc": "Cadastro mudou: volta ao formulário com o aviso",
+        "ok": false,
+        "detail": "faltou: Não foi possível reexecutar automaticamente"
+      },
+      {
+        "desc": "Nenhum ticket criado (continua no disparo)",
+        "ok": false,
+        "detail": "/tickets/detail/undefined"
+      },
+      {
+        "desc": "Vínculo desfeito ao final (cadastro restaurado)",
+        "ok": true,
+        "detail": "arq_origem,tipo_hash"
+      },
+      {
+        "desc": "Ticket de outro usuário: sem o botão Rodar de novo",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-09_1.png",
+        "caption": "Confirmação de reexecução",
+        "url": "/tickets/detail/undefined",
+        "at": "2026-12-16T18:56:27.491Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-09_2.png",
+        "caption": "Ticket criado por reexecução",
+        "url": "/tickets/detail/undefined",
+        "at": "2026-12-16T18:56:27.555Z"
+      }
+    ],
+    "notes": [
+      "Fase 5: a reexecução lê os parâmetros diretamente de submitted_params (VARCHAR2(4000 CHAR)) em tbsss_tickets, sem tabela filha tbsss_ticket_answer."
+    ],
+    "started_at": "2026-12-16T18:56:23.177Z",
+    "finished_at": "2026-12-16T18:58:52.460Z"
+  },
+  "CT-10": {
+    "title": "Perfil somente leitura (consulta)",
+    "checks": [
+      {
+        "desc": "A lista mostra tickets dos ambientes do perfil",
+        "ok": true
+      },
+      {
+        "desc": "Detalhe sem Cancelar e sem Rodar de novo",
+        "ok": true
+      },
+      {
+        "desc": "O log é visível",
+        "ok": false,
+        "detail": "faltou: Log"
+      },
+      {
+        "desc": "Disparo direto pela URL: acesso negado",
+        "ok": true
+      },
+      {
+        "desc": "Status HTTP 403",
+        "ok": true,
+        "detail": "status 403"
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-10_1.png",
+        "caption": "Lista de tickets do consulta",
+        "url": "/tickets/index",
+        "at": "2026-12-16T18:58:56.711Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-10_2.png",
+        "caption": "Detalhe sem ações para o consulta",
+        "url": "/tickets/detail/undefined",
+        "at": "2026-12-16T18:58:58.152Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-10_3.png",
+        "caption": "Página de acesso negado (403) no disparo",
+        "url": "/tickets/new",
+        "at": "2026-12-16T18:58:59.505Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T18:58:52.461Z",
+    "finished_at": "2026-12-16T18:58:59.505Z"
+  },
+  "CT-11": {
+    "title": "Gestão de Ambientes",
+    "checks": [
+      {
+        "desc": "Lista com os ambientes do DEV e a coluna Produção",
+        "ok": true
+      },
+      {
+        "desc": "Nome com espaços em volta recusado e aviso no topo",
+        "ok": true
+      },
+      {
+        "desc": "Inclusão válida: mensagem de sucesso",
+        "ok": true
+      },
+      {
+        "desc": "Ambiente HOMOLOG_20261216_1553 gravado",
+        "ok": true,
+        "detail": "#6"
+      },
+      {
+        "desc": "Nome repetido: mensagem do campo, com o prefixo do banco",
+        "ok": true
+      },
+      {
+        "desc": "Ambiente novo nasce fora de produção (caixa desmarcada, CR-017a)",
+        "ok": true
+      },
+      {
+        "desc": "Alteração: mensagem de sucesso",
+        "ok": true
+      },
+      {
+        "desc": "Salvar sem mudança não grava nada (o quadro Registro não muda)",
+        "ok": true,
+        "detail": "Registro Criado em 16/12/2026 15:59:08 por admin Última alteração 16/12/2026 15:59:17 por admin"
+      },
+      {
+        "desc": "GFPREPROD marcado como ambiente de produção no cadastro (seed do CR-017a)",
+        "ok": true
+      },
+      {
+        "desc": "DSN do seed sem porta (host/serviço)",
+        "ok": true,
+        "detail": "formato host/serviço"
+      },
+      {
+        "desc": "GFPREPROD salvo com produção desmarcada (DSN sem porta aceito, CR-018g)",
+        "ok": true
+      },
+      {
+        "desc": "GFPREPROD salvo com produção remarcada (DSN sem porta aceito, CR-018g)",
+        "ok": true
+      },
+      {
+        "desc": "GFPREPROD volta a ser produção",
+        "ok": true
+      },
+      {
+        "desc": "A desativação mostra o impacto antes de confirmar",
+        "ok": true
+      },
+      {
+        "desc": "Ambiente HOMOLOG_20261216_1553 desativado ao final (não recebe execuções)",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-11_1.png",
+        "caption": "Lista de ambientes",
+        "url": "/admin_environments/index",
+        "at": "2026-12-16T18:59:04.522Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-11_2.png",
+        "caption": "Identificador com espaços recusado",
+        "url": "/admin_environments/save",
+        "at": "2026-12-16T18:59:06.902Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-11_3.png",
+        "caption": "Nome de ambiente repetido recusado",
+        "url": "/admin_environments/save",
+        "at": "2026-12-16T18:59:13.908Z"
+      },
+      {
+        "n": 4,
+        "file": "CT-11_4.png",
+        "caption": "Ambiente com a caixa Ambiente de produção",
+        "url": "/admin_environments/form/5",
+        "at": "2026-12-16T18:59:25.580Z"
+      },
+      {
+        "n": 5,
+        "file": "CT-11_5.png",
+        "caption": "Confirmação de desativação de ambiente",
+        "url": "/admin_environments/form/5",
+        "at": "2026-12-16T18:59:34.201Z"
+      }
+    ],
+    "notes": [
+      "O ambiente HOMOLOG_20261216_1553 fica cadastrado e inativo como evidência (inclusão, alteração e desativação na auditoria)."
+    ],
+    "started_at": "2026-12-16T18:58:59.508Z",
+    "finished_at": "2026-12-16T18:59:38.493Z"
+  },
+  "CT-12": {
+    "title": "Gestão de Perfis e matriz de permissões",
+    "checks": [
+      {
+        "desc": "Lista com os 3 perfis do seed e o HOMOLOG_RESTRITO do PREPARO",
+        "ok": true
+      },
+      {
+        "desc": "A confirmação diz o efeito e quem é afetado",
+        "ok": true
+      },
+      {
+        "desc": "Marcações feitas na matriz (−CLONE7, +VIEW_AUDIT)",
+        "ok": true
+      },
+      {
+        "desc": "Contador de alterações pendentes",
+        "ok": true
+      },
+      {
+        "desc": "Resumo da revisão no formato +código / -amb:nome",
+        "ok": true
+      },
+      {
+        "desc": "Desativar o próprio perfil é negado",
+        "ok": true
+      },
+      {
+        "desc": "Remover o acesso administrativo do próprio perfil é negado",
+        "ok": true
+      },
+      {
+        "desc": "Incluir perfil abre a matriz de permissões (CR-018b)",
+        "ok": true,
+        "detail": "/admin_profiles/matrix/5"
+      },
+      {
+        "desc": "Mensagem do perfil novo",
+        "ok": true
+      },
+      {
+        "desc": "Perfil HOMOLOG_20261216_P1553 desativado ao final",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-12_1.png",
+        "caption": "Lista de perfis",
+        "url": "/admin_profiles/index",
+        "at": "2026-12-16T18:59:43.261Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-12_2.png",
+        "caption": "Desativação de perfil com usuários afetados",
+        "url": "/admin_profiles/form/3",
+        "at": "2026-12-16T18:59:46.481Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-12_3.png",
+        "caption": "Matriz de permissões (aba Ambientes)",
+        "url": "/admin_profiles/matrix/4",
+        "at": "2026-12-16T18:59:49.589Z"
+      },
+      {
+        "n": 4,
+        "file": "CT-12_4.png",
+        "caption": "Revisão das alterações da matriz",
+        "url": "/admin_profiles/matrix/4",
+        "at": "2026-12-16T18:59:50.287Z"
+      },
+      {
+        "n": 5,
+        "file": "CT-12_5.png",
+        "caption": "Perfil incluído: matriz aberta na hora",
+        "url": "/admin_profiles/matrix/5",
+        "at": "2026-12-16T19:00:01.100Z"
+      }
+    ],
+    "notes": [
+      "A revisão foi cancelada: a matriz do HOMOLOG_RESTRITO não foi alterada neste CT."
+    ],
+    "started_at": "2026-12-16T18:59:38.493Z",
+    "finished_at": "2026-12-16T19:00:05.509Z"
+  },
+  "CT-13": {
+    "title": "Quem pode o quê",
+    "checks": [
+      {
+        "desc": "Por script: perfis ativos, por quê, onde e usuários ativos",
+        "ok": true
+      },
+      {
+        "desc": "Motivo com o nome do cadastro: \"tem Rodar Scripts…\" (CR-018b)",
+        "ok": true
+      },
+      {
+        "desc": "Sem o nome antigo Disparar Scripts",
+        "ok": true
+      },
+      {
+        "desc": "Por ambiente: quem roda o quê no GFPREPROD",
+        "ok": true
+      },
+      {
+        "desc": "O nome do perfil leva à matriz de permissões",
+        "ok": true,
+        "detail": "/admin_profiles/matrix/4"
+      },
+      {
+        "desc": "op.prod: acesso negado (403)",
+        "ok": true,
+        "detail": "status 403"
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-13_1.png",
+        "caption": "Quem pode o quê: perfis que podem rodar o contar_linhas_arquivo",
+        "url": "/admin_profiles/who_can?script=11",
+        "at": "2026-12-16T19:00:09.905Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T19:00:05.510Z",
+    "finished_at": "2026-12-16T19:00:17.522Z"
+  },
+  "CT-14": {
+    "title": "Gestão de Usuários",
+    "checks": [
+      {
+        "desc": "Depois de 5 falhas a conta fica bloqueada",
+        "ok": true
+      },
+      {
+        "desc": "Lista com os 3 usuários do seed e o homolog.restrito do PREPARO",
+        "ok": true
+      },
+      {
+        "desc": "Filtro Bloqueados mostra o consulta",
+        "ok": true
+      },
+      {
+        "desc": "Desativar mostra a confirmação",
+        "ok": true
+      },
+      {
+        "desc": "Senha fora da política é recusada com a explicação",
+        "ok": true
+      },
+      {
+        "desc": "Senha válida aceita (a senha nunca aparece na tela)",
+        "ok": true
+      },
+      {
+        "desc": "Texto livre com caractere de controle é recusado com explicação",
+        "ok": true
+      },
+      {
+        "desc": "Desbloquear: mensagem de sucesso",
+        "ok": true
+      },
+      {
+        "desc": "consulta volta a entrar depois do desbloqueio",
+        "ok": true
+      },
+      {
+        "desc": "O próprio usuário não oferece Desativar",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-14_1.png",
+        "caption": "Lista de usuários",
+        "url": "/admin_users/index",
+        "at": "2026-12-16T19:00:34.838Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-14_2.png",
+        "caption": "Edição de usuário",
+        "url": "/admin_users/form/2",
+        "at": "2026-12-16T19:00:48.139Z"
+      }
+    ],
+    "notes": [
+      "A redefinição do op.prod usou a própria senha inicial, para o usuário continuar com a senha documentada."
+    ],
+    "started_at": "2026-12-16T19:00:17.523Z",
+    "finished_at": "2026-12-16T19:01:00.833Z"
+  },
+  "CT-15": {
+    "title": "Dicionário de Parâmetros",
+    "checks": [
+      {
+        "desc": "Lista com os parâmetros do seed",
+        "ok": true
+      },
+      {
+        "desc": "Dicionário de Parâmetros aceita código e flag até 100 caracteres",
+        "ok": true,
+        "detail": "code=100 flag=100"
+      },
+      {
+        "desc": "Parâmetro sigiloso incluído",
+        "ok": true
+      },
+      {
+        "desc": "Parâmetro sigiloso com o aviso de credenciais",
+        "ok": true
+      },
+      {
+        "desc": "Testar: valor válido aceito e inválido recusado com mensagem",
+        "ok": true
+      },
+      {
+        "desc": "caminho_arquivo (usado por script ativo): aviso do que fazer antes de desativar",
+        "ok": true
+      },
+      {
+        "desc": "caminho_arquivo: sem o botão Desativar",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-15_1.png",
+        "caption": "Lista de parâmetros",
+        "url": "/admin_parameters/index?size=50",
+        "at": "2026-12-16T19:01:05.425Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-15_2.png",
+        "caption": "Parâmetro sigiloso",
+        "url": "/admin_parameters/form/20",
+        "at": "2026-12-16T19:01:15.831Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-15_3.png",
+        "caption": "Parâmetro usado por script ativo: sem Desativar, com o aviso",
+        "url": "/admin_parameters/form/19",
+        "at": "2026-12-16T19:01:18.180Z"
+      }
+    ],
+    "notes": [
+      "O parâmetro documento_cliente_hml fica cadastrado (sem vínculo com scripts) como evidência."
+    ],
+    "started_at": "2026-12-16T19:01:00.833Z",
+    "finished_at": "2026-12-16T19:01:18.180Z"
+  },
+  "CT-16": {
+    "title": "Gestão de Scripts, homologação e vínculo de parâmetros",
+    "checks": [
+      {
+        "desc": "Lista com o caminho de cada script (relativo à pasta base, CR-023)",
+        "ok": true
+      },
+      {
+        "desc": "Arquivo do script com o caminho relativo à pasta base (CR-023)",
+        "ok": true,
+        "detail": "utilitarios/contar_linhas_arquivo.sh"
+      },
+      {
+        "desc": "Ajuda do campo com os dois exemplos de caminho",
+        "ok": true
+      },
+      {
+        "desc": "Formulário explica SSS_ENTRADA_<NOME> e exemplos de montagem",
+        "ok": true
+      },
+      {
+        "desc": "Caminho \"./contar_linhas_arquivo.sh\" recusado",
+        "ok": true,
+        "detail": "Escreva o caminho sem // repetida, sem ./ e sem / no fim."
+      },
+      {
+        "desc": "Caminho \"/opt/automacoes/../scripts/contar.sh\" recusado",
+        "ok": true,
+        "detail": "O caminho não pode conter '..'."
+      },
+      {
+        "desc": "Caminho \"utilitarios/../contar.sh\" recusado",
+        "ok": true,
+        "detail": "O caminho não pode conter '..'."
+      },
+      {
+        "desc": "Caminho \"/etc/passwd\" recusado",
+        "ok": true,
+        "detail": "Scripts não podem ficar em pastas do sistema (/bin, /sbin, /usr, /lib, /etc, /boot, /proc, /sys, /dev, /root). Use outra pasta."
+      },
+      {
+        "desc": "Caminho \"/opt/automacoes/scripts/\" recusado",
+        "ok": true,
+        "detail": "Escreva o caminho sem // repetida, sem ./ e sem / no fim."
+      },
+      {
+        "desc": "Caminho \"/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/src/sss/x.py\" recusado",
+        "ok": true,
+        "detail": "Scripts não podem ficar na pasta da aplicação do SSS, que é trocada a cada atualização. Use outra pasta."
+      },
+      {
+        "desc": "Nome \"App\" recusado como reservado",
+        "ok": true,
+        "detail": "Este nome é reservado pelo sistema. Escolha outro."
+      },
+      {
+        "desc": "Arquivo que não existe neste servidor: salvo, com a nota de que o agente confere na execução",
+        "ok": true
+      },
+      {
+        "desc": "Caminho original restaurado",
+        "ok": true,
+        "detail": "utilitarios/contar_linhas_arquivo.sh"
+      },
+      {
+        "desc": "Diretório SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO criado automaticamente ao salvar o script",
+        "ok": true
+      },
+      {
+        "desc": "Pasta física sss_entrada_contar_linhas_arquivo criada no disco",
+        "ok": false
+      },
+      {
+        "desc": "Execução do roteiro sem erro",
+        "ok": false,
+        "detail": "TimeoutError: Navigation timeout of 60000 ms exceeded     at new Deferred (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/util/Deferred.js:60:34)     at Deferred.create (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/util/Deferred.js:21:16)"
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-16_1.png",
+        "caption": "Lista de scripts",
+        "url": "/admin_scripts/index",
+        "at": "2026-12-16T19:01:25.049Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-16_2.png",
+        "caption": "Edição de script com o caminho completo",
+        "url": "/admin_scripts/form/11",
+        "at": "2026-12-16T19:01:26.781Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-16_3.png",
+        "caption": "Script salvo com a nota de conferência pelo agente",
+        "url": "/admin_scripts/form/11",
+        "at": "2026-12-16T19:01:47.237Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T19:01:18.183Z",
+    "finished_at": "2026-12-16T19:02:53.820Z"
+  },
+  "CT-17": {
+    "title": "Regras de Agendamento",
+    "checks": [
+      {
+        "desc": "Nova regra: escolha do script em lista com busca, como no disparo (CR-017c)",
+        "ok": true
+      },
+      {
+        "desc": "Nova regra: ambientes em lista clicável",
+        "ok": true,
+        "detail": "5 ambiente(s)"
+      },
+      {
+        "desc": "CRON inválido recusado com explicação",
+        "ok": true,
+        "detail": "Campo minuto: 61 fora da faixa 0–59."
+      },
+      {
+        "desc": "Data inexistente (31/02 no CRON) recusada com explicação",
+        "ok": true,
+        "detail": "A expressão não ocorre nos próximos 1461 dias a partir do início."
+      },
+      {
+        "desc": "Prévia das próximas execuções coerente com a regra",
+        "ok": true
+      },
+      {
+        "desc": "Regra salva com sucesso",
+        "ok": true
+      },
+      {
+        "desc": "Regra HOMOLOG_20261216_DIARIA_1553 gravada (diária às 16:07)",
+        "ok": true,
+        "detail": "#1"
+      },
+      {
+        "desc": "Filtro de ambiente das regras em lista, não em texto livre (CR-018b)",
+        "ok": true,
+        "detail": "Todos, CLONE1, CLONE2, CLONE6, CLONE7, GFPREPROD, HOMOLOG_20261216_1553"
+      },
+      {
+        "desc": "Confirmação de pausa",
+        "ok": true
+      },
+      {
+        "desc": "Pausar: mensagem e situação Pausado",
+        "ok": true
+      },
+      {
+        "desc": "Retomar recalcula a próxima execução",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-17_1.png",
+        "caption": "Nova regra: escolha do script",
+        "url": "/schedules/form",
+        "at": "2026-12-16T19:02:59.312Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-17_2.png",
+        "caption": "Nova regra: escolha do ambiente",
+        "url": "/schedules/form?script_id=11",
+        "at": "2026-12-16T19:03:01.400Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-17_3.png",
+        "caption": "Edição de regra com prévia",
+        "url": "/schedules/form?script_id=11&environment=GFPREPROD",
+        "at": "2026-12-16T19:03:10.122Z"
+      },
+      {
+        "n": 4,
+        "file": "CT-17_4.png",
+        "caption": "Lista de regras de agendamento",
+        "url": "/schedules/index",
+        "at": "2026-12-16T19:03:14.319Z"
+      },
+      {
+        "n": 5,
+        "file": "CT-17_5.png",
+        "caption": "Confirmação de pausa",
+        "url": "/schedules/index?name=HOMOLOG_20261216_DIARIA_1553",
+        "at": "2026-12-16T19:03:16.234Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T19:02:53.821Z",
+    "finished_at": "2026-12-16T19:03:21.057Z"
+  },
+  "CT-18": {
+    "title": "Agenda dos próximos 7 dias",
+    "checks": [
+      {
+        "desc": "Agenda com a regra ativa, recorrência em palavras e o aviso de previsão",
+        "ok": true
+      },
+      {
+        "desc": "O nome da regra leva ao formulário dela",
+        "ok": true,
+        "detail": "/schedules/form/1"
+      },
+      {
+        "desc": "op.prod: acesso negado (403)",
+        "ok": true,
+        "detail": "status 403"
+      },
+      {
+        "desc": "Ticket criado pela regra às 16:07 aparece com o selo \"agend.\"",
+        "ok": true,
+        "detail": "2 contar_linhas_arquivo agend. GFPREPROD Esperando 2 admin 16/12/2026 16:07:00 - - Detalhes"
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-18_1.png",
+        "caption": "Agenda dos próximos 7 dias",
+        "url": "/schedules/agenda",
+        "at": "2026-12-16T19:03:25.703Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-18_2.png",
+        "caption": "Ticket criado pela regra de agendamento (selo agend.)",
+        "url": "/tickets/index?source=agendamento",
+        "at": "2026-12-16T19:07:06.634Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T19:03:21.058Z",
+    "finished_at": "2026-12-16T19:07:06.635Z"
+  },
+  "CT-19": {
+    "title": "Auditoria: trilha, filtros e exportação CSV",
+    "checks": [
+      {
+        "desc": "Trilha com o período padrão",
+        "ok": true
+      },
+      {
+        "desc": "Auditoria sem as abas: Agentes tem item próprio no menu (CR-017c)",
+        "ok": true
+      },
+      {
+        "desc": "Cancelamentos do CT-08 como TICKET_CANCEL, um por pedido",
+        "ok": false,
+        "detail": "faltou: TICKET_CANCEL | sinalizado"
+      },
+      {
+        "desc": "Ação e entidade com nomes simples, o código ao lado (CR-018b)",
+        "ok": true
+      },
+      {
+        "desc": "Filtro de ação com os nomes simples",
+        "ok": true,
+        "detail": "Todas, Agente iniciado, Agente parado, Alteração, Atualização do esquema, Cancelamento de ticket…"
+      },
+      {
+        "desc": "Período acima de 90 dias sem filtro seletivo é recusado",
+        "ok": true
+      },
+      {
+        "desc": "Com o ator informado, o período longo é aceito",
+        "ok": true
+      },
+      {
+        "desc": "CSV: nome auditoria_AAAAMMDD_HHMMSS.csv",
+        "ok": true,
+        "detail": "attachment; filename=\"auditoria_20261216_160716.csv\""
+      },
+      {
+        "desc": "CSV: separador ; e cabeçalho em português",
+        "ok": true,
+        "detail": "ID;Data/hora;Ator;IP de origem;Ação;Entidade;ID da entidade;Detalhe\r"
+      },
+      {
+        "desc": "CSV continua com os códigos das ações (CR-018b muda só a tela)",
+        "ok": true,
+        "detail": "LOGIN_OK"
+      },
+      {
+        "desc": "A exportação aparece na trilha como AUDIT_EXPORT, com filtros e linhas",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-19_1.png",
+        "caption": "Trilha de auditoria",
+        "url": "/audit/index",
+        "at": "2026-12-16T19:07:11.476Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-19_2.png",
+        "caption": "Filtro por ação TICKET_CANCEL",
+        "url": "/audit/index?action=TICKET_CANCEL",
+        "at": "2026-12-16T19:07:12.752Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-19_3.png",
+        "caption": "Período acima do limite",
+        "url": "/audit/index?date_from=2026-08-18",
+        "at": "2026-12-16T19:07:13.931Z"
+      },
+      {
+        "n": 4,
+        "file": "CT-19_4.png",
+        "caption": "Exportação registrada na trilha",
+        "url": "/audit/index?action=AUDIT_EXPORT",
+        "at": "2026-12-16T19:07:17.685Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T19:07:06.639Z",
+    "finished_at": "2026-12-16T19:07:17.686Z"
+  },
+  "CT-20": {
+    "title": "Painel de agentes",
+    "checks": [
+      {
+        "desc": "Agentes reais (agente0001, agente0002, agente0003, agente0004, agente0005) com saúde, heartbeat, 5 ambientes e pasta base",
+        "ok": true
+      },
+      {
+        "desc": "Legenda de saúde e limiares",
+        "ok": true
+      },
+      {
+        "desc": "Título Agentes e item Agentes ativo no menu (CR-017c)",
+        "ok": true
+      },
+      {
+        "desc": "A tela se atualiza sozinha (\"Atualizado às …\")",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-20_1.png",
+        "caption": "Painel de agentes",
+        "url": "/audit/agents",
+        "at": "2026-12-16T19:07:39.788Z"
+      }
+    ],
+    "notes": [
+      "No DEV há 5 agentes reais, um por ambiente (agente0001 = GFPREPROD, agente0002 = CLONE2, agente0003 = CLONE1, agente0004 = CLONE6, agente0005 = CLONE7); os estados Atrasado, Em risco e Offline do manual vinham de agentes simulados pelo FAKE."
+    ],
+    "started_at": "2026-12-16T19:07:17.688Z",
+    "finished_at": "2026-12-16T19:07:39.789Z"
+  },
+  "CT-21": {
+    "title": "Controle de acesso direto pela URL",
+    "checks": [
+      {
+        "desc": "op.prod em /admin_users/index: acesso negado (403)",
+        "ok": true,
+        "detail": "status 403"
+      },
+      {
+        "desc": "op.prod em /audit/index: acesso negado (403)",
+        "ok": true,
+        "detail": "status 403"
+      },
+      {
+        "desc": "op.prod em /schedules/agenda: acesso negado (403)",
+        "ok": true,
+        "detail": "status 403"
+      },
+      {
+        "desc": "op.prod em /admin_profiles/who_can: acesso negado (403)",
+        "ok": true,
+        "detail": "status 403"
+      },
+      {
+        "desc": "homolog.restrito no ticket #undefined (CLONE2, fora do escopo): 404",
+        "ok": true,
+        "detail": "status 404"
+      },
+      {
+        "desc": "Telas de consulta não vazam o catálogo (nem CLONE1/CLONE2 no HTML do homolog.restrito)",
+        "ok": true
+      },
+      {
+        "desc": "consulta em /tickets/catalog: 403",
+        "ok": true,
+        "detail": "status 403"
+      },
+      {
+        "desc": "Login com next externo abre o Painel inicial, nunca o site externo",
+        "ok": true,
+        "detail": "http://127.0.0.1:18000/script_scheduling_service/default/index"
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-21_1.png",
+        "caption": "Erro 404 em ticket fora do escopo",
+        "url": "/tickets/detail/undefined",
+        "at": "2026-12-16T19:07:52.150Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T19:07:39.792Z",
+    "finished_at": "2026-12-16T19:08:01.672Z"
+  },
+  "CT-22": {
+    "title": "Tema escuro e uso em celular",
+    "checks": [
+      {
+        "desc": "360 px: painel inicial sem rolagem horizontal",
+        "ok": true,
+        "detail": "360 px"
+      },
+      {
+        "desc": "360 px: Rodar um script sem rolagem horizontal",
+        "ok": true,
+        "detail": "360 px"
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-22_1.png",
+        "caption": "Tema escuro (detalhe do ticket)",
+        "url": "/tickets/detail/1",
+        "at": "2026-12-16T19:08:07.816Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-22_2.png",
+        "caption": "Tema escuro (histórico com gráfico)",
+        "url": "/tickets/history/11",
+        "at": "2026-12-16T19:08:09.777Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-22_3.png",
+        "caption": "Painel inicial em 360 px",
+        "url": "/default/index",
+        "at": "2026-12-16T19:08:11.930Z"
+      },
+      {
+        "n": 4,
+        "file": "CT-22_4.png",
+        "caption": "Rodar um script em 360 px",
+        "url": "/tickets/catalog",
+        "at": "2026-12-16T19:08:16.760Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T19:08:01.675Z",
+    "finished_at": "2026-12-16T19:08:17.398Z"
+  },
+  "CT-23": {
+    "title": "Quadro Registro: quem criou e quem alterou",
+    "checks": [
+      {
+        "desc": "Perfil do seed: criado pelo Sistema (instalação) e nunca alterado",
+        "ok": true,
+        "detail": "Registro Criado em 16/12/2026 14:58:20 por Sistema (instalação) Última alteração Nunca alterado"
+      },
+      {
+        "desc": "Ambiente alterado pela tela: última alteração por admin",
+        "ok": true,
+        "detail": "Registro Criado em 16/12/2026 15:59:08 por admin Última alteração 16/12/2026 15:59:37 por admin"
+      },
+      {
+        "desc": "Ticket: criado por op.prod; última alteração pelo agente que finalizou (agente0002, o do CLONE2)",
+        "ok": false
+      },
+      {
+        "desc": "Inclusão não mostra o quadro Registro",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-23_1.png",
+        "caption": "Perfil nunca alterado",
+        "url": "/admin_profiles/form/3",
+        "at": "2026-12-16T19:08:23.989Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-23_2.png",
+        "caption": "Ambiente alterado pela tela",
+        "url": "/admin_environments/form/6",
+        "at": "2026-12-16T19:08:26.081Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-23_3.png",
+        "caption": "Quadro Registro no detalhe do ticket",
+        "url": "/tickets/detail/undefined",
+        "at": "2026-12-16T19:08:28.014Z"
+      }
+    ],
+    "notes": [
+      "CONSULTA no lugar do perfil de operador do manual: a matriz do OPERADOR é alterada pelo CT-25 (MANAGE_USERS concedida e retirada), o que atualiza a última alteração do perfil."
+    ],
+    "started_at": "2026-12-16T19:08:17.399Z",
+    "finished_at": "2026-12-16T19:08:29.715Z"
+  },
+  "CT-24": {
+    "title": "Robustez do scheduler na interface",
+    "checks": [
+      {
+        "desc": "Regex (a|a)*b recusada no campo",
+        "ok": true,
+        "detail": "A expressão regular foi recusada: grupo entre parênteses repetido por quantificador (use só ? depois de parênteses) (README §6.2)."
+      },
+      {
+        "desc": "Regex ^(\\w|\\d)+$ recusada no campo",
+        "ok": true,
+        "detail": "A expressão regular foi recusada: grupo entre parênteses repetido por quantificador (use só ? depois de parênteses) (README §6.2)."
+      },
+      {
+        "desc": "Regex ^\\d+(\\.\\d{1,2})?$ aceita",
+        "ok": true
+      },
+      {
+        "desc": "Sigiloso não volta atrás",
+        "ok": true
+      },
+      {
+        "desc": "Data além de 366 dias recusada no campo Agendar para",
+        "ok": true,
+        "detail": "Escolha uma data até 17/12/2027."
+      },
+      {
+        "desc": "Primeira aba: regra pausada",
+        "ok": true
+      },
+      {
+        "desc": "Segunda aba: \"A regra já está pausada.\"",
+        "ok": true
+      },
+      {
+        "desc": "Formulário da regra pausada mostra quem pausou e o motivo",
+        "ok": true
+      },
+      {
+        "desc": "Regra retomada ao final",
+        "ok": true
+      },
+      {
+        "desc": "consulta: o criador aparece como \"outra pessoa\"",
+        "ok": false
+      },
+      {
+        "desc": "op.prod: \"por você\"",
+        "ok": false
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-24_1.png",
+        "caption": "Regex recusada no Dicionário de Parâmetros",
+        "url": "/admin_parameters/save",
+        "at": "2026-12-16T19:08:34.803Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-24_2.png",
+        "caption": "Quadro Registro visto pelo perfil consulta",
+        "url": "/tickets/detail/undefined",
+        "at": "2026-12-16T19:08:59.093Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-24_3.png",
+        "caption": "Quadros de atenção da tela de agentes",
+        "url": "/audit/agents",
+        "at": "2026-12-16T19:09:07.867Z"
+      }
+    ],
+    "notes": [
+      "Responsável inativo: no DEV as regras são do admin (o homolog.restrito não tem Regras de Agendamento), então o cenário do manual não se aplica sem mudar permissões; coberto pelos testes automatizados.",
+      "Caminho relativo (CR-023): os 14 scripts do seed são cadastrados como utilitarios/<arquivo> e o agente os junta à pasta base (scripts_ambiente); link simbólico continua aceito (CR-011), com o arquivo real executado."
+    ],
+    "started_at": "2026-12-16T19:08:29.716Z",
+    "finished_at": "2026-12-16T19:09:07.867Z"
+  },
+  "CT-25": {
+    "title": "Correções da auditoria final",
+    "checks": [
+      {
+        "desc": "Permissões salvas: +MANAGE_USERS",
+        "ok": true
+      },
+      {
+        "desc": "op.prod não vê ADMINISTRADOR entre os perfis",
+        "ok": true,
+        "detail": "Selecione…, CONSULTA, HOMOLOG_RESTRITO, OPERADOR"
+      },
+      {
+        "desc": "Redefinir a senha do admin é recusado para quem não é administrador",
+        "ok": true
+      },
+      {
+        "desc": "Permissão removida ao final: -MANAGE_USERS",
+        "ok": true
+      },
+      {
+        "desc": "Regex com mais de 2 quantificadores largos é recusada",
+        "ok": true,
+        "detail": "A expressão regular foi recusada: mais de 2 quantificadores ilimitados (*, +, {n,} ou {m,n} com mais de 10 de diferença) (README §6.2)."
+      },
+      {
+        "desc": "Cabeçalho do ticket: \"solicitado por outra pessoa\"",
+        "ok": false,
+        "detail": "faltou: solicitado por outra pessoa"
+      },
+      {
+        "desc": "Nenhum login de terceiros no detalhe",
+        "ok": true
+      },
+      {
+        "desc": "Primeiro navegador: \"Você saiu do sistema.\"",
+        "ok": true
+      },
+      {
+        "desc": "Segundo navegador volta ao login com \"Seu acesso mudou e a sessão foi encerrada.\"",
+        "ok": true,
+        "detail": "/default/login"
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-25_1.png",
+        "caption": "Redefinição de senha de administrador recusada",
+        "url": "/admin_users/form/1",
+        "at": "2026-12-16T19:09:24.576Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-25_2.png",
+        "caption": "Solicitante mascarado para o perfil consulta",
+        "url": "/tickets/detail/undefined",
+        "at": "2026-12-16T19:09:37.047Z"
+      }
+    ],
+    "notes": [
+      "O campo SHA-256 do script foi retirado pelo CR-011 (20/10); o item E4 do manual não se aplica mais."
+    ],
+    "started_at": "2026-12-16T19:09:07.869Z",
+    "finished_at": "2026-12-16T19:09:46.932Z"
+  },
+  "CT-26": {
+    "title": "CR-017: menu de tickets e um ambiente só",
+    "checks": [
+      {
+        "desc": "HOMOLOG_RESTRITO sem VIEW_LOGS (temporário)",
+        "ok": true
+      },
+      {
+        "desc": "Só com Rodar Scripts: o item Tickets continua no menu (CR-017a)",
+        "ok": true
+      },
+      {
+        "desc": "A lista mostra só os tickets do próprio usuário",
+        "ok": true,
+        "detail": "1 linha(s)"
+      },
+      {
+        "desc": "VIEW_LOGS devolvido ao HOMOLOG_RESTRITO",
+        "ok": true
+      },
+      {
+        "desc": "Disparo com um ambiente só abre direto nas perguntas (CR-017b)",
+        "ok": true,
+        "detail": "/tickets/new?script_id=14"
+      },
+      {
+        "desc": "Nova regra com um ambiente só abre direto na recorrência (CR-017c)",
+        "ok": true
+      },
+      {
+        "desc": "Homologação do limpar_linhas_vazias restaurada nos 5 ambientes",
+        "ok": true,
+        "detail": "CLONE1, CLONE2, CLONE6, CLONE7, GFPREPROD"
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-26_1.png",
+        "caption": "Menu de quem só dispara scripts",
+        "url": "/default/index",
+        "at": "2026-12-16T19:09:57.849Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-26_2.png",
+        "caption": "Disparo direto nas perguntas (um ambiente só)",
+        "url": "/tickets/new?script_id=14",
+        "at": "2026-12-16T19:10:10.905Z"
+      }
+    ],
+    "notes": [
+      "As mudanças temporárias (VIEW_LOGS do HOMOLOG_RESTRITO e a homologação do limpar_linhas_vazias) foram desfeitas no próprio CT e ficam na auditoria."
+    ],
+    "started_at": "2026-12-16T19:09:46.934Z",
+    "finished_at": "2026-12-16T19:10:16.313Z"
+  },
+  "CT-27": {
+    "title": "CR-018: cancelar só quem enxerga, avisos ao mudar o cadastro e desempenho",
+    "checks": [
+      {
+        "desc": "Execução do roteiro sem erro",
+        "ok": false,
+        "detail": "Error: Node is either not clickable or not an Element     at CdpElementHandle.clickablePoint (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/api/ElementHandle.js:694:23)     at async CdpElementHandle.<anonymous> (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/api/ElementHandle.js:121:20)"
+      }
+    ],
+    "figures": [],
+    "notes": [],
+    "started_at": "2026-12-16T19:10:16.313Z",
+    "finished_at": "2026-12-16T19:10:21.039Z"
+  },
+  "CT-28": {
+    "title": "Fase 3: Saídas em disco compartilhado — navegação e download em streaming",
+    "checks": [
+      {
+        "desc": "Execução do roteiro sem erro",
+        "ok": false,
+        "detail": "TimeoutError: Navigation timeout of 60000 ms exceeded     at new Deferred (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/util/Deferred.js:60:34)     at Deferred.create (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/util/Deferred.js:21:16)"
+      }
+    ],
+    "figures": [],
+    "notes": [],
+    "started_at": "2026-12-16T19:10:21.040Z",
+    "finished_at": "2026-12-16T19:11:31.404Z"
+  },
+  "CT-29": {
+    "title": "Fase 2: Diretórios de Upload — cadastro administrativo, validações físicas e RBAC",
+    "checks": [
+      {
+        "desc": "Item Diretórios de Upload no menu Administração",
+        "ok": true
+      },
+      {
+        "desc": "Tela Diretórios de Upload",
+        "ok": true
+      },
+      {
+        "desc": "Validações de CODE POSIX (até 500 chars) e caminho sem permissão na pasta pai",
+        "ok": true
+      },
+      {
+        "desc": "Pasta inexistente em caminho gravável solicita confirmação explícita antes de criar",
+        "ok": true
+      },
+      {
+        "desc": "Pasta física não é criada antes da confirmação do usuário",
+        "ok": true
+      },
+      {
+        "desc": "Após confirmar, diretório com CODE > 30 chars é criado e salvo",
+        "ok": true
+      },
+      {
+        "desc": "Pasta física criada no disco com permissão explícita 0750 mesmo sob umask 077 do web",
+        "ok": false,
+        "detail": "ausente"
+      },
+      {
+        "desc": "Diretório temporário de confirmação desativado ao final",
+        "ok": true
+      },
+      {
+        "desc": "Cadastro salvo com sucesso",
+        "ok": true
+      },
+      {
+        "desc": "Diretório CARGA_FISCAL cadastrado/ativo com ID",
+        "ok": true,
+        "detail": "#3"
+      },
+      {
+        "desc": "Lista exibe CARGA_FISCAL, caminho resolvido em var/shared/carga_fiscal e operações",
+        "ok": true
+      },
+      {
+        "desc": "Código duplicado recusado com mensagem clara",
+        "ok": true
+      },
+      {
+        "desc": "Formulário de edição exibe código e quadro Registro",
+        "ok": true
+      },
+      {
+        "desc": "op.prod sem MANAGE_UPLOAD_DIRS: 403",
+        "ok": true
+      },
+      {
+        "desc": "consulta sem MANAGE_UPLOAD_DIRS: 403",
+        "ok": true
+      },
+      {
+        "desc": "Auditoria registra inclusão/alteração em Diretórios de Upload",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-29_1.png",
+        "caption": "Diretórios de Upload: lista inicial",
+        "url": "/admin_upload_dirs/index",
+        "at": "2026-12-16T19:11:38.146Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-29_2.png",
+        "caption": "Diretórios de Upload: validação de campos e existência física",
+        "url": "/admin_upload_dirs/save",
+        "at": "2026-12-16T19:11:41.644Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-29_3.png",
+        "caption": "Diretórios de Upload: confirmação de criação física no servidor",
+        "url": "/admin_upload_dirs/save",
+        "at": "2026-12-16T19:11:46.382Z"
+      },
+      {
+        "n": 4,
+        "file": "CT-29_4.png",
+        "caption": "Diretórios de Upload: CARGA_FISCAL cadastrado",
+        "url": "/admin_upload_dirs/index",
+        "at": "2026-12-16T19:12:00.802Z"
+      },
+      {
+        "n": 5,
+        "file": "CT-29_5.png",
+        "caption": "Diretórios de Upload: edição e quadro Registro",
+        "url": "/admin_upload_dirs/form/3",
+        "at": "2026-12-16T19:12:05.063Z"
+      }
+    ],
+    "notes": [
+      "O cadastro administrativo valida CODE POSIX (^[A-Z][A-Z0-9_]{1,499}$), resolve caminhos relativos contra [storage] shared_base_dir (var/shared), permite confirmar a criação física quando inexistente e exige permissões de SO antes de salvar."
+    ],
+    "started_at": "2026-12-16T19:11:31.407Z",
+    "finished_at": "2026-12-16T19:12:19.809Z"
+  },
+  "CT-30": {
+    "title": "Fase 1/2: pasta de trabalho persistente (SSS_WORK_DIR) e sss_context.env (0600)",
+    "checks": [
+      {
+        "desc": "Execução do roteiro sem erro",
+        "ok": false,
+        "detail": "TimeoutError: Navigation timeout of 60000 ms exceeded     at new Deferred (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/util/Deferred.js:60:34)     at Deferred.create (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/util/Deferred.js:21:16)"
+      }
+    ],
+    "figures": [],
+    "notes": [],
+    "started_at": "2026-12-16T19:12:19.810Z",
+    "finished_at": "2026-12-16T19:13:41.933Z"
+  },
+  "CT-31": {
+    "title": "CR-023: caminho relativo à pasta base do agente",
+    "checks": [
+      {
+        "desc": "Painel de agentes com a pasta base de cada agente",
+        "ok": true
+      },
+      {
+        "desc": "Ticket do CT-05: arquivo relativo e caminho executado, o real dentro da pasta base",
+        "ok": true
+      },
+      {
+        "desc": "Execução do roteiro sem erro",
+        "ok": false,
+        "detail": "TimeoutError: Navigation timeout of 60000 ms exceeded     at new Deferred (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/util/Deferred.js:60:34)     at Deferred.create (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/util/Deferred.js:21:16)"
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-31_1.png",
+        "caption": "Painel de agentes com a pasta base dos scripts",
+        "url": "/audit/agents",
+        "at": "2026-12-16T19:13:49.044Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-31_2.png",
+        "caption": "Detalhe do ticket com o caminho executado",
+        "url": "/tickets/detail/1",
+        "at": "2026-12-16T19:13:51.191Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T19:13:41.938Z",
+    "finished_at": "2026-12-16T19:14:57.129Z"
+  },
+  "CT-32": {
+    "title": "CR-025 a CR-027: interpretador do disparo, do #! e do cadastro",
+    "checks": [
+      {
+        "desc": "Cadastro com os quatro nomes de interpretador (CR-026)",
+        "ok": true,
+        "detail": "python3,python,bash,sh"
+      },
+      {
+        "desc": "Ajuda do cadastro com a ordem disparo, #! e cadastro (CR-027)",
+        "ok": true
+      },
+      {
+        "desc": "Execução do roteiro sem erro",
+        "ok": false,
+        "detail": "TimeoutError: Navigation timeout of 60000 ms exceeded     at new Deferred (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/util/Deferred.js:60:34)     at Deferred.create (/home/eduardof/.npm/_npx/668c188756b835f3/node_modules/puppeteer-core/lib/cjs/puppeteer/util/Deferred.js:21:16)"
+      }
+    ],
+    "figures": [],
+    "notes": [],
+    "started_at": "2026-12-16T19:14:57.130Z",
+    "finished_at": "2026-12-16T19:16:07.238Z"
+  },
+  "CT-33": {
+    "title": "Fase 2: Módulo Upload — File Explorer em disco, RBAC/flags, auditoria e SSS_UPLOAD_* no script",
+    "checks": [
+      {
+        "desc": "Diretório CARGA_FISCAL disponível para o Explorer",
+        "ok": true,
+        "detail": "#3"
+      },
+      {
+        "desc": "Item Upload no menu do homolog.restrito (UPLOAD_ACCESS)",
+        "ok": true
+      },
+      {
+        "desc": "File Explorer exibe CARGA_FISCAL, SSS_UPLOAD_CARGA_FISCAL_DIR, Nova Pasta e Enviar arquivo",
+        "ok": true
+      },
+      {
+        "desc": "Seletor de diretório troca automaticamente no change e existe indicador de envio",
+        "ok": true
+      },
+      {
+        "desc": "Modal Criar nova pasta aberto",
+        "ok": true
+      },
+      {
+        "desc": "Subpasta criada com sucesso",
+        "ok": true
+      },
+      {
+        "desc": "Dentro da subpasta: Breadcrumb e botão Subir um nível",
+        "ok": true
+      },
+      {
+        "desc": "Arquivo enviado com sucesso",
+        "ok": true
+      },
+      {
+        "desc": "Arquivo gravado atomicamente no disco (0640) e subpasta (0750) sem .sss_upload_tmp.*",
+        "ok": false,
+        "detail": "/var/shared/carga_fiscal/homolog_homolog_20261216/remessa_homolog_20261216.csv"
+      },
+      {
+        "desc": "Mesmo nome sem marcar substituir: recusado com explicação",
+        "ok": true
+      },
+      {
+        "desc": "Modal Confirmar sobrescrita exibido antes de substituir",
+        "ok": true
+      },
+      {
+        "desc": "Arquivo substituído atomicamente após confirmação modal",
+        "ok": true
+      },
+      {
+        "desc": "Execução do roteiro sem erro",
+        "ok": false,
+        "detail": "Error: ENOENT: no such file or directory, open '/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/var/shared/carga_fiscal/homolog_homolog_20261216/remessa_homolog_20261216.csv'     at Object.openSync (node:fs:561:18)     at Object.readFileSync (node:fs:445:35)"
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-33_1.png",
+        "caption": "Upload: visão inicial do File Explorer (CARGA_FISCAL)",
+        "url": "/upload/index?dir_id=3",
+        "at": "2026-12-16T19:16:17.610Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-33_2.png",
+        "caption": "Upload: navegação em subpasta com Breadcrumb e Subir um nível",
+        "url": "/upload/index?dir_id=3&subpath=homolog_homolog_20261216",
+        "at": "2026-12-16T19:16:21.694Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-33_3.png",
+        "caption": "Upload: arquivo listado na subpasta",
+        "url": "/upload/index?dir_id=3&subpath=homolog_homolog_20261216",
+        "at": "2026-12-16T19:16:23.370Z"
+      },
+      {
+        "n": 4,
+        "file": "CT-33_4.png",
+        "caption": "Upload: proteção contra sobrescrita acidental",
+        "url": "/upload/index?dir_id=3&subpath=homolog_homolog_20261216",
+        "at": "2026-12-16T19:16:24.853Z"
+      },
+      {
+        "n": 5,
+        "file": "CT-33_5.png",
+        "caption": "Upload: confirmação modal antes de substituir arquivo",
+        "url": "/upload/index?dir_id=3&subpath=homolog_homolog_20261216",
+        "at": "2026-12-16T19:16:25.466Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T19:16:07.240Z",
+    "finished_at": "2026-12-16T19:16:26.921Z"
+  },
+  "CT-34": {
+    "title": "Arquivos de Scripts (MANAGE_SCRIPT_FILES) — disco compartilhado, .bkp/, vínculos e Decisões 1A/2A/3A",
+    "checks": [
+      {
+        "desc": "Item Arquivos de Scripts no menu Administração (MANAGE_SCRIPT_FILES)",
+        "ok": true
+      },
+      {
+        "desc": "Atalho Arquivos de Scripts no topo de Gestão de Scripts",
+        "ok": true
+      },
+      {
+        "desc": "Botão Procurar / Enviar arquivo ao lado de path_file",
+        "ok": true
+      },
+      {
+        "desc": "Explorer Arquivos de Scripts exibe raiz scripts_ambiente e vínculos ativos",
+        "ok": true
+      },
+      {
+        "desc": "Modal Criar nova pasta aberto em Arquivos de Scripts",
+        "ok": true
+      },
+      {
+        "desc": "Subpasta criada em scripts_ambiente/",
+        "ok": true
+      },
+      {
+        "desc": "Dentro da subpasta: Breadcrumb e Subir um nível",
+        "ok": true
+      },
+      {
+        "desc": "Subpasta gravada no disco com permissão 0750",
+        "ok": false,
+        "detail": "/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/scripts_ambiente/homolog_sf_homolog_20261216_1553"
+      },
+      {
+        "desc": "Upload múltiplo concluído com sucesso",
+        "ok": true
+      },
+      {
+        "desc": "Arquivos gravados atomicamente com modo mínimo 0750 e sem .sss_upload_tmp.*",
+        "ok": false
+      },
+      {
+        "desc": "Arquivos não vinculados mostram badge e atalho Cadastrar como Script",
+        "ok": true
+      },
+      {
+        "desc": "Filtro instantâneo oculta linhas fora do termo buscado",
+        "ok": true
+      },
+      {
+        "desc": "Modal Visualizar exibe conteúdo somente leitura de rotina_a.py",
+        "ok": true
+      },
+      {
+        "desc": "Decisão 2A: conflito em lote bloqueia gravação parcial listando arquivo",
+        "ok": true
+      },
+      {
+        "desc": "Decisão 2A: arquivo novo do mesmo lote (nao_gravar.py) não foi gravado no disco",
+        "ok": true
+      },
+      {
+        "desc": "Modal Confirmar sobrescrita com backup (.bkp/) exibido",
+        "ok": true
+      },
+      {
+        "desc": "Sobrescrita confirmada cria backup em .bkp/",
+        "ok": true
+      },
+      {
+        "desc": "Botão Versões (1) exibido para o arquivo com backup",
+        "ok": true
+      },
+      {
+        "desc": "Execução do roteiro sem erro",
+        "ok": false,
+        "detail": "Error: ENOENT: no such file or directory, open '/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/scripts_ambiente/homolog_sf_homolog_20261216_1553/rotina_a.py'     at Object.readFileSync (node:fs:441:20)     at Object.readFileSync (/portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/dev/others/homologation/tools/capture_evidence.js:91:34)"
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-34_1.png",
+        "caption": "Arquivos de Scripts: visão inicial (raiz scripts_ambiente)",
+        "url": "/script_files/index",
+        "at": "2026-12-16T19:16:35.509Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-34_2.png",
+        "caption": "Arquivos de Scripts: após upload múltiplo na subpasta",
+        "url": "/script_files/index?subpath=homolog_sf_homolog_20261216_1553",
+        "at": "2026-12-16T19:16:41.039Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-34_3.png",
+        "caption": "Arquivos de Scripts: modal de visualização somente texto",
+        "url": "/script_files/index?subpath=homolog_sf_homolog_20261216_1553",
+        "at": "2026-12-16T19:16:41.802Z"
+      },
+      {
+        "n": 4,
+        "file": "CT-34_4.png",
+        "caption": "Arquivos de Scripts: confirmação modal de backup .bkp/",
+        "url": "/script_files/index?subpath=homolog_sf_homolog_20261216_1553",
+        "at": "2026-12-16T19:16:43.913Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T19:16:26.923Z",
+    "finished_at": "2026-12-16T19:16:45.106Z"
+  },
+  "CT-35": {
+    "title": "Parâmetros CSV: RBAC, validação, CRUD, params.csv e SSS_PARAMS_CSV",
+    "checks": [
+      {
+        "desc": "Perfil CONSULTA encontrado para o teste de leitura",
+        "ok": true,
+        "detail": "#3"
+      },
+      {
+        "desc": "CONSULTA temporariamente possui somente VIEW_PARAM_RECORDS",
+        "ok": true
+      },
+      {
+        "desc": "VIEW_PARAM_RECORDS permite consultar a lista e aplicar filtros",
+        "ok": true
+      },
+      {
+        "desc": "Perfil somente leitura não vê ações de escrita",
+        "ok": true
+      },
+      {
+        "desc": "POST de escrita com CSRF válido é negado sem MANAGE_PARAM_RECORDS",
+        "ok": true,
+        "detail": "HTTP 403"
+      },
+      {
+        "desc": "Acesso direto ao formulário de escrita retorna 403",
+        "ok": true,
+        "detail": "HTTP 403"
+      },
+      {
+        "desc": "Pipe, CR, LF e controle são recusados sem truncamento",
+        "ok": true,
+        "detail": "HTTP 200; 5 erro(s) de campo"
+      },
+      {
+        "desc": "group_code e val_01 acima de 500 caracteres são recusados",
+        "ok": true,
+        "detail": "HTTP 200"
+      },
+      {
+        "desc": "params.csv inicial presente com cabeçalho delimitado por |",
+        "ok": false,
+        "detail": "arquivo ausente após sincronização"
+      },
+      {
+        "desc": "Registro temporário do CT-35 removido pela interface",
+        "ok": true
+      },
+      {
+        "desc": "params.csv não mantém a linha temporária após limpeza",
+        "ok": false
+      },
+      {
+        "desc": "Matriz original do perfil CONSULTA restaurada",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-35_1.png",
+        "caption": "Parâmetros CSV: perfil somente leitura com VIEW_PARAM_RECORDS",
+        "url": "/admin_param_records/index?group_code=HOMOLOG_20261216_PARAMS_CSV_1553",
+        "at": "2026-12-16T19:17:00.127Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T19:16:45.108Z",
+    "finished_at": "2026-12-16T19:18:56.384Z"
+  },
+  "ENCERRAMENTO": {
+    "title": "Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado",
+    "checks": [
+      {
+        "desc": "Regras HOMOLOG_20261216_* pausadas (1 nesta etapa)",
+        "ok": true,
+        "detail": "0 ativa(s) restante(s)"
+      },
+      {
+        "desc": "Usuário de teste homolog.restrito desativado ao final (o PREPARO da próxima rodada o reativa)",
+        "ok": true,
+        "detail": "#4"
+      },
+      {
+        "desc": "Nenhum script de diagnóstico (diag_*) permanece ativo ao final",
+        "ok": true
+      },
+      {
+        "desc": "Nenhum diretório automático de diagnóstico (SSS_ENTRADA_DIAG_*) permanece ativo ao final",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "ENCERRAMENTO_1.png",
+        "caption": "Regras da homologação pausadas ao final",
+        "url": "/schedules/index?name=HOMOLOG_20261216",
+        "at": "2026-12-16T19:19:05.565Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-16T19:18:56.387Z",
+    "finished_at": "2026-12-16T19:19:12.169Z"
+  }
+}

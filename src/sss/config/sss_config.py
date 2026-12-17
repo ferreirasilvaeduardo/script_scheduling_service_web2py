@@ -4,14 +4,17 @@
 Compativel estritamente com Python 3.6. Sem dependencias externas.
 Valida todas as secoes e chaves do README §12.1 e §4.1 de forma declarativa e fail-fast.
 """
+import base64
 import collections
 import configparser
 import logging
+import hashlib
+import hmac
 import os
 import re
+import secrets
 import sys
-from typing import List, Optional
-
+from typing import List, Optional, Tuple
 from sss.core import sql_ident
 
 
@@ -41,6 +44,93 @@ SSS_VERSION_BASE = "1.0.0-dev"
 # <prefixo>agents.version.
 RE_BUILD = re.compile(r"^([0-9a-f]{7}|[0-9]{10})$")
 BUILD_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "BUILD")
+ENVIRONMENT_PASSWORD_MAX_BYTES = 2930
+ENVIRONMENT_PASSWORD_TOKEN_MAX_CHARS = 4000
+CRYPTO_MASTER_KEY_MIN_BYTES = 32
+
+
+def _enc1_key_pair(master_key, salt):
+    material = hashlib.pbkdf2_hmac(
+        "sha256", master_key.encode("utf-8"), salt, 100000, dklen=64
+    )
+    return material[:32], material[32:]
+
+
+def _enc1_keystream(key, nonce, length):
+    blocks = []
+    counter = 0
+    while sum(len(block) for block in blocks) < length:
+        message = nonce + counter.to_bytes(8, "big")
+        blocks.append(hmac.new(key, message, hashlib.sha256).digest())
+        counter += 1
+    return b"".join(blocks)[:length]
+
+
+def _validate_master_key(master_key):
+    if not isinstance(master_key, str) or len(master_key.encode("utf-8")) < CRYPTO_MASTER_KEY_MIN_BYTES:
+        raise ConfigError("[crypto] master_key deve conter pelo menos 32 bytes UTF-8.")
+
+
+def encrypt_secret(value, master_key):
+    """Cifra texto no formato autenticado enc1: usando a chave mestra do servidor."""
+    _validate_master_key(master_key)
+    if not isinstance(value, str) or not value:
+        raise ConfigError("O segredo a cifrar nao pode ser vazio.")
+    plaintext = value.encode("utf-8")
+    if len(plaintext) > ENVIRONMENT_PASSWORD_MAX_BYTES:
+        raise ConfigError("A senha do ambiente excede o limite seguro de 2930 bytes UTF-8.")
+    from sss.core.masking import register_secret
+    register_secret(value)
+    salt = secrets.token_bytes(16)
+    nonce = secrets.token_bytes(16)
+    enc_key, mac_key = _enc1_key_pair(master_key, salt)
+    stream = _enc1_keystream(enc_key, nonce, len(plaintext))
+    cipher = bytes(left ^ right for left, right in zip(plaintext, stream))
+    tag = hmac.new(mac_key, salt + nonce + cipher, hashlib.sha256).digest()
+    raw = salt + nonce + cipher + tag
+    token = "enc1:" + base64.urlsafe_b64encode(raw).decode("ascii")
+    if len(token) > ENVIRONMENT_PASSWORD_TOKEN_MAX_CHARS:
+        raise ConfigError("O token cifrado excede VARCHAR2(4000 CHAR).")
+    return token
+
+
+def decrypt_secret(value, master_key):
+    """Decifra enc1: somente depois de validar a etiqueta de autenticacao."""
+    _validate_master_key(master_key)
+    if not isinstance(value, str) or not value.startswith("enc1:"):
+        raise ConfigError("Formato de senha cifrada invalido.")
+    if len(value) > ENVIRONMENT_PASSWORD_TOKEN_MAX_CHARS:
+        raise ConfigError("O token cifrado excede VARCHAR2(4000 CHAR).")
+    try:
+        raw = base64.b64decode(value[5:].encode("ascii"), altchars=b"-_", validate=True)
+    except (ValueError, UnicodeEncodeError) as exc:
+        raise ConfigError("Token cifrado enc1: invalido: %s" % exc.__class__.__name__)
+    if len(raw) < 64:
+        raise ConfigError("Token cifrado enc1: invalido ou truncado.")
+    salt, nonce, cipher, tag = raw[:16], raw[16:32], raw[32:-32], raw[-32:]
+    enc_key, mac_key = _enc1_key_pair(master_key, salt)
+    expected_tag = hmac.new(mac_key, salt + nonce + cipher, hashlib.sha256).digest()
+    if not hmac.compare_digest(tag, expected_tag):
+        raise ConfigError("Falha de autenticacao ao decifrar senha do ambiente.")
+    stream = _enc1_keystream(enc_key, nonce, len(cipher))
+    try:
+        plaintext = bytes(left ^ right for left, right in zip(cipher, stream)).decode("utf-8")
+    except UnicodeDecodeError:
+        raise ConfigError("Conteudo cifrado enc1: nao e UTF-8 valido.")
+    from sss.core.masking import register_secret
+    register_secret(plaintext)
+    return plaintext
+
+
+def _maybe_decrypt_secret(value: str, master_key: Optional[str]) -> str:
+    """Mantido para os chamadores antigos; tokens enc1 exigem chave mestra."""
+    if not value.startswith("enc1:"):
+        return value
+    if not master_key:
+        raise ConfigError(
+            "secrets.cfg contem valor cifrado (enc1:), mas [crypto] master_key nao foi definida."
+        )
+    return decrypt_secret(value, master_key)
 
 
 def read_build(path=BUILD_FILE):
@@ -194,7 +284,11 @@ def is_blocked_variable(name):
 class ConfigError(Exception):
     """Excecao para falhas de configuracao e validacao tipada."""
 
-    def __init__(self, section=None, key=None, reason=None):
+    def __init__(self, section: Optional[str] = None, key: Optional[str] = None,
+                 reason: Optional[str] = None) -> None:
+        self.section: Optional[str]
+        self.key: Optional[str]
+        self.reason: Optional[str]
         if key is None and reason is None and section is not None:
             self.reason = str(section)
             self.section = None
@@ -386,9 +480,12 @@ class WebConfig(_ItemAccessMixin, collections.namedtuple("WebConfig", [
 
 
 class Config(_ItemAccessMixin, collections.namedtuple("Config", [
-    "app", "oracle", "secrets", "agent", "logging", "web", "storage"
+    "app", "oracle", "secrets", "agent", "logging", "web", "storage", "connection_map"
 ])):
     __slots__ = ()
+
+
+Config.__new__.__defaults__ = ((),)
 
 
 def _convert_value(section_name, key_name, cdef, raw_val):
@@ -708,6 +805,55 @@ def _merge_common(cp: configparser.ConfigParser, ini_path: str) -> Optional[str]
     return path
 
 
+class _ConnectionMapParser(configparser.ConfigParser):
+    def optionxform(self, optionstr: str) -> str:
+        return optionstr
+
+
+def _read_config_file(
+    ini_path: str,
+) -> Tuple[configparser.ConfigParser, configparser.ConfigParser]:
+    cp = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";", "#"))
+    mapping = _ConnectionMapParser(
+        interpolation=None, inline_comment_prefixes=(";", "#"), delimiters=("=",)
+    )
+    main_lines: List[str] = []
+    mapping_lines: List[str] = []
+    in_mapping = False
+    option_indent: Optional[int] = None
+    with open(ini_path, "r", encoding="utf-8") as source:
+        for line in source:
+            value = line.strip()
+            indent = len(line) - len(line.lstrip())
+            continuation = option_indent is not None and indent > option_indent
+            header = cp.SECTCRE.match(value) if not continuation else None
+            if header:
+                in_mapping = header.group("header") == "connection_map"
+                option_indent = None
+            elif value and not value.startswith((";", "#")) and not continuation:
+                option_indent = indent
+            main_lines.append("\n" if in_mapping else line)
+            mapping_lines.append(line if in_mapping else "\n")
+    cp.read_file(main_lines, source=ini_path)
+    mapping.read_file(mapping_lines, source=ini_path)
+    return cp, mapping
+
+
+def _connection_map(mapping: configparser.ConfigParser) -> Tuple[Tuple[str, str], ...]:
+    if not mapping.has_section("connection_map"):
+        return ()
+    entries: List[Tuple[str, str]] = []
+    for origin, destination in mapping.items("connection_map", raw=True):
+        for endpoint in (origin, destination):
+            if not re.fullmatch(r"[A-Za-z0-9._-]+:[0-9]{1,5}", endpoint):
+                raise ConfigError("connection_map", None, "Use host:porta = host:porta")
+            port = int(endpoint.rsplit(":", 1)[1])
+            if not 1 <= port <= 65535:
+                raise ConfigError("connection_map", None, "A porta deve estar entre 1 e 65535")
+        entries.append((origin, destination))
+    return tuple(entries)
+
+
 def load(ini_path: str) -> "Config":
     """Carrega e valida o config.ini de forma declarativa e fail-fast.
 
@@ -717,10 +863,8 @@ def load(ini_path: str) -> "Config":
     if not os.path.exists(ini_path):
         raise ConfigError(reason="Arquivo de configuracao nao encontrado: %s" % ini_path)
 
-    cp = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";", "#"))
     try:
-        with open(ini_path, "r", encoding="utf-8") as f:
-            cp.read_file(f)
+        cp, mapping = _read_config_file(ini_path)
     except Exception as e:
         raise ConfigError(reason="Erro ao ler arquivo de configuracao %s: %s" % (ini_path, e))
     common_path = _merge_common(cp, ini_path)
@@ -752,6 +896,10 @@ def load(ini_path: str) -> "Config":
         # CR-032 (D4): sem formato unico; um config.ini por processo, em instance/<nome>/.
         raise ConfigError(reason="O config.ini precisa ser de um processo: [web] (no web) ou [agent] (agente), "
                                  "nao os dois nem nenhum (CR-032; modelos em instance/exemplos/)")
+    if role != "agent" and mapping.has_section("connection_map"):
+        raise ConfigError("connection_map", None,
+                          "A secao connection_map e permitida apenas no agente")
+    connection_map = _connection_map(mapping)
     raw_name = cp["app"].get("name", "").strip() if cp.has_section("app") else ""
     present = set((sec, k) for sec in cp.sections() for k in cp[sec])
     derived = _derived_paths(raw_name, role, present) if raw_name else {}
@@ -914,6 +1062,7 @@ def load(ini_path: str) -> "Config":
         logging=logging_cfg,
         web=web_cfg,
         storage=storage_cfg,
+        connection_map=connection_map,
     )
 
 
@@ -1077,12 +1226,13 @@ class EnvironmentSecret(object):
 class Secrets(object):
     """Container seguro de segredos carregados do secrets.cfg."""
 
-    __slots__ = ("_oracle", "_web", "_environments")
+    __slots__ = ("_oracle", "_web", "_environments", "_crypto_master_key")
 
-    def __init__(self, oracle_password, cookie_key, environments):
+    def __init__(self, oracle_password, cookie_key, environments, crypto_master_key=None):
         self._oracle = OracleSecret(oracle_password) if oracle_password is not None else None
         self._web = WebSecret(cookie_key) if cookie_key is not None else None
         self._environments = dict(environments)
+        self._crypto_master_key = crypto_master_key
 
     @property
     def oracle(self):
@@ -1103,6 +1253,10 @@ class Secrets(object):
     @property
     def environments(self):
         return self._environments
+
+    @property
+    def crypto_master_key(self):
+        return self._crypto_master_key
 
     def get_environment(self, name):
         return self._environments.get(name)
@@ -1188,6 +1342,21 @@ def load_secrets(path, cfg=None, data_backend=None, role="web"):
     if role != "web" and "web" in cp.sections():
         other_values.append(cp["web"].get("cookie_key", "").strip())
 
+    crypto_master_key = None
+    if "crypto" in cp.sections():
+        unknown_crypto_keys = set(cp["crypto"].keys()) - {"master_key"}
+        if unknown_crypto_keys:
+            key = sorted(unknown_crypto_keys)[0]
+            raise ConfigError(section="crypto", key=key, reason="Chave desconhecida em [crypto].")
+        crypto_master_key = cp["crypto"].get("master_key", "").strip()
+        if not crypto_master_key:
+            raise ConfigError(section="crypto", key="master_key", reason="Nao pode ser vazia.")
+        try:
+            _validate_master_key(crypto_master_key)
+        except ConfigError:
+            raise ConfigError(section="crypto", key="master_key",
+                              reason="Deve conter pelo menos 32 bytes UTF-8.")
+
     # [oracle] password: em DEV e FAKE e opcional; obrigatorio para web e agente
     oracle_password = None
     is_dev_fake = backend == "FAKE"
@@ -1214,7 +1383,7 @@ def load_secrets(path, cfg=None, data_backend=None, role="web"):
     # [environment:<NOME>]: so no papel agente
     environments = {}
     for sec in cp.sections():
-        if sec in ("oracle", "web", "purge", "monitor"):
+        if sec in ("oracle", "web", "crypto", "purge", "monitor"):
             continue
         if sec.startswith("environment:"):
             if role != "agent":
@@ -1223,30 +1392,22 @@ def load_secrets(path, cfg=None, data_backend=None, role="web"):
             name = sec.split(":", 1)[1].strip()
             if not name:
                 raise ConfigError(section=sec, key=None, reason="Nome de ambiente invalido na secao [%s]" % sec)
-            if "user" not in cp[sec]:
-                raise ConfigError(section=sec, key="user", reason="Chave user obrigatoria ausente em [%s]" % sec)
-            if "password" not in cp[sec]:
-                raise ConfigError(section=sec, key="password", reason="Chave password obrigatoria ausente em [%s]" % sec)
-            u = cp[sec]["user"].strip()
-            p = cp[sec]["password"].strip()
-            if not u:
-                raise ConfigError(section=sec, key="user", reason="user nao pode ser vazio em [%s]" % sec)
-            if not p:
-                raise ConfigError(section=sec, key="password", reason="password nao pode ser vazio em [%s]" % sec)
-            environments[name] = EnvironmentSecret(user=u, password=p)
+            u = cp[sec].get("user", "").strip()
+            p = cp[sec].get("password", "").strip()
+            if u and p:
+                environments[name] = EnvironmentSecret(user=u, password=p)
+            else:
+                if p:
+                    other_values.append(p)
+                _log.warning("secrets.cfg: credencial legada incompleta para o ambiente %s; ignorada", name)
         elif sec.startswith("ambiente:"):
             raise ConfigError(section=sec, key=None, reason="Secao renomeada: [%s] passou a se chamar [environment:%s] "
                              "(CR-016b)" % (sec, sec.split(":", 1)[1]))
         else:
             raise ConfigError(section=sec, key=None, reason="Secao desconhecida em secrets.cfg: [%s]" % sec)
 
-    if role == "agent" and cfg is not None:
-        missing = [a for a in cfg.agent.environments if a not in environments]
-        if missing:
-            raise ConfigError(section="ambiente", key=None,
-                             reason="Ambientes atendidos sem credencial em secrets.cfg: %s" % ", ".join(missing))
-
-    secrets_value = Secrets(oracle_password=oracle_password, cookie_key=cookie_key, environments=environments)
+    secrets_value = Secrets(oracle_password=oracle_password, cookie_key=cookie_key,
+                           environments=environments, crypto_master_key=crypto_master_key)
 
     # Import tardio para nao acoplar carregar() ao masking. Sem masking.py a carga de
     # segredos falha (ImportError): segredo sem mascaramento nunca chega aos logs (AGENTS §3.3).
@@ -1256,6 +1417,8 @@ def load_secrets(path, cfg=None, data_backend=None, role="web"):
         register_secret(oracle_password)
     if cookie_key:
         register_secret(cookie_key)
+    if crypto_master_key:
+        register_secret(crypto_master_key)
     for env_name in environments.values():
         register_secret(env_name.password)
     for value in other_values:

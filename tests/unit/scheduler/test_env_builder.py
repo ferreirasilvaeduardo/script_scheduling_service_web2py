@@ -8,12 +8,16 @@ import csv
 import datetime
 import io
 import os
+import secrets
 import shlex
+import tempfile
+import types
 import unittest
 from unittest import mock
 
 from sss.scheduler import env_builder
 from sss.core import masking
+from sss.config import sss_config
 from sss.config.sss_config import EnvironmentSecret, Secrets
 
 _AgentStub = collections.namedtuple("_Agente", "agent_id child_locale env_passthrough script_base_dir")
@@ -139,8 +143,105 @@ class TestEnvBuilder(unittest.TestCase):
             self.assertEqual(env["SSS_ENVIRONMENT_CONNECTION"], "fat_app/S3nh@Forte@dbprod:1521/FAT")
             self.assertNotIn("PADRAO_VALOR_RUN_CONEXAO_BD", ctx)
             self.assertNotIn("SSS_ENVIRONMENT_CONNECTION", ctx)
-            self.assertEqual(masker.mask("conexao fat_app/S3nh@Forte@dbprod:1521/FAT ok"), "conexao **** ok")
+            self.assertEqual(masker.mask("conexao fat_app/S3nh@Forte@dbprod:1521/FAT ok"), "conexao ****")
             self.assertNotIn("S3nh@Forte", masker.mask("senha S3nh@Forte"))
+
+    def test_connection_map_changes_only_exact_endpoint(self):
+        cred = EnvironmentSecret("fat_app", "SenhaSegura123")
+        mapping = (
+            ("dbprod:1521", "proxy:1541"),
+            ("other:1521", "proxy2:1542"),
+            ("proxy:1541", "proxy3:1543"),
+        )
+        cfg = types.SimpleNamespace(agent=_cfg().agent, connection_map=mapping)
+        cases = (
+            ("dbprod:1521/FAT", "proxy:1541/FAT"),
+            ("dbprod:1521/FAT/EXTRA", "proxy:1541/FAT/EXTRA"),
+            ("other:1521/FAT", "proxy2:1542/FAT"),
+            ("dbprod:1522/FAT", "dbprod:1522/FAT"),
+            ("DBPROD:1521/FAT", "DBPROD:1521/FAT"),
+            ("dbprod/FAT", "dbprod/FAT"),
+            ("ALIAS_TNS", "ALIAS_TNS"),
+        )
+        for original, effective in cases:
+            with self.subTest(dsn=original), \
+                    mock.patch.object(masking, "MASKER", masking.Masker()) as masker:
+                env, context = self.build(cfg=cfg, secrets=_secrets({"PRODUCAO": cred}),
+                                          environment=dict(AMB, connection=original))
+                expected = "fat_app/%s@%s" % (cred.password, effective)
+                self.assertEqual(env["SSS_ENVIRONMENT_CONNECTION"], expected)
+                self.assertEqual(env["PADRAO_VALOR_RUN_CONEXAO_BD"], expected)
+                self.assertEqual(context["SSS_ENVIRONMENT_DSN"], original)
+                self.assertNotIn(cred.password, env_builder.format_context(context))
+                self.assertNotIn(cred.password, masker.mask(expected))
+                self.assertIn(expected, masker.snapshot_secrets())
+
+    def test_connection_map_with_database_credentials(self):
+        key = secrets.token_hex(32)
+        password = secrets.token_hex(16)
+        token = sss_config.encrypt_secret(password, key)
+        environment = dict(AMB, environment_user="database_user", environment_password_enc=token)
+        cfg = types.SimpleNamespace(
+            agent=_cfg().agent, connection_map=(("dbprod:1521", "proxy:1541"),)
+        )
+        with mock.patch.object(masking, "MASKER", masking.Masker()) as masker:
+            env, context = self.build(
+                cfg=cfg, secrets=Secrets(None, None, {}, crypto_master_key=key),
+                environment=environment,
+            )
+            connection = "database_user/%s@proxy:1541/FAT" % password
+            self.assertEqual(env["SSS_ENVIRONMENT_CONNECTION"], connection)
+            self.assertEqual(env["PADRAO_VALOR_RUN_CONEXAO_BD"], connection)
+            self.assertEqual(context["SSS_ENVIRONMENT_DSN"], AMB["connection"])
+            self.assertNotIn(password, env_builder.format_context(context))
+            self.assertNotIn(password, masker.mask(connection))
+
+    def test_connection_map_loaded_config_and_stream_masking(self):
+        source = os.path.join(
+            _testenv.APP_DIR, "tests", "support", "agente0001", "config.ini.example"
+        )
+        with open(source, encoding="utf-8") as handle:
+            content = handle.read()
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "config.ini")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(content + "\n[connection_map]\ndbprod:1521 = proxy:1541\n")
+            cfg = sss_config.load(path)
+            password = secrets.token_hex(16)
+            cred = EnvironmentSecret("fat_app", password)
+            with mock.patch.object(masking, "MASKER", masking.Masker()) as masker:
+                env, context = self.build(cfg=cfg, secrets=_secrets({"PRODUCAO": cred}))
+                connection = env["SSS_ENVIRONMENT_CONNECTION"]
+                self.assertEqual(connection, "fat_app/%s@proxy:1541/FAT" % password)
+                self.assertEqual(context["SSS_ENVIRONMENT_DSN"], AMB["connection"])
+                stream = masking.StreamMasker(masking.ticket_masker(base_masker=masker))
+                text = stream.feed(connection[:10])
+                text += stream.feed(connection[10:]) + stream.finalize()
+                self.assertNotIn(password, text)
+                self.assertNotIn(connection, text)
+
+    def test_credencial_do_banco_precede_fallback_e_nao_vai_ao_contexto(self):
+        key = secrets.token_hex(32)
+        database_password = "SenhaBanco123"
+        legacy = EnvironmentSecret("legacy_user", "SenhaLegada123")
+        token = sss_config.encrypt_secret(database_password, key)
+        secrets_value = Secrets(None, None, {"PRODUCAO": legacy}, crypto_master_key=key)
+        environment = dict(AMB, environment_user="database_user", environment_password_enc=token)
+        with mock.patch.object(masking, "MASKER", masking.Masker()) as masker:
+            env, context_vars = self.build(secrets=secrets_value, environment=environment)
+            expected = "database_user/%s@%s" % (database_password, AMB["connection"])
+            self.assertEqual(env["SSS_ENVIRONMENT_CONNECTION"], expected)
+            self.assertEqual(env["PADRAO_VALOR_RUN_CONEXAO_BD"], expected)
+            self.assertEqual(context_vars["SSS_ENVIRONMENT_USER"], "database_user")
+            self.assertNotIn(database_password, env_builder.format_context(context_vars))
+            self.assertNotIn(legacy.password, expected)
+            self.assertIn(database_password, masker.snapshot_secrets())
+
+    def test_credencial_do_banco_sem_chave_falha_fechado(self):
+        token = "enc1:" + "A" * 60
+        environment = dict(AMB, environment_user="database_user", environment_password_enc=token)
+        with self.assertRaises(sss_config.ConfigError):
+            self.build(secrets=_secrets(), environment=environment)
 
     def test_conexao_omitida_sem_secao_ou_sem_dsn(self):
         cred = EnvironmentSecret("fat_app", "S3nh@Forte")

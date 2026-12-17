@@ -28,7 +28,10 @@ _LIMIT_TOTAL = 10001
 _BATCH_IN = 500
 
 _COLS_ENV = ("id", "name", "description", "connection", "active", "is_production",
-             "created_at", "created_by", "updated_at", "updated_by")
+             "environment_user", "environment_password_enc", "created_at", "created_by", "updated_at",
+             "updated_by")
+_COLS_ENV_LIST = tuple(field for field in _COLS_ENV
+                       if field not in ("environment_user", "environment_password_enc"))
 _COLS_SCR = ("id", "name", "description", "script_group", "category", "stage", "interpreter", "path_file",
              "param_type", "max_parallel_env", "timeout_s", "active",
              "created_at", "created_by", "updated_at", "updated_by")
@@ -56,18 +59,21 @@ _SQL_ENV_GET_LOCK = _SQL_ENV_GET + " FOR UPDATE WAIT 5"
 _SQL_ENV_BY_NAME = "SELECT id FROM {env} WHERE name = :name"
 _SQL_ENV_EXISTS = "SELECT id FROM {env} WHERE id = :id"
 _SQL_ENV_LIST = (
-    "SELECT " + _column_list(_COLS_ENV) + " FROM {env}{where} "
+    "SELECT " + _column_list(_COLS_ENV_LIST) + " FROM {env}{where} "
     "ORDER BY NLSSORT(name, 'NLS_SORT=BINARY'), id"
 )
 _SQL_ENV_COUNT = "SELECT COUNT(*) FROM (SELECT id FROM {env} WHERE {where_count})"
 _SQL_ENV_INSERT = (
-    "INSERT INTO {env} (id, name, description, connection, active, is_production, created_at, created_by, "
-    "updated_at, updated_by) "
-    "VALUES (:id, :name, :description, :connection, :active, :is_production, SYSDATE, :actor, NULL, NULL)"
+    "INSERT INTO {env} (id, name, description, connection, active, is_production, environment_user, "
+    "environment_password_enc, created_at, created_by, updated_at, updated_by) "
+    "VALUES (:id, :name, :description, :connection, :active, :is_production, :environment_user, "
+    ":environment_password_enc, SYSDATE, :actor, NULL, NULL)"
 )
 _SQL_ENV_UPDATE = (
-    "UPDATE {env} SET description = :description, connection = :connection, active = :active, "
-    "is_production = :is_production, updated_at = SYSDATE, updated_by = :actor WHERE id = :id"
+    "UPDATE {env} SET description = :description, connection = :connection, environment_user = :environment_user, "
+    "environment_password_enc = :environment_password_enc, active = :active, "
+    "is_production = :is_production, updated_at = CASE WHEN updated_at IS NULL OR updated_at < SYSDATE "
+    "THEN SYSDATE ELSE updated_at + 1/86400 END, updated_by = :actor WHERE id = :id"
 )
 
 _SQL_SCR_GET = "SELECT " + _column_list(_COLS_SCR) + " FROM {scr} WHERE id = :id"
@@ -353,7 +359,7 @@ class RepoCatalogOracle(BaseRepoOracle, RepoCatalog):
             clauses.append("active = :active_f")
             binds["active_f"] = filters["active"]
         with self.read_context(conn=conn) as c:
-            return self._listar(c, _SQL_ENV_LIST, _SQL_ENV_COUNT, _COLS_ENV, clauses, binds, page, size)
+            return self._listar(c, _SQL_ENV_LIST, _SQL_ENV_COUNT, _COLS_ENV_LIST, clauses, binds, page, size)
 
     def environments_get(self, id, conn=None):
         """Retorna dict do ambiente pelo ID ou lanca RepoNotFound."""
@@ -371,6 +377,8 @@ class RepoCatalogOracle(BaseRepoOracle, RepoCatalog):
             raise repo_errors.RepoViolation("Nome de ambiente invalido (esperado: 1-30 chars [A-Z0-9_])",
                                            constraint=self._ck("environments", "name"))
         connection = data.get("connection")
+        environment_user = data.get("environment_user")
+        environment_password_enc = data.get("environment_password_enc")
         active = data.get("active", "Y")
         production = data.get("is_production", "N")
 
@@ -383,6 +391,7 @@ class RepoCatalogOracle(BaseRepoOracle, RepoCatalog):
             if connection and "@" in connection:
                 raise repo_errors.RepoViolation("Conexao nao pode conter credencial (@)",
                                                constraint=self._ck("environments", "connection"))
+            self._validate_environment_credentials(environment_user, environment_password_enc)
             if active not in ("Y", "N"):
                 raise repo_errors.RepoViolation("Flag ativo deve ser 'Y' ou 'N'",
                                                constraint=self._ck("environments", "active"))
@@ -395,6 +404,8 @@ class RepoCatalogOracle(BaseRepoOracle, RepoCatalog):
                 cur.execute(self._sql["ENV_INSERT"], {
                     "id": aid, "name": name, "description": data.get("description", ""),
                     "connection": connection, "active": active, "is_production": production,
+                    "environment_user": environment_user,
+                    "environment_password_enc": environment_password_enc,
                     "actor": actor_clean,
                 })
             finally:
@@ -426,6 +437,12 @@ class RepoCatalogOracle(BaseRepoOracle, RepoCatalog):
                 new["connection"] = None
             if "description" in data:
                 new["description"] = data["description"]
+            if "environment_user" in data:
+                new["environment_user"] = data.get("environment_user")
+            if "environment_password_enc" in data:
+                new["environment_password_enc"] = data.get("environment_password_enc")
+            self._validate_environment_credentials(
+                new.get("environment_user"), new.get("environment_password_enc"))
             new_active = data.get("active")
             if new_active is not None:
                 if new_active not in ("Y", "N"):
@@ -443,6 +460,8 @@ class RepoCatalogOracle(BaseRepoOracle, RepoCatalog):
             try:
                 cur.execute(self._sql["ENV_UPDATE"], {
                     "id": int(id), "description": new["description"], "connection": new["connection"],
+                    "environment_user": new.get("environment_user"),
+                    "environment_password_enc": new.get("environment_password_enc"),
                     "active": new["active"], "is_production": new["is_production"], "actor": actor_clean,
                 })
                 if cur.rowcount != 1:
@@ -451,6 +470,15 @@ class RepoCatalogOracle(BaseRepoOracle, RepoCatalog):
                 cur.close()
             self._auditar(c, audit, "tbsss_environments", int(id))
             return self.environments_get(id, conn=c)
+
+    def _validate_environment_credentials(self, user, password_enc):
+        if (user is None) != (password_enc is None):
+            raise repo_errors.RepoViolation("Credenciais do ambiente devem ser preenchidas em par",
+                                           constraint=self._ck("environments", "cred"))
+        if user is not None and (len(user) > 128 or not user or len(password_enc) > 4000
+                                 or not password_enc.startswith("enc1:")):
+            raise repo_errors.RepoViolation("Credenciais do ambiente invalidas",
+                                           constraint=self._ck("environments", "cred"))
 
     # -------------------------------------------------------------------------
     # Scripts (tbsss_scripts)

@@ -318,10 +318,23 @@ class TestWithoutDb(unittest.TestCase):
         self.assertEqual(self.repo.active_environments(conn, ["PRD", "HML", "DEV"]), (["PRD"], ["DEV"]))
         self.assertEqual(conn.executed[0][1], {"env0": "DEV", "env1": "HML", "env2": "PRD"})
 
+    def test_credenciais_internas_dos_ambientes_usam_binds(self):
+        conn = _Conn([("environment_password_enc FROM OWN_X.pfx_environments WHERE name IN", (1, [
+            ("PRD", "db:1521/svc", "db_user", "enc1:token"),
+        ]))])
+        credentials = self.repo.environment_credentials(conn, ["PRD"])
+        self.assertEqual(credentials["PRD"], {
+            "name": "PRD", "connection": "db:1521/svc", "environment_user": "db_user",
+            "environment_password_enc": "enc1:token",
+        })
+        self.assertEqual(conn.executed[0][1], {"env0": "PRD"})
+        self.assertNotIn("enc1:token", conn.executed[0][0])
+
     def test_contexto_execucao_monta_o_ctx_rbac(self):
         conn = _Conn([
             ("FROM OWN_X.pfx_scripts WHERE id", (1, [(3, "carga", "SH", "/opt/x.sh", "Y", 60)])),
-            ("FROM OWN_X.pfx_environments WHERE name", (1, [(5, "PRD", "Producao", "db:1/x", "Y")])),
+            ("FROM OWN_X.pfx_environments WHERE name", (1, [(5, "PRD", "Producao", "db:1/x", "db_user",
+                                                             "enc1:token", "Y")])),
             ("SELECT environment_id FROM", (1, [(5,)])),
             ("JOIN OWN_X.pfx_profiles p", (1, [(9, "ana", "Ana", 2, "Y", 0, "Op", "N", "Y", 4)])),
             ("SELECT f.code", (1, [("EXEC_SCRIPT",)])),
@@ -333,6 +346,8 @@ class TestWithoutDb(unittest.TestCase):
                                                  "schedule_id": 12})
         self.assertEqual(ctx["script"]["path_file"], "/opt/x.sh")
         self.assertEqual(ctx["environment"]["description"], "Producao")
+        self.assertEqual(ctx["environment"]["environment_user"], "db_user")
+        self.assertEqual(ctx["environment"]["environment_password_enc"], "enc1:token")
         self.assertEqual(ctx["homologations"], frozenset({5}))
         self.assertEqual(ctx["schedule"], {"name": "Noturna", "recurrence_type": "DAILY"})
         from sss.core import rbac

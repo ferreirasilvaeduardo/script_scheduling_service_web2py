@@ -10,13 +10,15 @@ REQUIRED_PACKAGES := isort autopep8 flake8 pylint mypy
 # CR-033 (D4): sairam o zip-deploy, o zip-deploy-zip e o freeze-req, que empacotavam a arvore inteira (com o
 # instance/secrets.cfg real, o LEIA-ME.TXT e o var/). O unico pacote e o do make package (DEPLOYMENT §3).
 .PHONY: check-sqlplus check-runtime check-dev-deps check-deps list-deploy clean-cache package package-local format lint lint-pylint type-check check-all test-unit test-integration test-functional test-architecture test-all
-.PHONY: help dev-start dev-stop ctl check-env health probe-driver sql sql-all init-db-dry test-matrix test-oracle homolog-massa homolog homolog-docx tunel-3067
+.PHONY: help dev-start dev-stop ctl check-env health probe-driver sql sql-all sql-env-seed init-db-dry test-matrix test-oracle homolog-massa homolog homolog-docx tunel-3067 crypto
 
 # Parametros dos alvos de operacao (2026-10-30): troque na linha do make (ex.: make health NAME=agente0002)
 NAME := agente0001
 CMD := status
 OWNER := openrisow
 PREFIX := tbsdev_
+CRYPTO_MODE := encrypt
+ENVIRONMENT_SECRETS := instance/secrets.cfg
 # Candidato do make probe-driver (thin, thick ou cx_oracle)
 CANDIDATE := thick
 # Prefixos oficiais fixos por ambiente (DEV = tbsdev_, PROD = tbsprd_)
@@ -238,8 +240,14 @@ sql: ## Gera em docs/sql o 01/02/99 de OWNER e PREFIX (tbsdev_ ou tbsprd_; scrip
 sql-all: ## Regera em docs/sql os scripts de todos os SQL_PREFIXES (os versionados)
 	@for p in $(SQL_PREFIXES); do $(PYTHON) scripts/generate_sql.py --owner $(OWNER) --prefix $$p --out-dir docs/sql >/dev/null || exit 1; echo "docs/sql: $$p"; done
 
+sql-env-seed: ## Gera SQL enc1 dos ambientes padrao (le ENVIRONMENT_SECRETS; nao grava chaves ou senhas)
+	@for p in $(SQL_PREFIXES); do $(PYTHON) scripts/generate_environment_seed.py --secrets-file $(ENVIRONMENT_SECRETS) --owner $(OWNER) --prefix $$p || exit 1; done
+
 init-db-dry: ## Imprime o DDL do processo NAME sem conectar (scripts/init_db.py --dry-run)
 	$(PYTHON) scripts/init_db.py --name $(NAME) --dry-run
+
+crypto: ## Cifra ou decifra um token enc1 em prompt oculto (CRYPTO_MODE=encrypt|decrypt)
+	bin/sss-crypto.sh $(CRYPTO_MODE)
 
 test-matrix: ## Bateria completa em cada Python de PYTHONS (3.6.0, 3.6.8, 3.6.15 e 3.13.2)
 	@rc=0; for py in $(PYTHONS); do out=$$($$py -W ignore -m unittest discover -s tests -t . 2>&1) || rc=1; echo "== $$py: $$(printf '%s\n' "$$out" | grep -E '^(Ran|OK|FAILED)' | tr '\n' ' ')"; done; exit $$rc

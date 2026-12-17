@@ -3,13 +3,13 @@
 **Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev+2612151140` (Fases 1 a 5 + Arquivos de Scripts)
 **Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (18 tabelas · zero LOBs · 16 funcionalidades RBAC). As evidências históricas abaixo não cobrem Parâmetros CSV.
 **URL Base no Navegador (Google Chrome via túnel):** `http://127.0.0.1:18000/script_scheduling_service/`
-**Referência Oficial de Evidências:** `docs/homologation/SSS_Homologation_Evidence_2026-12-15_r2.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-15_r2.md` (**37 casos · 458/458 verificações OK · 125 figuras**)
+**Evidência histórica de referência:** `docs/homologation/SSS_Homologation_Evidence_2026-12-15_r2.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-15_r2.md` (**37 casos · 458/458 verificações OK · 125 figuras; rodada anterior ao CT-35 de Parâmetros CSV**)
 
 ---
 
 ## Orientações Gerais antes de Iniciar a Homologação Manual
 
-**Parâmetros CSV:** em um ambiente de teste autorizado, verifique consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|` e caracteres de controle, propagação após o intervalo configurado e remoção de registros inativos do arquivo. Confirme que uma falha de backup preserva o arquivo anterior e gera ERROR. Registre novas evidências para essa rodada; não reutilize as evidências históricas como aprovação do módulo.
+**Parâmetros CSV:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. As evidências históricas de 15/12 não cobrem esse módulo; gere uma nova rodada antes de considerá-lo homologado.
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
 1. Confirme com a equipe que a **Perna 1** está ativa no bastion **Clone 7 (`10.238.10.109`)**, encaminhando a porta `18000` para `127.0.0.1:18000` no servidor destino `10.129.164.55`.
@@ -32,7 +32,7 @@
   * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
 * **Convenção de carimbo:** substitua `<AAAAMMDD>` pela data da execução (ex.: `20261207`) e `<HHMM>` pela hora de início (ex.: `1436`).
 
-> **ATENÇÃO — Ordem de Execução:** Execute os **37 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-34` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
+> **ATENÇÃO — Ordem de Execução:** Execute os **38 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-35` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
 
 ---
 
@@ -1667,7 +1667,44 @@ Validar ponta a ponta o módulo **`ADMINISTRAÇÃO → Arquivos de Scripts`** (`
 
 ---
 
-## Caso 37 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
+## Caso 37 — `CT-35` — Parâmetros CSV (`tbsss_param_records`, RBAC e sincronização do agente)
+
+### 1. Identificador e Título
+`CT-35 — Parâmetros CSV: consulta, gestão, validação e exportação para params.csv`
+
+### 2. Objetivo
+Validar consulta com `VIEW_PARAM_RECORDS`, bloqueio de escrita sem `MANAGE_PARAM_RECORDS`, CRUD na Web, recusa de `|`, CR, LF e caracteres de controle, sincronização de `params.csv` em UTF-8/delimitador `|`/modo `0600`, backup em `.bkp/` apenas quando o conteúdo muda, limite `params_max_backups` e exposição de `SSS_PARAMS_CSV` em `sss_context.env`.
+
+### 3. Pré-requisitos e Ambiente
+* DEV autorizado, com Web e agente real ativos, esquema `tbsdev_` de 18 tabelas e diretório compartilhado acessível.
+* Usuários `admin` e `consulta` ativos; o agente que atende `GFPREPROD` pode sincronizar parâmetros CSV.
+* O caso restaura a matriz original de `CONSULTA` e exclui o registro de teste ao final.
+
+### 4. Procedimento Passo a Passo
+1. Como `admin`, registre a matriz atual do perfil `CONSULTA` e altere temporariamente suas funcionalidades para somente `VIEW_PARAM_RECORDS`.
+2. Entre como `consulta`, abra **ADMINISTRAÇÃO → Parâmetros CSV**, filtre por grupo e confirme que a listagem funciona, mas não exibe **Novo parâmetro**, **Editar**, **Desativar**, **Reativar** ou **Excluir**. O acesso direto a `/admin_param_records/form` e o POST de gravação com CSRF válido devem retornar `403`.
+3. Como `admin`, teste a validação de texto com `|`, CR, LF e controle; confirme que os valores são recusados sem truncamento. Teste também `group_code` e `val_01` acima de 500 caracteres.
+4. Crie um registro temporário `HOMOLOG_<AAAAMMDD>_PARAMS_CSV_<HHMM>` com `sort_order = 10` e valor sintético em `val_01`. Edite o valor, desative e reative o registro; confirme cada alteração na lista.
+5. Aguarde a sincronização do agente. No servidor, confira `var/<agente>/params.csv`, cabeçalho `group_code|sort_order|val_01|...|val_10`, linha do registro ativo e modo `0600`.
+6. Confirme que uma alteração real cria um backup `var/<agente>/.bkp/params_AAAAMMDD_HHMMSS_<pid>.csv` em `0600`; aguarde uma sincronização sem alterações e confirme que nenhum backup novo foi criado. A quantidade de backups não deve ultrapassar `params_max_backups` (padrão `100`).
+7. Crie um ticket de `contar_linhas_arquivo` em `GFPREPROD` usando o próprio script como arquivo de entrada. No `var/<agente>/works/ticket_<id>/sss_context.env`, confirme que `SSS_PARAMS_CSV` aponta para o arquivo do agente.
+8. Exclua o registro temporário pela Web, aguarde sua remoção do `params.csv` e restaure a matriz original de `CONSULTA`.
+
+### 5. Resultado Esperado
+* A consulta é permitida com somente `VIEW_PARAM_RECORDS`; os endpoints de escrita são negados sem `MANAGE_PARAM_RECORDS`.
+* O CRUD e as validações de comprimento/caracteres funcionam sem truncamento silencioso.
+* `params.csv` reflete registros ativos, tem delimitador `|` e modo `0600`; mudança real produz backup, sincronização sem mudança não produz backup adicional e a retenção respeita o limite configurado.
+* O contexto do ticket contém `SSS_PARAMS_CSV`; o registro temporário é removido e a matriz de `CONSULTA` é restaurada.
+
+### 6. Ações de Limpeza / Rollback
+* Obrigatório: excluir o registro temporário, confirmar sua remoção de `params.csv` e restaurar a matriz original de `CONSULTA`.
+
+### 7. Evidências
+* Capturas `CT-35_<n>.png`, verificações em `results.json` e estado em `state.json`, gerados pela próxima rodada de `capture_evidence.js`.
+
+---
+
+## Caso 38 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
 
 ### 1. Identificador e Título
 `ENCERRAMENTO — Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado`

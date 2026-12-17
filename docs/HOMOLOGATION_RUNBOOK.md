@@ -52,7 +52,7 @@ Confira antes de subir o DEV local. Se alguma falhar, **não suba** e não rode 
    - Registre a parada e, depois da rodada, devolva o 3067 ao ar (`start` e `cron install`, passos 12 e 14 do DEPLOYMENT-SERVER), com o DEV local parado antes.
    - No modo remoto (passo 6, homologar o próprio 3067), vale o inverso: o DEV e o PROD desta máquina parados.
 2. **Esquema `tbsdev_` conferido antes de subir** (no `sqlplus` ou cliente equivalente, com a conta da instalação; a senha nunca no comando):
-   - `SELECT COUNT(*) FROM all_tables WHERE owner = 'OPENRISOW' AND table_name LIKE 'TBSDEV\_%' ESCAPE '\';` → **17**;
+   - `SELECT COUNT(*) FROM all_tables WHERE owner = 'OPENRISOW' AND table_name LIKE 'TBSDEV\_%' ESCAPE '\';` → **18**;
    - `SELECT schema_version FROM openrisow.tbsdev_control;` → **1** (a versão do código: `grep -n '^SCHEMA_VERSION' src/sss/core/sql_ident.py`);
    - ou o `docs/sql/99_validate_deploy_openrisow_tbsdev.sql` inteiro, sem linha de falha;
    - `SELECT name FROM openrisow.tbsdev_profiles ORDER BY name;` → `ADMINISTRADOR`, `CONSULTA`, `OPERADOR` (mais o `HOMOLOG_RESTRITO` e os `HOMOLOG_<data>_P<hhmm>` de rodadas anteriores). Com outro número de tabelas, outra versão ou os perfis do seed antigo (`ADMINISTRATOR`, `OPERATOR_*`, `READ_ONLY`), **pare**: o esquema não é o do código (o seed só faz `MERGE`; nunca rode o `init_db` num banco em uso).
@@ -178,7 +178,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 
 ## 7. Ordem dos casos
 
-`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-34 → ENCERRAMENTO` (37 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
+`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-35 → ENCERRAMENTO` (38 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
 
 | Caso | O que confere |
 |---|---|
@@ -199,6 +199,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 | CT-31, CT-32 | Caminho relativo à pasta base; interpretador do disparo, do `#!` e do cadastro |
 | CT-33 | Módulo Upload em disco (`ADMINISTRAÇÃO → Diretórios de Upload`, `OPERAÇÃO → Upload` Explorer, uso via `SSS_UPLOAD_*` nos scripts) |
 | CT-34 | Módulo Arquivos de Scripts (`ADMINISTRAÇÃO → Arquivos de Scripts`, `MANAGE_SCRIPT_FILES`: pastas, upload múltiplo atômico tudo-ou-nada, `.bkp/`, restauração, preview 512 KiB, vínculo e bloqueio contra script ativo, validação na reativação, symlink e RBAC 403 / auditoria `SCRIPT_FILE_*`) |
+| CT-35 | Parâmetros CSV (`tbsss_param_records`): perfil somente com `VIEW_PARAM_RECORDS`, bloqueio de escrita sem `MANAGE_PARAM_RECORDS`, validação de `|`/CR/LF/controles, CRUD pela Web, exportação atômica `0600`, backup em `.bkp/`, ausência de backup em sincronização sem mudança, retenção e `SSS_PARAMS_CSV` no contexto do ticket |
 | ENCERRAMENTO | Regras `HOMOLOG_*` pausadas (ficam como evidência); `homolog.restrito` desativado; com `SSS_ADMIN_RESET=seed`, admin de volta à senha inicial e login conferido |
 
 ---
@@ -210,7 +211,7 @@ cd /portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/dev/others/homologati
 E=../evidence_20261030_3067_dev_r4
 echo "OK=$(grep -c '\[OK\]' $E/execucao.log) NAO_OK=$(grep -c '\[NAO OK\]' $E/execucao.log)"
 awk '/^=== /{ct=$2} /\[NAO OK\]/{print ct": "substr($0,1,170)}' $E/execucao.log    # o que falhou, por caso
-grep -c '^=== ' $E/execucao.log                                                     # esperado: 37 casos
+grep -c '^=== ' $E/execucao.log                                                     # esperado: 38 casos
 tail -5 $E/execucao.log                                                             # ENCERRAMENTO no fim
 ```
 

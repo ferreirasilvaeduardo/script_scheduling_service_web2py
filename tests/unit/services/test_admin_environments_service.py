@@ -3,6 +3,7 @@
 from tests.support import _testenv  # noqa: F401
 
 import logging
+import datetime
 import os
 import unittest
 from unittest import mock
@@ -240,6 +241,98 @@ class TestEdit(_Base):
         _id, errors = self._save(self._form(), connection="app/senha@db:1521/svc")
         self.assertEqual(errors, {"connection": svc_mod.MSG_CONNECTION_CREDENTIAL})
         self.assertNotIn("@", self.catalog.environments_get(AMB_HOMOLOGACAO)["connection"])
+
+    def test_credencial_cifrada_nao_vaza_e_senha_vazia_mantem_atual(self):
+        key = "K" * 32
+        password = "SenhaAmbienteSegura"
+        svc = AdminEnvironmentsService(self.catalog, repo_factory.get("schedules"), self.log, key)
+        aid, errors = svc.save(self.ctx["admin"], IP, None, {
+            "name": "CRED_TESTE", "description": "", "connection": "db-cred.local/svc",
+            "environment_user": "app_cred", "environment_password": password, "is_production": "N",
+        })
+        self.assertEqual(errors, {})
+        saved = self.catalog.environments_get(aid)
+        encrypted = saved["environment_password_enc"]
+        self.assertTrue(encrypted.startswith("enc1:"))
+        self.assertNotIn(password, encrypted)
+        self.assertNotIn("environment_password_enc", self.catalog.environments_list(page=1, size=100)["items"][-1])
+
+        form = svc.form(self.ctx["admin"], str(aid))
+        self.assertNotIn("environment_password_enc", form)
+        self.assertNotIn("environment_password", form)
+        self.assertNotIn(password, form["version"])
+        self.assertNotIn(encrypted, form["version"])
+        self.assertTrue(form["environment_credential_set"])
+        self.assertEqual(form["environment_user"], "app_cred")
+
+        _id, errors = svc.save(self.ctx["admin"], IP, str(aid), {
+            "name": form["name"], "description": form["description"], "connection": form["connection"],
+            "environment_user": form["environment_user"], "environment_password": "",
+            "is_production": form["is_production"], "version": form["version"],
+        })
+        self.assertEqual(errors, {})
+        self.assertEqual(self.catalog.environments_get(aid)["environment_password_enc"], encrypted)
+        detail = self._audits("CREATE")[-1]["detail"]
+        self.assertNotIn(password, detail)
+        self.assertNotIn(encrypted, detail)
+        self.assertIn("environment_credential: configured", detail)
+
+        form = svc.form(self.ctx["admin"], str(aid))
+        _id, errors = svc.save(self.ctx["admin"], IP, str(aid), {
+            "name": form["name"], "description": form["description"], "connection": form["connection"],
+            "environment_user": form["environment_user"], "environment_password": "",
+            "remove_environment_credential": "Y", "is_production": form["is_production"],
+            "version": form["version"],
+        })
+        self.assertEqual(errors, {})
+        removed = self.catalog.environments_get(aid)
+        self.assertIsNone(removed["environment_user"])
+        self.assertIsNone(removed["environment_password_enc"])
+        detail = self._audits("UPDATE")[-1]["detail"]
+        self.assertIn("environment_user: app_cred", detail)
+        self.assertIn("environment_credential: removed", detail)
+        self.assertNotIn(password, detail)
+        self.assertNotIn(encrypted, detail)
+
+    def test_credencial_requer_chave_e_senha_com_tamanho_seguro(self):
+        svc = AdminEnvironmentsService(self.catalog, repo_factory.get("schedules"), self.log)
+        aid, errors = svc.save(self.ctx["admin"], IP, None, {
+            "name": "SEM_CHAVE", "description": "", "connection": "db-cred.local/svc",
+            "environment_user": "app_cred", "environment_password": "SenhaAmbienteSegura",
+            "is_production": "N",
+        })
+        self.assertIsNone(aid)
+        self.assertEqual(errors, {"environment_password": svc_mod.MSG_ENVIRONMENT_MASTER_KEY})
+
+    def test_edicoes_de_senha_no_mesmo_segundo_conflitam(self):
+        key = "K" * 32
+        fixed_now = datetime.datetime(2026, 12, 17, 12, 0, 0)
+        self.catalog._store.set_clock(lambda: fixed_now)
+        svc = AdminEnvironmentsService(self.catalog, repo_factory.get("schedules"), self.log, key)
+        aid, errors = svc.save(self.ctx["admin"], IP, None, {
+            "name": "CRED_CLOCK", "description": "", "connection": "db-cred.local/svc",
+            "environment_user": "app_cred", "environment_password": "SenhaInicial123",
+            "is_production": "N",
+        })
+        self.assertEqual(errors, {})
+        first_form = svc.form(self.ctx["admin"], str(aid))
+        second_form = svc.form(self.ctx["admin"], str(aid))
+        _id, errors = svc.save(self.ctx["admin"], IP, str(aid), {
+            "name": first_form["name"], "description": first_form["description"],
+            "connection": first_form["connection"], "environment_user": first_form["environment_user"],
+            "environment_password": "SenhaRotacionada123", "is_production": first_form["is_production"],
+            "version": first_form["version"],
+        })
+        self.assertEqual(errors, {})
+        previous_cipher = self.catalog.environments_get(aid)["environment_password_enc"]
+        _id, errors = svc.save(self.ctx["admin"], IP, str(aid), {
+            "name": second_form["name"], "description": second_form["description"],
+            "connection": second_form["connection"], "environment_user": second_form["environment_user"],
+            "environment_password": "SenhaConcorrente123", "is_production": second_form["is_production"],
+            "version": second_form["version"],
+        })
+        self.assertEqual(errors, {GENERAL_FIELD: admin_crud.MSG_CONFLICT})
+        self.assertEqual(self.catalog.environments_get(aid)["environment_password_enc"], previous_cipher)
 
     def test_id_inexistente_ou_invalido(self):
         for aid in ("999", "abc", "0", "-1"):

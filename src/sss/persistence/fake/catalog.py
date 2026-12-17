@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Implementacao em memoria do repositorio de catalogo (README §2.5, §4.3.A, §6.3, §10)."""
 import copy
+import datetime
 import re
 
 from sss.platform import path_guard
@@ -28,7 +29,9 @@ class RepoCatalogFake(RepoCatalog):
         """Lista ambientes com paginacao deterministica por nome ASC, id ASC."""
         filters = filters or {}
         with self._store.lock_catalog:
-            items = list(self._store.environments.values())
+            items = [dict((key, value) for key, value in item.items()
+                          if key not in ("environment_user", "environment_password_enc"))
+                     for item in self._store.environments.values()]
 
             name_f = filters.get("name")
             if name_f:
@@ -74,6 +77,9 @@ class RepoCatalogFake(RepoCatalog):
             connection = data.get("connection")
             if connection and "@" in connection:
                 raise RepoViolation("Conexao nao pode conter credencial (@)", constraint="ck_tbsss_env_connection")
+            environment_user = data.get("environment_user")
+            environment_password_enc = data.get("environment_password_enc")
+            self._validate_environment_credentials(environment_user, environment_password_enc)
 
             active = data.get("active", "Y")
             if active not in ("Y", "N"):
@@ -88,6 +94,8 @@ class RepoCatalogFake(RepoCatalog):
                 "name": name,
                 "description": data.get("description", ""),
                 "connection": connection,
+                "environment_user": environment_user,
+                "environment_password_enc": environment_password_enc,
                 "active": active,
                 "is_production": production,
                 "created_at": data.get("created_at"),
@@ -122,6 +130,14 @@ class RepoCatalogFake(RepoCatalog):
             elif "connection" in data:
                 changes["connection"] = None
 
+            if "environment_user" in data:
+                changes["environment_user"] = data.get("environment_user")
+            if "environment_password_enc" in data:
+                changes["environment_password_enc"] = data.get("environment_password_enc")
+            self._validate_environment_credentials(
+                changes.get("environment_user", current.get("environment_user")),
+                changes.get("environment_password_enc", current.get("environment_password_enc")))
+
             if "description" in data:
                 changes["description"] = data["description"]
 
@@ -138,10 +154,21 @@ class RepoCatalogFake(RepoCatalog):
                 changes["is_production"] = new_production
 
             # Validacao completa antes de aplicar: um UPDATE rejeitado nao altera nenhuma coluna.
+            previous_updated_at = current.get("updated_at")
             current.update(changes)
             self._store.stamp_update(current, actor)
+            if previous_updated_at is not None and current["updated_at"] <= previous_updated_at:
+                current["updated_at"] = previous_updated_at + datetime.timedelta(seconds=1)
             self._auditar_ambiente(audit, id)
             return copy.deepcopy(current)
+
+    def _validate_environment_credentials(self, user, password_enc):
+        if (user is None) != (password_enc is None):
+            raise RepoViolation("Credenciais do ambiente devem ser preenchidas em par",
+                                constraint="ck_tbsss_env_cred")
+        if user is not None and (len(user) > 128 or not user or len(password_enc) > 4000
+                                 or not password_enc.startswith("enc1:")):
+            raise RepoViolation("Credenciais do ambiente invalidas", constraint="ck_tbsss_env_cred")
 
     # -------------------------------------------------------------------------
     # Scripts (tbsss_scripts)

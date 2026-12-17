@@ -32,7 +32,8 @@ def _form_page(ctx, data, errors=None):
     response.title = (u"Ambiente %s — SSS" % data["name"]) if data.get("id") else u"Novo ambiente — SSS"
     response.view = "admin_environments/form.html"
     errors = errors or {}
-    fields = [{"name": n, "error": errors.get(n)} for n in ("name", "description", "connection")]
+    fields = [{"name": n, "error": errors.get(n)} for n in
+              ("name", "description", "connection", "environment_user", "environment_password")]
     return dict(env=data, errors=errors, general_error=errors.get(admin_crud.GENERAL_FIELD),
                 focus_field=ui_helpers.first_invalid_field(fields),
                 deactivation_warning=service.DEACTIVATION_WARNING)
@@ -74,8 +75,11 @@ def save():
     _require_method("POST")
     ctx = _require_func(_FUNC)
     environment_id = _text(request.post_vars.get("id"), 11)
-    submitted = dict((c, _text(request.post_vars.get(c), 300)) for c in ("name", "description", "connection", "is_production",
-                                                                         "version"))
+    submitted = dict((c, _text(request.post_vars.get(c), 300)) for c in
+                     ("name", "description", "connection", "environment_user", "is_production", "version"))
+    submitted["environment_password"] = _text(request.post_vars.get("environment_password"), 10000)
+    submitted["remove_environment_credential"] = _text(
+        request.post_vars.get("remove_environment_credential"), 1)
     try:
         saved_id, errors = service.save(ctx, _client_ip(), environment_id, submitted)
     except RepoNotFound:
@@ -98,6 +102,8 @@ def save():
         connection = submitted["connection"] or ""
         # Nunca devolve ao HTML um DSN com credencial digitado por engano.
         data = dict(data, description=submitted["description"] or "", connection="" if "@" in connection else connection,
+                    environment_user=submitted["environment_user"] or "",
+                    remove_environment_credential=submitted["remove_environment_credential"] or "N",
                     is_production="Y" if submitted["is_production"] == "Y" else "N")
         if not environment_id:
             data["name"] = submitted["name"] or ""

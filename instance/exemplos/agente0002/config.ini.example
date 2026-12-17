@@ -1,0 +1,16 @@
+; config.ini do AGENTE CLONE (topologia temporaria Etapa 1): copie para instance/agente0002/config.ini.
+; Sem [web]. Todo agente deve iniciar com o prefixo 'agente'.
+; Segredos no instance/secrets.cfg unico; [oracle] e [storage] comuns no instance/common.ini.
+; Suba com: bin/sss-scheduler.sh agente0002
+
+[app]
+name = agente0002
+
+[agent]
+environments = CLONE2,CLONE1,CLONE6,CLONE7
+max_parallel_jobs = 8
+env_passthrough = ORACLE_HOME,TNS_ADMIN,NLS_LANG,LD_LIBRARY_PATH
+
+; Mapa opcional local, aplicado somente a DSN com host e porta explicitos:
+; [connection_map]
+; banco-origem:1521 = banco-destino:1522

@@ -40,6 +40,14 @@ from sss.persistence.repo_errors import RepoConflict, RepoViolation
 from sss.persistence.contracts.repo_rbac import RepoRbac
 from sss.persistence.contracts.repo_tickets import RepoTickets
 from sss.persistence.contracts.repo_users import RepoUsers
+from sss.persistence.oracle import catalog as oracle_catalog
+
+
+class TestEnvironmentCredentialUpdateSql(unittest.TestCase):
+    def test_updated_at_avanca_para_detectar_edicao_no_mesmo_segundo(self):
+        sql = oracle_catalog._SQL_ENV_UPDATE
+        self.assertIn("updated_at = CASE WHEN updated_at IS NULL OR updated_at < SYSDATE", sql)
+        self.assertIn("ELSE updated_at + 1/86400 END", sql)
 
 
 class _Fixtures(object):
@@ -186,6 +194,31 @@ class BaseRepoContractTest(object):
         items = cat.environments_list(filters={"name": env["name"]})
         self.assertEqual(items["total"], 1)
         self.assertEqual(items["items"][0]["id"], env["id"])
+
+    def test_01b_credenciais_cifradas_em_par_e_ocultas_da_listagem(self):
+        cat = self.obter_repo("catalog")
+        env = self.m.environment("CRED")
+        token = "enc1:" + "A" * 60
+        changed = cat.environments_update(env["id"], {
+            "environment_user": "app_ambiente", "environment_password_enc": token,
+        }, expected={"environment_user": None, "updated_at": env.get("updated_at")},
+           audit={"actor": self.m.actor, "ip": None, "action": "UPDATE",
+                  "detail": "environment_credential: configured"})
+        self.assertEqual((changed["environment_user"], changed["environment_password_enc"]),
+                         ("app_ambiente", token))
+        listed = cat.environments_list(filters={"name": env["name"]})["items"][0]
+        self.assertNotIn("environment_user", listed)
+        self.assertNotIn("environment_password_enc", listed)
+
+        with self.assertRaises(RepoViolation) as error:
+            cat.environments_update(env["id"], {"environment_password_enc": None}, actor=self.m.actor)
+        self.assertEqual(error.exception.constraint, self.cn("ck", "environments", "cred"))
+        self.assertEqual(cat.environments_get(env["id"])["environment_password_enc"], token)
+
+        with self.assertRaises(RepoViolation) as error:
+            cat.environments_update(env["id"], {"environment_password_enc": "plaintext"}, actor=self.m.actor)
+        self.assertEqual(error.exception.constraint, self.cn("ck", "environments", "cred"))
+        self.assertEqual(cat.environments_get(env["id"])["environment_password_enc"], token)
 
     def test_02_uk_duplicada_ambiente_perfil_script_usuario(self):
         c = self.m.scenario()

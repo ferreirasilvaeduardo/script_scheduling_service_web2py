@@ -28,7 +28,7 @@ SSS_OUTROS_PREFIXOS="<esquemas aposentados no owner, ou vazio>"   # ex.: "s3dev_
 SSS_PORTA_DEV='<porta>'                         # o web atende em 127.0.0.1:<porta>
 SSS_PORTA_PROD='<porta>'
 SSS_WEB=web0001
-SSS_AGENTES='<nome:AMBIENTE[,AMBIENTE...]>' # padrao Fase 5: "agente0001:GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7"
+SSS_AGENTES='<nome:AMBIENTE[,AMBIENTE...]>' # Etapa 1: agente0001:GFPREPROD agente0002:CLONE2,CLONE1,CLONE6,CLONE7
 SSS_MAX_PARALLEL=8
 SSS_TZ=America/Sao_Paulo
 # --- preenchidos depois do passo 3 (pré-checagem no servidor) ---

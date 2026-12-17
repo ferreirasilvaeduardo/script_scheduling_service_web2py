@@ -7,7 +7,7 @@
  * e rodada 3 (CR-019 pasta de trabalho e CR-020 telas de Saidas e de Entrada: CT-28 a CT-30).
  *
  * Uso (servidor web do DEV no ar, agente real no ar):
- *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-34, ENCERRAMENTO)
+ *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-35, ENCERRAMENTO)
  *   node capture_evidence.js CT-01 CT-05 -> so os CTs pedidos (o estado fica em <saida>/state.json)
  *
  * Massa propria (depois do 11966d7, seed com ADMINISTRADOR/OPERADOR/CONSULTA e admin/op.prod/consulta): o caso
@@ -359,10 +359,12 @@ function ticketFromUrl() {
 // do disparo (com um so ambiente, o disparo ja abre na etapa 3). O cartao nao lista mais os ambientes
 // (README §5.8); devolve false se o script ou o ambiente nao estao disponiveis para o usuario.
 async function clickRunOnCard(scriptName, env) {
+    await clickText('button[data-action="expandAll"]', 'Expandir tudo');
     const handle = await page.evaluateHandle((n) => {
         const card = Array.from(document.querySelectorAll('li.sss-card-routine'))
             .find((li) => (li.querySelector('h3') || {}).innerText === n);
-        return card ? Array.from(card.querySelectorAll('a')).find((a) => a.innerText.trim() === 'Rodar script') || null : null;
+        return card ? Array.from(card.querySelectorAll('a')).find((a) =>
+            a.innerText.trim() === 'Rodar script' && a.offsetParent !== null) || null : null;
     }, scriptName);
     const el = handle.asElement();
     if (!el) return false;
@@ -700,6 +702,7 @@ CTS['CT-04'] = async () => {
     begin('CT-04', 'Rodar um script (cartões) e histórico do script');
     await login(USR_RESTRITO);
     await go('/tickets/catalog');
+    await clickText('button[data-action="expandAll"]', 'Expandir tudo');
     await expectText('Cartões com perguntas, última execução e botões', 'Rodar um script', 'Perguntas que faz', 'Última execução', 'Ver histórico');
     await expectNoText(`${USR_RESTRITO} (sem Regras de Agendamento): sem o botão Agendar`, 'Agendar');
     const totalRestrito = await page.$$eval('li.sss-card-routine', (as) => as.length);
@@ -2946,6 +2949,235 @@ CTS['CT-34'] = async () => {
     note('O módulo Arquivos de Scripts (MANAGE_SCRIPT_FILES) opera 100% em disco sobre scripts_ambiente/ (14ª funcionalidade RBAC, zero tabelas novas), garantindo upload múltiplo atômico tudo-ou-nada (Decisão 2A), backups automáticos e restauração em .bkp/, proteção de symlinks (Decisão 3A), bloqueio de exclusão contra scripts ativos e validação física na reativação (Decisão 1A).');
 };
 
+// Parâmetros CSV (tbsss_param_records): RBAC, validação, CRUD Web e sincronização pelo agente.
+CTS['CT-35'] = async () => {
+    begin('CT-35', 'Parâmetros CSV: RBAC, validação, CRUD, params.csv e SSS_PARAMS_CSV');
+    const appPath = new URL(BASE_URL).pathname.replace(/\/$/, '');
+    const profileId = await idFromList('/admin_profiles/index?name=CONSULTA', 'CONSULTA', '/admin_profiles/form/');
+    check('Perfil CONSULTA encontrado para o teste de leitura', !!profileId, profileId ? '#' + profileId : 'ausente');
+    if (!profileId) return;
+
+    const groupCode = `${STAMP}_PARAMS_CSV_${RUN}`;
+    const savedState = state.paramsCsv && state.paramsCsv.groupCode === groupCode
+        ? state.paramsCsv
+        : null;
+    const originalFunctions = savedState
+        ? savedState.originalFunctions
+        : await matrixChecked(profileId, 'funcs');
+    state.paramsCsv = { groupCode, profileId, originalFunctions };
+    saveState();
+
+    const agentName = agentOf('GFPREPROD');
+    const agentVar = path.join(APP, 'var', agentName);
+    const paramsCsvPath = path.join(agentVar, 'params.csv');
+    const backupDir = path.join(agentVar, '.bkp');
+    const syncIntervalS = Math.max(1, parseInt(AGENT_CFG.params_sync_interval_seconds || '30', 10) || 30);
+    const syncTimeoutMs = (syncIntervalS + 20) * 1000;
+    const maxBackups = Math.max(1, parseInt(AGENT_CFG.params_max_backups || '100', 10) || 100);
+    const csvHeader = 'group_code|sort_order|val_01|val_02|val_03|val_04|val_05|val_06|val_07|val_08|val_09|val_10';
+
+    const backupNames = () => dfs.existsSync(backupDir)
+        ? dfs.readdirSync(backupDir).filter((name) => /^params_\d{8}_\d{6}_\d+(?:_\d+)?\.csv$/.test(name))
+        : [];
+    const waitForCsv = async (predicate, timeoutMs = syncTimeoutMs) => {
+        const deadline = Date.now() + timeoutMs;
+        let content = '';
+        while (Date.now() < deadline) {
+            if (dfs.existsSync(paramsCsvPath)) {
+                content = dfs.readFileSync(paramsCsvPath, 'utf8');
+                if (predicate(content)) return { ok: true, content };
+            }
+            await sleep(2000);
+        }
+        return { ok: false, content };
+    };
+    const submitRawParamForm = async (values) => page.evaluate(async (prefix, fields) => {
+        const csrf = document.querySelector('input[name="_csrf"]');
+        if (!csrf) return { status: 0, text: 'token CSRF ausente' };
+        const body = new URLSearchParams(fields);
+        body.set('_csrf', csrf.value);
+        const response = await fetch(prefix + '/admin_param_records/save', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-Token': csrf.value },
+            body: body.toString(),
+        });
+        return { status: response.status, text: await response.text() };
+    }, appPath, values);
+    const deleteTestRows = async () => {
+        let id = await idFromList(`/admin_param_records/index?group_code=${encodeURIComponent(groupCode)}`,
+            groupCode, '/admin_param_records/form/');
+        while (id) {
+            await go(`/admin_param_records/index?group_code=${encodeURIComponent(groupCode)}`);
+            const opened = await clickText('table tbody button', 'Excluir');
+            if (!opened || !(await confirmModal())) return false;
+            id = await idFromList(`/admin_param_records/index?group_code=${encodeURIComponent(groupCode)}`,
+                groupCode, '/admin_param_records/form/');
+        }
+        return true;
+    };
+
+    let cleanupComplete = false;
+    try {
+        // Give CONSULTA only the CSV read feature; its original feature set is restored in finally.
+        await login('admin');
+        const existing = await idFromList(`/admin_param_records/index?group_code=${encodeURIComponent(groupCode)}`,
+            groupCode, '/admin_param_records/form/');
+        if (existing) await deleteTestRows();
+        await setMatrix(profileId, { funcs: ['VIEW_PARAM_RECORDS'] });
+        check('CONSULTA temporariamente possui somente VIEW_PARAM_RECORDS',
+            sameSet(await matrixChecked(profileId, 'funcs'), ['VIEW_PARAM_RECORDS']));
+
+        await login('consulta');
+        const listStatus = await go(`/admin_param_records/index?group_code=${encodeURIComponent(groupCode)}`);
+        check('VIEW_PARAM_RECORDS permite consultar a lista e aplicar filtros',
+            listStatus === 200 && await has('Parâmetros CSV'));
+        await expectNoText('Perfil somente leitura não vê ações de escrita',
+            'Novo parâmetro', 'Editar', 'Desativar', 'Reativar', 'Excluir');
+        await snap('Parâmetros CSV: perfil somente leitura com VIEW_PARAM_RECORDS', { full: true });
+
+        const deniedPost = await page.evaluate(async (prefix, fields) => {
+            const csrf = document.querySelector('input[name="_csrf"]');
+            if (!csrf) return { status: 0, text: 'token CSRF ausente' };
+            const body = new URLSearchParams(fields);
+            body.set('_csrf', csrf.value);
+            const response = await fetch(prefix + '/admin_param_records/save', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-Token': csrf.value },
+                body: body.toString(),
+            });
+            return { status: response.status, text: await response.text() };
+        }, appPath, { group_code: `${groupCode}_DENIED`, sort_order: '10', active: 'Y' });
+        check('POST de escrita com CSRF válido é negado sem MANAGE_PARAM_RECORDS',
+            deniedPost.status === 403 && deniedPost.text.includes('Você não tem permissão'),
+            'HTTP ' + deniedPost.status);
+        const formDenied = await go('/admin_param_records/form');
+        check('Acesso direto ao formulário de escrita retorna 403', formDenied === 403, 'HTTP ' + formDenied);
+
+        await login('admin');
+        await go('/admin_param_records/form');
+        const invalidValues = {
+            group_code: `${groupCode}|PIPE`, sort_order: '10', active: 'Y', description: 'linha 1\r\nlinha 2',
+            val_01: 'carriage\rreturn', val_02: 'line\nbreak', val_03: 'controle\u0001interno',
+        };
+        const invalidResult = await submitRawParamForm(invalidValues);
+        const forbiddenCount = (invalidResult.text.match(/Não são permitidos o caractere/g) || []).length;
+        check('Pipe, CR, LF e controle são recusados sem truncamento',
+            invalidResult.status === 200 && forbiddenCount >= 5,
+            `HTTP ${invalidResult.status}; ${forbiddenCount} erro(s) de campo`);
+
+        const oversizedResult = await submitRawParamForm({
+            group_code: 'G'.repeat(501), sort_order: '10', active: 'Y', val_01: 'V'.repeat(501),
+        });
+        check('group_code e val_01 acima de 500 caracteres são recusados',
+            oversizedResult.status === 200 &&
+            oversizedResult.text.includes('O código do grupo deve ter no máximo 500 caracteres.') &&
+            oversizedResult.text.includes('O valor deve ter no máximo 500 caracteres.'),
+            'HTTP ' + oversizedResult.status);
+
+        const beforeCsv = await waitForCsv((content) => content.startsWith(csvHeader + '\n'));
+        check('params.csv inicial presente com cabeçalho delimitado por |', beforeCsv.ok,
+            beforeCsv.ok ? paramsCsvPath : 'arquivo ausente após sincronização');
+        if (!beforeCsv.ok) return;
+
+        await go('/admin_param_records/form');
+        await fill('#field-group_code', groupCode);
+        await fill('#field-sort_order', '10');
+        await fill('#field-active', 'Y');
+        await fill('#field-description', 'Registro temporário da homologação CT-35');
+        await fill('#field-val_01', 'CT35_VALUE_V1');
+        await snap('Parâmetros CSV: inclusão do registro temporário', { full: true });
+        await submit('/admin_param_records/save');
+        await expectText('Registro CSV criado pela interface', 'Registro de parâmetro CSV salvo com sucesso.');
+        let recordId = await idFromList(`/admin_param_records/index?group_code=${encodeURIComponent(groupCode)}`,
+            groupCode, '/admin_param_records/form/');
+        check('ID do registro temporário obtido pela lista', !!recordId, recordId ? '#' + recordId : 'ausente');
+        if (!recordId) return;
+        state.paramsCsv.recordId = recordId;
+        saveState();
+        await snap('Parâmetros CSV: registro gerenciado pelo administrador', { full: true });
+
+        let csvState = await waitForCsv((content) => content.includes(`${groupCode}|10|CT35_VALUE_V1`));
+        check('Agente exporta o registro ativo para params.csv', csvState.ok);
+        check('params.csv permanece em modo 0600',
+            dfs.existsSync(paramsCsvPath) && (dfs.statSync(paramsCsvPath).mode & 0o777) === 0o600);
+        if (!csvState.ok) return;
+
+        const backupsBeforeEdit = backupNames();
+        await go(`/admin_param_records/form/${recordId}`);
+        await fill('#field-val_01', 'CT35_VALUE_V2');
+        await submit('/admin_param_records/save');
+        await expectText('Edição do valor CSV salva pela interface', 'Registro de parâmetro CSV salvo com sucesso.');
+        csvState = await waitForCsv((content) => content.includes(`${groupCode}|10|CT35_VALUE_V2`));
+        const backupsAfterEdit = backupNames();
+        const newBackups = backupsAfterEdit.filter((name) => !backupsBeforeEdit.includes(name));
+        check('Alteração real atualiza params.csv e cria backup anterior em .bkp/',
+            csvState.ok && newBackups.length > 0,
+            `${newBackups.length} backup(s) novo(s); total=${backupsAfterEdit.length}`);
+        if (newBackups.length) {
+            const newestBackup = newBackups.sort().slice(-1)[0];
+            check('Backup params_*.csv tem modo 0600',
+                (dfs.statSync(path.join(backupDir, newestBackup)).mode & 0o777) === 0o600,
+                newestBackup);
+        }
+        check('Retenção params_max_backups respeitada', backupsAfterEdit.length <= maxBackups,
+            `${backupsAfterEdit.length}/${maxBackups}`);
+
+        await sleep((syncIntervalS + 5) * 1000);
+        check('Sincronização sem alteração real não cria novo backup', backupNames().length === backupsAfterEdit.length);
+
+        await go(`/admin_param_records/index?group_code=${encodeURIComponent(groupCode)}`);
+        check('Ação Desativar disponível para MANAGE_PARAM_RECORDS',
+            await clickText('table tbody button', 'Desativar'));
+        await confirmModal();
+        await expectText('Registro temporário desativado na interface', 'Registro desativado');
+        csvState = await waitForCsv((content) => !content.includes(`${groupCode}|`));
+        check('Registro inativo removido de params.csv na sincronização', csvState.ok);
+
+        await go(`/admin_param_records/index?group_code=${encodeURIComponent(groupCode)}`);
+        check('Ação Reativar disponível para MANAGE_PARAM_RECORDS',
+            await clickText('table tbody button', 'Reativar'));
+        await confirmModal();
+        csvState = await waitForCsv((content) => content.includes(`${groupCode}|10|CT35_VALUE_V2`));
+        check('Registro reativado volta a params.csv', csvState.ok);
+
+        const countFile = path.posix.join(SCRIPT_BASE, 'utilitarios', 'contar_linhas_arquivo.sh');
+        const ticketId = await createTicket('contar_linhas_arquivo', 'GFPREPROD', { arq_origem: countFile });
+        check('Ticket para validar SSS_PARAMS_CSV criado', !!ticketId, ticketId ? '#' + ticketId : 'ausente');
+        if (ticketId) {
+            const finalStatus = await waitStatus(ticketId, ['Deu certo', 'Deu erro'], 120);
+            check('Ticket terminou após consumir o contexto', finalStatus === 'Deu certo', finalStatus);
+            const ticketAgent = agentOf('GFPREPROD');
+            const contextPath = path.join(APP, 'var', ticketAgent, 'works', `ticket_${ticketId}`, 'sss_context.env');
+            const context = dfs.existsSync(contextPath) ? dfs.readFileSync(contextPath, 'utf8') : '';
+            check('sss_context.env expõe SSS_PARAMS_CSV com o caminho params.csv',
+                context.includes('SSS_PARAMS_CSV=') && context.includes(paramsCsvPath), contextPath);
+            await snap('Ticket com SSS_PARAMS_CSV no sss_context.env', { full: true });
+        }
+
+        const adminCfgMax = AGENT_CFG.params_max_backups || 'default 100';
+        note(`Parâmetros CSV sincronizados pelo agente ${agentOf('GFPREPROD')}; params_max_backups=${adminCfgMax}.`);
+    } finally {
+        try {
+            await login('admin');
+            const removed = await deleteTestRows();
+            check('Registro temporário do CT-35 removido pela interface', removed);
+            const cleanCsv = await waitForCsv((content) => !content.includes(`${groupCode}|`));
+            check('params.csv não mantém a linha temporária após limpeza', cleanCsv.ok);
+            await setMatrix(profileId, { funcs: originalFunctions });
+            const restored = sameSet(await matrixChecked(profileId, 'funcs'), originalFunctions);
+            check('Matriz original do perfil CONSULTA restaurada', restored);
+            cleanupComplete = removed && cleanCsv.ok && restored;
+        } catch (error) {
+            check('Limpeza do CT-35 concluiu sem erro', false,
+                error && error.stack ? error.stack.split('\n').slice(0, 3).join(' ') : error);
+        }
+        if (cleanupComplete) {
+            delete state.paramsCsv;
+        }
+        saveState();
+    }
+};
+
 CTS['ENCERRAMENTO'] = async () => {
     begin('ENCERRAMENTO', 'Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado');
     await login('admin');
@@ -2997,7 +3229,7 @@ CTS['ENCERRAMENTO'] = async () => {
 const ORDER = ['PREPARO', 'CT-01', 'CT-02', 'CT-03', 'MASSA', 'CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-08', 'CT-09', 'CT-10',
     'CT-11', 'CT-12', 'CT-13', 'CT-14', 'CT-15', 'CT-16', 'CT-17', 'CT-18', 'CT-19', 'CT-20', 'CT-21', 'CT-22',
     'CT-23', 'CT-24', 'CT-25', 'CT-26', 'CT-27', 'CT-28', 'CT-29', 'CT-30', 'CT-31', 'CT-32', 'CT-33',
-    'CT-34', 'ENCERRAMENTO'];
+    'CT-34', 'CT-35', 'ENCERRAMENTO'];
 
 module.exports = { CTS };
 

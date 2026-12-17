@@ -8,15 +8,15 @@ import re
 import threading
 
 MASK = "****"
-MIN_LENGTH = 4
+MIN_LENGTH = 1
 
 # usuario/senha@dsn -> usuario/****@dsn. O lookbehind impede tentar a partir do meio de uma sequencia de
 # caracteres do usuario: sem ele, uma linha longa sem '/' custava tempo quadratico (F8.2). O resultado e o
 # mesmo, porque o match mais a esquerda sempre comeca no inicio da sequencia.
-_RE_CONNECT = re.compile(r"(?<![A-Za-z0-9_$#.])([A-Za-z0-9_$#.]+)/([^\s/@]+)@(?=\S)")
+_RE_CONNECT_START = re.compile(r"(?<![A-Za-z0-9_$#./])([A-Za-z0-9_$#.]+)/")
 _FILTER_MARK = "_sss_filtro_masking"
 _RE_TOKEN_FINAL = re.compile(r"\S+\Z")
-MAX_HELD_TOKEN = 512
+MAX_HELD_TOKEN = 4096
 
 
 class Masker(object):
@@ -29,7 +29,7 @@ class Masker(object):
         self.max_len = 0
 
     def register(self, value):
-        """Registra um segredo; valores nao str ou com menos de 4 caracteres sao ignorados."""
+        """Registra um segredo textual nao vazio."""
         if not isinstance(value, str) or len(value) < MIN_LENGTH:
             return
         with self._lock:
@@ -53,19 +53,53 @@ class Masker(object):
         """Mascara segredos registrados e senhas em connect strings."""
         if not isinstance(text, str) or not text:
             return text
+        spans = []
         regex = self._regex
         if regex is not None:
-            text = regex.sub(MASK, text)
-        return _RE_CONNECT.sub(r"\1/" + MASK + "@", text)
+            spans.extend(match.span() for match in regex.finditer(text))
+        line_start = 0
+        for line in text.split("\n"):
+            last_at = line.rfind("@")
+            if last_at >= 0:
+                match = _RE_CONNECT_START.search(line, 0, last_at)
+                if match is not None:
+                    span_start = line_start + match.end()
+                    span_end = line_start + len(line.rstrip("\r"))
+                    spans.append((span_start, span_end))
+            line_start += len(line) + 1
+        if not spans:
+            return text
+        spans.sort()
+        pieces = []
+        start, end = spans[0]
+        cursor = 0
+        for next_start, next_end in spans[1:]:
+            if next_start <= end:
+                end = max(end, next_end)
+            else:
+                pieces.extend((text[cursor:start], MASK))
+                cursor, start, end = end, next_start, next_end
+        pieces.extend((text[cursor:start], MASK, text[end:]))
+        return "".join(pieces)
 
 
 def _trim_connect_string(text, cutoff):
     # Um corte dentro de 'usuario/senha@dsn' emitiria parte da senha sem casar o padrao:
     # nunca corta um token sem espaco ainda nao terminado (limite de MAX_HELD_TOKEN caracteres).
+    line_start = text.rfind("\n", 0, cutoff) + 1
+    window_start = max(line_start, cutoff - MAX_HELD_TOKEN)
+    match = _RE_CONNECT_START.search(text, window_start, cutoff)
+    if match is not None:
+        return match.start()
     if cutoff < len(text) and text[cutoff].isspace():
         return cutoff
     m = _RE_TOKEN_FINAL.search(text, max(0, cutoff - MAX_HELD_TOKEN), cutoff)
     return m.start() if m else cutoff
+
+
+def safe_byte_boundary(raw, cutoff):
+    """Recua o corte em bytes para preservar uma possivel conexao incompleta."""
+    return _trim_connect_string(raw.decode("latin-1"), cutoff)
 
 
 class StreamMasker(object):
@@ -82,25 +116,19 @@ class StreamMasker(object):
         cutoff = len(text)
         if regex is not None:
             cutoff = max(0, cutoff - (self._masker.max_len - 1))
+            multiline_lengths = [len(value) for value in self._masker.snapshot_secrets()
+                                 if "\n" in value]
+            multiline_hold = max(multiline_lengths or [1]) - 1
+            complete_lines = text.rfind("\n") + 1
+            cutoff = max(cutoff, min(complete_lines, max(0, len(text) - multiline_hold)))
         cutoff = _trim_connect_string(text, cutoff)
-        if regex is None:
-            self._pending = text[cutoff:]
-            return self._masker.mask(text[:cutoff])
-        # Um segredo que comece antes do corte cabe inteiro no texto (len <= max_len);
-        # se ele atravessa o corte, o corte avanca para o fim do match.
-        pieces = []
-        pos = 0
-        for m in regex.finditer(text):
-            if m.start() >= cutoff:
-                break
-            pieces.append(text[pos:m.start()])
-            pieces.append(MASK)
-            pos = m.end()
-            if pos > cutoff:
-                cutoff = pos
-        pieces.append(text[pos:cutoff])
+        if regex is not None:
+            for match in regex.finditer(text):
+                if match.start() < cutoff < match.end():
+                    cutoff = _trim_connect_string(text, match.start())
+                    break
         self._pending = text[cutoff:]
-        return self._masker.mask("".join(pieces))
+        return self._masker.mask(text[:cutoff])
 
     def finalize(self):
         """Mascara e devolve o restante retido."""

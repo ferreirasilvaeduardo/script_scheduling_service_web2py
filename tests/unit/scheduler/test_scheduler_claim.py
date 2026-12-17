@@ -143,6 +143,15 @@ class _Db(object):
         self._fail("active_environments")
         return ([AMB] if self.environment["active"] == "Y" and AMB in served else []), []
 
+    def environment_credentials(self, conn, served):
+        self._fail("environment_credentials")
+        if AMB not in served:
+            return {}
+        return {AMB: {
+            "name": AMB, "connection": self.environment["connection"], "environment_user": None,
+            "environment_password_enc": None,
+        }}
+
     def active_upload_dirs(self, conn):
         self._fail("active_upload_dirs")
         return list(self.upload_dirs)

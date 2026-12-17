@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 from sss.config import log_paths
+from sss.core import masking
 from sss.core import security
 from sss.persistence import repo_factory
 from sss.persistence.repo_errors import RepoNotFound
@@ -143,6 +144,74 @@ class TestReadLogValidation(_BaseLog):
 
 class TestReadLogContent(_BaseLog):
 
+    def test_running_multiline_secret_crossing_end_is_not_exposed(self):
+        masker = masking.Masker()
+        masker.register("first-secret-part\nsecond-secret-part")
+        self.svc._masker = masker
+        with open(self.running_path, "w", encoding="utf-8") as handle:
+            handle.write("first-secret-part\n")
+        first = self.svc.read_log(self.ctx["admin"], str(TCK_RUNNING), "0")
+        self.assertNotIn("first-secret-part", first["text"])
+        with open(self.running_path, "a", encoding="utf-8") as handle:
+            handle.write("second-secret-part\n")
+        second = self.svc.read_log(self.ctx["admin"], str(TCK_RUNNING),
+                                   str(first["next_offset"]))
+        self.assertNotIn("first-secret-part", second["text"])
+        self.assertNotIn("second-secret-part", second["text"])
+
+    def test_long_connection_with_spaces_crossing_slice_is_not_exposed(self):
+        secret = "S" * 1200 + "@ " + "T" * 1200
+        content = "A" * (LOG_MAX_CHARS - 5000) + " user/" + secret + "@server/SVC "
+        content += "B" * 6000 + "\n"
+        with open(self.terminal_path, "w", encoding="utf-8") as handle:
+            handle.write(content)
+        first = self.svc.read_log(self.ctx["admin"], str(TCK_TERMINAL), "0")
+        self.assertNotIn("S" * 10, first["text"])
+        self.assertNotIn("T" * 10, first["text"])
+        second = self.svc.read_log(
+            self.ctx["admin"], str(TCK_TERMINAL), str(first["next_offset"])
+        )
+        self.assertNotIn("S" * 10, second["text"])
+        self.assertNotIn("T" * 10, second["text"])
+
+    def test_registered_utf8_secret_crossing_slice_is_not_exposed(self):
+        secret = u"á" * 2700
+        masker = masking.Masker()
+        masker.register(secret)
+        self.svc._masker = masker
+        content = "A" * (LOG_MAX_CHARS - 5000) + secret + " fim\n"
+        with open(self.terminal_path, "w", encoding="utf-8") as handle:
+            handle.write(content)
+        result = self.svc.read_log(self.ctx["admin"], str(TCK_TERMINAL), "0")
+        self.assertNotIn(u"á" * 10, result["text"])
+        result = self.svc.read_log(self.ctx["admin"], str(TCK_TERMINAL),
+                                   str(result["next_offset"]))
+        self.assertNotIn(u"á" * 10, result["text"])
+
+    def test_offset_inside_long_connection_does_not_expose_password(self):
+        secret = "S" * 700 + "@" + "T" * 700
+        content = "inicio\nconn user/" + secret + "@host:1521/SVC\n"
+        with open(self.terminal_path, "w", encoding="utf-8") as handle:
+            handle.write(content)
+        offset = len("inicio\nconn user/".encode("utf-8")) + 600
+        result = self.svc.read_log(self.ctx["admin"], str(TCK_TERMINAL), str(offset))
+        self.assertNotIn("S" * 10, result["text"])
+        self.assertNotIn("T" * 10, result["text"])
+
+    def test_running_partial_connection_is_not_exposed(self):
+        secret = "S" * 700 + "@" + "T" * 700
+        with open(self.running_path, "w", encoding="utf-8") as handle:
+            handle.write("inicio\nconn user/" + secret[:1000])
+        result = self.svc.read_log(self.ctx["admin"], str(TCK_RUNNING), "0")
+        self.assertNotIn("S" * 10, result["text"])
+        self.assertNotIn("T" * 10, result["text"])
+        with open(self.running_path, "a", encoding="utf-8") as handle:
+            handle.write(secret[1000:] + "@host:1521/SVC\n")
+        result = self.svc.read_log(self.ctx["admin"], str(TCK_RUNNING),
+                                   str(result["next_offset"]))
+        self.assertNotIn("S" * 10, result["text"])
+        self.assertNotIn("T" * 10, result["text"])
+
     def test_formato_da_resposta(self):
         r = self.svc.read_log(self.ctx["admin"], str(TCK_GRANDE), "0")
         self.assertEqual(
@@ -212,6 +281,15 @@ class TestReadLogContent(_BaseLog):
 
 
 class TestLogChunks(_BaseLog):
+
+    def test_running_download_does_not_expose_partial_connection(self):
+        secret = "S" * 700 + "@" + "T" * 700
+        with open(self.running_path, "w", encoding="utf-8") as handle:
+            handle.write("inicio\nconn user/" + secret)
+        _ticket_id, chunks = self.svc.log_chunks(self.ctx["admin"], str(TCK_RUNNING))
+        content = "".join(chunks)
+        self.assertNotIn("S" * 10, content)
+        self.assertNotIn("T" * 10, content)
 
     def test_download_integro_do_log_de_2mb(self):
         tid, chunks = self.svc.log_chunks(self.ctx["admin"], str(TCK_GRANDE))

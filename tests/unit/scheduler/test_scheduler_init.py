@@ -95,6 +95,7 @@ class _Repo(object):
         self.duplicated = False
         self.divergent = []
         self.environments = None
+        self.credential_rows = None
         self.registro = None
 
     def register_agent(self, conn, data, process_exists):
@@ -108,6 +109,12 @@ class _Repo(object):
 
     def active_environments(self, conn, served):
         return self.environments or (list(served), [])
+
+    def environment_credentials(self, conn, served):
+        if self.credential_rows is not None:
+            return self.credential_rows
+        return dict((name, {"name": name, "connection": None, "environment_user": None,
+                            "environment_password_enc": None}) for name in served)
 
     def agent_running_tickets(self, conn, agent_id):
         return list(self.running)
@@ -178,7 +185,8 @@ class _Base(unittest.TestCase):
                     _Oracle("db:1521/x", 30000, "OWN_X", "pfx_"), None)
 
     def agent(self, cfg=None, plat=None, **kw):
-        ag = sl.Agent(cfg=cfg or self.cfg(), secrets=object(), plat=plat, connection=kw.pop("connection", self.connection),
+        ag = sl.Agent(cfg=cfg or self.cfg(), secrets=kw.pop("secrets", object()), plat=plat,
+                       connection=kw.pop("connection", self.connection),
                        repo=self.repo, hostname="host-t", pid=os.getpid(), **kw)
         self.agents.append(ag)
         return ag
@@ -349,6 +357,42 @@ class TestSteps(_Base):
             ag = self.agent().initialize()
         self.assertEqual(ag.active_environments, [])
         self.assertTrue(any("DEV inativo" in x for x in logs.output))
+
+    def test_preflight_aceita_credencial_do_banco_sem_fallback_legado(self):
+        self.repo.credential_rows = {"DEV": {
+            "name": "DEV", "connection": "db:1521/svc", "environment_user": "db_user",
+            "environment_password_enc": "enc1:" + "A" * 60,
+        }}
+        secrets_value = sss_config.Secrets(None, None, {}, crypto_master_key="k" * 32)
+        self.agent(secrets=secrets_value).initialize()
+        self.assertIsNotNone(self.repo.registro)
+
+    def test_preflight_recusa_dsn_sem_credencial_antes_do_registro(self):
+        self.repo.credential_rows = {"DEV": {
+            "name": "DEV", "connection": "db:1521/svc", "environment_user": None,
+            "environment_password_enc": None,
+        }}
+        secrets_value = sss_config.Secrets(None, None, {})
+        self.failure(sl.EXIT_SECRETS, self.agent(secrets=secrets_value))
+        self.assertIsNone(self.repo.registro)
+
+    def test_preflight_recusa_token_sem_chave_mestra(self):
+        self.repo.credential_rows = {"DEV": {
+            "name": "DEV", "connection": "db:1521/svc", "environment_user": "db_user",
+            "environment_password_enc": "enc1:" + "A" * 60,
+        }}
+        secrets_value = sss_config.Secrets(None, None, {})
+        self.failure(sl.EXIT_SECRETS, self.agent(secrets=secrets_value))
+        self.assertIsNone(self.repo.registro)
+
+    def test_preflight_recusa_credencial_incompleta(self):
+        self.repo.credential_rows = {"DEV": {
+            "name": "DEV", "connection": "db:1521/svc", "environment_user": "db_user",
+            "environment_password_enc": None,
+        }}
+        secrets_value = sss_config.Secrets(None, None, {"DEV": object()})
+        self.failure(sl.EXIT_ENVIRONMENTS, self.agent(secrets=secrets_value))
+        self.assertIsNone(self.repo.registro)
 
     def test_thread_unica(self):
         stop = threading.Event()

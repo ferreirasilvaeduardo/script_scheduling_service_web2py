@@ -138,6 +138,19 @@ class TestDdlBuilder(unittest.TestCase):
         ck_plat = constraints["ck_tbsss_agt_plat"]
         self.assertIn("platform IS NULL OR platform IN ('LINUX','UNIX')", ck_plat)
 
+    def test_credenciais_de_ambiente_sem_lob_ou_indice(self):
+        tables = {item.name: item.sql for item in self.statements if item.kind == "TABLE"}
+        constraints = {item.name: item.sql for item in self.statements if item.kind == "CONSTRAINT"}
+        environment_table = tables["tbsss_environments"]
+        self.assertIn("environment_user VARCHAR2(128 CHAR)", environment_table)
+        self.assertIn("environment_password_enc VARCHAR2(4000 CHAR)", environment_table)
+        self.assertIn("environment_user IS NULL", constraints["ck_tbsss_env_cred"])
+        self.assertIn("environment_password_enc IS NOT NULL", constraints["ck_tbsss_env_cred"])
+        self.assertIn("environment_password_enc LIKE 'enc1:%'", constraints["ck_tbsss_env_cred"])
+        self.assertIn("INSTR(connection, '@') = 0", constraints["ck_tbsss_env_connection"])
+        self.assertFalse(any(item.kind == "INDEX" and item.entity == "environments"
+                             for item in self.statements))
+
     def test_cr006_colunas_registro_e_ck_upd(self):
         """Valida que as 15 tabelas (menos auditoria e controle) tem colunas de registro e ck_upd."""
         tables = {item.name: item.sql for item in self.statements if item.kind == "TABLE"}
@@ -466,6 +479,8 @@ class TestInitDbSeedMock(unittest.TestCase):
         for chamada in mock_cursor.execute.call_args_list:
             sql, binds = chamada[0][0], (chamada[0][1] if len(chamada[0]) > 1 else {})
             if re.search(r"MERGE INTO %s dst" % re.escape(tb_env), sql):
+                self.assertNotIn("environment_user", sql)
+                self.assertNotIn("environment_password_enc", sql)
                 gravados.add(binds["name"])
             elif re.search(r"MERGE INTO %s dst" % re.escape(tb_penv), sql):
                 self.assertIn(binds["env_name"], gravados)

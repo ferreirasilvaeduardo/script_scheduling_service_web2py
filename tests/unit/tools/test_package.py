@@ -45,6 +45,7 @@ class TestPack(unittest.TestCase):
             "instance/config.ini": "[oracle]\nuser = sss_web\n",
             "instance/config.ini.example": "[retention]\npurge_user =                 ; vazio em DEV\n",
             "instance/secrets.cfg.example": "[oracle]\npassword = CHANGE_ME\n[web]\ncookie_key = CHANGE_ME\n"
+                                                   "[crypto]\nmaster_key = CHANGE_ME\n"
                                                    "[purge]\npassword = ...\n",
             "scripts/purge.py": "x", "scripts/test_purge.py": "x",
             "tests/__init__.py": "x", "tests/unit/test_purge.py": "x", "tests/support/_testenv.py": "x",
@@ -178,6 +179,10 @@ class TestPack(unittest.TestCase):
     def test_exemplo_com_senha_que_nao_e_placeholder(self):
         self._write("instance/secrets.cfg.example", "[oracle]\npassword = %s  ; teste\n" % SECRET)
         self._refused("secrets.cfg.example:2: password com valor que nao e o placeholder CHANGE_ME")
+
+    def test_exemplo_com_chave_mestra_que_nao_e_placeholder(self):
+        self._write("instance/secrets.cfg.example", "[crypto]\nmaster_key = %s\n" % SECRET)
+        self._refused("secrets.cfg.example:2: master_key com valor que nao e o placeholder CHANGE_ME")
 
     def test_change_me_so_no_exemplo_de_segredos(self):
         self._write("instance/outro.cfg.example", "[x]\npassword = CHANGE_ME\n")

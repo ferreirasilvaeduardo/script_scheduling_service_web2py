@@ -9,15 +9,20 @@ import threading
 
 from sss.services import admin_crud
 from sss.config import log_paths
+from sss.config import sss_config
 from sss.ui import ui_helpers
 from sss.services.admin_crud import GENERAL_FIELD
 from sss.persistence.repo_errors import RepoConflict, RepoNotFound, RepoViolation
 
 FEATURE = "MANAGE_ENVIRONMENTS"
-EDITABLE_FIELDS = ("description", "connection", "is_production", "active")
-INSERT_FIELDS = ("name", "description", "connection", "is_production")
+EDITABLE_FIELDS = ("description", "connection", "environment_user", "is_production", "active")
+VERSION_FIELDS = EDITABLE_FIELDS + ("updated_at",)
+INSERT_FIELDS = ("name", "description", "connection", "environment_user", "is_production")
 DESCRIPTION_MAX_LENGTH = 100
 CONNECTION_MAX_LENGTH = 250
+ENVIRONMENT_USER_MAX_LENGTH = 128
+ENVIRONMENT_PASSWORD_MIN_LENGTH = 4
+ENVIRONMENT_PASSWORD_MAX_BYTES = sss_config.ENVIRONMENT_PASSWORD_MAX_BYTES
 _SCRIPTS_PAGE = 500
 _COUNT_PAGE_SIZE = 1  # so o total interessa
 
@@ -32,17 +37,25 @@ MSG_NAME_REQUIRED = u"Informe o nome do ambiente."
 MSG_NAME_INVALID = u"Use de 1 a 30 caracteres: letras maiúsculas, dígitos e _ (ex.: PRODUCAO)."
 MSG_NAME_DUPLICATE = u"Já existe um ambiente com este nome."
 MSG_NAME_RESERVED = u"O nome INTERNAL é reservado aos logs da aplicação. Escolha outro nome."
-MSG_CONNECTION_CREDENTIAL = u"Informe apenas o DSN; credenciais ficam no secrets.cfg."
+MSG_CONNECTION_CREDENTIAL = u"Informe apenas o DSN, sem usuário e senha."
 MSG_CONNECTION_INVALID = (u"Informe um DSN no formato host[:porta]/serviço (ex.: db01.local:1521/svc ou db01.local/svc) "
                         u"ou um alias TNS.")
 MSG_CONNECTION_LENGTH = u"O DSN deve ter no máximo %d caracteres." % CONNECTION_MAX_LENGTH
 MSG_DESCRIPTION_LENGTH = u"A descrição deve ter no máximo %d caracteres." % DESCRIPTION_MAX_LENGTH
+MSG_ENVIRONMENT_USER_LENGTH = u"O usuário do ambiente deve ter no máximo %d caracteres." % ENVIRONMENT_USER_MAX_LENGTH
+MSG_ENVIRONMENT_PASSWORD_REQUIRED = u"Informe uma senha com pelo menos 4 caracteres para salvar o usuário."
+MSG_ENVIRONMENT_PASSWORD_LENGTH = u"A senha do ambiente deve ter de 4 a %d bytes UTF-8." % ENVIRONMENT_PASSWORD_MAX_BYTES
+MSG_ENVIRONMENT_PASSWORD_INVALID = u"A senha contém caracteres não permitidos ou não pôde ser cifrada."
+MSG_ENVIRONMENT_MASTER_KEY = u"A chave mestra do servidor não está configurada; avise o administrador."
+MSG_ENVIRONMENT_CREDENTIAL_PAIR = u"Informe o usuário e a senha juntos, ou deixe os dois vazios."
+MSG_ENVIRONMENT_REMOVE_CONFLICT = u"Para remover a credencial, deixe a senha vazia e use a opção de remoção."
 DEACTIVATION_WARNING = u"Agendamentos que usam este ambiente serão pausados no próximo ciclo."
 
 _FIELD_BY_CONSTRAINT = {
     "uk_tbsss_env_name": ("name", MSG_NAME_DUPLICATE),
     "ck_tbsss_env_name": ("name", MSG_NAME_INVALID),
     "ck_tbsss_env_connection": ("connection", MSG_CONNECTION_CREDENTIAL),
+    "ck_tbsss_env_cred": ("environment_password", MSG_ENVIRONMENT_CREDENTIAL_PAIR),
 }
 
 
@@ -82,10 +95,11 @@ def normalize_filters(input_value):
 class AdminEnvironmentsService(object):
     """Regras do cadastro de ambientes com repositorios e log injetados."""
 
-    def __init__(self, catalog, schedules, log):
+    def __init__(self, catalog, schedules, log, master_key=None):
         self._catalog = catalog
         self._schedules = schedules
         self._log = log
+        self._master_key = master_key
 
     def _get(self, environment_id):
         aid = _id(environment_id)
@@ -121,21 +135,89 @@ class AdminEnvironmentsService(object):
         admin_crud.require_feature(ctx, FEATURE)
         if environment_id in (None, ""):
             return {"id": None, "name": "", "description": "", "connection": "", "is_production": "N",
-                    "active": "Y", "version": "",
+                    "environment_user": "", "environment_credential_set": False,
+                    "remove_environment_credential": "N", "active": "Y", "version": "",
                     "active_schedules": 0, "homologated_scripts": 0, "record": None}
         env = self._get(environment_id)
+        safe_env = dict(env)
+        safe_env.pop("environment_password_enc", None)
         return {
             "id": env["id"],
             "name": env["name"],
             "description": admin_crud.normalize(env.get("description")) or "",
             "connection": admin_crud.normalize(env.get("connection")) or "",
+            "environment_user": admin_crud.normalize(env.get("environment_user")) or "",
+            "environment_credential_set": bool(env.get("environment_user")
+                                                and env.get("environment_password_enc")),
+            "remove_environment_credential": "N",
             "is_production": env.get("is_production") or "N",
             "active": env["active"],
-            "version": admin_crud.version(env, EDITABLE_FIELDS),
+            "version": admin_crud.version(env, VERSION_FIELDS),
             "active_schedules": self.active_schedules(env["name"]),
             "homologated_scripts": self.homologated_scripts(env["name"]),
-            "record": ui_helpers.record_info(env, ctx),
+            "record": ui_helpers.record_info(safe_env, ctx),
         }
+
+    def _credential_values(self, current, data, creating, errors):
+        user = admin_crud.free_text(data.get("environment_user"), errors, "environment_user")
+        if user is not None and len(user) > ENVIRONMENT_USER_MAX_LENGTH:
+            errors["environment_user"] = MSG_ENVIRONMENT_USER_LENGTH
+        password = data.get("environment_password")
+        if password == "":
+            password = None
+        if password is not None and not isinstance(password, str):
+            errors["environment_password"] = MSG_ENVIRONMENT_PASSWORD_INVALID
+            password = None
+        if password is not None:
+            if len(password) < ENVIRONMENT_PASSWORD_MIN_LENGTH:
+                errors["environment_password"] = MSG_ENVIRONMENT_PASSWORD_LENGTH
+            elif any(ord(char) < 32 or ord(char) == 127 for char in password):
+                errors["environment_password"] = MSG_ENVIRONMENT_PASSWORD_INVALID
+            elif len(password.encode("utf-8")) > ENVIRONMENT_PASSWORD_MAX_BYTES:
+                errors["environment_password"] = MSG_ENVIRONMENT_PASSWORD_LENGTH
+
+        remove = admin_crud.text(data.get("remove_environment_credential"), 1) == "Y"
+        if creating and remove:
+            errors["environment_password"] = MSG_ENVIRONMENT_REMOVE_CONFLICT
+            return None, None, False, None
+        if remove:
+            if password is not None:
+                errors["environment_password"] = MSG_ENVIRONMENT_REMOVE_CONFLICT
+                return None, None, False, None
+            old_user = current.get("environment_user") if current else None
+            old_password = current.get("environment_password_enc") if current else None
+            return None, None, bool(old_user or old_password), "removed"
+
+        old_user = current.get("environment_user") if current else None
+        old_password = current.get("environment_password_enc") if current else None
+        current_set = bool(old_user and old_password)
+        new_user = user or (old_user if current_set and not creating else None)
+        if password is None:
+            if creating and new_user:
+                errors["environment_password"] = MSG_ENVIRONMENT_PASSWORD_REQUIRED
+            elif new_user and not current_set:
+                errors["environment_password"] = MSG_ENVIRONMENT_PASSWORD_REQUIRED
+            if errors:
+                return None, None, False, None
+            password_enc = old_password if current_set else None
+        else:
+            if not new_user:
+                errors["environment_user"] = MSG_ENVIRONMENT_CREDENTIAL_PAIR
+                return None, None, False, None
+            if errors:
+                return None, None, False, None
+            if not self._master_key:
+                errors["environment_password"] = MSG_ENVIRONMENT_MASTER_KEY
+                return None, None, False, None
+            try:
+                password_enc = sss_config.encrypt_secret(password, self._master_key)
+            except sss_config.ConfigError:
+                errors["environment_password"] = MSG_ENVIRONMENT_PASSWORD_INVALID
+                return None, None, False, None
+
+        changed = new_user != old_user or password_enc != old_password
+        action = "configured" if not current_set and password_enc else "updated"
+        return new_user, password_enc, changed, action if changed else None
 
     def _validate(self, data, errors):
         description = admin_crud.free_text(data.get("description"), errors, "description")
@@ -176,12 +258,17 @@ class AdminEnvironmentsService(object):
                 # CR-009: a pasta de log 'internal' e dos logs sem ambiente (aplicacao).
                 errors["name"] = MSG_NAME_RESERVED
             description, connection, production = self._validate(data, errors)
+            environment_user, password_enc, credential_changed, credential_action = self._credential_values(
+                None, data, True, errors)
             if errors:
                 return None, errors
             new = {"name": name, "description": description, "connection": connection,
+                   "environment_user": environment_user, "environment_password_enc": password_enc,
                    "is_production": production, "active": "Y"}
-            audit = admin_crud.audit_entry(ctx, ip, "CREATE",
-                                             admin_crud.insert_detail(new, INSERT_FIELDS))
+            detail = admin_crud.insert_detail(new, INSERT_FIELDS)
+            if credential_action:
+                detail = (detail + "; " if detail else "") + "environment_credential: configured"
+            audit = admin_crud.audit_entry(ctx, ip, "CREATE", detail)
             try:
                 created = self._catalog.environments_insert(new, audit=audit)
             except RepoViolation as exc:
@@ -193,20 +280,28 @@ class AdminEnvironmentsService(object):
 
         current = self._get(environment_id)
         description, connection, production = self._validate(data, errors)
+        environment_user, password_enc, credential_changed, credential_action = self._credential_values(
+            current, data, False, errors)
         if errors:
             return current["id"], errors
-        if admin_crud.text(data.get("version"), 64) != admin_crud.version(current, EDITABLE_FIELDS):
+        if admin_crud.text(data.get("version"), 64) != admin_crud.version(current, VERSION_FIELDS):
             errors[GENERAL_FIELD] = admin_crud.MSG_CONFLICT
             return current["id"], errors
-        after = dict(current, description=description, connection=connection, is_production=production)
+        after = dict(current, description=description, connection=connection, environment_user=environment_user,
+                     is_production=production)
         detail = admin_crud.changes_detail(current, after, EDITABLE_FIELDS)
+        if credential_changed:
+            marker = "removed" if credential_action == "removed" else credential_action
+            detail = (detail + "; " if detail else "") + "environment_credential: " + marker
         if detail is None:
             return current["id"], {}
         try:
             self._catalog.environments_update(
                 current["id"], {"description": description, "connection": connection,
+                                "environment_user": environment_user,
+                                "environment_password_enc": password_enc,
                                 "is_production": production},
-                expected=admin_crud.expected(current, EDITABLE_FIELDS),
+                expected=admin_crud.expected(current, VERSION_FIELDS),
                 audit=admin_crud.audit_entry(ctx, ip, "UPDATE", detail))
         except RepoConflict:
             errors[GENERAL_FIELD] = admin_crud.MSG_CONFLICT
@@ -227,7 +322,7 @@ class AdminEnvironmentsService(object):
         """
         admin_crud.require_feature(ctx, FEATURE)
         current = self._get(environment_id)
-        if admin_crud.text(version, 64) != admin_crud.version(current, EDITABLE_FIELDS):
+        if admin_crud.text(version, 64) != admin_crud.version(current, VERSION_FIELDS):
             raise RepoConflict("versao divergente")
         new_active = "N" if current["active"] == "Y" else "Y"
         detail = admin_crud.changes_detail(current, dict(current, active=new_active), ("active",))
@@ -236,7 +331,7 @@ class AdminEnvironmentsService(object):
             detail = u"%s; agendamentos ativos afetados: %d; scripts homologados afetados: %d" % (
                 detail, self.active_schedules(current["name"]), self.homologated_scripts(current["name"]))
         changed = self._catalog.environments_update(
-            current["id"], {"active": new_active}, expected=admin_crud.expected(current, EDITABLE_FIELDS),
+            current["id"], {"active": new_active}, expected=admin_crud.expected(current, VERSION_FIELDS),
             audit=admin_crud.audit_entry(ctx, ip, action, detail))
         self._log.info("ambiente %s (login=%s environment=%s)", "desativado" if new_active == "N" else "reativado",
                        ctx.get("login"), current["name"], extra={"action": action})
@@ -254,11 +349,13 @@ def _service():
             from sss.config import app_context
             from sss.persistence import repo_factory
             from sss.config import sss_logging
+            master_key = sss_config.get_secrets("sss_web").crypto_master_key
             factory = repo_factory
             _default = AdminEnvironmentsService(
                 catalog=factory.get("catalog"),
                 schedules=factory.get("schedules"),
                 log=sss_logging.get_logger("sss_web", app_context.require_config()),
+                master_key=master_key,
             )
         return _default
 

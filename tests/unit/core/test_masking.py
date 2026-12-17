@@ -26,12 +26,39 @@ class TestMasker(unittest.TestCase):
         self.m.register("S3gr3d0Forte")
         self.assertEqual(self.m.mask("senha=S3gr3d0Forte fim S3gr3d0Forte"), "senha=**** fim ****")
 
-    def test_curto_e_nao_str_ignorados(self):
-        self.m.register("abc")
+    def test_vazio_e_nao_str_ignorados(self):
+        self.m.register("")
         self.m.register(None)
         self.m.register(12345)
         self.assertEqual(self.m.mask("abc 12345"), "abc 12345")
         self.assertEqual(self.m.max_len, 0)
+
+    def test_short_registered_secrets_are_masked(self):
+        for secret in ("x", "yz", "abc"):
+            masker = masking.Masker()
+            masker.register(secret)
+            self.assertNotIn(secret, masker.mask("[%s]" % secret))
+
+    def test_registered_delimiter_does_not_expose_other_connections(self):
+        self.m.register("@")
+        text = self.m.mask("user/HiddenPassword@server")
+        self.assertNotIn("HiddenPassword", text)
+
+    def test_connection_password_with_spaces_and_at_sign(self):
+        text = self.m.mask("user/Hidden@First Second@server\n")
+        self.assertNotIn("Hidden", text)
+        self.assertNotIn("First", text)
+        self.assertNotIn("Second", text)
+
+    def test_partial_connection_after_at_sign_hides_tail(self):
+        text = self.m.mask("user/Hidden@PrivateSuffix")
+        self.assertNotIn("Hidden", text)
+        self.assertNotIn("PrivateSuffix", text)
+
+    def test_connection_password_with_unicode_line_separator(self):
+        text = self.m.mask(u"user/Hidden\u2028Secret@server\n")
+        self.assertNotIn("Hidden", text)
+        self.assertNotIn("Secret", text)
 
     def test_prefixo_comum_mais_longo_vence(self):
         for s in ("abcd", "abcdefgh", "abcdef"):
@@ -45,8 +72,8 @@ class TestMasker(unittest.TestCase):
 
     def test_connect_string(self):
         self.assertEqual(self.m.mask("conectando app_prod/Xyz#9@localhost:2424/svc"),
-                         "conectando app_prod/****@localhost:2424/svc")
-        self.assertEqual(self.m.mask("sqlplus -s scott/tiger@ORCL"), "sqlplus -s scott/****@ORCL")
+                         "conectando app_prod/****")
+        self.assertEqual(self.m.mask("sqlplus -s scott/tiger@ORCL"), "sqlplus -s scott/****")
         self.assertEqual(self.m.mask("/opt/sss/scripts/carga.py"), "/opt/sss/scripts/carga.py")
 
     def test_nao_str(self):
@@ -64,7 +91,7 @@ class TestPerformance(unittest.TestCase):
             m.mask(text)
             self.assertLess(time.monotonic() - start, 1.0)
         self.assertEqual(m.mask("u=app/Pw12@db:1521/X fat.app/s3nh@//h:1/s x/y"),
-                         "u=app/****@db:1521/X fat.app/****@//h:1/s x/y")
+                         "u=app/****")
 
 
 class TestStreamMasker(unittest.TestCase):
@@ -117,22 +144,58 @@ class TestStreamMasker(unittest.TestCase):
     def test_sem_segredos_emite_ate_o_ultimo_token(self):
         m = masking.Masker()
         f = masking.StreamMasker(m)
-        self.assertEqual(f.feed("user/pwd@db fim\n"), "user/****@db fim\n")
+        self.assertEqual(f.feed("user/pwd@db fim\n"), "user/****\n")
         self.assertEqual(f.feed("parcial"), "")
         self.assertEqual(f.finalize(), "parcial")
 
+    def test_long_secret_does_not_hold_complete_unrelated_line(self):
+        masker = masking.Masker()
+        masker.register("long-secret-" * 1000)
+        stream = masking.StreamMasker(masker)
+        self.assertEqual(stream.feed("linha completa\n"), "linha completa\n")
+
+    def test_multiline_secret_is_held_across_complete_line(self):
+        masker = masking.Masker()
+        masker.register("first-secret\nsecond-secret")
+        stream = masking.StreamMasker(masker)
+        self.assertNotIn("first-secret", stream.feed("first-secret\n"))
+        self.assertNotIn("second-secret", stream.feed("second-secret\n"))
+        self.assertNotIn("secret", stream.finalize())
+
     def test_connect_string_no_fluxo(self):
         output = _stream(self.m, ["conn app/Senha1@HML ok\n"])
-        self.assertEqual("".join(output), "conn app/****@HML ok\n")
+        self.assertEqual("".join(output), "conn app/****\n")
 
     def test_connect_string_cortada_entre_blocos(self):
         for chunks in (["conn app", "/Senha1@HML ok\n"], ["conn app/Sen", "ha1@HML ok\n"],
                        ["conn app/Senha1@", "HML ok\n"], ["conn app/", "Senha1", "@HML ok\n"]):
             for m in (self.m, masking.Masker()):
                 output = _stream(m, chunks)
-                self.assertEqual("".join(output), "conn app/****@HML ok\n", chunks)
+                self.assertEqual("".join(output), "conn app/****\n", chunks)
                 for part in output:
                     self.assertNotIn("Sen", part, chunks)
+
+    def test_long_connection_with_at_sign_split_between_blocks(self):
+        password = "S" * 700 + "@" + "T" * 700
+        connection = "conn user/" + password + "@server:1521/SERVICE\n"
+        chunks = [connection[:500], connection[500:1000], connection[1000:]]
+        parts = _stream(masking.Masker(), chunks)
+        self.assertNotIn("S" * 10, "".join(parts))
+        self.assertNotIn("T" * 10, "".join(parts))
+
+    def test_connection_with_spaces_split_between_blocks(self):
+        parts = _stream(masking.Masker(), ["conn user/Hidden@First ", "Second@server\n"])
+        for secret_part in ("Hidden", "First", "Second"):
+            self.assertNotIn(secret_part, "".join(parts))
+
+    def test_connection_at_maximum_password_size(self):
+        password = u"á" * 1460 + "@ " + "A" * 8
+        self.assertEqual(len(password.encode("utf-8")), 2930)
+        connection = "user/" + password + "@server:1521/SERVICE\n"
+        parts = _stream(masking.Masker(), [connection[:800], connection[800:1600], connection[1600:]])
+        text = "".join(parts)
+        self.assertNotIn(u"á" * 10, text)
+        self.assertNotIn("A" * 8, text)
 
 
 class TestLoggingFilter(unittest.TestCase):
@@ -158,7 +221,7 @@ class TestLoggingFilter(unittest.TestCase):
 
     def test_args_tupla(self):
         self.log.info("a=%s n=%d u=%s", "chave-secreta-1", 7, "x/chave-secreta-1@db")
-        self.assertEqual(self.buf.getvalue(), "a=**** n=7 u=x/****@db\n")
+        self.assertEqual(self.buf.getvalue(), "a=**** n=7 u=x/****\n")
 
     def test_args_dict(self):
         self.log.info("a=%(a)s", {"a": "chave-secreta-1"})

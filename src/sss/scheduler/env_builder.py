@@ -164,19 +164,36 @@ def _passthrough(names, environ_daemon):
     return env
 
 
-def _connection(secrets, environment, ticket_id):
+def _connection(secrets, environment, ticket_id, connection_map=()):
     """(usuario, connect string) do ambiente, ou (usuario ou None, None) sem DSN ou sem credencial."""
     name = environment["name"]
     dsn = (environment.get("connection") or "").strip()
-    cred = (getattr(secrets, "environments", None) or {}).get(name)
-    user = cred.user if cred is not None else None
-    if not dsn or cred is None:
+    database_user = environment.get("environment_user")
+    encrypted = environment.get("environment_password_enc")
+    if bool(database_user) != bool(encrypted):
+        raise ValueError("Credencial incompleta no cadastro do ambiente %s" % name)
+    legacy = (getattr(secrets, "environments", None) or {}).get(name)
+    user = database_user or (legacy.user if legacy is not None else None)
+    if not dsn:
         _log.warning("%s omitida: ambiente %s sem %s", CONNECTION_VAR, name,
-                     "DSN" if not dsn else "credencial [environment:%s] no secrets.cfg" % name,
+                     "DSN",
                      extra={"ticket": ticket_id, "action": "SPAWN"})
         return user, None
-    value = "%s/%s@%s" % (cred.user, cred.password, dsn)
-    masking.register_secret(cred.password)
+    if encrypted:
+        password = sss_config.decrypt_secret(encrypted, getattr(secrets, "crypto_master_key", None))
+    elif legacy is not None:
+        password = legacy.password
+        masking.register_secret(password)
+    else:
+        _log.warning("%s omitida: ambiente %s sem credencial efetiva", CONNECTION_VAR, name,
+                     extra={"ticket": ticket_id, "action": "SPAWN"})
+        return None, None
+    endpoint, separator, service = dsn.partition("/")
+    if separator:
+        destination = dict(connection_map).get(endpoint)
+        if destination is not None:
+            dsn = destination + separator + service
+    value = "%s/%s@%s" % (user, password, dsn)
     masking.register_secret(value)
     return user, value
 
@@ -306,7 +323,8 @@ def build(cfg, secrets, ticket, environment, script_real, work_dir_ticket, envir
     if environ_daemon.get("TZ"):
         child_env["TZ"] = environ_daemon["TZ"]
 
-    user_db, connection = _connection(secrets, environment, ticket_id)
+    user_db, connection = _connection(secrets, environment, ticket_id,
+                                      getattr(cfg, "connection_map", ()))
     if connection is not None:
         child_env[CONNECTION_VAR] = connection
         child_env[SSS_CONNECTION_VAR] = connection
