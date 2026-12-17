@@ -27,10 +27,11 @@ def _body():
 class TestDeploymentGuide(unittest.TestCase):
 
     def test_initial_agent_topology_partitions_seed_environments(self):
-        vars_path = os.path.join(APP, "sss_vars.sh")
-        with io.open(vars_path, encoding="utf-8") as source:
-            match = re.search(r'(?m)^SSS_AGENTES="([^"]+)"$', source.read())
-        self.assertIsNotNone(match, "SSS_AGENTES deve definir a topologia inicial")
+        # O sss_vars.sh é do servidor (fora do git); o padrão versionado é o do bin/sss-install.sh.
+        installer = os.path.join(APP, "bin", "sss-install.sh")
+        with io.open(installer, encoding="utf-8") as source:
+            match = re.search(r"\$\{SSS_AGENTES:-([^}]+)\}", source.read())
+        self.assertIsNotNone(match, "o sss-install.sh deve ter o padrão de SSS_AGENTES")
         assignments = {}
         for item in match.group(1).split():
             name, environments = item.split(":", 1)
@@ -43,10 +44,6 @@ class TestDeploymentGuide(unittest.TestCase):
         self.assertEqual(len(all_environments), len(set(all_environments)))
         self.assertTrue(all("CLONE" not in name for name in assignments["agente0001"]))
         self.assertTrue(all("CLONE" in name for name in assignments["agente0002"]))
-
-        installer = os.path.join(APP, "bin", "sss-install.sh")
-        with io.open(installer, encoding="utf-8") as source:
-            self.assertIn("agente0001:GFPREPROD agente0002:CLONE2,CLONE1,CLONE6,CLONE7", source.read())
 
         for agent_name in ("agente0001", "agente0002"):
             path = os.path.join(APP, "instance", "exemplos", agent_name, "config.ini.example")

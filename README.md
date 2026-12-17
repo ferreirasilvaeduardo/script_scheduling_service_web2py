@@ -2893,7 +2893,7 @@ name = web0001
 allowed_origins = http://sss.empresa.local:8000   ; a URL que o usuário digita (http ou https)
 ```
 
-**Topologia temporária da Etapa 1:** até existir a vinculação de agentes a ambientes pela tela (Etapa 2), a instalação inicial sobe `web0001` e **2 agentes**: `agente0001` atende os ambientes cujo nome não contém `CLONE` (hoje `GFPREPROD`) e `agente0002` os que contêm `CLONE` (`CLONE2`, `CLONE1`, `CLONE6` e `CLONE7`). As listas de `[agent] environments` são explícitas, disjuntas e cobrem todos os ambientes ativos (DEPLOYMENT §7.1; `SSS_AGENTES` do `sss_vars.sh`, `bin/sss-install.sh` e os modelos de `instance/exemplos/`, conferidos por `test_deployment_doc.py`). Ambiente novo entra na lista do agente correspondente, que é reiniciado.
+**Topologia temporária da Etapa 1:** até existir a vinculação de agentes a ambientes pela tela (Etapa 2), a instalação inicial sobe `web0001` e **2 agentes**: `agente0001` atende os ambientes cujo nome não contém `CLONE` (hoje `GFPREPROD`) e `agente0002` os que contêm `CLONE` (`CLONE2`, `CLONE1`, `CLONE6` e `CLONE7`). As listas de `[agent] environments` são explícitas, disjuntas e cobrem todos os ambientes ativos (DEPLOYMENT §7.1; `SSS_AGENTES` do `sss_vars.sh` do servidor; o padrão do `bin/sss-install.sh` e os modelos de `instance/exemplos/` são conferidos por `test_deployment_doc.py`). Ambiente novo entra na lista do agente correspondente, que é reiniciado.
 
 `instance/agente0001/config.ini`:
 
