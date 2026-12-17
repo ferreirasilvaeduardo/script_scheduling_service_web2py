@@ -1474,6 +1474,7 @@ CTS['CT-16'] = async () => {
     await fill('#field-description', 'Teste colisao de diretorio SSS_ENTRADA');
     await fill('#field-interpreter', 'sh');
     await fill('#field-path_file', original);
+    await fillScriptCatalog();
     await submit('/admin_scripts/save');
     const colisaoErr = await errorOf('name');
     check('Colisão com SSS_ENTRADA_<NOME> existente bloqueia cadastro do script',
@@ -2046,6 +2047,15 @@ CTS['CT-27'] = async () => {
 // (scripts_ambiente/diagnostico/ por padrao).
 const DIAG = 'diagnostico';
 
+// Grupo, Categoria e Etapa sao obrigatorios no cadastro de script (edbb563, 15/12/2026): o roteiro
+// preenche os campos vazios com a classificacao propria da homologacao antes de salvar um script novo.
+async function fillScriptCatalog() {
+    const values = [['#field-script_group', 'HOMOLOGACAO'], ['#field-category', 'DIAGNOSTICO'], ['#field-stage', 'EXECUCAO']];
+    for (const [sel, val] of values) {
+        if (!(await page.$eval(sel, (e) => e.value).catch(() => ''))) await fill(sel, val);
+    }
+}
+
 // Cadastra (ou reativa) um script de diagnostico pela tela, liberado so no GFPREPROD; devolve o id.
 async function diagScript(name, file, description, interpreter = 'sh') {
     await login('admin');
@@ -2063,6 +2073,7 @@ async function diagScript(name, file, description, interpreter = 'sh') {
         await fill('#field-description', description);
         await fill('#field-interpreter', interpreter);
         await fill('#field-path_file', file);
+        await fillScriptCatalog();
         await submit('/admin_scripts/save');
         sid = await find();
     } else {
@@ -2284,7 +2295,18 @@ CTS['CT-29'] = async () => {
             await page.$eval(fid, (e) => { e.checked = true; });
         }
         await submit('/admin_upload_dirs/save');
-        await expectText('Cadastro salvo com sucesso', 'Diretório de Upload salvo com sucesso.');
+        // Em instalação recém-criada a pasta carga_fiscal ainda não existe: o produto pede a confirmação da
+        // criação física (já evidenciada acima no diretório de confirmação) e o roteiro confirma.
+        let savedMsg = 'Diretório de Upload salvo com sucesso.';
+        if (await page.$('button[name="confirm_create"][value="Y"]')) {
+            note('var/shared/carga_fiscal inexistente nesta instalação: criação física confirmada na tela.');
+            await Promise.all([
+                page.waitForNavigation({ waitUntil: 'networkidle0' }),
+                page.click('button[name="confirm_create"][value="Y"]'),
+            ]);
+            savedMsg = 'Diretório físico criado no servidor e cadastro de Upload salvo com sucesso.';
+        }
+        await expectText('Cadastro salvo com sucesso', savedMsg);
         dirId = await idFromList('/admin_upload_dirs/index?code=CARGA_FISCAL', 'CARGA_FISCAL', '/admin_upload_dirs/form/');
     } else {
         await go(`/admin_upload_dirs/form/${dirId}`);
@@ -2856,6 +2878,7 @@ CTS['CT-34'] = async () => {
         await fill('#field-name', diagName);
         await fill('#field-description', 'Diagnostico CT-34 Arquivos de Scripts');
         await fill('#field-param_type', 'NONE');
+        await fillScriptCatalog();
         await submit('/admin_scripts/save');
         await expectText('Script cadastrado a partir de Arquivos de Scripts', 'Script salvo com sucesso.');
         const sidMatch = page.url().match(/\/admin_scripts\/form\/(\d+)/);
@@ -3148,7 +3171,7 @@ CTS['CT-35'] = async () => {
         check('Registro reativado volta a params.csv', csvState.ok);
 
         const countFile = path.posix.join(SCRIPT_BASE, 'utilitarios', 'contar_linhas_arquivo.sh');
-        const ticketId = await createTicket('contar_linhas_arquivo', 'GFPREPROD', { arq_origem: countFile });
+        const ticketId = await createTicket('contar_linhas_arquivo', 'GFPREPROD', { caminho_arquivo: countFile });
         check('Ticket para validar SSS_PARAMS_CSV criado', !!ticketId, ticketId ? '#' + ticketId : 'ausente');
         if (ticketId) {
             const finalStatus = await waitStatus(ticketId, ['Deu certo', 'Deu erro'], 120);
@@ -3255,7 +3278,7 @@ CTS['CT-36'] = async () => {
     try {
         // (2) Formulário e validação do código
         await go(`/admin_agent_envs/form/${envId}`);
-        await expectText(`Formulário do ${ENV} com o agente vinculado marcado`, `Agentes do ambiente ${ENV}`, seedAgent, 'Incluir agentes');
+        await expectText(`Formulário do ${ENV} com o agente vinculado marcado`, 'Agentes do ambiente', ENV, seedAgent, 'Incluir agentes');
         check(`${seedAgent} marcado no formulário`, await page.$eval(`input[name="agents"][value="${seedAgent}"]`, (e) => e.checked).catch(() => false));
         await snap(`Agentes do ambiente ${ENV}: formulário`);
         await saveAgentEnvs(envId, [seedAgent], 'Agente X!');
