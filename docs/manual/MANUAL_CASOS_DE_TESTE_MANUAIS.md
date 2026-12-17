@@ -9,6 +9,8 @@
 
 ## Orientações Gerais antes de Iniciar a Homologação Manual
 
+**Agentes por Ambiente (Etapa 2):** o caso `CT-36` verifica a tela do vínculo agente ↔ ambiente (`MANAGE_AGENT_ENVS`), a releitura pelo agente sem reiniciar, a auditoria `AGENT_ENVS_UPDATE` e o `403` sem a funcionalidade; o caso devolve o vínculo do seed ao final.
+
 **Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. As evidências históricas de 15/12 não cobrem esse módulo; gere uma nova rodada antes de considerá-lo homologado.
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
@@ -32,7 +34,7 @@
   * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
 * **Convenção de carimbo:** substitua `<AAAAMMDD>` pela data da execução (ex.: `20261207`) e `<HHMM>` pela hora de início (ex.: `1436`).
 
-> **ATENÇÃO — Ordem de Execução:** Execute os **38 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-35` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
+> **ATENÇÃO — Ordem de Execução:** Execute os **39 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-36` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
 
 ---
 
@@ -1704,7 +1706,48 @@ Validar consulta com `VIEW_PARAM_RECORDS`, bloqueio de escrita sem `MANAGE_PARAM
 
 ---
 
-## Caso 38 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
+## Caso 38 — `CT-36` — Agentes por Ambiente (Etapa 2: vínculo pela tela, relido pelo agente)
+
+### 1. Identificador e Título
+`CT-36 — Agentes por Ambiente: vínculo agente ↔ ambiente pela tela, relido pelo agente sem reiniciar`
+
+### 2. Objetivo
+Validar a tela **ADMINISTRAÇÃO → Agentes por Ambiente** (`MANAGE_AGENT_ENVS`, só no `ADMINISTRADOR`): a lista por ambiente com a situação de cada agente, a recusa de código fora da regra `agente*`, o aviso de gravação sem mudança, a inclusão e a retirada de um agente, a releitura do vínculo pelo agente a cada ciclo **sem reiniciar** (lista publicada no painel **Agentes**, mesmo "Iniciado em"), a auditoria `AGENT_ENVS_UPDATE` e o `403` para quem não tem a funcionalidade (README §2.4.3, §8.12 passo 8 e §10, tabela 19).
+
+### 3. Pré-requisitos e Ambiente
+* DEV com o vínculo do seed: `agente0001` → `GFPREPROD`; `agente0002` → `CLONE1`, `CLONE2`, `CLONE6` e `CLONE7`; os dois agentes ativos.
+* Usuários `admin`, `op.prod`, `consulta` e `homolog.restrito` (do `PREPARO`) ativos.
+* O caso devolve o vínculo do seed ao final, mesmo se um passo falhar.
+
+### 4. Procedimento Passo a Passo
+1. Como `admin`, abra **ADMINISTRAÇÃO → Agentes por Ambiente**. Confira os 5 ambientes com os agentes do seed e a situação `Ativo` de cada um (Figura 126).
+2. Abra **Editar** do `CLONE6`: o `agente0002` aparece marcado (Figura 127).
+3. Em **Incluir agentes**, informe `Agente X!` e salve: o campo é recusado com "Código de agente inválido" (Figura 128).
+4. Salve sem mudar nada: aparece "Nenhuma alteração: a lista de agentes do ambiente já era esta.".
+5. Informe `agente0001` em **Incluir agentes** e salve: "Agentes do ambiente salvos com sucesso."; na lista, o `CLONE6` mostra `agente0001` e `agente0002`.
+6. Abra **Agentes** e aguarde até 90 s: o cartão do `agente0001` passa a publicar `CLONE6` em **Ambientes**, com o mesmo **Iniciado em** de antes (Figura 129).
+7. No `CLONE6`, desmarque o `agente0001` e salve: o painel volta a mostrar só `GFPREPROD` no `agente0001`, e a lista do `CLONE6` só o `agente0002`.
+8. Em **Auditoria**, filtre a ação `AGENT_ENVS_UPDATE`: as duas alterações aparecem como "Agentes do ambiente" (Figura 130).
+9. Como `op.prod`, `consulta` e `homolog.restrito`, abra `/admin_agent_envs/index` pela URL: `403`; o `op.prod` não vê o item no menu.
+
+### 5. Resultado Esperado
+* A tela lista os ambientes com os agentes e a situação; código inválido é recusado no campo e gravar sem mudança só avisa.
+* A inclusão e a retirada valem para o agente no próximo ciclo (10 s), sem reinício: a lista publicada no painel muda e o "Iniciado em" não.
+* Cada gravação gera uma linha `AGENT_ENVS_UPDATE` na entidade do ambiente; quem não tem `MANAGE_AGENT_ENVS` recebe `403`.
+
+### 6. Ações de Limpeza / Rollback
+* Obrigatório: o `CLONE6` de volta só com o `agente0002` (o roteiro faz isso no `finally`).
+
+### 7. Evidências
+* **Figura 126** (`CT-36_1.png`) — Agentes por Ambiente: lista por ambiente.
+* **Figura 127** (`CT-36_2.png`) — Agentes do ambiente CLONE6: formulário.
+* **Figura 128** (`CT-36_3.png`) — Código de agente inválido recusado.
+* **Figura 129** (`CT-36_4.png`) — Painel Agentes: agente0001 com CLONE6 publicado sem reiniciar.
+* **Figura 130** (`CT-36_5.png`) — Auditoria: Agentes do ambiente.
+
+---
+
+## Caso 39 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
 
 ### 1. Identificador e Título
 `ENCERRAMENTO — Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado`

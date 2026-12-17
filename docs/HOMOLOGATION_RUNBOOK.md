@@ -182,7 +182,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 
 ## 7. Ordem dos casos
 
-`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-35 → ENCERRAMENTO` (38 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
+`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-36 → ENCERRAMENTO` (39 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
 
 | Caso | O que confere |
 |---|---|
@@ -204,6 +204,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 | CT-33 | Módulo Upload em disco (`ADMINISTRAÇÃO → Diretórios de Upload`, `OPERAÇÃO → Upload` Explorer, uso via `SSS_UPLOAD_*` nos scripts) |
 | CT-34 | Módulo Arquivos de Scripts (`ADMINISTRAÇÃO → Arquivos de Scripts`, `MANAGE_SCRIPT_FILES`: pastas, upload múltiplo atômico tudo-ou-nada, `.bkp/`, restauração, preview 512 KiB, vínculo e bloqueio contra script ativo, validação na reativação, symlink e RBAC 403 / auditoria `SCRIPT_FILE_*`) |
 | CT-35 | Parâmetros Compartilhados (`tbsss_param_records`): perfil somente com `VIEW_PARAM_RECORDS`, bloqueio de escrita sem `MANAGE_PARAM_RECORDS`, validação de `|`/CR/LF/controles, CRUD pela Web, exportação atômica `0600`, backup em `.bkp/`, ausência de backup em sincronização sem mudança, retenção e `SSS_PARAMS_CSV` no contexto do ticket |
+| CT-36 | Agentes por Ambiente (Etapa 2, `MANAGE_AGENT_ENVS`): lista por ambiente com a situação dos agentes, código fora de `agente*` recusado, gravação sem mudança só avisa, inclusão do agente do `GFPREPROD` no `CLONE6` publicada no painel Agentes em até 90 s sem reinício (mesmo "Iniciado em"), retirada de volta ao seed, auditoria `AGENT_ENVS_UPDATE` e `403` para `op.prod`, `consulta` e `homolog.restrito` |
 | ENCERRAMENTO | Regras `HOMOLOG_*` pausadas (ficam como evidência); `homolog.restrito` desativado; com `SSS_ADMIN_RESET=seed`, admin de volta à senha inicial e login conferido |
 
 ---
@@ -215,7 +216,7 @@ cd /portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/dev/others/homologati
 E=../evidence_20261030_3067_dev_r4
 echo "OK=$(grep -c '\[OK\]' $E/execucao.log) NAO_OK=$(grep -c '\[NAO OK\]' $E/execucao.log)"
 awk '/^=== /{ct=$2} /\[NAO OK\]/{print ct": "substr($0,1,170)}' $E/execucao.log    # o que falhou, por caso
-grep -c '^=== ' $E/execucao.log                                                     # esperado: 38 casos
+grep -c '^=== ' $E/execucao.log                                                     # esperado: 39 casos
 tail -5 $E/execucao.log                                                             # ENCERRAMENTO no fim
 ```
 

@@ -3185,6 +3185,121 @@ CTS['CT-35'] = async () => {
     }
 };
 
+// CT-36 (Etapa 2): Agentes por Ambiente. O vinculo agente <-> ambiente e editado pela tela e o agente o
+// rele a cada ciclo (orchestrator_interval_s = 10), sem reiniciar. O caso inclui o agente do GFPREPROD no
+// CLONE6, confere a lista publicada no painel Agentes e devolve o vinculo do seed (sempre, no finally).
+async function agentPanelInfo(code) {
+    await go('/audit/agents');
+    return page.evaluate((c) => {
+        const art = document.querySelector(`article[aria-labelledby="agent-${c}"]`);
+        if (!art) return null;
+        const info = {};
+        for (const dt of art.querySelectorAll('dl.sss-summary dt')) {
+            const dd = dt.nextElementSibling;
+            info[dt.innerText.trim()] = dd ? dd.innerText.trim() : '';
+        }
+        return info;
+    }, code);
+}
+
+async function waitAgentEnvironments(code, predicate, timeoutS) {
+    const until = Date.now() + timeoutS * 1000;
+    let info = null;
+    while (Date.now() < until) {
+        info = await agentPanelInfo(code);
+        if (info && predicate((info['Ambientes'] || '').split(',').map((x) => x.trim()).filter(Boolean))) return info;
+        await sleep(3000);
+    }
+    return info;
+}
+
+async function agentEnvsRow(envName) {
+    await go(`/admin_agent_envs/index?name=${envName}`);
+    return page.$$eval('table tbody tr', (trs, n) => {
+        for (const tr of trs) {
+            const cells = Array.from(tr.querySelectorAll('td')).map((td) => td.innerText.trim());
+            if (cells[0] === n) return cells[1] || '';
+        }
+        return null;
+    }, envName);
+}
+
+async function saveAgentEnvs(envId, keep, extra) {
+    await go(`/admin_agent_envs/form/${envId}`);
+    await page.$$eval('input[name="agents"]', (boxes, k) => {
+        for (const b of boxes) b.checked = k.includes(b.value);
+    }, keep);
+    await fill('#field-new_agents', extra || '');
+    await submit('/admin_agent_envs/save');
+}
+
+CTS['CT-36'] = async () => {
+    begin('CT-36', 'Agentes por Ambiente (Etapa 2): vínculo pela tela, relido pelo agente sem reiniciar');
+    const ENV = 'CLONE6';
+    const extraAgent = agentOf('GFPREPROD');
+    const seedAgent = agentOf(ENV);
+    await login('admin');
+    // (1) Menu, lista e situação dos agentes
+    const st = await go('/admin_agent_envs/index');
+    check('admin abre Agentes por Ambiente (MANAGE_AGENT_ENVS)', st === 200, 'status ' + st);
+    await expectTextCI('Item Agentes por Ambiente no menu Administração', 'Agentes por Ambiente');
+    await expectText('Lista com os ambientes e os agentes do seed, com a situação de cada agente',
+        'GFPREPROD', ENV, `${extraAgent} (Ativo)`, `${seedAgent} (Ativo)`);
+    await snap('Agentes por Ambiente: lista por ambiente', { full: true });
+    const envId = await idFromList(`/admin_agent_envs/index?name=${ENV}`, ENV, '/admin_agent_envs/form/');
+    check(`Link de edição do ${ENV}`, !!envId, envId);
+    if (!envId) return;
+    const before = await agentPanelInfo(extraAgent);
+    check(`Painel Agentes: ${extraAgent} publica só o vínculo do seed, sem ${ENV}`,
+        before && !before['Ambientes'].includes(ENV), before && before['Ambientes']);
+    try {
+        // (2) Formulário e validação do código
+        await go(`/admin_agent_envs/form/${envId}`);
+        await expectText(`Formulário do ${ENV} com o agente vinculado marcado`, `Agentes do ambiente ${ENV}`, seedAgent, 'Incluir agentes');
+        check(`${seedAgent} marcado no formulário`, await page.$eval(`input[name="agents"][value="${seedAgent}"]`, (e) => e.checked).catch(() => false));
+        await snap(`Agentes do ambiente ${ENV}: formulário`);
+        await saveAgentEnvs(envId, [seedAgent], 'Agente X!');
+        check('Código fora da regra agente* é recusado no campo', (await errorOf('new_agents')).includes('Código de agente inválido'), await errorOf('new_agents'));
+        await snap('Código de agente inválido recusado');
+        await saveAgentEnvs(envId, [seedAgent], '');
+        await expectText('Salvar sem mudança avisa e não grava', 'Nenhuma alteração: a lista de agentes do ambiente já era esta.');
+        // (3) Inclusão: o agente passa a atender o ambiente sem reiniciar
+        await saveAgentEnvs(envId, [seedAgent], extraAgent);
+        await expectText('Inclusão salva', 'Agentes do ambiente salvos com sucesso.');
+        const row = await agentEnvsRow(ENV);
+        check(`Lista do ${ENV} com ${seedAgent} e ${extraAgent}`, !!row && row.includes(seedAgent) && row.includes(extraAgent), row);
+        const after = await waitAgentEnvironments(extraAgent, (envs) => envs.includes(ENV), 90);
+        check(`${extraAgent} relê o vínculo e publica ${ENV} em até 90 s (painel Agentes)`,
+            after && after['Ambientes'].split(',').map((x) => x.trim()).includes(ENV), after && after['Ambientes']);
+        check(`${extraAgent} não reiniciou (mesmo "Iniciado em")`, before && after && before['Iniciado em'] === after['Iniciado em'],
+            `${before && before['Iniciado em']} → ${after && after['Iniciado em']}`);
+        await snap(`Painel Agentes: ${extraAgent} com ${ENV} publicado sem reiniciar`, { selector: `article[aria-labelledby="agent-${extraAgent}"]` });
+    } finally {
+        // (4) Retirada: volta ao vínculo do seed
+        await login('admin');
+        await saveAgentEnvs(envId, [seedAgent], '');
+    }
+    await expectText('Retirada salva (vínculo do seed de volta)', 'Agentes do ambiente salvos com sucesso.');
+    const back = await waitAgentEnvironments(extraAgent, (envs) => !envs.includes(ENV), 90);
+    check(`${extraAgent} deixa de publicar ${ENV} pela releitura`, back && !back['Ambientes'].includes(ENV), back && back['Ambientes']);
+    const rowBack = await agentEnvsRow(ENV);
+    check(`Lista do ${ENV} de volta só com ${seedAgent}`, rowBack === `${seedAgent} (Ativo)`, rowBack);
+    // (5) Auditoria AGENT_ENVS_UPDATE na entidade do ambiente
+    await go('/audit/index?action=AGENT_ENVS_UPDATE');
+    await expectText('Auditoria registra as duas alterações (Agentes do ambiente)', 'Agentes do ambiente', extraAgent);
+    await snap('Auditoria: Agentes do ambiente');
+    // (6) RBAC: sem MANAGE_AGENT_ENVS, 403 e sem o item no menu
+    for (const user of ['op.prod', 'consulta', USR_RESTRITO]) {
+        await login(user);
+        const s403 = await go('/admin_agent_envs/index');
+        check(`${user} sem MANAGE_AGENT_ENVS: 403`, s403 === 403, 'status ' + s403);
+    }
+    await login('op.prod');
+    await go('/default/index');
+    await expectNoTextCI('op.prod sem o item Agentes por Ambiente no menu', 'Agentes por Ambiente');
+    note(`O vínculo fica em tbsss_agent_envs; o agente o relê a cada ciclo do orquestrador (10 s). O caso incluiu ${extraAgent} no ${ENV} e o devolveu ao seed (${seedAgent}).`);
+};
+
 CTS['ENCERRAMENTO'] = async () => {
     begin('ENCERRAMENTO', 'Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado');
     await login('admin');
@@ -3236,7 +3351,7 @@ CTS['ENCERRAMENTO'] = async () => {
 const ORDER = ['PREPARO', 'CT-01', 'CT-02', 'CT-03', 'MASSA', 'CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-08', 'CT-09', 'CT-10',
     'CT-11', 'CT-12', 'CT-13', 'CT-14', 'CT-15', 'CT-16', 'CT-17', 'CT-18', 'CT-19', 'CT-20', 'CT-21', 'CT-22',
     'CT-23', 'CT-24', 'CT-25', 'CT-26', 'CT-27', 'CT-28', 'CT-29', 'CT-30', 'CT-31', 'CT-32', 'CT-33',
-    'CT-34', 'CT-35', 'ENCERRAMENTO'];
+    'CT-34', 'CT-35', 'CT-36', 'ENCERRAMENTO'];
 
 module.exports = { CTS };
 
