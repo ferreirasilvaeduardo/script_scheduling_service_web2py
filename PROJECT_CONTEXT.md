@@ -4,13 +4,13 @@
 
 - **Objetivo do Projeto:** agendar e executar scripts por ambiente, com rastreabilidade total. Nenhuma tarefa roda avulsa: cada execução é um **ticket** que registra de forma imutável o solicitante, o IP, o script, o ambiente, o snapshot das respostas e do `argv`, o agente, o PID, a situação, o código de retorno e o log completo (README §1).
   - Usuários disparam scripts, acompanham tickets, baixam saídas em disco compartilhado (`[storage] output_base_dir`, Fase 3 — zero BLOB), gerenciam arquivos em disco pelo módulo **Upload** (`tbsss_upload_dirs`) e cadastram regras recorrentes (diária, semanal, mensal, CRON).
-  - Agentes (hoje um por ambiente; nomes obrigatoriamente `agente*`) pegam os tickets da fila, executam o script com a conta do agente (injetando `SSS_CONTEXT_FILE` → `sss_context.env` com `SSS_WORK_DIR`, `SSS_OUTPUT_DIR` e `SSS_UPLOAD_DIRS_FILE` → `var/<agente>/upload_dirs.env`), coletam o log e gravam o resultado.
+  - Agentes (topologia temporária da Etapa 1: `agente0001` com os ambientes sem `CLONE` e `agente0002` com os `CLONE*`; nomes obrigatoriamente `agente*`) pegam os tickets da fila, executam o script com a conta do agente (com a credencial do ambiente decifrada só em memória; injetando `SSS_CONTEXT_FILE` → `sss_context.env` com `SSS_WORK_DIR`, `SSS_OUTPUT_DIR` e `SSS_UPLOAD_DIRS_FILE` → `var/<agente>/upload_dirs.env`), coletam o log e gravam o resultado.
   - Administradores mantêm usuários, perfis, ambientes, parâmetros, scripts e diretórios de Upload, com auditoria de tudo.
   - Dois processos (governança de nomenclatura validada no boot na Fase 2):
     - **Web** (`web*`, ex.: `web0001`): `bin/sss-web.sh` → `scripts/run_web.py`. UI, login, RBAC, tickets, cadastros, downloads de saídas e Explorador Upload 100% em disco (sem BLOB).
-    - **Agente** (`agente*`, ex.: `agente0001`…): `bin/sss-scheduler.sh <nome>` → `scripts/run_scheduler.py`. Desdobro de agendamentos, claim da fila, sincronização periódica de `var/<agente>/upload_dirs.env` (backup `.bkp/`, retenção `upload_dirs_max_backups = 100`), execução, heartbeat, coleta de log e expurgo periódico de `works/ticket_*` (`work_dir_retention_days = 365`) e `outputs/.../ticket_*` (`output_retention_days = 730`). Thread única, com laço de eventos e prazos do relógio monotônico.
+    - **Agente** (`agente*`, ex.: `agente0001` e `agente0002`): `bin/sss-scheduler.sh <nome>` → `scripts/run_scheduler.py`. Desdobro de agendamentos, claim da fila, sincronização periódica de `var/<agente>/upload_dirs.env` (backup `.bkp/`, retenção `upload_dirs_max_backups = 100`), execução, heartbeat, coleta de log e expurgo periódico de `works/ticket_*` (`work_dir_retention_days = 365`) e `outputs/.../ticket_*` (`output_retention_days = 730`). Thread única, com laço de eventos e prazos do relógio monotônico.
     - Os processos coordenam-se **só pelo banco**: claim por `UPDATE` condicional com `rowcount`, heartbeat, *fencing* e detecção de nó offline. O web nunca sinaliza processos do SO.
-  - Projeto SSS (Script Scheduling Service); este resumo é de 07/11/2026 (base: o commit seguinte ao `c263594` em `main`; marcos: prefixo fixo por ambiente em `a75e3c1`, perfis `ADMINISTRADOR`/`OPERADOR`/`CONSULTA` em `11966d7`, `scripts_ambiente/` versionado em `8a4b5ba`, `utilitarios.tar.gz` no pacote em `ae396c7` e revisão docs × código, passos 1 e 2, em `690d608` e `c2462b9`; quadro "Quem pode rodar" retirado em `fd43cae`, 06/11/2026) e **não substitui as fontes normativas**: o `README.md` (negócio, dados e algoritmos) e o `AGENTS.md` (regras de código e de entrega), nesta ordem. O `CLAUDE.md` e o `GEMINI.md` são atalhos para os agentes de IA, com o mesmo bloco de regras críticas; o `GEMINI.md` também **resume** as §§3.3–9 do `AGENTS.md` e o mapa arquitetural, porque o `AGENTS.md` é truncado na injeção automática. Os dois não criam regra nova: em divergência, vale o `AGENTS.md`/`README.md`.
+  - Projeto SSS (Script Scheduling Service); este resumo é de 17/12/2026 (base: `d98a2c2` em `main`, credenciais de ambiente cifradas e proteção de logs; marcos anteriores: prefixo fixo por ambiente em `a75e3c1`, perfis `ADMINISTRADOR`/`OPERADOR`/`CONSULTA` em `11966d7`, `scripts_ambiente/` versionado em `8a4b5ba`, `utilitarios.tar.gz` no pacote em `ae396c7`, Fases 4 e 5 (logs em disco, zero LOBs) em `666a06c`, Arquivos de Scripts em `d56209f`, `upload_dirs.env` e Parâmetros CSV em `46b729b`) e **não substitui as fontes normativas**: o `README.md` (negócio, dados e algoritmos) e o `AGENTS.md` (regras de código e de entrega), nesta ordem. O `CLAUDE.md` e o `GEMINI.md` são atalhos para os agentes de IA, com o mesmo bloco de regras críticas; o `GEMINI.md` também **resume** as §§3.3–9 do `AGENTS.md` e o mapa arquitetural, porque o `AGENTS.md` é truncado na injeção automática. Os dois não criam regra nova: em divergência, vale o `AGENTS.md`/`README.md`.
 - **Stack Tecnológico:**
   - Linguagem / Runtime: **Python 3.6.0 ou superior**, com sintaxe e biblioteca padrão da 3.6.0; testado em 3.6.0, 3.6.8 (referência de produção), 3.6.15 e 3.13.2 (`make test-matrix`); no servidor 3067, 3.8.5.
   - Frameworks / Bibliotecas: **nenhum framework**. Só a biblioteca padrão e o driver Oracle: `python-oracledb` (`< 2.0` no 3.6, `2.x` no 3.7+) e `cx_Oracle 8.3` como contingência. Servidor web, roteador, sessão e templates próprios (`src/sss/web/framework/`). Frontend com Bootstrap 5.3.8 local e JavaScript próprio, sem CDN nem script inline.
@@ -30,8 +30,8 @@
     - `services/`, `scheduler/` e `web/`;
     - `ui/`: mensagens;
     - `cli/`: ferramentas de operação.
-  - `scripts/`: comandos de operação (`run_web`, `run_scheduler`, `init_db`, `generate_sql`, `check_env`, `health`, `probe_driver`), que só envolvem `src/sss/cli/`.
-  - `bin/`: launchers (`sss-web.sh`, `sss-scheduler.sh`), operação no servidor (`sss-ctl.sh`, `sss-keepalive.sh`, `sss-update.sh`, `sss-stop.sh`) e o web do DEV (`start_local.sh`, `stop_local.sh`).
+  - `scripts/`: comandos de operação (`run_web`, `run_scheduler`, `init_db`, `generate_sql`, `generate_environment_seed`, `check_env`, `health`, `probe_driver`), que só envolvem `src/sss/cli/`.
+  - `bin/`: launchers (`sss-web.sh`, `sss-scheduler.sh`), operação no servidor (`sss-ctl.sh`, `sss-keepalive.sh`, `sss-update.sh`, `sss-stop.sh`, `sss-install.sh`), cifra de token `enc1:` (`sss-crypto.sh`) e o web do DEV (`start_local.sh`, `stop_local.sh`).
   - `tests/`:
     - `unit/`: sem banco;
     - `integration/oracle/`: só com `SSS_TEST_ORACLE=1`;
@@ -44,7 +44,7 @@
   - `docs/`:
     - manuais `DEPLOYMENT.md` (genérico), `DEPLOYMENT-SERVER.md` (roteiro de um servidor; Apêndice A = 3067), `DEV_ENVIRONMENT.md`, `HOMOLOGATION_RUNBOOK.md`, `UTILITY_SCRIPTS.md` e `ADMIN_CRUD_PATTERN.md`;
     - `explain/` (planos EXPLAIN históricos), `prompts/` (roteiros das fases), `sql/` (scripts para o DBA), `architecture/` (histórico dos CRs) e `homologation/` (evidências); catálogo completo no §6.3.
-  - `instance/`: `common.ini` (`[oracle]` e `[storage]`), `secrets.cfg` (0600) e `<processo>/config.ini`; modelos em `instance/exemplos/`. `var/<processo>/`: `works/` (persistente até `work_dir_retention_days = 365`), `.out`/`keepalive.log`/`health.txt` e `tmp/`; `var/logs/`: base padrão `log_base_dir` (logs de execução com retenção `log_retention_days = 730` e logs internos isolados em `internal/app/<instância>/`); `var/outputs/`: base padrão `output_base_dir` de saídas em disco compartilhado (retenção `output_retention_days = 730`); `var/shared/`: base padrão `shared_base_dir` de Upload; `scripts_ambiente/`: base padrão `script_base_dir` gerenciável via `MANAGE_SCRIPT_FILES` (até `script_upload_max_size_mb = 1024`, backups `.bkp/`).
+  - `instance/`: `common.ini` (`[oracle]` e `[storage]`), `secrets.cfg` (regular e legível pelo processo, `0600` recomendado; com `[crypto] master_key`) e `<processo>/config.ini`; modelos em `instance/exemplos/` (`web0001/`, `agente0001/`, `agente0002/`). `var/<processo>/`: `works/` (persistente até `work_dir_retention_days = 365`), `.out`/`keepalive.log`/`health.txt` e `tmp/`; `var/logs/`: base padrão `log_base_dir` (logs de execução com retenção `log_retention_days = 730` e logs internos isolados em `internal/app/<instância>/`); `var/outputs/`: base padrão `output_base_dir` de saídas em disco compartilhado (retenção `output_retention_days = 730`); `var/shared/`: base padrão `shared_base_dir` de Upload; `scripts_ambiente/`: base padrão `script_base_dir` gerenciável via `MANAGE_SCRIPT_FILES` (até `script_upload_max_size_mb = 1024`, backups `.bkp/`).
 - **Estilo e Convenções:**
   - Nomenclatura: `snake_case` em funções, módulos e arquivos; `PascalCase` em classes. Nomes técnicos (código, banco, configuração, variáveis) **em inglês**; textos de tela, comentários e dados em português (CR-016; legado em português aceito). Imports de `sss` sempre qualificados.
   - Linhas de até 99 colunas. Comentar só o porquê não óbvio. Docstrings curtas em funções públicas.
@@ -64,12 +64,13 @@
     - **Contas:** conta de SO sem privilégio; o agente recusa root; `umask 077`.
     - **Execução de scripts:** spawn único (`os_platform.start_process`, `shell=False`); ambiente do filho limpo; allowlist de interpretador e `path_guard`.
     - **Web:** CSRF em todo POST; sessão em cookie assinado; nada sensível no HTML.
+    - **Segredos:** nenhum segredo em código, `config.ini`, testes ou fixtures; no banco, só a senha de ambiente como token autenticado `enc1:` (`tbsss_environments.environment_password_enc`), com a chave em `[crypto] master_key`. O web cifra; só o agente decifra, em memória, e registra a senha no `masking` antes de qualquer log (AGENTS §3.3).
 
 ---
 
 ## 3. Ambiente e Execução
 
-- **Comandos Principais** (toda automação pelo `Makefile`; `make help` lista os 34 alvos; parâmetros na linha do make, com padrões `NAME := agente0001`, `CMD := status`, `OWNER := openrisow`, `PREFIX := tbsdev_` (usado no `make sql`) e `CANDIDATE := thick` (usado no `make probe-driver`)):
+- **Comandos Principais** (toda automação pelo `Makefile`; `make help` lista os 36 alvos; parâmetros na linha do make, com padrões `NAME := agente0001`, `CMD := status`, `OWNER := openrisow`, `PREFIX := tbsdev_` (usado no `make sql`) e `CANDIDATE := thick` (usado no `make probe-driver`)):
   - Instalação de Dependências: **não há `pip install`**. O Python e o driver Oracle são pré-instalados pela infraestrutura; conferência com `make check-deps` (aplicação e ferramentas de DEV) e `make check-env NAME=agente0001`. As ferramentas de lint e tipos ficam no Python 3.11 da máquina de desenvolvimento (`DEV_PYTHON`).
   - Execução Local: `make dev-start PORT=18000` / `make dev-stop` (web do DEV), `make ctl CMD=status|start|stop` (processos da raiz pelo `bin/sss-ctl.sh`), `make health`, `make init-db-dry`.
   - Bateria de Testes:
@@ -79,11 +80,11 @@
     - `make test-unit`, `test-integration`, `test-functional` e `test-architecture` por pasta.
     - Framework: só `unittest`.
   - Linters / Formatação: `make check-all` (portões: `flake8` com zero achados, sem `dev/scripts` e `scripts_ambiente` pelo `extend-exclude` do `.flake8`, e `mypy` estrito); `make format` (isort e autopep8; reescreve arquivos); `make lint-pylint` (fora do portão).
-  - SQL e pacote: `make sql` / `make sql-all` (scripts do DBA em `docs/sql`, só ASCII); `make package-local` (pacote para o servidor em `.bkp/pacote_local_<data>`, com `ORIGEM` e `SHA256SUMS`).
+  - SQL e pacote: `make sql` / `make sql-all` (scripts do DBA em `docs/sql`, só ASCII); `make sql-env-seed` (`03_seed_environment_credentials_<owner>_<prefixo>.sql`, só usernames e tokens `enc1:`, lidos do `secrets.cfg` local); `make crypto CRYPTO_MODE=encrypt|decrypt` (token `enc1:` em prompt oculto); `make package-local` (pacote para o servidor em `.bkp/pacote_local_<data>`, com `ORIGEM` e `SHA256SUMS`).
   - Homologação: `make homolog-massa`, `make homolog` (roteiro no navegador, Puppeteer), `make homolog-docx`; acesso ao 3067 por `make tunel-3067 CMD=start`.
 - **Variáveis de Ambiente:**
   - Não há `.env`. A configuração fica em arquivos INI por processo:
-    - os modelos estão em `instance/exemplos/` (`common.ini.example`, `secrets.cfg.example`, `web0001/` e `agente0001/config.ini.example`);
+    - os modelos estão em `instance/exemplos/` (`common.ini.example`, `secrets.cfg.example`, `env.sh.example`, `web0001/`, `agente0001/` e `agente0002/config.ini.example`);
     - todo comando recebe o processo por `--name <nome>` (sem config padrão, CR-029);
     - o `secrets.cfg` real nunca vai para o git.
   - Variáveis dos launchers (DEPLOYMENT §10.5), em geral carregadas do `sss_vars.sh` do servidor:
@@ -149,11 +150,15 @@ O porquê completo de cada decisão está em `docs/architecture/CR-*.md` (CR-001
   - *Contexto:* scripts de build, teste, operação, SQL e homologação espalhados.
   - *Decisão Tomada:* cada script de automação tem um alvo com descrição `##`; os parâmetros têm atribuição simples (`NAME :=`), porque o ambiente costuma ter `NAME` com o nome da máquina.
   - *Impacto:* o `tests/architecture/test_makefile.py` cobra; os launchers do servidor ficam com o `sss-ctl.sh` e o cron.
+- **ADR 013 - Credenciais de ambiente cifradas no banco (Etapa 1, 17/12/2026):**
+  - *Contexto:* as senhas dos bancos de ambiente ficavam só no `secrets.cfg` de cada servidor.
+  - *Decisão Tomada:* `environment_user` e `environment_password_enc` (token `enc1:` autenticado, só biblioteca padrão) em `tbsss_environments`, com a chave em `[crypto] master_key` (mínimo de 32 bytes UTF-8, a mesma em todos os nós do esquema); o par completo do banco vence e `[environment:<NOME>]` virou fallback legado; par parcial ou token sem chave falha fechado. Entrou na versão 1 do esquema por exceção registrada (AGENTS §4.16).
+  - *Impacto:* a senha nunca vai para UI, auditoria, log nem `sss_context.env`; o web não conhece a senha decifrada, e uma senha impressa isolada por um script não é reconhecida por ele (risco aceito, README §14). `make sql-env-seed` gera a carga dos ambientes padrão.
 - **Restrições Importantes:**
   - Python 3.6: nada de recurso 3.7+; testar nas 4 versões (3.6.0, 3.6.8, 3.6.15 e 3.13.2) antes de commitar código.
   - **Nunca rodar `init_db` num banco em uso**; nele, só os MERGE do seed. Refazer um esquema é o ciclo `02_rollback` → `01_deploy` → `99_validate`, com autorização, porque apaga os dados.
   - SQL ao DBA em duas chamadas do sqlplus (o `01` termina com `EXIT`).
-  - O corte limpo autorizado em 16/12/2026 inclui `tbsss_param_records` na versão 1, com 18 tabelas; alterações posteriores exigem incremento e migração (AGENTS §4.16, README §11). O número de versão, sozinho, não distingue o esquema anterior.
+  - O corte limpo autorizado em 16/12/2026 inclui `tbsss_param_records` na versão 1, com 18 tabelas; a exceção de 17/12/2026 acrescenta, ainda na versão 1, as colunas de credencial e a CK `ck_tbsss_env_cred` em `tbsss_environments` (esquema v1 sem elas é incompatível; o `init_db` detecta e não corrige, e a recriação só com autorização). Alterações posteriores exigem incremento e migração (AGENTS §4.16, README §11). O número de versão, sozinho, não distingue o esquema anterior.
   - Nunca commitar o `LEIA-ME.TXT` nem `instance/secrets.cfg`: usar `git add -A -- . ':!LEIA-ME.TXT'`.
   - Processo de trabalho:
     - plano → aprovação → implementação → testes → documentação → commit e push → pacote;
@@ -183,12 +188,14 @@ O porquê completo de cada decisão está em `docs/architecture/CR-*.md` (CR-001
 
     Os esquemas aposentados `s3dev_`, `s3prd_`, `tbsss_` e `ssdev_` seguem intactos no owner (`SSS_OUTROS_PREFIXOS`); a remoção é manual (DEPLOYMENT-SERVER §15.3.1).
   - [x] Homologação real automatizada no navegador e batimento completo docs × código (30/10/2026): rodada 4 do DEV do 3067 com 356/356 na primeira passada, já com o pacote do batimento (`docs/homologation/SSS_Homologation_Evidence_2026-10-30_r4.docx`).
-  - [x] Toda automação pelo `Makefile` (34 alvos, `make help`), com `make test-matrix` de 07/11/2026: 1570 testes OK (61 pulados) em 3.6.0, 3.6.15 e 3.13.2 (a 3.6.8 entrou no `PYTHONS` depois dessa rodada).
+  - [x] Etapa 1 da configuração de ambientes (`d98a2c2`, 17/12/2026): credenciais de ambiente cifradas no banco (ADR 013), topologia temporária de 2 agentes (`agente0001` sem `CLONE`, `agente0002` com `CLONE`), `[connection_map]` local do agente (troca só o `host:porta` do DSN em memória) e mascarador reforçado (segredos de 1 a 3 caracteres e conexões nas bordas da leitura e do download de logs).
+  - [x] Toda automação pelo `Makefile` (hoje 36 alvos, `make help`), com `make test-matrix` de 07/11/2026: 1570 testes OK (61 pulados) em 3.6.0, 3.6.15 e 3.13.2 (a 3.6.8 entrou no `PYTHONS` depois dessa rodada).
 - **Tarefas Pendentes / Em Progresso:**
+  - [ ] Registrar a bateria completa depois do `d98a2c2` (`make check-all`, `make test-all`, `make test-matrix`): sem evidência registrada neste resumo.
+  - [ ] **Etapa 2:** escolher pela tela de Ambientes quais agentes executam cada ambiente, tirando a dependência manual de `[agent] environments` (encerra a topologia temporária da Etapa 1).
+  - [ ] **Etapa 3:** tratamento da senha da aplicação (`[oracle] password`) e do `[web] cookie_key`.
   - [ ] Executar no 3067 a migração para o prefixo fixo (DEPLOYMENT-SERVER §15.3), com autorização e o SSS parado.
   - [ ] O `init_db` ainda não aplica migrações (`src/sss/cli/migrations/` vazia); a primeira mudança de esquema depois do congelamento da versão 1 traz a `m0002_*`.
-  - [ ] Homologação local de 07/11/2026 em andamento (resultado ainda não registrado).
-  - [ ] Definir a semântica do `--recreate` do `init_db` (README §11.1) antes de implementá-lo.
   - [ ] Decidir se o charset AL32UTF8 do README §2.2 é exigência ou recomendação: o GFPR é WE8ISO8859P15 e o SSS funciona nele.
   - [ ] Opcional: o `init_db --generate-sql` passar a usar as contas do config nos GRANTs, como o `generate_sql.py --name`.
   - [ ] Rodar `make test-oracle` (bateria Oracle) com o DEV local parado e o DEV do 3067 parado (ou ainda no código antigo), depois da correção das constraints.
@@ -203,7 +210,8 @@ O porquê completo de cada decisão está em `docs/architecture/CR-*.md` (CR-001
     - scripts sem hash nem conferência de dono;
     - interpretador escolhido no disparo e `#!`;
     - processo que escapa do `killpg` por double-fork;
-    - segredos com menos de 4 caracteres sem mascaramento.
+    - segredos curtos conhecidos podem ocultar trechos comuns dos logs;
+    - senha de ambiente cifrada é desconhecida do web: impressa isolada por um script, não é reconhecida na leitura do log.
   - **Pontos frágeis — não refatorar sem os testes de arquitetura e de HA:**
     - o laço do agente (`scheduler_loop`): orçamento por ciclo, fence, finalização pendente;
     - o claim em três passos;
@@ -236,22 +244,22 @@ A ordem das camadas é verificada estaticamente por AST em `tests/architecture/t
 
 | Camada (`src/sss/`) | Módulos Principais | Responsabilidade |
 |---|---|---|
-| `platform/` | `os_platform/` (`posix.py`), `path_guard.py`, `upload_area.py`, `output_area.py`, `log_area.py` | Primitivas POSIX isoladas (spawn `start_process` sem shell, grupos de processo, sinais, lock de instância, identidade de PID, locale), guarda de caminhos e interpretadores e operações POSIX em disco dos módulos Upload (Fase 2), Saídas (Fase 3) e Logs de execução (Fase 4). |
-| `core/` | `sql_ident.py`, `cron_parser.py`, `recurrence.py`, `params_compiler.py`, `masking.py`, `rbac.py`, `security.py` | Regras puras sem I/O: registro dos identificadores Oracle (≤ 30 caracteres, prefixo fixo, nome lógico `tbsss_`), CRON de 5 campos, ocorrências e *misfire*, compilação de parâmetros e snapshot, mascaramento de segredos, RBAC e senha `PBKDF2-HMAC-SHA256` com 200.000 iterações. |
-| `config/` | `sss_config.py`, `app_context.py`, `sss_logging.py`, `log_paths.py` | Leitura e validação de `instance/common.ini` (`[oracle]` e `[storage]`), `instance/<nome>/config.ini` (prefixo obrigatório `agente*`/`web*`) e `instance/secrets.cfg` (invariantes I1–I4, prefixo pelo ambiente), contexto do processo, caminhos de log e saída, e logger por minuto. |
-| `persistence/` | `db_conn.py`, `ddl_builder.py`, `repo_errors.py`, `repo_factory.py`, `contracts/` (`repo_agents`, `repo_audit`, `repo_catalog`, `repo_rbac`, `repo_schedules`, `repo_tickets`, `repo_upload_dirs`, `repo_users`), `oracle/`, `fake/` | Sondagem e conexão adaptativa (Thin → Thick → cx_Oracle), DDL, seed e validação (`ascii_sql` com `UNISTR`), exceções de contrato (`RepoNotFound`, `RepoConflict`, `RepoViolation`, `RepoUnavailable`), escolha do backend e implementações paritárias em Oracle 11gR2 (inclusive os `scheduler_*.py` do agente) e em memória (FAKE). |
+| `platform/` | `os_platform/` (`posix.py`), `path_guard.py`, `upload_area.py`, `output_area.py`, `log_area.py`, `script_area.py` | Primitivas POSIX isoladas (spawn `start_process` sem shell, grupos de processo, sinais, lock de instância, identidade de PID, locale), guarda de caminhos e interpretadores e operações POSIX em disco dos módulos Upload (Fase 2), Saídas (Fase 3), Logs de execução (Fase 4) e Arquivos de Scripts. |
+| `core/` | `sql_ident.py`, `cron_parser.py`, `recurrence.py`, `params_compiler.py`, `masking.py`, `rbac.py`, `security.py` | Regras puras sem I/O: registro dos identificadores Oracle (≤ 30 caracteres, prefixo fixo, nome lógico `tbsss_`), CRON de 5 campos, ocorrências e *misfire*, compilação de parâmetros e snapshot, mascaramento de segredos (inclusive curtos) e de conexões, RBAC e senha `PBKDF2-HMAC-SHA256` com 200.000 iterações. |
+| `config/` | `sss_config.py`, `app_context.py`, `sss_logging.py`, `log_paths.py` | Leitura e validação de `instance/common.ini` (`[oracle]` e `[storage]`), `instance/<nome>/config.ini` (prefixo obrigatório `agente*`/`web*`) e `instance/secrets.cfg` (invariantes I1–I4, prefixo pelo ambiente, `[crypto]` e cifra `enc1:` em `encrypt_secret`/`decrypt_secret`, `[connection_map]` do agente), contexto do processo, caminhos de log e saída, e logger por minuto. |
+| `persistence/` | `db_conn.py`, `ddl_builder.py`, `repo_errors.py`, `repo_factory.py`, `contracts/` (`repo_agents`, `repo_audit`, `repo_catalog`, `repo_param_records`, `repo_rbac`, `repo_schedules`, `repo_tickets`, `repo_upload_dirs`, `repo_users`), `oracle/`, `fake/` | Sondagem e conexão adaptativa (Thin → Thick → cx_Oracle), DDL, seed e validação (`ascii_sql` com `UNISTR`), exceções de contrato (`RepoNotFound`, `RepoConflict`, `RepoViolation`, `RepoUnavailable`), escolha do backend e implementações paritárias em Oracle 11gR2 (inclusive os `scheduler_*.py` do agente) e em memória (FAKE). |
 | `ui/` | `ui_helpers.py`, `ui_menu.py` | Catálogo de mensagens em duas partes, rótulos de situações e motivos, mascaramento de atores e menu conforme o perfil. |
-| `services/` | `auth_service.py`, `ticket_service.py`, `schedules_service.py`, `output_browse_service.py`, `upload_explorer_service.py`, `admin_upload_dirs_service.py`, `audit_service.py`, `agents_service.py`, `permissions_service.py`, `admin_crud.py`, `admin_{users,profiles,environments,parameters,scripts}_service.py` | Regras das telas: orquestração dos repositórios, RBAC, tradução de `RepoViolation` (constraint lógica `tbsss_*`) e auditoria transacional. |
-| `scheduler/` | `scheduler_loop.py`, `executor.py`, `env_builder.py`, `upload_dirs_sync.py`, `schedule_expansion.py` | Agente (thread única, prazos monotônicos): startup check, sincronização periódica de `var/<agente>/upload_dirs.env` (`0600`, backup `.bkp/` em alteração real com timestamp + PID e retenção configurável), desdobro dos agendamentos, claim, execução e encerramento escalonado, ambiente limpo do filho em dois canais (`sss_context.env` `0600` em `SSS_CONTEXT_FILE` com `SSS_WORK_DIR`, `SSS_OUTPUT_DIR` e `SSS_UPLOAD_DIRS_FILE` + `SSS_PARAM_*` e credenciais apenas em memória no `os.environ`), gravação direta do log integral em disco (`0600`), manutenção de `SSS_OUTPUT_DIR` em disco compartilhado e expurgo periódico de `works/ticket_*` (`365d`), `outputs/.../ticket_*` (`730d`) e logs de execução (`730d`). |
-| `web/` | `framework/` (`app`, `errors`, `markup`, `multipart`, `request`, `response`, `routing`, `server`, `session`, `static`, `storage`, `template`), `app/` (`bootstrap`, `context`, `errors`, `security`), `controllers/` (14), `templates/`, `static/` | Servidor HTTP próprio, roteamento, multipart em streaming para disco, sessão em cookie assinado, motor de templates, guarda CSRF/Origin/CSP; 14 controllers (`default`, `tickets`, `logs`, `schedules`, `outputs`, `upload`, `audit`, `dev`, `admin_users`, `admin_profiles`, `admin_environments`, `admin_parameters`, `admin_scripts`, `admin_upload_dirs`); templates `.html` e `.load`; Bootstrap 5.3.8 e JS/CSS locais. |
-| `cli/` | `run_web.py`, `run_scheduler.py`, `init_db.py`, `generate_sql.py`, `check_env.py`, `health.py`, `probe_driver.py`, `migrations/` (vazia) | Ferramentas de operação chamadas pelos invólucros de `scripts/<nome>.py` (`test_entry_points.py`). |
+| `services/` | `auth_service.py`, `ticket_service.py`, `schedules_service.py`, `output_browse_service.py`, `upload_explorer_service.py`, `admin_upload_dirs_service.py`, `admin_param_records_service.py`, `script_files_service.py`, `audit_service.py`, `agents_service.py`, `permissions_service.py`, `admin_crud.py`, `admin_{users,profiles,environments,parameters,scripts}_service.py` | Regras das telas: orquestração dos repositórios, RBAC, tradução de `RepoViolation` (constraint lógica `tbsss_*`) e auditoria transacional. |
+| `scheduler/` | `scheduler_loop.py`, `executor.py`, `env_builder.py`, `upload_dirs_sync.py`, `params_csv_sync.py`, `schedule_expansion.py` | Agente (thread única, prazos monotônicos): startup check, sincronização periódica de `var/<agente>/upload_dirs.env` (`0600`, backup `.bkp/` em alteração real com timestamp + PID e retenção configurável), desdobro dos agendamentos, claim, execução e encerramento escalonado, ambiente limpo do filho em dois canais (`sss_context.env` `0600` em `SSS_CONTEXT_FILE` com `SSS_WORK_DIR`, `SSS_OUTPUT_DIR` e `SSS_UPLOAD_DIRS_FILE` + `SSS_PARAM_*` e credenciais apenas em memória no `os.environ`), gravação direta do log integral em disco (`0600`), manutenção de `SSS_OUTPUT_DIR` em disco compartilhado e expurgo periódico de `works/ticket_*` (`365d`), `outputs/.../ticket_*` (`730d`) e logs de execução (`730d`). |
+| `web/` | `framework/` (`app`, `errors`, `markup`, `multipart`, `request`, `response`, `routing`, `server`, `session`, `static`, `storage`, `template`), `app/` (`bootstrap`, `context`, `errors`, `security`), `controllers/` (16), `templates/`, `static/` | Servidor HTTP próprio, roteamento, multipart em streaming para disco, sessão em cookie assinado, motor de templates, guarda CSRF/Origin/CSP; 16 controllers (`default`, `tickets`, `logs`, `schedules`, `outputs`, `upload`, `script_files`, `audit`, `dev`, `admin_users`, `admin_profiles`, `admin_environments`, `admin_parameters`, `admin_param_records`, `admin_scripts`, `admin_upload_dirs`); templates `.html` e `.load`; Bootstrap 5.3.8 e JS/CSS locais. |
+| `cli/` | `run_web.py`, `run_scheduler.py`, `init_db.py`, `generate_sql.py`, `generate_environment_seed.py`, `check_env.py`, `health.py`, `probe_driver.py`, `migrations/` (vazia) | Ferramentas de operação chamadas pelos invólucros de `scripts/<nome>.py` (`test_entry_points.py`). |
 
-### 6.2 Esquema do Banco de Dados Oracle (18 Tabelas, 16 Funcionalidades e Agente Único Multi-Ambiente)
+### 6.2 Esquema do Banco de Dados Oracle (18 Tabelas, 16 Funcionalidades e Topologia da Etapa 1)
 
 * **Dimensões do DDL (`SCHEMA_VERSION = 1`):** 18 tabelas, 18 sequences, 20 triggers, índices explícitos e constraints em 100% ASCII (`docs/sql/01_deploy_sss_openrisow_tbsdev.sql`, `02_rollback_sss_openrisow_tbsdev.sql`, `99_validate_deploy_openrisow_tbsdev.sql` e os equivalentes `tbsprd`), com **zero LOBs**.
 * **Perfis e usuários do seed:** perfis `ADMINISTRADOR`, `OPERADOR` e `CONSULTA`; usuários `admin`, `op.prod` e `consulta` (`ddl_builder.seed_users`).
 * **As 18 Tabelas** (registro em `src/sss/core/sql_ident.py`, `TABLES`; nome físico `{prefixo}<nome>`, nome lógico `tbsss_<nome>`). Colunas próprias abaixo; 16 tabelas têm também as colunas de registro `created_at`, `created_by`, `updated_at` e `updated_by`, a `audit` só `created_at` e a `control` nenhuma:
-  1. `environments` — `id`, `name`, `description`, `connection`, `active`, `is_production`.
+  1. `environments` — `id`, `name`, `description`, `connection` (só o DSN), `environment_user`, `environment_password_enc` (token `enc1:`; os dois preenchidos ou nulos juntos, `ck_tbsss_env_cred`), `active`, `is_production`.
   2. `profiles` — `id`, `name`, `description`, `is_admin`, `perm_version`, `active`.
   3. `features` — `id`, `code`, `name`, `module`, `description`, `active`.
   4. `profile_feature` — `id`, `profile_id`, `feature_id`.
@@ -274,13 +282,16 @@ A ordem das camadas é verificada estaticamente por AST em `tests/architecture/t
   * Administração e Governança (`ADMIN`): `MANAGE_USERS`, `MANAGE_PROFILES`, `MANAGE_ENVIRONMENTS`, `MANAGE_SCRIPTS`, `MANAGE_SCRIPT_FILES`, `MANAGE_PARAMETERS`, `VIEW_PARAM_RECORDS`, `MANAGE_PARAM_RECORDS`, `MANAGE_SCHEDULES`, `MANAGE_UPLOAD_DIRS`, `VIEW_AUDIT` (`ddl_builder.FEATURE_CATALOG`).
 * **Mapeamento Padrão de Processos × Ambientes:**
   * `web0001` → servidor web da instalação.
-  * `agente0001` → `GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7` (`max_parallel_jobs = 8`; divisível em múltiplos agentes apenas quando isolado em servidores físicos distintos).
+  * Topologia temporária da Etapa 1 (README §12.1), até a Etapa 2:
+    * `agente0001` → ambientes sem `CLONE` (`GFPREPROD`), `max_parallel_jobs = 8`;
+    * `agente0002` → ambientes com `CLONE` (`CLONE2,CLONE1,CLONE6,CLONE7`), `max_parallel_jobs = 8`.
+  * As listas são disjuntas e cobrem os ambientes ativos (`SSS_AGENTES` do `sss_vars.sh`, `bin/sss-install.sh` e `instance/exemplos/`, conferidos por `test_deployment_doc.py`).
 
 ### 6.3 Catálogo Completo da Pasta `docs/`
 
 * **Manuais Principais (`docs/*.md`):**
   * `docs/DEPLOYMENT.md` — manual geral normativo de implantação e operação em produção (validado por `test_deployment_doc.py`).
-  * `docs/DEPLOYMENT-SERVER.md` — runbook passo a passo para implantação em servidor único (`web0001` + `agente0001` multi-ambiente) e Apêndice A com histórico de decisões do servidor `brtlvlty3067sl`.
+  * `docs/DEPLOYMENT-SERVER.md` — runbook passo a passo para implantação em servidor único (`web0001` + `agente0001`/`agente0002` da Etapa 1, pelo `SSS_AGENTES`) e Apêndice A com histórico de decisões do servidor `brtlvlty3067sl`.
   * `docs/DEV_ENVIRONMENT.md` — guia do ambiente de desenvolvimento local: pré-requisitos e compilação dos Pythons 3.6, ferramentas de lint e tipos no 3.11 (`DEV_PYTHON`), assets herméticos, `check_env`, servidor de desenvolvimento, testes, árvore `scripts_ambiente/`, Oracle real e usuários padrão.
   * `docs/HOMOLOGATION_RUNBOOK.md` — roteiro de homologação manual e automatizada (o `results.json` de cada rodada é versionado, por exceção no `.gitignore`).
   * `docs/UTILITY_SCRIPTS.md` — catálogo das ferramentas e scripts utilitários.
@@ -297,8 +308,8 @@ A ordem das camadas é verificada estaticamente por AST em `tests/architecture/t
   * `CR-036` a `CR-039`: alertas no lugar de bloqueios extremos (`CR-036`), Pasta de Arquivos só em disco (`files/<ambiente>/<script>/{inputs,outputs}`, `CR-037`), CR-036 e CR-037 no PROD (`CR-038`) e PROD com um agente por ambiente, com ensaio e homologação (`CR-039`).
   * `DEPLOYMENT-history.md` — arquivo histórico de revisões anteriores do guia de implantação.
 * **Scripts SQL para o DBA (`docs/sql/`):**
-  * 2 conjuntos (`tbsdev` e `tbsprd`, owner `openrisow`) × 3 arquivos: `01_deploy_sss_<owner>_<prefixo>.sql`, `02_rollback_sss_<owner>_<prefixo>.sql` e `99_validate_deploy_<owner>_<prefixo>.sql` (ex.: `01_deploy_sss_openrisow_tbsdev.sql`), gerados por `make sql-all` em ASCII puro (`UNISTR`).
+  * 2 conjuntos (`tbsdev` e `tbsprd`, owner `openrisow`) × 3 arquivos: `01_deploy_sss_<owner>_<prefixo>.sql`, `02_rollback_sss_<owner>_<prefixo>.sql` e `99_validate_deploy_<owner>_<prefixo>.sql` (ex.: `01_deploy_sss_openrisow_tbsdev.sql`), gerados por `make sql-all` em ASCII puro (`UNISTR`). O `make sql-env-seed` grava também em `docs/sql/` o `03_seed_environment_credentials_<owner>_<prefixo>.sql` (usernames e tokens `enc1:`, nunca a chave nem senha em claro); hoje nenhum está no repositório.
 * **Roteiros de Fases e Evidências de Homologação (`docs/prompts/` e `docs/homologation/`):**
   * `docs/prompts/` (`00_INDEX.md`, `F0_1_environment_skeleton.md` a `F9_2_e2e.md`, `UI_FREEZE.md`) — prompts históricos de construção incremental do SSS.
-  * `docs/homologation/*.docx` e `*.md` — relatórios e evidências de homologação automatizada (mais recente: `SSS_Homologation_Evidence_2026-10-30_r4.docx`, 356/356 passos OK).
+  * `docs/homologation/*.docx` e `*.md` — relatórios e evidências de homologação automatizada (mais recente: `SSS_Homologation_Evidence_2026-12-15_r2.docx`; o `results.json` da rodada de 16/12/2026 está em `dev/others/homologation/evidence_20261216/`).
 

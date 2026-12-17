@@ -385,7 +385,7 @@ bin/
     support/                  # _testenv (sys.path com a raiz, src/ e tools/; APP_DIR e WEB_DIR), _oracle_test_support,
                               # secrets.cfg.example, agente0001/ e web0001/ com o config.ini.example dos testes
   instance/                   # [CR-028] configuração por processo; preservada pela atualização
-    exemplos/                                 # modelos (vêm no pacote): common.ini.example, secrets.cfg.example e web0001/, agente0001/ com o config.ini.example
+    exemplos/                                 # modelos (vêm no pacote): common.ini.example, secrets.cfg.example e web0001/, agente0001/, agente0002/ com o config.ini.example
     secrets.cfg                               # [CR-032] UM por servidor (0600), lido por todos os processos; fora do git
     <nome>/config.ini                         # um por processo (web0001, agente0001...); fora do git
     <nome>/web.env                            # só DEV: variáveis do start_local.sh (fora do git)
@@ -2893,6 +2893,8 @@ name = web0001
 allowed_origins = http://sss.empresa.local:8000   ; a URL que o usuário digita (http ou https)
 ```
 
+**Topologia temporária da Etapa 1:** até existir a vinculação de agentes a ambientes pela tela (Etapa 2), a instalação inicial sobe `web0001` e **2 agentes**: `agente0001` atende os ambientes cujo nome não contém `CLONE` (hoje `GFPREPROD`) e `agente0002` os que contêm `CLONE` (`CLONE2`, `CLONE1`, `CLONE6` e `CLONE7`). As listas de `[agent] environments` são explícitas, disjuntas e cobrem todos os ambientes ativos (DEPLOYMENT §7.1; `SSS_AGENTES` do `sss_vars.sh`, `bin/sss-install.sh` e os modelos de `instance/exemplos/`, conferidos por `test_deployment_doc.py`). Ambiente novo entra na lista do agente correspondente, que é reiniciado.
+
 `instance/agente0001/config.ini`:
 
 ```ini
@@ -2900,7 +2902,18 @@ allowed_origins = http://sss.empresa.local:8000   ; a URL que o usuário digita 
 name = agente0001                 ; também o agent_id, único em toda a instalação
 
 [agent]
-environments = GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7
+environments = GFPREPROD          ; ambientes cujo nome não contém CLONE
+max_parallel_jobs = 8
+```
+
+`instance/agente0002/config.ini`:
+
+```ini
+[app]
+name = agente0002
+
+[agent]
+environments = CLONE2,CLONE1,CLONE6,CLONE7   ; ambientes cujo nome contém CLONE
 max_parallel_jobs = 8
 ```
 
