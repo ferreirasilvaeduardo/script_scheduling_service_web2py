@@ -294,6 +294,51 @@ class TestEdit(_Base):
         self.assertNotIn(password, detail)
         self.assertNotIn(encrypted, detail)
 
+    def test_troca_de_usuario_exige_senha_e_mesmo_usuario_mantem(self):
+        key = "K" * 32
+        password = "SenhaAmbienteSegura"
+        svc = AdminEnvironmentsService(self.catalog, repo_factory.get("schedules"), self.log, key)
+        aid, errors = svc.save(self.ctx["admin"], IP, None, {
+            "name": "CRED_TROCA", "description": "", "connection": "db-troca.local/svc",
+            "environment_user": "app_old", "environment_password": password, "is_production": "N",
+        })
+        self.assertEqual(errors, {})
+        encrypted = self.catalog.environments_get(aid)["environment_password_enc"]
+
+        def _edit(user, new_password):
+            form = svc.form(self.ctx["admin"], str(aid))
+            return svc.save(self.ctx["admin"], IP, str(aid), {
+                "name": form["name"], "description": form["description"],
+                "connection": form["connection"], "environment_user": user,
+                "environment_password": new_password, "is_production": form["is_production"],
+                "version": form["version"],
+            })[1]
+
+        errors = _edit("app_new", "")
+        self.assertEqual(errors["environment_password"], svc_mod.MSG_ENVIRONMENT_PASSWORD_USER_CHANGED)
+        stored = self.catalog.environments_get(aid)
+        self.assertEqual(stored["environment_user"], "app_old")
+        self.assertEqual(stored["environment_password_enc"], encrypted)
+
+        self.assertEqual(_edit("app_old", ""), {})
+        self.assertEqual(self.catalog.environments_get(aid)["environment_password_enc"], encrypted)
+
+        self.assertEqual(_edit("", ""), {})
+        stored = self.catalog.environments_get(aid)
+        self.assertEqual(stored["environment_user"], "app_old")
+        self.assertEqual(stored["environment_password_enc"], encrypted)
+
+        new_password = "OutraSenhaSegura"
+        self.assertEqual(_edit("app_new", new_password), {})
+        stored = self.catalog.environments_get(aid)
+        self.assertEqual(stored["environment_user"], "app_new")
+        self.assertTrue(stored["environment_password_enc"].startswith("enc1:"))
+        self.assertNotEqual(stored["environment_password_enc"], encrypted)
+        detail = self._audits("UPDATE")[-1]["detail"]
+        self.assertIn("environment_credential: updated", detail)
+        for secret in (password, new_password, encrypted, stored["environment_password_enc"]):
+            self.assertNotIn(secret, detail)
+
     def test_credencial_requer_chave_e_senha_com_tamanho_seguro(self):
         svc = AdminEnvironmentsService(self.catalog, repo_factory.get("schedules"), self.log)
         aid, errors = svc.save(self.ctx["admin"], IP, None, {

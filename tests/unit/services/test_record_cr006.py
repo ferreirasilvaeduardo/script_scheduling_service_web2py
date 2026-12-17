@@ -106,7 +106,7 @@ class TestRecordInServices(unittest.TestCase):
         detail = self.ticket.detail(self.ctx, 17)
         raw = self.r("tickets").get(17)
         self.assertEqual(detail["record"], ui_helpers.record_info(raw, self.ctx))
-        self.assertTrue(detail["record"]["updated_by"].startswith("SYSTEM:agt-"))
+        self.assertTrue(detail["record"]["updated_by"].startswith("SYSTEM:agente-"))
 
 
 if __name__ == "__main__":

@@ -9,7 +9,6 @@ owner = openrisow
 driver_mode = thick
 
 [agent]
-environments = PRODUCAO,HOMOLOGACAO
 max_parallel_jobs = 4
 script_base_dir =                 ; vazio: so caminho absoluto
 output_dir =                      ; vazio desliga

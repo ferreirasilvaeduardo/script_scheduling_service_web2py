@@ -143,7 +143,7 @@ class TestLaunchers(unittest.TestCase):
         os.makedirs(folder)
         os.makedirs(os.path.join(self.root, "var", "agente0001", "works"))
         with open(os.path.join(folder, "config.ini"), "w") as f:
-            f.write("[app]\nname = agente0001\n[agent]\nenvironments = PRODUCAO\n")
+            f.write("[app]\nname = agente0001\n[agent]\nmax_parallel_jobs = 2\n")
         code, _r, error = self._run_loop("sss-stop.sh", "agente0001", PYTHON=sys.executable)
         self.assertEqual(code, 0, error)
         self.assertTrue(os.path.exists(os.path.join(self.root, "var", "agente0001", "works", "sss-agente0001.stop")))
@@ -154,7 +154,7 @@ class TestLaunchers(unittest.TestCase):
         os.makedirs(folder)
         os.makedirs(os.path.join(self.root, "var", "agente0001", "works"))
         with open(os.path.join(folder, "config.ini"), "w") as f:
-            f.write("[app]\nname = agente0001\n[agent]\nenvironments = PRODUCAO\n")
+            f.write("[app]\nname = agente0001\n[agent]\nmax_parallel_jobs = 2\n")
         code, _r, error = self._run_loop("sss-stop.sh", "agente0002", PYTHON=sys.executable)
         self.assertEqual(code, 2, error)
         self.assertIn("diferente da pasta", error)
@@ -167,7 +167,7 @@ class TestLaunchers(unittest.TestCase):
             config = os.path.join(self.root, "outro", "config.ini")
             os.makedirs(os.path.dirname(config), exist_ok=True)
             with open(config, "w") as f:
-                f.write("[app]\nname = %s\n[agent]\nenvironments = PRODUCAO\n" % name)
+                f.write("[app]\nname = %s\n[agent]\nmax_parallel_jobs = 2\n" % name)
             code, _r, error = self._run_loop("sss-stop.sh", "--config", config, PYTHON=sys.executable)
             self.assertEqual(code, 2, (name, error))
             self.assertIn("name invalido", error, name)

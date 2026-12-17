@@ -29,7 +29,7 @@ from sss.config import sss_config
 from sss.persistence.oracle.scheduler_queue import DuplicateAgent
 
 _Agent = collections.namedtuple("_Agent", (
-    "agent_id", "environments", "work_dir", "heartbeat_interval_s", "fence_timeout_s", "node_offline_timeout_s", "kill_grace_s",
+    "agent_id", "work_dir", "heartbeat_interval_s", "fence_timeout_s", "node_offline_timeout_s", "kill_grace_s",
     "misfire_policy", "misfire_tolerance_s", "cron_horizon_days", "queue_aging_min", "child_locale",
     "output_dir"))
 # CR-012: pasta de saida opcional desligada.
@@ -94,8 +94,11 @@ class _Repo(object):
         self.calls = []
         self.duplicated = False
         self.divergent = []
-        self.environments = None
+        # Etapa 2 (D5): vinculo do agente em tbsss_agent_envs, (ativos, inativos).
+        self.environments = (["DEV"], [])
+        self.environments_error = None
         self.credential_rows = None
+        self.published = []
         self.registro = None
 
     def register_agent(self, conn, data, process_exists):
@@ -107,8 +110,13 @@ class _Repo(object):
     def check_config(self, conn, agent_id, critical, offline):
         return self.divergent
 
-    def active_environments(self, conn, served):
-        return self.environments or (list(served), [])
+    def agent_environments(self, conn, agent_code):
+        if self.environments_error is not None:
+            raise self.environments_error
+        return self.environments
+
+    def publish_environments(self, conn, agent_id, hostname, pid, environments):
+        self.published.append(environments)
 
     def environment_credentials(self, conn, served):
         if self.credential_rows is not None:
@@ -175,7 +183,7 @@ class _Base(unittest.TestCase):
         shutil.rmtree(self.root, ignore_errors=True)
 
     def cfg(self, **agent):
-        base = dict(agent_id="agente_t", environments=("DEV",), work_dir=self.work,
+        base = dict(agent_id="agente_t", work_dir=self.work,
                     heartbeat_interval_s=10, fence_timeout_s=40, node_offline_timeout_s=120, kill_grace_s=1,
                     misfire_policy="RUN_ONCE", misfire_tolerance_s=300, cron_horizon_days=366,
                     queue_aging_min=30, child_locale="C.UTF-8")
@@ -216,7 +224,8 @@ class TestSteps(_Base):
         with self.assertLogs("sss_scheduler", "INFO") as logs:
             ag = self.agent().initialize()
         self.assertEqual(ag.agent_db_id, 42)
-        self.assertEqual(ag.active_environments, ["DEV"])
+        self.assertEqual(ag.claimable_environments, ["DEV"])
+        self.assertEqual(ag.served_environments, ["DEV"])
         self.assertIsNotNone(ag.last_hb_ok)
         text = "\n".join(logs.output)
         self.assertIn("fence_timeout_s=40 node_offline_timeout_s=120", text)
@@ -350,13 +359,46 @@ class TestSteps(_Base):
         self.assertTrue(any("srv-02" in x and "hb=20" in x for x in output), "as duas configuracoes no log")
 
     def test_ambientes(self):
-        self.repo.environments = ([], ["DEV"])
+        # Etapa 2 (D5): a lista vem do vinculo; falha de leitura e fatal na subida (17).
+        self.repo.environments_error = RuntimeError("ORA-03113")
         self.failure(sl.EXIT_ENVIRONMENTS)
+        self.assertIsNone(self.repo.registro, "recusa antes do registro")
+        self.repo.environments_error = None
+        self.repo.environments = ([], ["DEV"])
+        with self.assertLogs("sss_scheduler", "WARNING") as logs:
+            ag = self.agent().initialize()
+        self.assertEqual(ag.claimable_environments, [])
+        self.assertEqual(ag.served_environments, ["DEV"])
+        self.assertEqual(self.repo.registro["environments"], "DEV", "publica o vinculo, inativo inclusive")
+        self.assertTrue(any("DEV inativo" in x for x in logs.output))
+
+    def test_sem_vinculo_sobe_ocioso_com_warn(self):
+        # Etapa 2 (D7): sem vinculo, sobe ocioso, publica a lista vazia e nao recusa.
         self.repo.environments = ([], [])
         with self.assertLogs("sss_scheduler", "WARNING") as logs:
             ag = self.agent().initialize()
-        self.assertEqual(ag.active_environments, [])
-        self.assertTrue(any("DEV inativo" in x for x in logs.output))
+        self.assertEqual((ag.served_environments, ag.claimable_environments), ([], []))
+        self.assertEqual(self.repo.registro["environments"], "")
+        self.assertTrue(any("sem ambiente vinculado" in x and "Agentes por Ambiente" in x
+                            for x in logs.output))
+
+    def test_varios_ambientes_vinculados_publicados_em_ordem(self):
+        self.repo.environments = (["CLONE2", "CLONE1"], ["CLONE7"])
+        ag = self.agent().initialize()
+        self.assertEqual(ag.claimable_environments, ["CLONE1", "CLONE2"])
+        self.assertEqual(self.repo.registro["environments"], "CLONE1,CLONE2,CLONE7")
+
+    def test_lista_publicada_limitada_a_coluna(self):
+        names = ["AMBIENTE_%04d_XXXXXXXXXXXXXXXX" % i for i in range(40)]
+        self.repo.environments = (names, [])
+        with self.assertLogs("sss_scheduler", "WARNING") as logs:
+            ag = self.agent().initialize()
+        published = self.repo.registro["environments"]
+        self.assertLessEqual(len(published), sl.AGENT_ENVIRONMENTS_MAX)
+        self.assertTrue(published.startswith(names[0] + ","))
+        self.assertEqual(published.split(","), names[:len(published.split(","))])
+        self.assertEqual(ag.claimable_environments, names, "o limite e so da coluna publicada")
+        self.assertTrue(any("acima de 1000 caracteres" in x for x in logs.output))
 
     def test_preflight_aceita_credencial_do_banco_sem_fallback_legado(self):
         self.repo.credential_rows = {"DEV": {
@@ -366,6 +408,27 @@ class TestSteps(_Base):
         secrets_value = sss_config.Secrets(None, None, {}, crypto_master_key="k" * 32)
         self.agent(secrets=secrets_value).initialize()
         self.assertIsNotNone(self.repo.registro)
+
+    def test_chave_mestra_padrao_avisa_na_subida_sem_expor_a_chave(self):
+        """Decisao de 17/12/2026 (README §4.1): sem chave informada, sobe com WARN e decifra com a padrao."""
+        default = sss_config.DEFAULT_CRYPTO_MASTER_KEY
+        self.repo.credential_rows = {"DEV": {
+            "name": "DEV", "connection": "db:1521/svc", "environment_user": "db_user",
+            "environment_password_enc": "enc1:" + "A" * 60,
+        }}
+        secrets_value = sss_config.Secrets(None, None, {}, crypto_master_key=default,
+                                           crypto_master_key_is_default=True)
+        with self.assertLogs("sss_scheduler", "WARNING") as logs:
+            self.agent(secrets=secrets_value).initialize()
+        self.assertIsNotNone(self.repo.registro)
+        self.assertTrue(any(sss_config.MSG_DEFAULT_CRYPTO_MASTER_KEY in line for line in logs.output))
+        self.assertFalse(any(default in line for line in logs.output))
+
+    def test_chave_mestra_informada_nao_avisa(self):
+        secrets_value = sss_config.Secrets(None, None, {}, crypto_master_key="k" * 32)
+        with self.assertLogs("sss_scheduler", "INFO") as logs:
+            self.agent(secrets=secrets_value).initialize()
+        self.assertFalse(any(sss_config.MSG_DEFAULT_CRYPTO_MASTER_KEY in line for line in logs.output))
 
     def test_preflight_recusa_dsn_sem_credencial_antes_do_registro(self):
         self.repo.credential_rows = {"DEV": {

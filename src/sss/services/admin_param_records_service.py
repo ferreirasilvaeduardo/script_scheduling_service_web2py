@@ -302,7 +302,10 @@ class AdminParamRecordsService(object):
                 action = "ACTIVATE"
             else:
                 action = "UPDATE"
-            detail = u"Registro de Parametro CSV atualizado (group=%s, order=%d, active=%s)" % (
+            detail = (
+                u"Registro de parametro compartilhado atualizado "
+                u"(group=%s, order=%d, active=%s)"
+            ) % (
                 group_code,
                 sort_order,
                 active,
@@ -324,7 +327,10 @@ class AdminParamRecordsService(object):
             except RepoConflict:
                 return None, {GENERAL_FIELD: _ui.message("conflict")}
         else:
-            detail = u"Registro de Parametro CSV cadastrado (group=%s, order=%d, active=%s)" % (
+            detail = (
+                u"Registro de parametro compartilhado cadastrado "
+                u"(group=%s, order=%d, active=%s)"
+            ) % (
                 group_code,
                 sort_order,
                 active,
@@ -349,7 +355,7 @@ class AdminParamRecordsService(object):
         current = self._get(record_id)
         new_active = "N" if current["active"] == "Y" else "Y"
         action = "DEACTIVATE" if new_active == "N" else "ACTIVATE"
-        detail = u"Registro de Parametro CSV %s (id=%s, group=%s)" % (
+        detail = u"Registro de parametro compartilhado %s (id=%s, group=%s)" % (
             u"desativado" if new_active == "N" else u"reativado",
             current["id"],
             current["group_code"],
@@ -366,7 +372,7 @@ class AdminParamRecordsService(object):
         """Exclui fisicamente um registro de parametro CSV com auditoria."""
         _require_manage(ctx)
         current = self._get(record_id)
-        detail = u"Registro de Parametro CSV excluido (id=%s, group=%s, order=%s)" % (
+        detail = u"Registro de parametro compartilhado excluido (id=%s, group=%s, order=%s)" % (
             current["id"],
             current["group_code"],
             current["sort_order"],

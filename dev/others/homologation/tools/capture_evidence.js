@@ -29,6 +29,7 @@
  *   SSS_REMOTE_JUMP (conta@bastion). O disco da instalacao (configs, pastas do agente) e lido por ssh, so com
  *   chave; SSS_APP_ROOT e a raiz no servidor e SSS_BASE_URL chega ao web (ex.: um tunel). Os interpretadores
  *   do CT-32 vem de SSS_HOM_* (ver HOM abaixo).
+ * Agente de cada ambiente (Etapa 2): o seed DEFAULT_AGENT_ENVS; vinculo mudado na tela vai em SSS_AGENT_BY_ENV.
  */
 const fs = require('fs');
 const os = require('os');
@@ -133,16 +134,22 @@ const AGENT_NAME = process.env.SSS_AGENT_NAME || 'agente0001';
 const AGENT_CFG = readAgentConfig(path.join(APP, 'instance', AGENT_NAME, 'config.ini'));
 const AGENT_VAR = path.join(APP, 'var', AGENT_CFG.name || AGENT_NAME);
 const AGENT_ID = AGENT_CFG.agent_id || AGENT_CFG.name;
-// Um agente por ambiente no DEV (2026-10-29): o agente de cada ambiente, lido de instance/*/config.ini
-// (so os que tem [agent]); sem config para o ambiente, o AGENT_ID (instalacao com um agente para todos).
+// Etapa 2 (D6): o agente de cada ambiente vem do vinculo no banco (tbsss_agent_envs), nao mais do config.ini.
+// O roteiro roda sobre banco recriado, entao vale o seed (DEFAULT_AGENT_ENVS de ddl_builder.py, lido da
+// instalacao); se o vinculo foi mudado na tela Agentes por Ambiente, informe-o em SSS_AGENT_BY_ENV
+// (ex.: "GFPREPROD=agente0001,CLONE1=agente0002"). Sem agente para o ambiente, vale o AGENT_ID.
 const AGENT_BY_ENV = {};
-for (const dir of dfs.readdirSync(path.join(APP, 'instance'))) {
-    const file = path.join(APP, 'instance', dir, 'config.ini');
-    if (dir === 'exemplos' || !dfs.existsSync(file)) continue;
-    const text = dfs.readFileSync(file, 'utf8');
-    const envs = (text.match(/^environments\s*=\s*([^;\n]+)/m) || [])[1];
-    const name = (text.match(/^name\s*=\s*(\S+)/m) || [])[1];
-    if (envs && name) envs.split(',').map((e) => e.trim()).forEach((e) => { if (e) AGENT_BY_ENV[e] = name; });
+if (process.env.SSS_AGENT_BY_ENV) {
+    for (const pair of process.env.SSS_AGENT_BY_ENV.split(',')) {
+        const [env, agent] = pair.split('=').map((x) => (x || '').trim());
+        if (env && agent) AGENT_BY_ENV[env] = agent;
+    }
+} else {
+    const ddl = dfs.readFileSync(path.join(APP, 'src', 'sss', 'persistence', 'ddl_builder.py'), 'utf8');
+    const block = (ddl.match(/^DEFAULT_AGENT_ENVS = \(([\s\S]*?)^\)/m) || [])[1] || '';
+    for (const m of block.matchAll(/\("(agente[^"]*)",\s*\(([^)]*)\)\)/g)) {
+        for (const e of m[2].split(',').map((x) => x.trim().replace(/"/g, '')).filter(Boolean)) AGENT_BY_ENV[e] = m[1];
+    }
 }
 const agentOf = (env) => AGENT_BY_ENV[env] || AGENT_ID;
 const SHARED_BASE = path.join(APP, 'var', 'shared');
@@ -1652,7 +1659,7 @@ CTS['CT-20'] = async () => {
     await expectText('A tela se atualiza sozinha ("Atualizado às …")', 'Atualizado às');
     await snap('Painel de agentes', { full: true });
     note(agentNames.length > 1
-        ? `No DEV há ${agentNames.length} agentes reais, um por ambiente (${Object.entries(AGENT_BY_ENV).map(([e, a]) => a + ' = ' + e).join(', ')}); os estados Atrasado, Em risco e Offline do manual vinham de agentes simulados pelo FAKE.`
+        ? `Há ${agentNames.length} agentes reais, com o vínculo de Agentes por Ambiente (${Object.entries(AGENT_BY_ENV).map(([e, a]) => a + ' = ' + e).join(', ')}); os estados Atrasado, Em risco e Offline do manual vinham de agentes simulados pelo FAKE.`
         : 'Há um único agente real; os estados Atrasado, Em risco e Offline do manual vinham de agentes simulados pelo FAKE.');
 };
 
@@ -2949,9 +2956,9 @@ CTS['CT-34'] = async () => {
     note('O módulo Arquivos de Scripts (MANAGE_SCRIPT_FILES) opera 100% em disco sobre scripts_ambiente/ (14ª funcionalidade RBAC, zero tabelas novas), garantindo upload múltiplo atômico tudo-ou-nada (Decisão 2A), backups automáticos e restauração em .bkp/, proteção de symlinks (Decisão 3A), bloqueio de exclusão contra scripts ativos e validação física na reativação (Decisão 1A).');
 };
 
-// Parâmetros CSV (tbsss_param_records): RBAC, validação, CRUD Web e sincronização pelo agente.
+// Parâmetros Compartilhados (tbsss_param_records): RBAC, validação, CRUD Web e sincronização pelo agente.
 CTS['CT-35'] = async () => {
-    begin('CT-35', 'Parâmetros CSV: RBAC, validação, CRUD, params.csv e SSS_PARAMS_CSV');
+    begin('CT-35', 'Parâmetros Compartilhados: RBAC, validação, CRUD, params.csv e SSS_PARAMS_CSV');
     const appPath = new URL(BASE_URL).pathname.replace(/\/$/, '');
     const profileId = await idFromList('/admin_profiles/index?name=CONSULTA', 'CONSULTA', '/admin_profiles/form/');
     check('Perfil CONSULTA encontrado para o teste de leitura', !!profileId, profileId ? '#' + profileId : 'ausente');
@@ -3030,10 +3037,10 @@ CTS['CT-35'] = async () => {
         await login('consulta');
         const listStatus = await go(`/admin_param_records/index?group_code=${encodeURIComponent(groupCode)}`);
         check('VIEW_PARAM_RECORDS permite consultar a lista e aplicar filtros',
-            listStatus === 200 && await has('Parâmetros CSV'));
+            listStatus === 200 && await has('Parâmetros Compartilhados'));
         await expectNoText('Perfil somente leitura não vê ações de escrita',
             'Novo parâmetro', 'Editar', 'Desativar', 'Reativar', 'Excluir');
-        await snap('Parâmetros CSV: perfil somente leitura com VIEW_PARAM_RECORDS', { full: true });
+        await snap('Parâmetros Compartilhados: perfil somente leitura com VIEW_PARAM_RECORDS', { full: true });
 
         const deniedPost = await page.evaluate(async (prefix, fields) => {
             const csrf = document.querySelector('input[name="_csrf"]');
@@ -3085,16 +3092,16 @@ CTS['CT-35'] = async () => {
         await fill('#field-active', 'Y');
         await fill('#field-description', 'Registro temporário da homologação CT-35');
         await fill('#field-val_01', 'CT35_VALUE_V1');
-        await snap('Parâmetros CSV: inclusão do registro temporário', { full: true });
+        await snap('Parâmetros Compartilhados: inclusão do registro temporário', { full: true });
         await submit('/admin_param_records/save');
-        await expectText('Registro CSV criado pela interface', 'Registro de parâmetro CSV salvo com sucesso.');
+        await expectText('Registro CSV criado pela interface', 'Registro de parâmetro compartilhado salvo com sucesso.');
         let recordId = await idFromList(`/admin_param_records/index?group_code=${encodeURIComponent(groupCode)}`,
             groupCode, '/admin_param_records/form/');
         check('ID do registro temporário obtido pela lista', !!recordId, recordId ? '#' + recordId : 'ausente');
         if (!recordId) return;
         state.paramsCsv.recordId = recordId;
         saveState();
-        await snap('Parâmetros CSV: registro gerenciado pelo administrador', { full: true });
+        await snap('Parâmetros Compartilhados: registro gerenciado pelo administrador', { full: true });
 
         let csvState = await waitForCsv((content) => content.includes(`${groupCode}|10|CT35_VALUE_V1`));
         check('Agente exporta o registro ativo para params.csv', csvState.ok);
@@ -3106,7 +3113,7 @@ CTS['CT-35'] = async () => {
         await go(`/admin_param_records/form/${recordId}`);
         await fill('#field-val_01', 'CT35_VALUE_V2');
         await submit('/admin_param_records/save');
-        await expectText('Edição do valor CSV salva pela interface', 'Registro de parâmetro CSV salvo com sucesso.');
+        await expectText('Edição do valor CSV salva pela interface', 'Registro de parâmetro compartilhado salvo com sucesso.');
         csvState = await waitForCsv((content) => content.includes(`${groupCode}|10|CT35_VALUE_V2`));
         const backupsAfterEdit = backupNames();
         const newBackups = backupsAfterEdit.filter((name) => !backupsBeforeEdit.includes(name));
@@ -3155,7 +3162,7 @@ CTS['CT-35'] = async () => {
         }
 
         const adminCfgMax = AGENT_CFG.params_max_backups || 'default 100';
-        note(`Parâmetros CSV sincronizados pelo agente ${agentOf('GFPREPROD')}; params_max_backups=${adminCfgMax}.`);
+        note(`Parâmetros Compartilhados sincronizados pelo agente ${agentOf('GFPREPROD')}; params_max_backups=${adminCfgMax}.`);
     } finally {
         try {
             await login('admin');

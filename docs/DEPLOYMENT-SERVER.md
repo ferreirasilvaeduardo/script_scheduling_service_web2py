@@ -1,11 +1,11 @@
 # SSS — Roteiro de implantação por servidor (modelo)
 
-Roteiro passo a passo, auditável, para instalar o Script Scheduling Service num servidor Linux, em uma ou mais instalações independentes (por exemplo, **DEV** e **PROD**), cada uma com 1 web e N agentes (um por ambiente). Serve para qualquer servidor: tudo o que muda de um servidor para outro fica num único arquivo de valores, o `sss_vars.sh` (passo 0), e os comandos dos passos leem esse arquivo. O guia geral é o `docs/DEPLOYMENT.md`.
+Roteiro passo a passo, auditável, para instalar o Script Scheduling Service num servidor Linux, em uma ou mais instalações independentes (por exemplo, **DEV** e **PROD**), cada uma com 1 web e N agentes (na topologia temporária da Etapa 1, 2 agentes: `agente0001` com os ambientes sem `CLONE` e `agente0002` com os `CLONE`; README §12.1 e DEPLOYMENT §7.1). Serve para qualquer servidor: tudo o que muda de um servidor para outro fica num único arquivo de valores, o `sss_vars.sh` (passo 0), e os comandos dos passos leem esse arquivo. O guia geral é o `docs/DEPLOYMENT.md`.
 
 * Cada passo diz o que conferir antes de seguir. Se uma conferência falhar, **pare** e resolva antes do passo seguinte.
-* **Senhas:** nenhuma senha aparece neste documento nem no `sss_vars.sh`. As senhas de banco vão do cofre direto para o `secrets.cfg` no servidor (passo 8.2), nunca por e-mail, chat ou arquivo intermediário.
+* **Senhas:** nenhuma senha aparece neste documento nem no `sss_vars.sh`. As senhas de banco vão do cofre direto para o `secrets.cfg` no servidor (passo 8.2), nunca por e-mail, chat ou arquivo intermediário. As senhas dos ambientes ficam no banco só como token `enc1:` em `tbsss_environments` (passo 9), cifradas com a `[crypto] master_key` do `secrets.cfg`.
 * **Exemplo preenchido:** o Apêndice A traz os valores, os achados e as decisões do servidor `brtlvlty3067sl` (29/10/2026; prefixo fixo e uma instalação por tipo desde 06/11/2026, decisão 18).
-* **Atalho automatizado para instalação limpa (`sss-install.sh`):** os passos 4 a 8 (conferir `SHA256SUMS`, extrair `sss-*.tar.gz` e `utilitarios.tar.gz`, criar `var/shared/carga_fiscal` e gerar `instance/common.ini`, `instance/env.sh`, `instance/secrets.cfg`, `web*` e `agente*`) podem ser executados em **um único comando** rodando `./sss-install.sh` dentro da pasta do pacote levado ao servidor (use `--tipo DEV` ou `--tipo PROD` para um único tipo, e `--force` somente para reinstalar do zero com os processos parados). Em seguida, basta preencher as senhas (`CHANGE_ME`) em `instance/secrets.cfg` e seguir a partir do passo 10 (`check_env.py`, `bin/sss-ctl.sh start` e `bin/sss-ctl.sh cron install`).
+* **Atalho automatizado para instalação limpa (`sss-install.sh`):** os passos 5, 7, 8 e 10 (conferir `SHA256SUMS`, extrair `sss-*.tar.gz` e `utilitarios.tar.gz` com os modos oficiais, criar `var/shared/carga_fiscal` e gerar `instance/common.ini`, `instance/env.sh`, `instance/secrets.cfg`, `web*` e `agente*`) podem ser executados em **um único comando** rodando `./sss-install.sh` dentro da pasta do pacote levado ao servidor (use `--tipo DEV` ou `--tipo PROD` para um único tipo, e `--force` somente para reinstalar do zero com os processos parados). Ele gera a `cookie_key` aleatória e deixa a `[crypto] master_key` vazia, que vale a chave padrão do código (passo 8.2, inclusive o cuidado com tokens já cifrados com outra chave) e não faz o passo 9 (banco). Em seguida, preencha as senhas (`CHANGE_ME`) em `instance/secrets.cfg`, faça o passo 9 e siga com os passos 11 (`check_env.py`), 12 (`bin/sss-ctl.sh start`) e 14 (`bin/sss-ctl.sh cron install`).
 
 ---
 
@@ -28,7 +28,8 @@ SSS_OUTROS_PREFIXOS="<esquemas aposentados no owner, ou vazio>"   # ex.: "s3dev_
 SSS_PORTA_DEV='<porta>'                         # o web atende em 127.0.0.1:<porta>
 SSS_PORTA_PROD='<porta>'
 SSS_WEB=web0001
-SSS_AGENTES='<nome:AMBIENTE[,AMBIENTE...]>' # Etapa 1: agente0001:GFPREPROD agente0002:CLONE2,CLONE1,CLONE6,CLONE7
+SSS_AGENTES='<agente ...>'                   # só os códigos (Etapa 2): agente0001 agente0002; os ambientes de cada um vêm do banco
+SSS_AMBIENTES='<AMBIENTE ...>'                # ambientes cadastrados, só para os blocos [environment:] do secrets.cfg: GFPREPROD CLONE1 CLONE2 CLONE6 CLONE7
 SSS_MAX_PARALLEL=8
 SSS_TZ=America/Sao_Paulo
 # --- preenchidos depois do passo 3 (pré-checagem no servidor) ---
@@ -39,8 +40,7 @@ SSS_DRIVER_MODE=auto                          # auto | thick | cx_oracle | thin 
 SSS_LOCALE='<locale UTF-8 do passo 3.1, vazio para C.UTF-8>'
 
 # --- derivados: não altere abaixo desta linha ---
-SSS_NOMES_AGENTES=$(for a in $SSS_AGENTES; do printf '%s ' "${a%%:*}"; done)
-SSS_AMBIENTES=$(for a in $SSS_AGENTES; do echo "${a#*:}" | tr ',' '\n'; done | sort -u | tr '\n' ' ')
+SSS_NOMES_AGENTES=$(printf '%s ' $SSS_AGENTES)   # o bin/sss-install.sh recusa o formato antigo nome:AMBIENTE
 SSS_AGENTE_HEALTH=$(printf '%s\n' $SSS_NOMES_AGENTES | sort | head -1)   # o 1o em ordem alfabetica, como o sss-ctl.sh
 [ -n "$SSS_LOCALE" ] || unset SSS_LOCALE
 export PYTHON SSS_TZ ORACLE_HOME SSS_IC_DIR SSS_LOCALE
@@ -79,7 +79,7 @@ for t in $SSS_TIPOS; do sss_tipo $t; done
 
 ## 1. Antes de começar
 
-* Janela combinada e acesso ao cofre com: a senha da conta `$SSS_DB_USER` e as contas (usuário e senha) dos bancos de cada ambiente de `SSS_AMBIENTES`.
+* Janela combinada e acesso ao cofre com: a senha da conta `$SSS_DB_USER` e as contas (usuário e senha) dos bancos de cada ambiente de `SSS_AMBIENTES`, que vão para o banco do SSS como token `enc1:` (passo 9) ou, como fallback legado, para o `secrets.cfg` (passo 8.2).
 * Na máquina de origem: a pasta da aplicação de referência. O pacote sai dos arquivos dela como estão, sem git, sem config e sem senha locais. Também: Python 3.6 ou superior, `make`, `rsync` e `tar`.
 * Abra um registro da execução (passo 17) e anote cada conferência com o resultado.
 
@@ -213,20 +213,20 @@ done
 
 ### 4.2 Pacote
 
-Um comando gera os cinco arquivos do passo 5 (com o `sss_vars.sh` de `~/sss_pacote`, ou o de `SSS_VARS=<arquivo>`):
+Um comando gera os seis arquivos do passo 5 (com o `sss_vars.sh` de `~/sss_pacote`, ou o de `SSS_VARS=<arquivo>`):
 
 ```bash
 cd "$ORIGEM"
 make package-local
 PKG=$(ls -d .bkp/pacote_local_* | tail -1); ls -l "$PKG"; cat "$PKG/ORIGEM"
 tar -tzf "$PKG"/sss-*.tar.gz | grep -E '__pycache__|secrets\.cfg$|common\.ini$|config\.ini$' || echo "sem cache e sem segredos"
-for t in $SSS_TIPOS; do sss_tipo $t >/dev/null; tar -tzf "$PKG"/sss-*.tar.gz | grep -c "_$P\.sql$"; done   # esperado: 3 por tipo
+for t in $SSS_TIPOS; do sss_tipo $t >/dev/null; tar -tzf "$PKG"/sss-*.tar.gz | grep -c "_$P\.sql$"; done   # esperado: 3 por tipo (4 se houver o 03_seed_environment_credentials em docs/sql/)
 tar -xzOf "$PKG"/sss-*.tar.gz --wildcards '*/src/sss/BUILD'      # o id do pacote (AAMMDDHHMM)
 ```
 
-Esperado: `ORIGEM`, `SHA256SUMS`, `sss-<versao>.tar.gz`, `sss_vars.sh` e `utilitarios.tar.gz`, com o `sha256sum -c` já conferido pelo próprio `make`.
+Esperado: `ORIGEM`, `SHA256SUMS`, `sss-<versao>.tar.gz`, `sss-install.sh`, `sss_vars.sh` e `utilitarios.tar.gz`, com o `sha256sum -c` já conferido pelo próprio `make`.
 
-* O `make package-local` copia só o que vai para o servidor (`bin`, `docs`, `instance/exemplos`, `scripts`, `src`, `AGENTS.md`, `README.md`), sem caches e sem `docs/homologation`, e passa a cópia pelo `tools/package.py`. Esse script só usa a biblioteca padrão e recusa o pacote com `__pycache__`, `*.pyc`, `secrets.cfg` real, senha fora do `CHANGE_ME` dos modelos, link simbólico ou restos do web2py. O código de DEV (`dev/`, `controllers/dev.py`, o FAKE) e os testes ficam de fora sem aviso. Os `instance/<nome>/` da origem (com senhas reais) nunca entram.
+* O `make package-local` copia só o que vai para o servidor (`bin`, `docs`, `instance/exemplos`, `scripts`, `src`, `AGENTS.md`, `README.md`; e `tools`, só para o build, fora do pacote), sem caches e sem `docs/homologation`, e passa a cópia pelo `tools/package.py`. Esse script só usa a biblioteca padrão e recusa o pacote com `__pycache__`, `*.pyc`, `secrets.cfg` real, senha fora do `CHANGE_ME` dos modelos, link simbólico ou restos do web2py. O código de DEV (`dev/`, `controllers/dev.py`, o FAKE) e os testes ficam de fora sem aviso. Os `instance/<nome>/` da origem (com senhas reais) nunca entram.
 * O id do pacote (`src/sss/BUILD`) aparece na versão (`1.0.0-dev+<id>`): no log de subida, na tela Agentes e no rodapé. Com o `make package` (git), o id é o commit curto.
 * O `ORIGEM` registra a pasta e a hora do pacote. Se a pasta tiver um `.git`, ele também cita o commit de base, só como informação: a referência são os arquivos.
 * Os scripts de exemplo do seed ficam em `scripts_ambiente/utilitarios/` do repositório, que o `sss-<versao>.tar.gz` não leva: por isso o `utilitarios.tar.gz` separado, com as entradas `scripts_ambiente/utilitarios/<arquivo>`. Só essa pasta vai ao servidor; o resto de `scripts_ambiente/` (exemplos de árvore, `bkp/`) é só do repositório.
@@ -235,14 +235,15 @@ Esperado: `ORIGEM`, `SHA256SUMS`, `sss-<versao>.tar.gz`, `sss_vars.sh` e `utilit
 
 ## 5. Transferência dos arquivos para o servidor
 
-**É necessário levar ao servidor os cinco arquivos da pasta `$PKG` do passo 4.2:**
+**É necessário levar ao servidor os seis arquivos da pasta `$PKG` do passo 4.2:**
 
 | Arquivo | Conteúdo |
 |---|---|
 | `sss-<versao>.tar.gz` | A aplicação, com os scripts SQL de `tbsdev_` e `tbsprd_` em `docs/sql/` |
 | `utilitarios.tar.gz` | Os 14 scripts de exemplo do seed (passo 10) |
+| `sss-install.sh` | O instalador assistido da instalação limpa (atalho dos passos 5, 7, 8 e 10) |
 | `sss_vars.sh` | Os valores desta implantação (sem senhas) |
-| `SHA256SUMS` | As impressões digitais dos três arquivos acima |
+| `SHA256SUMS` | As impressões digitais dos quatro arquivos acima |
 | `ORIGEM` | A pasta e a hora em que o pacote foi gerado |
 
 O destino é `~/sss_pacote` da conta `$SSS_CONTA` no servidor. A transferência é feita pela equipe, pelo meio habitual. Os arquivos não têm senha, mas não os deixe em pasta compartilhada de um servidor intermediário. No servidor, antes e depois:
@@ -254,7 +255,7 @@ chmod 0600 sss_vars.sh && . ~/sss_pacote/sss_vars.sh && for t in $SSS_TIPOS; do 
 [ "$(hostname)" = "$SSS_SERVIDOR" ] && [ "$(whoami)" = "$SSS_CONTA" ] && echo "servidor e conta conferem"
 ```
 
-Esperado: `OK` nos três arquivos, o mesmo `ORIGEM` do passo 4.2 e `servidor e conta conferem`. Um `FAILED` é arquivo corrompido ou trocado no caminho: transfira de novo. Apague a cópia intermediária, se ela ficou em outro servidor.
+Esperado: `OK` nos quatro arquivos, o mesmo `ORIGEM` do passo 4.2 e `servidor e conta conferem`. Um `FAILED` é arquivo corrompido ou trocado no caminho: transfira de novo. Apague a cópia intermediária, se ela ficou em outro servidor.
 
 **Daqui em diante, toda sessão no servidor começa com `. ~/sss_pacote/sss_vars.sh`.**
 
@@ -345,7 +346,7 @@ Com `auto`, cada processo testa Thin → Thick → cx_Oracle na subida e fica co
 
 ### 8.2 `instance/secrets.cfg` (senhas e chave da sessão)
 
-O arquivo fica na raiz de cada tipo, com modo `0600` e dono `$SSS_CONTA`. É o único lugar com senhas. O bloco abaixo o cria, **só se ele ainda não existir**, com uma `cookie_key` nova (própria de cada tipo, sem aparecer na tela), um bloco por ambiente de `SSS_AMBIENTES` e `CHANGE_ME` no lugar das senhas:
+O arquivo fica na raiz de cada tipo, com modo `0600` e dono `$SSS_CONTA`. É o único lugar com senhas. O bloco abaixo o cria, **só se ele ainda não existir**, com uma `cookie_key` nova (própria de cada tipo, sem aparecer na tela), a `[crypto] master_key` vazia, um bloco por ambiente de `SSS_AMBIENTES` e `CHANGE_ME` no lugar das senhas. Os blocos `[environment:<NOME>]` são fallback legado: valem só para o ambiente sem usuário e senha no cadastro do banco (passo 9); apague os que não usar. A `master_key` cifra os tokens `enc1:`. Vazia, vale a chave padrão do código (`DEFAULT_CRYPTO_MASTER_KEY` em `src/sss/config/sss_config.py`, README §4.1), com WARN na subida; para chave própria (recomendada no 3067 e em PROD), preencha-a com pelo menos 32 bytes UTF-8, igual à que gerou os tokens já gravados no banco (por exemplo, o `03_seed` do passo 9), sem a registrar em log ou arquivo versionado:
 
 ```bash
 if [ -e instance/secrets.cfg ]; then
@@ -354,13 +355,15 @@ if [ -e instance/secrets.cfg ]; then
 else
   ( umask 077
     { printf '[oracle]\npassword = CHANGE_ME\n\n[web]\ncookie_key = %s\n' "$("$PYTHON" -c 'import secrets; print(secrets.token_urlsafe(48))')"
+      printf '\n[crypto]\n# Vazia = usa DEFAULT_CRYPTO_MASTER_KEY de src/sss/config/sss_config.py (WARN na subida).\nmaster_key =\n'
       for e in $SSS_AMBIENTES; do printf '\n[environment:%s]\nuser = CHANGE_ME\npassword = CHANGE_ME\n' "$e"; done
     } > instance/secrets.cfg ) && echo "criado: instance/secrets.cfg"
 fi
 vi instance/secrets.cfg                       # troque cada CHANGE_ME pelo valor do cofre
 stat -c '%a %U %n' instance/secrets.cfg       # esperado: 600 <SSS_CONTA> instance/secrets.cfg
 grep -c CHANGE_ME instance/secrets.cfg        # esperado: 0
-grep -c '^\[environment:' instance/secrets.cfg; echo $SSS_AMBIENTES | wc -w   # os dois números iguais
+grep -c '^\[crypto\]' instance/secrets.cfg                    # esperado: 1
+grep -c '^\[environment:' instance/secrets.cfg; echo $SSS_AMBIENTES | wc -w   # iguais, ou menos blocos se os ambientes tiverem credencial no banco
 ```
 
 ### 8.3 Web (`instance/$SSS_WEB/config.ini`)
@@ -382,7 +385,7 @@ EOF
 ### 8.4 Os agentes (`instance/<agente>/config.ini`)
 
 ```bash
-for a in $SSS_AGENTES; do name=${a%%:*}; env=${a#*:}
+for name in $SSS_NOMES_AGENTES; do
   mkdir -p -m 0750 instance/$name
   sss_grava instance/$name/config.ini 0640 <<EOF
 ; config.ini do agente (CR-028): o nome e o agent_id. Banco no instance/common.ini; segredos no instance/secrets.cfg.
@@ -390,15 +393,14 @@ for a in $SSS_AGENTES; do name=${a%%:*}; env=${a#*:}
 name = $name
 
 [agent]
-environments = $env
 max_parallel_jobs = $SSS_MAX_PARALLEL
 env_passthrough = ORACLE_HOME,TNS_ADMIN,NLS_LANG,LD_LIBRARY_PATH
 EOF
 done
-grep -H "environments" instance/*/config.ini
+grep -H "environments" instance/*/config.ini || echo "ok: nenhum config com environments"
 ```
 
-Esperado: cada agente com o seu ambiente, como em `SSS_AGENTES`. Não escreva `agent_id`, `script_base_dir` nem pastas: tudo sai do nome (DEPLOYMENT §7.1); quando omitido `[agent] output_dir`, o agente herda `[storage] output_base_dir`, e quando omitido `[logging] log_dir`, herda `[storage] log_base_dir` (ambos sobrescrevíveis no `config.ini` do agente caso os pontos de montagem difiram entre servidores).
+Esperado: `ok: nenhum config com environments`. O config do agente não lista ambientes (uma linha `environments` recusa a subida, código 11). Quais ambientes cada agente atende fica no banco, em `tbsss_agent_envs`: o `01_deploy` (passo 9) grava o vínculo inicial (`agente0001` → `GFPREPROD`; `agente0002` → `CLONE1`, `CLONE2`, `CLONE6` e `CLONE7`) e o resto se faz na tela Administração > Agentes por Ambiente, sem reiniciar o agente (README §12.1). Se o servidor alcança o banco de um ambiente por outro endereço (túnel), acrescente ao `config.ini` do agente um `[connection_map]` com linhas `host:porta = host:porta`: ele troca o endereço só em memória, sem mudar o cadastro (DEPLOYMENT §7.1). Não escreva `agent_id`, `script_base_dir` nem pastas: tudo sai do nome (DEPLOYMENT §7.1); quando omitido `[agent] output_dir`, o agente herda `[storage] output_base_dir`, e quando omitido `[logging] log_dir`, herda `[storage] log_base_dir` (ambos sobrescrevíveis no `config.ini` do agente caso os pontos de montagem difiram entre servidores).
 
 ### 8.5 `instance/env.sh` (isolamento de variáveis de runtime)
 
@@ -427,7 +429,7 @@ stat -c '%a %U %n' instance/env.sh            # esperado: 600 <SSS_CONTA> instan
 
 Um esquema por tipo: `tbsdev_` para o DEV e `tbsprd_` para o PROD. O `01_deploy` só cria objetos do seu prefixo. **Nunca rode aqui nada contra os esquemas de `SSS_OUTROS_PREFIXOS`** (aposentados, passo 0).
 
-Os comandos vão num arquivo `.sql`, e o `sqlplus` pede a senha no terminal (`-L`: uma tentativa só). Em cada tipo, primeiro a conferência de que o prefixo está vazio (esperado `0`; com as 18 tabelas — ou esquema anterior de 19 tabelas — já criadas, siga o passo 15.2 para recriação limpa ou 15.3 se reaproveitar sem mudança de esquema):
+Os comandos vão num arquivo `.sql`, e o `sqlplus` pede a senha no terminal (`-L`: uma tentativa só). Em cada tipo, primeiro a conferência de que o prefixo está vazio (esperado `0`; com as 19 tabelas (ou as 18 do v1 anterior à Etapa 2) já criadas, siga o passo 15.2 para recriação limpa ou 15.3 se reaproveitar sem mudança de esquema):
 
 ```bash
 . ~/sss_pacote/sss_vars.sh; sss_tipo DEV && cd "$R"            # depois, sss_tipo PROD
@@ -497,6 +499,7 @@ grep 'OK: nenhuma falha' ~/sss_registro/${P}_99_validate.log     # esperado: as 
 
 * O `01` para no primeiro erro (`WHENEVER SQLERROR EXIT FAILURE ROLLBACK`). Se ele parar, guarde o log, rode o `02_rollback_sss_${O}_${P}.sql` (só o do prefixo deste passo) e repita.
 * **Sem `sqlplus`:** `"$PYTHON" scripts/init_db.py --name $SSS_AGENTE_HEALTH --real-schema` cria o mesmo esquema e o seed, com a conta e os segredos do agente (passo 11 antes, para conferir o acesso). `--dry-run` imprime o DDL sem conectar.
+* **Credenciais dos ambientes:** com o `[crypto]` do passo 8.2, gere na origem o `03_seed_environment_credentials_${O}_${P}.sql` com `make sql-env-seed` (DEPLOYMENT §7.2; só usuários e tokens `enc1:`) e rode-o com o `sqlplus` somente depois do `01` deste prefixo; ou cadastre usuário e senha de cada ambiente na tela de Ambientes. Sem credencial no banco nem fallback no `secrets.cfg`, o agente recusa a subida (código 12, DEPLOYMENT §15.1).
 * O `01` já traz o seed (`MERGE` idempotente): os perfis `ADMINISTRADOR`, `OPERADOR` e `CONSULTA` e os usuários `admin`, `op.prod` e `consulta`, com a senha inicial do DEPLOYMENT §5.3. Ela é trocada no passo 13.
 
 ---
@@ -632,7 +635,7 @@ Um agente parado deixa o ambiente dele sem atendimento: o `health.py` dá `CRITI
 
 ### 15.1 Atualização de versão (`sss-update.sh`)
 
-Pacote novo gerado e transferido como nos passos 4.2 e 5 (os mesmos cinco arquivos em `~/sss_pacote`, conferidos com `sha256sum -c`). Em cada tipo. O `sss-update.sh` troca só o código (`bin/`, `docs/`, `scripts/`, `src/`, `AGENTS.md`, `README.md`, `SHA256SUMS`, `instance/exemplos/`); `instance/`, `var/` e `scripts_ambiente/` ficam como estão (DEPLOYMENT §18.1).
+Pacote novo gerado e transferido como nos passos 4.2 e 5 (os mesmos seis arquivos em `~/sss_pacote`, conferidos com `sha256sum -c`). Em cada tipo. O `sss-update.sh` troca só o código (`bin/`, `docs/`, `scripts/`, `src/`, `AGENTS.md`, `README.md`, `SHA256SUMS`, `instance/exemplos/`); `instance/`, `var/` e `scripts_ambiente/` ficam como estão (DEPLOYMENT §18.1).
 
 ```bash
 . ~/sss_pacote/sss_vars.sh; sss_tipo PROD && cd "$R"            # ou sss_tipo DEV
@@ -675,7 +678,7 @@ Depois, o passo 9 inteiro deste tipo: a conferência do prefixo vazio (`0`), o `
 
 Uma vez por servidor, nos dois tipos, com autorização e o SSS parado. Até o `a75e3c1`, o prefixo vinha do `[oracle] table_prefix` (no 3067, `s3dev_` e `s3prd_`). A partir dele, o código ignora essa chave e usa `tbsdev_` no DEV e `tbsprd_` no PROD (passo 0). Sem as tabelas do prefixo novo, o agente aborta a subida com código 15 (banco) e o web não aceita login. Os esquemas antigos ficam **intactos**, como aposentados; nenhum passo abaixo os apaga.
 
-**0. Na origem:** acerte o `sss_vars.sh` como no passo 0 (sem `SSS_PREFIXO_DEV/PROD`, a `sss_tipo` nova e `SSS_OUTROS_PREFIXOS` com os esquemas aposentados; Apêndice A.1), gere o pacote (passos 4.1 e 4.2) e transfira os cinco arquivos (passo 5). No servidor:
+**0. Na origem:** acerte o `sss_vars.sh` como no passo 0 (sem `SSS_PREFIXO_DEV/PROD`, a `sss_tipo` nova e `SSS_OUTROS_PREFIXOS` com os esquemas aposentados; Apêndice A.1), gere o pacote (passos 4.1 e 4.2) e transfira os seis arquivos (passo 5). No servidor:
 
 ```bash
 . ~/sss_pacote/sss_vars.sh
@@ -717,7 +720,7 @@ sqlplus -L "$SSS_DB_USER@$DSN" @$HOME/sss_registro/${P}_00_contagem.sql   # sozi
 ```
 
 * **`0`:** o esquema é novo. Rode o passo 9 deste tipo a partir da conferência da DDL: o `01_deploy_sss_${O}_${P}.sql` e o `99_validate_deploy_${O}_${P}.sql`, com as mesmas conferências.
-* **`18`:** a contagem, sozinha, não comprova que o esquema corresponde ao corte vigente. Antes de reaproveitá-lo, confirme os 18 objetos de tabela do registro, inclusive `tbsss_param_records`, as colunas, os objetos e as 16 funcionalidades RBAC, inclusive `VIEW_PARAM_RECORDS` e `MANAGE_PARAM_RECORDS`. A versão gravada também não distingue esquemas antigos com a mesma versão:
+* **`19`:** a contagem, sozinha, não comprova que o esquema corresponde ao corte vigente. Antes de reaproveitá-lo, confirme os 19 objetos de tabela do registro, inclusive `tbsss_param_records` e `tbsss_agent_envs` (Etapa 2), as colunas, os objetos e as 17 funcionalidades RBAC, inclusive `VIEW_PARAM_RECORDS`, `MANAGE_PARAM_RECORDS` e `MANAGE_AGENT_ENVS`, e, em `tbsss_environments`, as colunas `environment_user` e `environment_password_enc` e a CK `ck_tbsss_env_cred` (exceção de 17/12/2026): sem elas, o esquema v1 anterior é incompatível e só é recriado com autorização operacional. A versão gravada também não distingue esquemas antigos com a mesma versão:
 
 ```bash
 cat > ~/sss_registro/${P}_00_versao.sql <<EOF
@@ -732,7 +735,8 @@ sqlplus -L "$SSS_DB_USER@$DSN" @$HOME/sss_registro/${P}_00_versao.sql    # sozin
 ```
 
 * **Outro número de tabelas ou versão diferente:** **pare** e consulte o responsável. A recriação limpa do passo 15.2 apaga dados e exige autorização operacional explícita; não há migração automática dos esquemas anteriores.
-* **Recriar do zero (DEV e PROD — corte limpo):** somente com autorização e o código atualizado, siga o passo 15.2: `02_rollback_sss_<owner>_<prefixo>.sql` → `01_deploy_sss_<owner>_<prefixo>.sql` → `99_validate_deploy_<owner>_<prefixo>.sql`. Confirme **18 tabelas**, zero LOBs e zero falhas na validação. Configure os diretórios compartilhados e as instâncias antes de iniciar os processos. O agente aceita `params_sync_interval_seconds` e `params_max_backups` opcionais; consulte README §5.13.
+* **Recriar do zero (DEV e PROD — corte limpo):** somente com autorização e o código atualizado, siga o passo 15.2: `02_rollback_sss_<owner>_<prefixo>.sql` → `01_deploy_sss_<owner>_<prefixo>.sql` → `99_validate_deploy_<owner>_<prefixo>.sql`. Confirme **19 tabelas**, zero LOBs e zero falhas na validação. Configure os diretórios compartilhados e as instâncias antes de iniciar os processos. O agente aceita `params_sync_interval_seconds` e `params_max_backups` opcionais; consulte README §5.13.
+* **Esquema de 18 tabelas (sem `tbsss_agent_envs`):** é o v1 anterior à Etapa 2 e é incompatível: o agente não lê o vínculo e a tela Agentes por Ambiente falha. Não há migração; a recriação do passo 15.2 só com autorização operacional.
 * **Esquema legado de 17 tabelas:** o `MERGE` histórico que adicionava apenas `MANAGE_SCRIPT_FILES` não atualiza o esquema para o corte vigente. O código atual também exige `tbsss_param_records` e as funcionalidades `VIEW_PARAM_RECORDS` e `MANAGE_PARAM_RECORDS`; não há migração automática para esse salto. **Não aplique esse `MERGE` isoladamente nem inicie a versão atual sobre o esquema legado.** Pare e obtenha decisão operacional para a atualização. Se aprovada a recriação limpa, siga o passo 15.2, que remove os dados existentes.
 
 **d. Seed:** o `01` já traz o seed (passo 9). Num esquema reaproveitado, confira os perfis:
@@ -804,7 +808,7 @@ Copie esta tabela para o registro da janela e preencha cada linha (uma coluna de
 | 3.4 | Banco alcançável (cada DSN); portas; SSS antigo | alcançável; livres; anotado | |
 | 4.1 | Por prefixo: `WHENEVER` 1; outros prefixos 0; maior identificador; `sha256sum` | 1; 0; ≤ 30; anotados | |
 | 4.2 | `ORIGEM`; `sha256sum -c`; 3 SQL por tipo; 14 utilitários | anotado; OK; 3; 14 | |
-| 5 | Cinco arquivos; `sha256sum -c`; servidor e conta | OK; conferem | |
+| 5 | Seis arquivos; `sha256sum -c`; servidor e conta | OK; conferem | |
 | 6 | Decisão sobre o SSS antigo; `crontab` salvo | anotada; salvo | |
 | 7 | `conteudo confere` em cada tipo | todos | |
 | 8 | `secrets.cfg` `600`, `CHANGE_ME` 0, um bloco por ambiente | todos os tipos | |
@@ -843,6 +847,8 @@ SSS_IC_DIR=/opt/oracle/product/12c/client/lib
 SSS_DRIVER_MODE=cx_oracle
 SSS_LOCALE=en_US.utf8
 ```
+
+O `SSS_AGENTES` acima é o valor registrado em 29/10/2026, no formato antigo `nome:AMBIENTE`, que o `bin/sss-install.sh` agora recusa (Etapa 2). Antes de reinstalar ou atualizar, troque-o pelos códigos (`SSS_AGENTES="agente0001 agente0002"`), preencha `SSS_AMBIENTES` (passo 0) e apague a linha `environments` dos `config.ini` dos agentes; os ambientes de cada agente passam a vir do banco (DEPLOYMENT §7.1 e §18.2). A topologia em uso hoje no `brtlvlty3067sl` só se confirma no próprio servidor.
 
 O resto do arquivo (a parte "derivados" e a função `sss_tipo`) é o do passo 0, sem mudança. Com ela, o DEV usa `tbsdev_` e o PROD `tbsprd_` (desde o `a75e3c1`; migração no passo 15.3).
 
@@ -899,6 +905,6 @@ O resto do arquivo (a parte "derivados" e a função `sss_tipo`) é o do passo 0
 | `sss_env = DEV/PROD` | Retirada no CR-032 (só gera aviso). O ambiente vem do nome da pasta `DEV` ou `PROD` acima da raiz |
 | DSN do DEV `localhost:2424` | Túnel SSH da máquina de desenvolvimento para `10.129.177.188:1521`; no servidor, o endereço direto |
 | `base_script_dir` | `[agent] script_base_dir`; o padrão é `<RAIZ>/scripts_ambiente/` (passo 10) |
-| `agent_id` e `ambientes_atendidos` | O `agent_id` é o `[app] name`; os ambientes ficam em `[agent] environments` |
+| `agent_id` e `ambientes_atendidos` | O `agent_id` é o `[app] name`; os ambientes ficam no banco (`tbsss_agent_envs`, tela Agentes por Ambiente; Etapa 2) |
 | `sondar_driver` | `scripts/probe_driver.py` e `scripts/check_env.py --name` (passos 3 e 11) |
 | `scp`/`rsync` com `ProxyJump` | Transferência manual pela equipe: o passo 5 lista os arquivos e confere os `sha256` |

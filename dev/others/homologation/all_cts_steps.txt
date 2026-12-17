@@ -530,13 +530,13 @@
   Pré-condição
   Servidor recém-iniciado (o relógio da simulação conta a partir do início do servidor).
   Abra Auditoria → aba Agentes logo após iniciar o servidor.
-  Expanda Tickets em execução do agt-host01 e clique em um ticket.
+  Expanda Tickets em execução do agente-host01 e clique em um ticket.
   Volte e permaneça na tela por cerca de 3 minutos, sem recarregar.
   Leia a Legenda de saúde e os limiares exibidos.
   Resultado esperado:
-  agt-host01 permanece OK (heartbeat "há 0 s").
-  agt-host02 começa Atrasado, passa a Em risco cerca de 1 minuto depois e a Offline cerca de 2,5 minutos depois.
-  No topo, os quadros de atenção do CR-007: Configuração divergente e Rodando sem PID desde a carga; Fila sem atendente quando o agt-host02 passa a Em risco (detalhes no CT-24).
+  agente-host01 permanece OK (heartbeat "há 0 s").
+  agente-host02 começa Atrasado, passa a Em risco cerca de 1 minuto depois e a Offline cerca de 2,5 minutos depois.
+  No topo, os quadros de atenção do CR-007: Configuração divergente e Rodando sem PID desde a carga; Fila sem atendente quando o agente-host02 passa a Em risco (detalhes no CT-24).
   A tela se atualiza sozinha a cada 15 s ("Atualizado às …"), mantendo abertas as listas expandidas.
   Cada estado combina cor, ícone e texto. O painel é só leitura.
   Figura 54 — Painel de agentes
@@ -617,7 +617,7 @@
   DESENV: a última alteração aparece preenchida, por Sistema (dados de demonstração), porque o seed já o criou inativo.
   PRODUCAO depois de salvar: "Última alteração" com a data e a hora atuais e "por admin"; "Criado em" não muda (figura 61).
   Salvar sem mudança não grava nada: o quadro continua igual ao do passo anterior.
-  Ticket #17: criado por op.prod; última alteração por Sistema (agente agt-host01), que é quem finalizou a execução (figura 62).
+  Ticket #17: criado por op.prod; última alteração por Sistema (agente agente-host01), que é quem finalizou a execução (figura 62).
   Regra pausada manualmente: criada por Sistema (dados de demonstração); última alteração por admin, que pausou a regra.
   Novo ambiente não mostra o quadro Registro; nenhuma lista ganha colunas novas; a lista de scripts mostra a coluna "Caminho do arquivo" com o caminho completo.
   Figura 60 — Perfil nunca alterado
@@ -654,8 +654,8 @@
   Com o op.hml inativo, a lista avisa na regra "Será pausada: Responsável inativo.". Retomar é recusado: "Responsável inativo. Edite a regra para corrigir (ao salvar, ela passa a rodar com as suas permissões) e depois retome."
   O formulário da regra pausada mostra "Pausada em <data> por admin: Pausado manualmente." com a orientação.
   Caminho com link: "O caminho passa por um link simbólico. Informe o caminho real do arquivo, sem links." (CAMINHO_COM_LINK).
-  Com consulta, o quadro mostra "Criado em … por outra pessoa" e "Última alteração … por Sistema (agente agt-host01)" (figura 64); com op.prod, "por você". O login de terceiros não aparece; com admin, aparece.
-  Configuração divergente (agt-host02 com kill=10, ao lado do texto do nó web) e Rodando sem PID (Pedido #16) desde a carga; Fila sem atendente (HOMOLOGACAO, SH, 1) quando o agt-host02 passa a Em risco (figura 65).
+  Com consulta, o quadro mostra "Criado em … por outra pessoa" e "Última alteração … por Sistema (agente agente-host01)" (figura 64); com op.prod, "por você". O login de terceiros não aparece; com admin, aparece.
+  Configuração divergente (agente-host02 com kill=10, ao lado do texto do nó web) e Rodando sem PID (Pedido #16) desde a carga; Fila sem atendente (HOMOLOGACAO, SH, 1) quando o agente-host02 passa a Em risco (figura 65).
   "mais de 10.000 registros" na paginação, sem o botão Última, não se reproduz com os 40 tickets do seed: é coberto pelos testes automatizados (test_cr007_r5_views e test_ui_helpers).
   Figura 63 — Regex recusada no Dicionário de Parâmetros
   Figura 64 — Quadro Registro visto pelo perfil consulta

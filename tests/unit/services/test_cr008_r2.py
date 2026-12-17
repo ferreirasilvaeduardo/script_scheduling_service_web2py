@@ -25,7 +25,7 @@ class TestVisibleActor(unittest.TestCase):
         without = {"login": "op.prod", "features": frozenset(["VIEW_LOGS"])}
         self.assertEqual(ui_helpers.visible_actor("op.prod", without), u"você")
         self.assertEqual(ui_helpers.visible_actor("admin", without), u"outra pessoa")
-        self.assertEqual(ui_helpers.visible_actor("SYSTEM:agt-host01", without), "SYSTEM:agt-host01")
+        self.assertEqual(ui_helpers.visible_actor("SYSTEM:agente-host01", without), "SYSTEM:agente-host01")
         self.assertIsNone(ui_helpers.visible_actor(None, without))
         self.assertEqual(ui_helpers.visible_actor("admin", dict(without, features=frozenset(["VIEW_AUDIT"]))),
                          "admin")

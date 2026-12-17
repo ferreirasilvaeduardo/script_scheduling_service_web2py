@@ -4,7 +4,8 @@
 ; Os segredos ficam no instance/secrets.cfg unico do servidor (modelo: instance/exemplos/secrets.cfg.example).
 ; O banco ([oracle]) e [storage] (work_dir_retention_days, shared_base_dir, output_base_dir,
 ; output_retention_days, log_base_dir, log_retention_days) ficam no instance/common.ini e podem ser sobrescritos aqui.
-; Topologia temporaria Etapa 1: agente0001 atende ambientes sem CLONE; agente0002 atende ambientes CLONE.
+; Os ambientes do agente ficam no banco (Etapa 2): tela Administracao > Agentes por Ambiente (o seed liga o
+; agente0001 ao GFPREPROD). Uma linha [agent] environments recusa a subida (codigo 11).
 ; Suba com: bin/sss-scheduler.sh agente0001
 ;
 ; DEV e PROD sao iguais (CR-032): o ambiente mostrado vem da pasta acima da raiz (DEV ou PROD).
@@ -15,7 +16,6 @@
 name = agente0001                 ; obrigatorio iniciar com 'agente' (ex.: agente0001, agente_fiscal)
 
 [agent]
-environments = GFPREPROD         ; ambientes cujo nome nao contem CLONE
 max_parallel_jobs = 8
 env_passthrough = ORACLE_HOME,TNS_ADMIN,NLS_LANG,LD_LIBRARY_PATH
 ; upload_dirs_sync_interval_seconds = 30  ; intervalo (s, >= 1) de sincronizacao de var/<agente>/upload_dirs.env

@@ -156,6 +156,7 @@ Todas as telas, quem pode abrir cada uma e para que servem. Telas marcadas com *
 | Agendamentos | `schedules/index`, `form` | `MANAGE_SCHEDULES` | Criar e cuidar das regras que rodam sozinhas (§7.6) |
 | **Agenda** (CR-004) | `schedules/agenda` | `MANAGE_SCHEDULES` | Ver o que vai rodar hoje e nos próximos 7 dias (§7.7). Item próprio no menu Operação (CR-017c) |
 | Ambientes | `admin_environments/*` | `MANAGE_ENVIRONMENTS` | Cadastrar onde os scripts rodam |
+| **Agentes por Ambiente** (Etapa 2) | `admin_agent_envs/index`, `form/<id>`, `save` | `MANAGE_AGENT_ENVS` | Definir, por ambiente, quais agentes o atendem (`tbsss_agent_envs`, §10). A lista mostra a situação de cada agente lida de `tbsss_agents` (ativo, parado ou nunca subiu) e os agentes que subiram sem ambiente. O formulário marca os vinculados e aceita códigos `agente*` livres, com sugestões dos agentes conhecidos por `<datalist>`. Tem versão otimista própria (a lista lida), não altera os `updated_*` do ambiente e audita `AGENT_ENVS_UPDATE` no ambiente com `agents: antes → depois`; salvar sem mudança não audita |
 | **Diretórios de Upload** (Fase 2) | `admin_upload_dirs/*` | `MANAGE_UPLOAD_DIRS` | Cadastrar e governar os diretórios físicos de Upload (`tbsss_upload_dirs`), validando `CODE`, existência física e permissões de SO (§5.11) |
 | Perfis e permissões | `admin_profiles/*` | `MANAGE_PROFILES` | Definir o que cada perfil pode fazer (§4.3.B.1) |
 | **Quem pode o quê** (CR-004) | `admin_profiles/who_can` | `MANAGE_PROFILES` | Descobrir quem pode rodar um script ou usar um ambiente (§4.3.B.2) |
@@ -365,7 +366,7 @@ bin/
       static/                 # bootstrap/, js/app/ (dom.js primeiro), css/, img/, fonts/; servidos em /script_scheduling_service/static/
     cli/                      # [CR-022b8] código das ferramentas de operação; topo das camadas (pode usar todas)
       init_db.py              # [F7.1] bootstrap idempotente de DDL e seed, versão do esquema e migrações (§11)
-      migrations/             # vazia: o corte limpo de 18 tabelas não tem migração (AGENTS §4.16)
+      migrations/             # vazia: o corte limpo de 19 tabelas não tem migração (AGENTS §4.16)
       health.py               # [F9.1] verificação de saúde no padrão Nagios (§13, CR-007); consultas em src/sss/persistence/oracle/health.py
       probe_driver.py         # [F7.0] sondagem isolada de um candidato de driver (Thin, Thick, cx_Oracle) (§2.3, CR-002)
       run_scheduler.py        # [F8.3] daemon do agente
@@ -448,7 +449,7 @@ password = ...                 ; senha do [oracle] user (do instance/common.ini 
 cookie_key = ...               ; chave que assina o cookie da sessão (HMAC-SHA256; o conteúdo é legível, não alterável), igual em todos os nós web
 
 [crypto]
-master_key = CHANGE_ME         ; substitua por chave aleatoria com pelo menos 32 bytes UTF-8
+master_key = CHANGE_ME         ; substitua por chave aleatoria com pelo menos 32 bytes UTF-8 (ausente ou vazia: chave padrão do código)
 
 [environment:PRODUCAO]         ; fallback legado opcional; nao e necessario quando a credencial esta no banco
 user = app_prod
@@ -463,8 +464,8 @@ password = ...
 
   | Papel | Lê e exige | Ignora (sem validar) |
   |---|---|---|
-  | `web` | `[web] cookie_key`; `[oracle] password` (salvo no FAKE dos testes); `[crypto] master_key` quando configurada | `[environment:*]` |
-  | `agent` | `[oracle] password`; `[crypto] master_key` quando configurada; `[environment:X]` como fallback legado | `[web]` |
+  | `web` | `[web] cookie_key`; `[oracle] password` (salvo no FAKE dos testes); `[crypto] master_key` (ou a chave padrão) | `[environment:*]` |
+  | `agent` | `[oracle] password`; `[crypto] master_key` (ou a chave padrão); `[environment:X]` como fallback legado | `[web]` |
 
   A seção do outro papel não é validada, mas os valores dela entram no `masking` (revisão do CR-032): o script roda com a conta do agente e pode ler o arquivo, e o `cookie_key` ou a senha de outro ambiente nunca podem sair num log. `[crypto]` é lida pelos dois papéis e sua chave é registrada no `masking`. `[purge]` e `[monitor]` (CR-032, D8) só geram aviso, e o valor nunca é lido. Após conectar ao Oracle, o agente valida cada ambiente atendido com DSN: o par completo do banco tem precedência; se os dois campos do banco forem nulos, usa o par legado; par parcial ou token sem chave válida falha fechado. A ausência da seção legada não impede a subida quando o banco possui o par completo. Não há migração automática do `secrets.cfg` para o banco.
 * **Uma senha de `[oracle]` por servidor:** o `secrets.cfg` único tem um `[oracle] password`, usado por todos os processos do servidor. Web e agentes do mesmo servidor usam a mesma conta Oracle, ou contas com a mesma senha.
@@ -472,7 +473,8 @@ password = ...
 * **Conta do agente (CR-032, D7):** o script roda com a mesma conta do agente e pode ler o `secrets.cfg` se o arquivo estiver legível para ela; o runtime exige arquivo regular e legível, mas não confere proprietário nem modo. O modo `0600` é recomendado para restringir o acesso no sistema operacional. Metadados e diretórios não sensíveis chegam via arquivo `sss_context.env` (`SSS_CONTEXT_FILE`, §8.6); a credencial do ambiente (`SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD`) e parâmetros `sensitive = 'Y'` (`SSS_PARAM_<CODE_UPPER>`) chegam exclusivamente em memória no `os.environ` do filho (`child_env`, §8.6), nunca em `argv` nem no `sss_context.env`. Risco aceito: um script que leia arquivos do disco consegue ler o `secrets.cfg`, porque a conta é a mesma.
 
 * `tbsss_environments.connection` armazena **somente o DSN** (Easy Connect `host[:porta]/servico` ou alias TNS), nunca credenciais; `environment_user` armazena o usuário e `environment_password_enc` somente tokens `enc1:`. A CK `ck_tbsss_env_connection` rejeita qualquer valor contendo `@`; `ck_tbsss_env_cred` exige usuário e token cifrado juntos ou ambos nulos.
-* A senha do ambiente tem de ter ao menos 4 caracteres e no máximo 2.930 bytes UTF-8, que deixam espaço para o envelope `enc1:` em `VARCHAR2(4000 CHAR)`. Web cifra com `[crypto] master_key`; somente o agente decifra em memória ao montar o ambiente do filho. Nunca exibir o campo cifrado nem registrar senha em claro na UI, logs, auditoria ou `sss_context.env`.
+* A senha do ambiente tem de ter ao menos 4 caracteres e no máximo 2.930 bytes UTF-8, que deixam espaço para o envelope `enc1:` em `VARCHAR2(4000 CHAR)`. Web cifra com `[crypto] master_key`; somente o agente decifra em memória ao montar o ambiente do filho. Nunca exibir o campo cifrado nem registrar senha em claro na UI, logs, auditoria ou `sss_context.env`. Na edição, a senha vazia mantém o token atual somente quando o usuário não muda; trocar o usuário exige a senha do novo usuário (17/12/2026).
+* **Chave mestra padrão (decisão de 17/12/2026):** sem a seção `[crypto]`, sem `master_key` ou com ela vazia, web e agente usam `DEFAULT_CRYPTO_MASTER_KEY` de `sss_config.py` (32 bytes), registram-na no `masking` e avisam na subida com WARN (*"[crypto] master_key ausente: usando a chave padrão do código..."*), sem mostrar a chave. Chave informada com menos de 32 bytes UTF-8 continua recusada. A chave padrão está no git: qualquer token `enc1:` gravado com ela é decifrável por quem tem o código. Por isso, em servidor compartilhado (3067, PROD) configure chave própria: o `sss-install.sh` grava `master_key` vazia, com um comentário que aponta para `DEFAULT_CRYPTO_MASTER_KEY` em `src/sss/config/sss_config.py` (o valor da chave fica só no código e não é copiado para documentos nem para o `secrets.cfg`), e basta preenchê-la. Trocar a chave invalida os tokens gravados, e as senhas dos ambientes têm de ser digitadas de novo.
 * A cifra protege o valor em repouso no Oracle contra leitura direta da coluna; não protege contra comprometimento da conta de SO do SSS ou de um processo web/agente que leia a chave mestra. Todos os nós que compartilham o esquema precisam usar a mesma chave.
 * Cada processo registra no módulo `masking.py` os segredos e conexões que conhece. O web não recebe a senha de ambiente decifrada pelo agente; seu mascarador é independente. Segredos conhecidos são substituídos por `****` nos logs da aplicação e na leitura/download Web do log de execução (Fase 4).
   * Valores textuais não vazios, inclusive os com menos de 4 caracteres, são registrados. Valores curtos podem mascarar trechos comuns dos logs. Os limites de senha e parâmetros sensíveis permanecem os das respectivas validações.
@@ -648,7 +650,7 @@ Responde às duas perguntas mais comuns do administrador, sem abrir perfil por p
 | `MANAGE_SCRIPT_FILES` | Gerenciar arquivos, pastas, links simbólicos e backups (`.bkp/`) em `scripts_ambiente/` (`ADMINISTRAÇÃO → Arquivos de Scripts`, §5.12) |
 | `MANAGE_SCHEDULES` | Criar e editar regras. O `user_id` da regra é o criador, e cada desdobro roda sob os privilégios vigentes desse usuário |
 
-#### D. Catálogo canônico de funcionalidades (seed — 16 funcionalidades)
+#### D. Catálogo canônico de funcionalidades (seed — 17 funcionalidades)
 
 | Módulo | Código | Nome de exibição | Finalidade |
 | :--- | :--- | :--- | :--- |
@@ -660,17 +662,18 @@ Responde às duas perguntas mais comuns do administrador, sem abrir perfil por p
 | `ADMIN` | `MANAGE_USERS` | Gestão de Usuários | Gerenciar operadores e credenciais |
 | `ADMIN` | `MANAGE_PROFILES` | Gestão de Perfis | Gerenciar perfis e matrizes de permissão |
 | `ADMIN` | `MANAGE_ENVIRONMENTS` | Gestão de Ambientes | Gerenciar ambientes e DSNs |
+| `ADMIN` | `MANAGE_AGENT_ENVS` | Gerenciar Agentes por Ambiente | Definir quais agentes atendem cada ambiente (tbsss_agent_envs) |
 | `ADMIN` | `MANAGE_SCRIPTS` | Gestão de Scripts | Cadastrar rotinas e homologação por ambiente |
 | `ADMIN` | `MANAGE_SCRIPT_FILES` | Arquivos de Scripts | Gerenciar arquivos, pastas e versões de backup em scripts_ambiente/ |
 | `ADMIN` | `MANAGE_PARAMETERS` | Gestão de Parâmetros | Gerenciar perguntas e flags reutilizáveis |
-| `ADMIN` | `VIEW_PARAM_RECORDS` | Consultar Parâmetros CSV | Consultar registros de parâmetros globais sincronizados em params.csv |
-| `ADMIN` | `MANAGE_PARAM_RECORDS` | Gerenciar Parâmetros CSV | Criar, editar, ativar, desativar e excluir registros de parâmetros em params.csv |
+| `ADMIN` | `VIEW_PARAM_RECORDS` | Consultar Parâmetros Compartilhados | Consultar parâmetros compartilhados entregues aos scripts de cada ticket em params.csv |
+| `ADMIN` | `MANAGE_PARAM_RECORDS` | Gerenciar Parâmetros Compartilhados | Criar, editar, ativar, desativar e excluir parâmetros compartilhados entregues em params.csv |
 | `ADMIN` | `MANAGE_SCHEDULES` | Regras de Agendamento | Criar e gerenciar recorrências |
 | `ADMIN` | `MANAGE_UPLOAD_DIRS` | Diretórios de Upload | Cadastrar e gerenciar diretórios físicos do módulo Upload |
 | `ADMIN` | `VIEW_AUDIT` | Auditoria | Consultar a trilha de auditoria e os agentes |
 
 * O seed (FAKE e `init_db.py`) grava os nomes e as finalidades **exatamente** como nesta tabela, com acentuação e na ordem do `ddl_builder.FEATURE_CATALOG`. A matriz de perfis exibe esses textos.
-* Origem: `DOWNLOAD_OUTPUT` (CR-020a); `UPLOAD_ACCESS` e `MANAGE_UPLOAD_DIRS` (Fase 2, substituindo as permissões legadas de Entrada e Pasta de Arquivos); `MANAGE_SCRIPT_FILES` (módulo Arquivos de Scripts). No seed, `UPLOAD_ACCESS`, `MANAGE_UPLOAD_DIRS` e `MANAGE_SCRIPT_FILES` ficam inicialmente com `ADMINISTRADOR` (atribuíveis a outros perfis pela tela de Gestão de Perfis).
+* Origem: `DOWNLOAD_OUTPUT` (CR-020a); `UPLOAD_ACCESS` e `MANAGE_UPLOAD_DIRS` (Fase 2, substituindo as permissões legadas de Entrada e Pasta de Arquivos); `MANAGE_SCRIPT_FILES` (módulo Arquivos de Scripts). No seed, `UPLOAD_ACCESS`, `MANAGE_UPLOAD_DIRS` e `MANAGE_SCRIPT_FILES` ficam inicialmente com `ADMINISTRADOR` (atribuíveis a outros perfis pela tela de Gestão de Perfis). `MANAGE_AGENT_ENVS` (Etapa 2, decisão D3 de 17/12/2026) separa da Gestão de Ambientes a definição de quais agentes atendem cada ambiente; no seed, só o `ADMINISTRADOR` a recebe.
 * **Não existe tela de cadastro de funcionalidades.** O catálogo é fixo: cada código está ligado a rotas e guardas no código (`ui_menu.py`, `_require_func`), então um código novo sem rota não teria efeito. Novas funcionalidades entram por change request, com seed e código no mesmo pacote.
 * A associação perfil × funcionalidade (`tbsss_profile_feature`) é editada **somente** na aba Funcionalidades da matriz de permissões (§4.3.B.1), no mesmo POST de ambientes e scripts.
 
@@ -679,7 +682,7 @@ Responde às duas perguntas mais comuns do administrador, sem abrir perfil por p
 O processo de inicialização do banco (`init_db.py` e script SQL de implantação) cadastra de forma idempotente a matriz operacional inicial e os usuários para demonstração e homologação das telas (UI Freeze):
 
 1. **Perfis de Acesso (`tbsss_profiles`):** a descrição é a do `ddl_builder.DEFAULT_PROFILES` (o seed do FAKE usa outros textos para `ADMINISTRADOR` e `OPERADOR`). Todos os perfis recebem todos os scripts do seed em `tbsss_profile_script`.
-  * **`ADMINISTRADOR`** ("Acesso irrestrito a todas as funcionalidades e ambientes", `is_admin = 'Y'`): as 16 funcionalidades e os 5 ambientes do seed. Substituiu `ADMINISTRATOR`.
+  * **`ADMINISTRADOR`** ("Acesso irrestrito a todas as funcionalidades e ambientes", `is_admin = 'Y'`): as 17 funcionalidades e os 5 ambientes do seed. Substituiu `ADMINISTRATOR`.
    * **`OPERADOR`** ("Operador Geral de Ambientes", `is_admin = 'N'`): `EXEC_SCRIPT`, `VIEW_LOGS`, `CANCEL_TICKET` e `DOWNLOAD_OUTPUT` em `CLONE2`, `CLONE1`, `CLONE6`, `CLONE7` e `GFPREPROD` (`UPLOAD_ACCESS` pode ser concedida na matriz do perfil). Substituiu `OPERATOR_PROD`.
    * **`CONSULTA`** ("Perfil de Apenas Leitura e Consulta", `is_admin = 'N'`): só `VIEW_LOGS`, nos mesmos ambientes; sem disparo nem cadastro. Substituiu `READ_ONLY`.
    * O perfil `OPERATOR_HML` saiu do seed.
@@ -721,6 +724,7 @@ Toda ação sensível grava uma linha em `tbsss_audit` **na mesma transação** 
 * download da saída de um ticket, pela tela de Saídas ou pelo detalhe do ticket (`OUTPUT_DOWNLOAD`, CR-020a). É uma leitura: a linha é gravada pelo service antes do envio, como a exportação da auditoria;
 * operações do módulo Upload em disco (`UPLOAD_FILE`, `UPLOAD_MKDIR`, `UPLOAD_DOWNLOAD`, `UPLOAD_DELETE`, Fase 2, §5.10), entidade `tbsss_upload_dirs`, com `entity_id` do diretório;
 * inserção, alteração e desativação em qualquer cadastro (inclusive `tbsss_upload_dirs`);
+* alteração dos agentes de um ambiente (`AGENT_ENVS_UPDATE`, Etapa 2, tela Agentes por Ambiente);
 * alteração de matriz de permissão;
 * pausa automática de agendamento;
 * início e fim de agente.
@@ -736,6 +740,7 @@ O campo `detail` nunca contém segredos nem valores de parâmetros sensíveis.
 | `TICKET_*` | `tbsss_tickets` | id do ticket |
 | `CREATE`, `UPDATE`, `DEACTIVATE` (cadastros) | tabela do cadastro | id do registro |
 | `PERM_UPDATE` | `tbsss_profiles` | id do perfil |
+| `AGENT_ENVS_UPDATE` (Etapa 2) | `tbsss_environments` | id do ambiente; o `detail` é `agents: <antes> → <depois>`, com `(nenhum)` para a lista vazia |
 | `SCHEDULE_PAUSE` | `tbsss_schedules` | id da regra |
 | `AGENT_START`, `AGENT_STOP` | `tbsss_agents` | id do agente |
 | `PURGE` | só nas linhas antigas: o purge foi retirado no CR-030 (a limpeza manual do §11.3 não audita) | nulo |
@@ -1141,9 +1146,11 @@ O topo do detalhe (`tickets/detail/<id>`) responde "o que está acontecendo?" an
   * **Proteção na exclusão e reativação (Decisão 1A):** bloqueia exclusão de arquivo ou pasta referenciada por script ativo (`active = 'Y'`), exibe aviso quando referenciada apenas por inativos e remove symlinks apenas via `os.unlink()`. Na reativação de script (`N → Y`), `admin_scripts_service.py` exige existência e legibilidade física apenas quando `path_file` é relativo a `script_base_dir` ou absoluto dentro dela.
   * **Auditoria:** `SCRIPT_FILE_UPLOAD`, `SCRIPT_FILE_MKDIR`, `SCRIPT_FILE_DOWNLOAD`, `SCRIPT_FILE_DELETE` e `SCRIPT_FILE_RESTORE` em `tbsss_audit` (`entity = 'scripts_ambiente'`, `entity_id = NULL`), registrando caminho relativo, bytes, prefixo SHA-256 e referência ao `.bkp/`.
 
-### 5.13 Parâmetros CSV
+### 5.13 Parâmetros Compartilhados
 
-O menu Administração → Parâmetros CSV consulta `tbsss_param_records` com `VIEW_PARAM_RECORDS` ou `MANAGE_PARAM_RECORDS`. Criar, editar, ativar, desativar e excluir exigem `MANAGE_PARAM_RECORDS` e são auditados. `MANAGE_PARAMETERS` continua independente. O cadastro recusa `|`, quebras de linha e caracteres de controle nos textos, sem truncar.
+Parâmetros compartilhados são registros cadastrados uma vez e entregues aos scripts de todo ticket no arquivo `params.csv` (renomeados de "Parâmetros Compartilhados" em 17/12/2026; os nomes técnicos não mudaram). Não se confundem com a tela Parâmetros (`MANAGE_PARAMETERS`), que define as perguntas respondidas em cada disparo.
+
+O menu Administração → Parâmetros Compartilhados consulta `tbsss_param_records` com `VIEW_PARAM_RECORDS` ou `MANAGE_PARAM_RECORDS`. Criar, editar, ativar, desativar e excluir exigem `MANAGE_PARAM_RECORDS` e são auditados. `MANAGE_PARAMETERS` continua independente. O cadastro recusa `|`, quebras de linha e caracteres de controle nos textos, sem truncar.
 
 O agente consulta os registros ativos na inicialização e a cada `[agent] params_sync_interval_seconds`, sem consulta por ticket. Grava `var/<agente>/params.csv` em UTF-8 e modo `0600`, com cabeçalho `group_code|sort_order|val_01|val_02|val_03|val_04|val_05|val_06|val_07|val_08|val_09|val_10`, ordenado por grupo, ordem e id. As aspas seguem o formato CSV. O caminho é exportado no `SSS_PARAMS_CSV` de `sss_context.env`.
 
@@ -1749,7 +1756,7 @@ SELECT id, script_id, environment FROM (
 * **Por que é barato:** cada bloco é um `INDEX RANGE SCAN` sem sort e sem acesso à tabela, que para no `:batch_size` (4 leituras por bloco no GFPR); só os até `4 × ambientes × :batch_size` escolhidos voltam à tabela, pela PK, para conferir `cancel_requested`. Com 1 milhão de `PENDING` num ambiente, o ciclo caiu de 22.616 para 264 leituras lógicas e de 1,25 s para 0,18 s, com 1, 2 ou 5 agentes (CR-013). As colunas simples na frente do índice são o que permite ao Oracle parar no lote: um índice só com `CASE` (só dos `PENDING`) nunca eliminava o sort.
 * **Teto na própria seleção (CR-007, R-07):** os scripts no teto saem da janela pelo filtro `script_id IN (...)`, aplicado no próprio índice. Sem isso, um script saturado ocupava o lote inteiro e os demais nunca eram vistos. O claim (§8.3) continua com a checagem definitiva, sob lock. Os placeholders `:s<environment>_<n>` são gerados por contagem, em listas de até 900 (o Oracle recusa mais de 1.000 itens num `IN`).
 * **Ordem:** pela prioridade efetiva (§5.3, `:env_min` = `queue_aging_min`, idade contada desde `GREATEST(scheduled_at, created_at)`, CR-008 R-20), depois esse mesmo início da espera e `id`. O `EXPLAIN` está em `docs/explain/SCHEDULER.md`.
-* **Ambientes ativos (CR-007, D2):** o agente relê `tbsss_environments` a cada ciclo do orquestrador e usa só os ambientes atendidos que estão ativos. Desativar um ambiente para os claims sem reiniciar os agentes; reativá-lo volta a atendê-lo.
+* **Ambientes atendidos (CR-007, D2; Etapa 2, D5):** o agente relê a cada ciclo do orquestrador o próprio vínculo em `tbsss_agent_envs` (junção com `tbsss_environments`, só com binds) e usa só os ambientes vinculados que estão ativos e com credencial válida. Desativar um ambiente, ou retirá-lo do agente na tela Agentes por Ambiente, para os claims novos sem reiniciar os agentes; o que já roda termina normalmente. Incluir ou reativar volta a atendê-lo. Ambiente incluído com a credencial inválida fica fora do claim, com ERROR uma vez por mudança, sem derrubar o agente. Se a releitura falhar, o agente mantém a última lista (WARN na primeira falha). Quando a lista efetiva muda, ela é regravada em `tbsss_agents.environments` (`publish_environments`, rotina técnica sem `updated_*`), que os painéis e o `sss-health` usam; os dois expurgos em disco (§8.14) usam a mesma lista.
 
 Desde o CR-026 a leitura 1 não filtra o interpretador: o agente pega qualquer script dos ambientes que atende, e o interpretador é conferido na execução (§8.5); num servidor sem nenhum interpretador possível (digitado, `#!` e cadastro, com a troca `python` ↔ `python3`; CR-027), o ticket termina em `PRECHECK_FAILED` (`INTERPRETER_NOT_FOUND`) em vez de esperar outro agente.
 
@@ -2105,7 +2112,7 @@ Em seguida, o daemon faz o flush dos logs, grava `tbsss_agents.status = 'STOPPED
 
 O daemon aborta com código diferente de zero e log CRITICAL ao falhar em qualquer passo:
 
-* **Códigos de saída por passo (F8.3b):** 10 usuário (root), 11 configuração (inclusive codificação e `child_locale`), 12 segredos, 13 diretórios, 14 instância já em execução, 15 banco (driver, conexão, versão do esquema), 16 registro do agente (`agent_id` duplicado ou `critical_config` divergente), 17 ambientes atendidos inexistentes, 18 startup check, 19 mais de uma thread antes do primeiro spawn. Já no laço, 20 é o `REGISTRO_PERDIDO` (§8.7: o registro do agente sumiu ou mudou de dono). Em qualquer falha, a trava de instância e a conexão são liberadas antes da saída.
+* **Códigos de saída por passo (F8.3b):** 10 usuário (root), 11 configuração (inclusive codificação e `child_locale`), 12 segredos, 13 diretórios, 14 instância já em execução, 15 banco (driver, conexão, versão do esquema), 16 registro do agente (`agent_id` duplicado ou `critical_config` divergente), 17 ambientes (leitura do vínculo em `tbsss_agent_envs` ou credencial incompleta ou inválida no cadastro do ambiente), 18 startup check, 19 mais de uma thread antes do primeiro spawn. Já no laço, 20 é o `REGISTRO_PERDIDO` (§8.7: o registro do agente sumiu ou mudou de dono). Em qualquer falha, a trava de instância e a conexão são liberadas antes da saída.
 
 1. **Usuário:** `os_platform.is_privileged_user()` precisa ser falso. É proibido rodar como root.
 2. **Configuração:** carregar e validar o `config.ini` (tipos e faixas), o `owner` (regex do `AGENTS.md`) e o `agent_id`, que é o `[app] name`: na Fase 2, todo agente **deve começar obrigatoriamente com `agente`** (`^agente[a-z0-9_-]{0,24}$`, ex.: `agente0001`, `agente_fiscal`), e toda instância web com `web` (`^web[a-z0-9_-]{0,27}$`, ex.: `web0001`), sem ser `init_db`, `seed` nem `purge` (reservados para os atores do sistema, §4.4). Violação aborta o boot imediatamente (código 11).
@@ -2122,15 +2129,15 @@ O daemon aborta com código diferente de zero e log CRITICAL ao falhar em qualqu
    * com `output_dir` (CR-012): a pasta existe (ou é criada com `0755`, CR-032 D12), é gravável pelo agente e fica fora das pastas do sistema; as pastas de cada ambiente saem sob demanda;
    * `script_base_dir` (CR-023): criada com `0755` se faltar (CR-032, D12; INFO `pasta criada`); INFO com a pasta base, INFO "sem pasta base" quando vazia, ou WARNING se ela não puder ser criada (a subida segue; os tickets com caminho relativo terminam em `NOT_FOUND`). O formato já foi conferido na carga da configuração.
 5. **Instância única por host:** `os_platform.lock_instance` em `work_dir/sss-<agent_id>.lock`. Um arquivo `.stop` antigo é removido com WARN, para o daemon não parar logo depois de subir (CR-007, R-32).
-6. **Banco:** selecionar o driver (§2.3; a sondagem roda aqui), conectar e confirmar o relógio do banco (`SELECT SYSDATE FROM DUAL`). WARN se o `SYSDATE` divergir do relógio local em mais de 60 s (§7.1). **Versão do esquema (CR-007, D4):** `SELECT schema_version FROM {owner}.{prefixo}control WHERE id = 1` precisa ser igual a `sql_ident.SCHEMA_VERSION`; diferente ou ausente, CRITICAL com as duas versões. Antes do registro do agente, validar para cada ambiente servido a credencial efetiva (par do banco ou fallback legado); esta validação não decifra a senha.
+6. **Banco:** selecionar o driver (§2.3; a sondagem roda aqui), conectar e confirmar o relógio do banco (`SELECT SYSDATE FROM DUAL`). WARN se o `SYSDATE` divergir do relógio local em mais de 60 s (§7.1). **Versão do esquema (CR-007, D4):** `SELECT schema_version FROM {owner}.{prefixo}control WHERE id = 1` precisa ser igual a `sql_ident.SCHEMA_VERSION`; diferente ou ausente, CRITICAL com as duas versões. Antes do registro do agente, ler o vínculo do agente em `tbsss_agent_envs` (Etapa 2, D5) e validar para cada ambiente vinculado a credencial efetiva (par do banco ou fallback legado); esta validação não decifra a senha.
 7. **Registro em `tbsss_agents`**, numa transação (CR-007, R-11):
    * travar a linha do mesmo `code` com `SELECT ... FOR UPDATE WAIT 5`. Sem linha, a inclusão pode disputar com outro processo: a violação de `uk_tbsss_agt_code` leva a `ROLLBACK` e a uma nova tentativa, que encontra a linha;
    * recusar a subida (`agent_id` duplicado) se a linha estiver `ACTIVE` com `heartbeat_at` recente (menor que `node_offline_timeout_s`) e: `hostname` diferente, **ou** o mesmo `hostname` com um `daemon_pid` diferente do próprio que ainda existe (`os_platform.process_exists`). Mesmo host com o PID antigo morto é a religação depois de uma queda, e segue;
-   * caso contrário, executar `MERGE` com `status = 'ACTIVE'`, `hostname`, `daemon_pid`, `version`, `environments`, `platform`, `script_base_dir` (CR-023), `started_at`, `heartbeat_at = SYSDATE` e **`critical_config`** (abaixo). A inclusão grava `created_at = SYSDATE` e `created_by = 'SYSTEM:<agent_id>'`; a atualização grava `updated_*` com o mesmo ator (§10, CR-006).
+   * caso contrário, executar `MERGE` com `status = 'ACTIVE'`, `hostname`, `daemon_pid`, `version`, `environments` (a lista do vínculo, Etapa 2), `platform`, `script_base_dir` (CR-023), `started_at`, `heartbeat_at = SYSDATE` e **`critical_config`** (abaixo). A inclusão grava `created_at = SYSDATE` e `created_by = 'SYSTEM:<agent_id>'`; a atualização grava `updated_*` com o mesmo ator (§10, CR-006).
    * Auditar `AGENT_START`.
    * **Configuração crítica igual em todos os nós (CR-007, R-23):** `critical_config` é o texto canônico `call=<call_timeout_s>;misfire=<misfire_policy>` (CR-032, D16: os outros tempos são fixos no código; antes do CR-032, o texto tinha também `hb`, `fence`, `offline`, `kill`, `tol`, `horizonte` e `envelhecimento`, e a troca exige parar todos os agentes). Se outro agente `ACTIVE` com heartbeat recente tiver um valor diferente, a subida é recusada com CRITICAL (as duas configurações no log). A cada ciclo do orquestrador a conferência se repete: divergência é ERROR `CONFIG_DIVERGENTE`, e a tela de agentes mostra (§13).
    * `last_hb_ok` é inicializado aqui (§8.9).
-8. **Ambientes atendidos e credenciais:** todos existem em `tbsss_environments`; para cada ambiente com DSN, o agente exige o par completo no banco ou no fallback legado de `secrets.cfg`. O par completo do banco vence; par parcial, token `enc1:` sem `[crypto] master_key` ou ausência de ambas as fontes recusa a subida antes do registro do agente. A senha não é decifrada nesta etapa. Um ambiente inexistente é ERROR fatal; um ambiente inativo gera WARN e é ignorado. Em seguida, o agente realiza a sincronização inicial de `var/<agente>/upload_dirs.env` (§8.15).
+8. **Ambientes atendidos e credenciais:** os ambientes vêm só do banco (Etapa 2, D6): o vínculo do agente em `tbsss_agent_envs`, mantido na tela Agentes por Ambiente; a FK garante que existem em `tbsss_environments`. Uma linha `[agent] environments` no `config.ini` recusa a subida no passo 2 (código 11). Agente sem vínculo sobe ocioso com WARN, mantém heartbeat e desdobro, publica a lista vazia e entra em operação pela releitura do ciclo (D7). Para cada ambiente com DSN, o agente exige o par completo no banco ou no fallback legado de `secrets.cfg`. O par completo do banco vence; par parcial, token `enc1:` sem chave mestra (só ocorre com segredos montados sem `load_secrets`, que sempre entrega a configurada ou a padrão) ou ausência de ambas as fontes recusa a subida antes do registro do agente. A senha não é decifrada nesta etapa. Falha ao ler o vínculo é fatal (código 17); um ambiente inativo gera WARN e é ignorado. Em seguida, o agente realiza a sincronização inicial de `var/<agente>/upload_dirs.env` (§8.15).
 9. **Startup check pelo estado local (CR-007, R-01).** O disco do agente é a fonte de verdade sobre o que ele iniciou, seja qual for o status no banco (o ticket pode já ter sido marcado `NODE_OFFLINE` por outro nó enquanto o filho seguia vivo):
    * para **cada** `work_dir/ticket_<id>/` com `.sss_proc`: se o grupo existe e a identidade do líder confere (ou o líder morreu e o grupo ainda tem membros), o grupo é encerrado sem bloquear (§8.9). Identidade desconhecida (`None`, §8.0) com PID vivo **não** recebe sinal: WARN `ORFAO_SEM_IDENTIDADE`, para intervenção manual;
    * para **cada** `work_dir/ticket_<id>/` com `.sss_spawn` e **sem** `.sss_proc` ("talvez iniciado", CR-008 R-01): `os_platform.stop_ticket` (§8.0), que espera o próprio `kill_grace_s`; o ticket nunca volta à fila;
@@ -2236,11 +2243,12 @@ UK/FK/CK/IX = {uk|fk|ck|ix}_{prefixo}{abrev}_{sufixo}   ix_tbsss_tck_queue
 | Auditoria | `tbsss_audit` | `aud` | `sq_tbsss_audit` | `tr_tbsss_aud_bi` | `pk_tbsss_audit` |
 | Controle (CR-007) | `tbsss_control` | `ctl` | `sq_tbsss_control` | `tr_tbsss_ctl_bi` | `pk_tbsss_control` |
 | Diretórios de Upload (Fase 2) | `tbsss_upload_dirs` | `upl` | `sq_tbsss_upload_dirs` | `tr_tbsss_upl_bi` | `pk_tbsss_upload_dirs` |
-| Parâmetros CSV | `tbsss_param_records` | `prc` | `sq_tbsss_param_records` | `tr_tbsss_prc_bi` | `pk_tbsss_param_records` |
+| Parâmetros Compartilhados | `tbsss_param_records` | `prc` | `sq_tbsss_param_records` | `tr_tbsss_prc_bi` | `pk_tbsss_param_records` |
+| Agentes por Ambiente (Etapa 2) | `tbsss_agent_envs` | `aenv` | `sq_tbsss_agent_envs` | `tr_tbsss_aenv_bi` | `pk_tbsss_agent_envs` |
 
 ---
 
-## 10. Modelo de Dados Completo (18 tabelas)
+## 10. Modelo de Dados Completo (19 tabelas)
 
 **Padrões globais:**
 
@@ -2278,7 +2286,7 @@ END;
   * **Ator:** o mesmo domínio de `tbsss_audit.actor`: o login da sessão; `SYSTEM:<agent_id>` no daemon; `SYSTEM:init_db` no `init_db.py`; `SYSTEM:seed` no seed FAKE. `init_db` e `seed` não podem ser usados como `agent_id` (§8.12).
   * **Quem grava:** sempre a aplicação, no mesmo SQL da operação. Nenhum `UPDATE` toca `created_*`. O repositório recebe o ator por `auditoria['actor']` ou, nas operações sem auditoria, pelo parâmetro `actor=`. Sem ator, a operação é recusada com `RepoViolation`, sem gravar nada (também no FAKE). Como `created_by` não tem `DEFAULT`, uma inserção manual precisa se identificar.
   * **Alteração de negócio** (grava `updated_*`): edição de cadastro; desativar e reativar; matriz de permissões (grava no perfil); homologação e vínculo de parâmetros (gravam no script); desbloquear, redefinir senha e trocar a própria senha; editar, pausar e retomar agendamento; pausa e conclusão automáticas do desdobro (§7.5); toda transição de status do ticket e o pedido de cancelamento (§5.6, §8.3, §8.7 a §8.9, §8.12); registro e parada do agente (§8.11, §8.12).
-  * **Rotina técnica** (não grava `updated_*`): heartbeat do ticket e do agente; registro do PID (§8.4); contadores e bloqueio automático do login e o rehash da senha (§4.2); avanço de `next_run_at`, `last_run_at` e `last_ticket_id` no desdobro.
+  * **Rotina técnica** (não grava `updated_*`): heartbeat do ticket e do agente; a regravação de `tbsss_agents.environments` quando o vínculo relido muda (Etapa 2); registro do PID (§8.4); contadores e bloqueio automático do login e o rehash da senha (§4.2); avanço de `next_run_at`, `last_run_at` e `last_ticket_id` no desdobro.
   * **Vínculos:** `profile_feature`, `profile_env`, `profile_script` e `script_env` são gravados por **diferença** (só insere os novos e só apaga os removidos), e quem fica mantém o `created_*`. `script_param` é apagado e reinserido, porque a UK `(script_id, sort_order)` não permite trocar a ordem com `UPDATE`, mas cada parâmetro que continua leva o `created_*` anterior, e o `updated_*` dele só muda se `sort_order`, `required` ou `default_value_override` mudar.
   * **Tickets e agendamentos:** `tickets.created_by` é o login do solicitante na criação manual e na reexecução, e `SYSTEM:<agent_id>` no desdobro. `schedules.created_by` guarda o criador original; `user_id` continua sendo quem salvou por último (§7.6).
   * As quatro colunas **não** entram na `version` do formulário, no `esperado` do repositório nem no `detail` da auditoria. A trilha completa continua na auditoria (§4.4). As colunas guardam só a criação e a **última** alteração, mas não são purgadas.
@@ -2614,7 +2622,7 @@ END;
   * `hostname VARCHAR2(255 CHAR) NOT NULL` (CR-007: comporta um FQDN)
   * `daemon_pid NUMBER(10)` (CR-008, R-13: como `tbsss_tickets.process_id`; PIDs de 9 e 10 dígitos em HP-UX e AIX)
   * `version VARCHAR2(20 CHAR)`
-  * `environments VARCHAR2(1000 CHAR)` (CR-007; `environments` que não caiba é recusado na configuração)
+  * `environments VARCHAR2(1000 CHAR)` (CR-007; Etapa 2: retrato da lista efetiva do vínculo, publicado pelo agente; a lista que não caiba é cortada no último nome inteiro, com WARN no log do agente)
   * `platform VARCHAR2(10 CHAR)`, com CK `ck_tbsss_agt_plat (platform IS NULL OR platform IN ('LINUX','UNIX'))`
   * `script_base_dir VARCHAR2(500 CHAR)` (CR-023: `[agent] script_base_dir` publicado pelo agente no registro; nulo sem pasta base)
   * `status VARCHAR2(10 CHAR) DEFAULT 'ACTIVE' NOT NULL`
@@ -2641,7 +2649,7 @@ END;
   * `entity_id NUMBER(10)`
   * `detail VARCHAR2(1000 CHAR)`
   * `created_at DATE DEFAULT SYSDATE NOT NULL`
-* **Ações:** `LOGIN_OK`, `LOGIN_FAILED`, `LOGIN_LOCKED`, `LOGOUT`, `TICKET_CREATE`, `TICKET_CANCEL`, `TICKET_RERUN`, `CREATE`, `UPDATE`, `DEACTIVATE`, `PERM_UPDATE`, `SCHEDULE_PAUSE`, `AGENT_START`, `AGENT_STOP`, `PURGE` (só linhas antigas, CR-030), `AUDIT_EXPORT` (exportação CSV da trilha, F6.1), `SCHEMA_MIGRATE` (migração de versão do esquema, CR-007), `OUTPUT_DOWNLOAD` (download de saída, CR-020a), `UPLOAD_FILE`, `UPLOAD_MKDIR`, `UPLOAD_DOWNLOAD` e `UPLOAD_DELETE` (módulo Upload em disco, Fase 2). O catálogo é mantido em código (`audit_service.ACTIONS`) e não usa CK, para permitir extensão.
+* **Ações:** `LOGIN_OK`, `LOGIN_FAILED`, `LOGIN_LOCKED`, `LOGOUT`, `TICKET_CREATE`, `TICKET_CANCEL`, `TICKET_RERUN`, `CREATE`, `UPDATE`, `DEACTIVATE`, `PERM_UPDATE`, `SCHEDULE_PAUSE`, `AGENT_START`, `AGENT_STOP`, `PURGE` (só linhas antigas, CR-030), `AUDIT_EXPORT` (exportação CSV da trilha, F6.1), `SCHEMA_MIGRATE` (migração de versão do esquema, CR-007), `OUTPUT_DOWNLOAD` (download de saída, CR-020a), `UPLOAD_FILE`, `UPLOAD_MKDIR`, `UPLOAD_DOWNLOAD` e `UPLOAD_DELETE` (módulo Upload em disco, Fase 2), `AGENT_ENVS_UPDATE` (agentes do ambiente, Etapa 2). O catálogo é mantido em código (`audit_service.ACTIONS`) e não usa CK, para permitir extensão.
 * A tabela não tem FKs intencionalmente: a trilha sobrevive a exclusões.
 * **Privilégios (CR-007, D1b):** web com `SELECT` e `INSERT`; agente só com `INSERT`. Nenhuma conta de aplicação tem `UPDATE` nem `DELETE` (a limpeza manual do §11.3 é feita pelo DBA ou pela conta dona do esquema).
 
@@ -2704,6 +2712,17 @@ END;
   * `updated_by VARCHAR2(40 CHAR)`
 * **Privilégios:** web com `SELECT`, `INSERT`, `UPDATE`, `DELETE` e `SELECT` na sequence; agente com `SELECT`.
 
+### 19. `tbsss_agent_envs` (Etapa 2)
+* Quais agentes atendem cada ambiente (decisões D1 a D7 de 17/12/2026). Vários agentes podem atender o mesmo ambiente e um agente pode atender vários; listas disjuntas entre agentes são recomendadas, não obrigatórias.
+* O agente entra pelo código (`agent_code`), sem FK para `tbsss_agents`: o vínculo pode ser criado antes da primeira subida do agente.
+* PK `pk_tbsss_agent_envs` · UK `uk_tbsss_aenv_code_env (agent_code, environment_id)`
+* FK `fk_tbsss_aenv_env → tbsss_environments(id) ON DELETE CASCADE` · IX `ix_tbsss_aenv_env (environment_id)`
+* CK `ck_tbsss_aenv_code (REGEXP_LIKE(agent_code, '^agente[a-z0-9_-]{0,24}$'))`, a mesma regra de nome do agente na subida, e `ck_tbsss_aenv_upd` (colunas de registro, CR-006)
+* **Colunas:** `id`, `agent_code VARCHAR2(30 CHAR) NOT NULL`, `environment_id NUMBER(10) NOT NULL`, `created_at DATE DEFAULT SYSDATE NOT NULL`, `created_by VARCHAR2(40 CHAR) NOT NULL`, `updated_at DATE`, `updated_by VARCHAR2(40 CHAR)` (colunas de registro, CR-006)
+* A gravação substitui a lista de agentes de um ambiente por diferença (insere e exclui, nunca altera), sob o lock do ambiente, com versão otimista própria (a lista lida) e auditoria na entidade `tbsss_environments`. O ambiente não recebe `updated_*` nessa gravação, para não mudar a versão do formulário de Ambientes.
+* **Seed (`ddl_builder.DEFAULT_AGENT_ENVS`, só inclui o que falta):** `agente0001` → `GFPREPROD`; `agente0002` → `CLONE1`, `CLONE2`, `CLONE6` e `CLONE7`.
+* **Privilégios:** web com `SELECT`, `INSERT`, `DELETE` e `SELECT` na sequence; agente com `SELECT`.
+
 ---
 
 ## 11. Bootstrap, Seed e Limpeza
@@ -2727,6 +2746,7 @@ END;
   * base com versão menor: **ainda não há mecanismo de migração**; a pasta `src/sss/cli/migrations/` está vazia. O `init_db` só refaz as fases com `SKIP` e não atualiza `tbsss_control`;
   * base com versão maior que a do código: aborta (aplicação mais antiga que o banco);
   * **Corte limpo autorizado (16/12/2026):** a inclusão de `tbsss_param_records` é uma exceção explícita: o esquema consolidado tem 18 tabelas e permanece na versão 1, sem migração. Os seis scripts oficiais representam a recriação limpa; não execute rollback ou recriação de banco compartilhado sem autorização operacional. Mudanças posteriores exigem incremento e migração conforme AGENTS §4.16; o mecanismo de aplicação ainda precisa ser implementado;
+  * **Exceção de Agentes por Ambiente (17/12/2026, Etapa 2, D2):** a tabela `tbsss_agent_envs` (§10, tabela 19) entra na instalação limpa consolidada, que passa a ter 19 tabelas, mantendo `SCHEMA_VERSION = 1`, sem migração. Um v1 sem a tabela é incompatível e só é atualizado por recriação limpa autorizada, sem apagar banco compartilhado por este procedimento.
   * **Exceção de credenciais de ambiente (17/12/2026):** as colunas opcionais `environment_user` e `environment_password_enc` e a CK `ck_tbsss_env_cred` entram na instalação limpa consolidada, mantendo `SCHEMA_VERSION = 1`, sem `m0002` nem executor novo. Isso só é compatível com esquema v1 que contenha essas colunas e a CK. A validação real do esquema detecta a estrutura antiga; não altera tabelas existentes. Atualização de um v1 anterior exige recriação limpa autorizada, sem apagar banco compartilhado por este procedimento.
   * **Nomes em inglês (CR-016a):** entraram direto na versão 1, pela regra acima. O esquema anterior (nomes em português) não convive com o novo: com `<prefixo>controle` no owner (o prefixo do ambiente; `sql_ident.LEGACY_CONTROL_TABLE`), o `init_db` aborta (código 3) e pede o `02_rollback_sss.sql` **da versão anterior** antes. Um esquema antigo com outro prefixo (ex.: `tbsss_controle`) não é detectado. Web e agente do código novo não acham `tbsss_control` num banco antigo e recusam subir (código 15);
   * depois das fases, **conferência do esquema real contra o registro**: colunas (`ALL_TAB_COLUMNS`: presença, `NULLABLE`, `DATA_DEFAULT` e coluna sobrando; tipo e tamanho não são comparados), CKs (`SEARCH_CONDITION`), índices (`ALL_INDEXES`: só existência e unicidade; colunas e expressões não são comparadas) e objetos inválidos (`ALL_OBJECTS.STATUS = 'INVALID'` e `ALL_ERRORS`, inclusive triggers compiladas com erro, que o modo Thin só reporta como aviso). Divergência aborta com a lista; o `init_db` nunca corrige sozinho um objeto existente.
@@ -2752,8 +2772,9 @@ END;
   * **Seed de credenciais:** o gerador lê a chave e os valores somente do `secrets.cfg` local, nunca recebe chave/senha por argumento e nunca grava os valores em claro. Os SQL gerados contêm ciphertext, mas exigem a mesma `[crypto] master_key` nos nós DEV e PROD para decifrar os tokens; aplique cada arquivo apenas ao prefixo indicado e depois do deploy dos ambientes padrão. Regerar cria novos tokens aleatórios para as mesmas senhas;
   * não há opção de `DROP` nem `--recreate`, inclusive em DEV. Objetos existentes nunca são removidos automaticamente por `init_db.py`.
 * **Seed Completo** via `MERGE` (idempotente):
-  * **Funcionalidades e Controle:** catálogo canônico de 16 funcionalidades (§4.3.D) e a linha de `tbsss_control` (versão do esquema e auditoria de versão).
+  * **Funcionalidades e Controle:** catálogo canônico de 17 funcionalidades (§4.3.D) e a linha de `tbsss_control` (versão do esquema e auditoria de versão).
   * **Ambientes Padrão (`tbsss_environments`):** os 5 ambientes homologados (`CLONE2`, `CLONE1`, `CLONE6`, `CLONE7`, `GFPREPROD`), todos com `is_production = 'Y'` (CR-017). A marcação só é gravada na inclusão: o `MERGE` não desfaz uma alteração feita no cadastro.
+  * **Agentes por Ambiente (`tbsss_agent_envs`):** `agente0001` → `GFPREPROD`; `agente0002` → `CLONE1`, `CLONE2`, `CLONE6` e `CLONE7` (`ddl_builder.DEFAULT_AGENT_ENVS`).
   * **Gestão de Parâmetros (`tbsss_parameters`):** 19 parâmetros reutilizáveis (`TEXT`, `NUMBER`, `SELECT`).
   * **Catálogo de Scripts Utilitários (`tbsss_scripts`):** 14 rotinas de manipulação de arquivos em Python 3, `sh` e `bash` (`zipar_arquivos`, `descompactar_zip`, `quebrar_arquivo`, `juntar_arquivos`, `converter_encoding`, `substituir_texto`, `remover_duplicadas`, `gerar_hash_arquivo`, `compactar_targz`, `descompactar_targz`, `contar_linhas_arquivo`, `filtrar_linhas`, `ordenar_arquivo`, `limpar_linhas_vazias`). Especificação completa em `docs/UTILITY_SCRIPTS.md`.
   * **Homologação por Ambiente (`tbsss_script_env`):** todas as 14 rotinas homologadas para os 5 ambientes (70 registros).
@@ -2782,8 +2803,8 @@ END;
 
   | Papel | Privilégios no esquema |
   |---|---|
-  | web | `SELECT, INSERT, UPDATE` nos cadastros, agendamentos e `tbsss_upload_dirs`; `DELETE` nas associações (`profile_feature`, `profile_env`, `profile_script`, `script_env`, `script_param`) e `SELECT, INSERT, UPDATE, DELETE` em `tbsss_param_records`; `SELECT, INSERT, UPDATE` em `tbsss_tickets`; `SELECT, INSERT` em `tbsss_audit`; `SELECT` em `tbsss_agents` e `tbsss_control`; `SELECT` nas sequences que usa, inclusive `sq_tbsss_param_records` |
-  | agente | `SELECT` nos cadastros, associações, `tbsss_upload_dirs` e `tbsss_param_records`; `SELECT, UPDATE` em `tbsss_schedules`; `SELECT, INSERT, UPDATE` em `tbsss_tickets` e `tbsss_agents`; `INSERT` em `tbsss_audit`; `SELECT` em `tbsss_control`; `SELECT` nas sequences de tickets, agentes e auditoria |
+  | web | `SELECT, INSERT, UPDATE` nos cadastros, agendamentos e `tbsss_upload_dirs`; `DELETE` nas associações (`profile_feature`, `profile_env`, `profile_script`, `script_env`, `script_param`) e `SELECT, INSERT, UPDATE, DELETE` em `tbsss_param_records`; `SELECT, INSERT, DELETE` em `tbsss_agent_envs`; `SELECT, INSERT, UPDATE` em `tbsss_tickets`; `SELECT, INSERT` em `tbsss_audit`; `SELECT` em `tbsss_agents` e `tbsss_control`; `SELECT` nas sequences que usa, inclusive `sq_tbsss_param_records` |
+  | agente | `SELECT` nos cadastros, associações, `tbsss_upload_dirs`, `tbsss_param_records` e `tbsss_agent_envs`; `SELECT, UPDATE` em `tbsss_schedules`; `SELECT, INSERT, UPDATE` em `tbsss_tickets` e `tbsss_agents`; `INSERT` em `tbsss_audit`; `SELECT` em `tbsss_control`; `SELECT` nas sequences de tickets, agentes e auditoria |
 
   O papel agente lê `tbsss_users` inteira, inclusive `password_hash` (o Oracle 11g não tem `GRANT SELECT` por coluna). O risco é aceito no §14 (hash PBKDF2 com 200.000 iterações); restringir por view fica como melhoria (CR-008, R-30).
 
@@ -2847,7 +2868,7 @@ find var/logs/internal/app -mindepth 2 -type d -empty -delete
 * **Saída padrão dos processos:** `var/<nome>/logs/<nome>.out` e `var/<nome>/logs/keepalive.log` (`sss-keepalive.sh`) crescem sem limite; no DEV, o `start_local.sh` grava um `var/web0001/logs/server-<data>.log` por subida, e `server.out` é o link para o mais novo (os anteriores ficam). Esvazie com `: > var/<nome>/logs/<nome>.out` quando quiser (o processo continua gravando no mesmo arquivo).
 * **Diretórios de Upload (`tbsss_upload_dirs`, Fase 2):** gerenciados pelos operadores via tela `OPERAÇÃO → Upload` (quando `allow_delete = 'Y'`) ou limpeza direta no sistema de arquivos. Eventuais arquivos temporários de um envio interrompido (`.sss_upload_tmp.*`, ocultos na tela) podem ser inspecionados com `find <path> -name '.sss_upload_tmp.*' -mmin +60 -print`.
 * **Pacotes de retorno** do `sss-update.sh` (`var/update/<data>/`): apague à mão os que não quiser guardar.
-* **Pelo cron**, as mesmas linhas num script da sua conta, por exemplo diário às 02:15: `15 2 * * * cd <RAIZ> && find var/*/logs -mindepth 7 -maxdepth 7 -type d -mtime +30 -exec rm -rf {} + ; find var/*/logs -mindepth 3 -type d -empty -delete`.
+* **Pelo cron**, as mesmas linhas num script da sua conta, por exemplo diário às 02:15: `15 2 * * * cd <RAIZ> && find var/logs/internal/app -mindepth 6 -maxdepth 6 -type d -mtime +30 -exec rm -rf {} + ; find var/logs/internal/app -mindepth 2 -type d -empty -delete`.
 
 ---
 
@@ -2893,7 +2914,7 @@ name = web0001
 allowed_origins = http://sss.empresa.local:8000   ; a URL que o usuário digita (http ou https)
 ```
 
-**Topologia temporária da Etapa 1:** até existir a vinculação de agentes a ambientes pela tela (Etapa 2), a instalação inicial sobe `web0001` e **2 agentes**: `agente0001` atende os ambientes cujo nome não contém `CLONE` (hoje `GFPREPROD`) e `agente0002` os que contêm `CLONE` (`CLONE2`, `CLONE1`, `CLONE6` e `CLONE7`). As listas de `[agent] environments` são explícitas, disjuntas e cobrem todos os ambientes ativos (DEPLOYMENT §7.1; `SSS_AGENTES` do `sss_vars.sh` do servidor; o padrão do `bin/sss-install.sh` e os modelos de `instance/exemplos/` são conferidos por `test_deployment_doc.py`). Ambiente novo entra na lista do agente correspondente, que é reiniciado.
+**Topologia inicial e vínculo pelo banco (Etapa 2, D6):** a instalação inicial sobe `web0001` e **2 agentes**, `agente0001` e `agente0002`. Os ambientes de cada agente não ficam no `config.ini`: vêm só de `tbsss_agent_envs`, mantida na tela Administração > Agentes por Ambiente (§2.4.3). O seed do `01_deploy` grava o vínculo inicial (`ddl_builder.DEFAULT_AGENT_ENVS`): `agente0001` → `GFPREPROD` (ambientes sem `CLONE`) e `agente0002` → `CLONE1`, `CLONE2`, `CLONE6` e `CLONE7`. O `SSS_AGENTES` do `sss_vars.sh` traz só os códigos dos agentes (padrão `agente0001 agente0002`); o formato antigo `nome:AMBIENTE` é recusado pelo `bin/sss-install.sh` (código 2). O seed, o padrão do instalador e os modelos de `instance/exemplos/` são conferidos por `test_deployment_doc.py`. Ambiente novo é vinculado pela tela, sem reiniciar o agente (releitura a cada ciclo, §8.12 passo 8).
 
 `instance/agente0001/config.ini`:
 
@@ -2902,8 +2923,7 @@ allowed_origins = http://sss.empresa.local:8000   ; a URL que o usuário digita 
 name = agente0001                 ; também o agent_id, único em toda a instalação
 
 [agent]
-environments = GFPREPROD          ; ambientes cujo nome não contém CLONE
-max_parallel_jobs = 8
+max_parallel_jobs = 8             ; o único sinal do papel de agente; sem [agent] environments (código 11)
 ```
 
 `instance/agente0002/config.ini`:
@@ -2913,7 +2933,6 @@ max_parallel_jobs = 8
 name = agente0002
 
 [agent]
-environments = CLONE2,CLONE1,CLONE6,CLONE7   ; ambientes cujo nome contém CLONE
 max_parallel_jobs = 8
 ```
 
@@ -2939,8 +2958,7 @@ Toda chave é validada por tipo e faixa na inicialização (`sss_config.py`). Ch
 | `[oracle]` | `driver_mode` (F7.0) | não | `auto` | `auto` (Thin → Thick → cx_Oracle), `thin`, `thick`, `cx_oracle` (§2.3) |
 | `[oracle]` | `call_timeout_ms` | não | `30000` | 1 a 40.000. O esquema aceita até 3.600.000, mas o teto efetivo é 40.000: com os tempos de saúde fixos, as invariantes I3 e I4 do §8.9 limitam a 40 s (CR-032) |
 | `[oracle]` | `table_prefix` | fixa por ambiente (ignorada com aviso) | `tbsdev_` (DEV) ou `tbsprd_` (PROD) | não é configurável; uma linha no `config.ini` só gera aviso. O prefixo vem de `sss_config.table_prefix()` (`sss_config.install_env()`: `SSS_ENV`, senão `SSS_INSTALL_TYPE`, senão a pasta `<TIPO>`); só `PROD` dá `tbsprd_` (HOM e os demais dão `tbsdev_`; §9.1) |
-| `[agent]` | `environments` | sim | — | lista CSV; o texto inteiro com até 1.000 caracteres (coluna `tbsss_agents.environments`) |
-| `[agent]` | `max_parallel_jobs` | sim | — | 1 a 999 |
+| `[agent]` | `max_parallel_jobs` | sim | — | 1 a 999. É o único sinal do papel de agente (Etapa 2, D6): no `sss_config`, no `sss-ctl.sh` e no `sss-keepalive.sh`. `[agent] environments` não existe mais: os ambientes vêm do banco (tela Agentes por Ambiente), e a linha antiga recusa a subida (código 11) |
 | `[agent]` | `script_timeout_s` | não | `604800` | 1 a 9.999.999 (padrão global de 168 h, pedido de 2026-10-27; o `timeout_s` de cada script vence e vai até o mesmo limite, o da coluna) |
 | `[agent]` | `misfire_policy` | não | `RUN_ONCE` | `RUN_ONCE` ou `SKIP` (no config do web, num `[agent]` parcial, §12.1) |
 | `[agent]` | `log_dir_min_free_mb` (CR-008) | não | `1024` | 0 a 1.048.576; 0 desliga a checagem |

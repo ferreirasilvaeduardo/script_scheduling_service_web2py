@@ -4,6 +4,7 @@ from tests.support import _testenv  # noqa: F401
 
 import hashlib
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -11,6 +12,8 @@ import sys
 import tarfile
 import tempfile
 import unittest
+
+from sss.config import sss_config
 
 BIN = os.path.join(_testenv.APP_DIR, "bin")
 INSTALL_SH = os.path.join(BIN, "sss-install.sh")
@@ -87,7 +90,7 @@ class TestSssInstall(unittest.TestCase):
                 'SSS_PORTA_DEV=18000\n'
                 'SSS_PORTA_PROD=18001\n'
                 'SSS_WEB=web0001\n'
-                'SSS_AGENTES="agente0001:GFPREPROD agente0002:CLONE2,CLONE1,CLONE6,CLONE7"\n'
+                'SSS_AGENTES="agente0001 agente0002"\n'
                 'SSS_MAX_PARALLEL=25\n'
                 'SSS_TZ=America/Sao_Paulo\n'
                 'PYTHON="%s"\n'
@@ -104,7 +107,9 @@ class TestSssInstall(unittest.TestCase):
                 '}\n' % (self.dest_base, sys.executable)
             )
         os.chmod(vars_path, 0o600)
+        self._write_sums()
 
+    def _write_sums(self):
         with open(os.path.join(self.pkg, "SHA256SUMS"), "w", encoding="utf-8") as f:
             for name in ("sss-1.0.0-dev.tar.gz", "utilitarios.tar.gz",
                          "sss-install.sh", "sss_vars.sh"):
@@ -142,6 +147,7 @@ class TestSssInstall(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertIn("Proximos passos", out)
 
+        master_keys = {}
         for tipo, port, dsn in (("DEV", "18000", "db_dev"), ("PROD", "18001", "db_prod")):
             root = os.path.join(self.dest_base, tipo, "script_scheduling_service")
             self.assertEqual(stat.S_IMODE(os.stat(root).st_mode), 0o750)
@@ -173,6 +179,15 @@ class TestSssInstall(unittest.TestCase):
                 sec_txt = f.read()
             self.assertIn("password = CHANGE_ME", sec_txt)
             self.assertNotIn("cookie_key = CHANGE_ME", sec_txt)
+            # [crypto] master_key nasce vazia: vale a chave padrão do código (decisão de
+            # 17/12/2026), cujo valor não é copiado para o arquivo nem para a saída.
+            self.assertTrue(re.search(r"(?m)^\[crypto\]$", sec_txt) is not None,
+                            "secrets.cfg sem a seção [crypto] (%s)" % tipo)
+            self.assertTrue(re.search(r"(?m)^master_key =$", sec_txt) is not None,
+                            "secrets.cfg sem master_key vazia (%s)" % tipo)
+            self.assertIn("DEFAULT_CRYPTO_MASTER_KEY", sec_txt)
+            self.assertNotIn(sss_config.DEFAULT_CRYPTO_MASTER_KEY, sec_txt + out + err)
+            master_keys[tipo] = sss_config.load_secrets(sec, role="agent").crypto_master_key
             self.assertIn("[environment:GFPREPROD]", sec_txt)
             self.assertIn("[environment:CLONE2]", sec_txt)
             for name in ("CLONE1", "CLONE6", "CLONE7"):
@@ -185,15 +200,22 @@ class TestSssInstall(unittest.TestCase):
             ag_cfg = os.path.join(root, "instance", "agente0001", "config.ini")
             with open(ag_cfg, encoding="utf-8") as f:
                 ag_txt = f.read()
-            self.assertIn("environments = GFPREPROD", ag_txt)
+            # Etapa 2 (D6): sem [agent] environments; o vinculo vem do banco.
+            self.assertNotIn("environments", ag_txt)
             self.assertIn("max_parallel_jobs = 25", ag_txt)
             self.assertIn("PYTHONPATH", ag_txt)
 
             clone_cfg = os.path.join(root, "instance", "agente0002", "config.ini")
             with open(clone_cfg, encoding="utf-8") as f:
                 clone_text = f.read()
-            self.assertIn("environments = CLONE2,CLONE1,CLONE6,CLONE7", clone_text)
+            self.assertIn("[app]\nname = agente0002", clone_text)
+            self.assertNotIn("environments", clone_text)
+            self.assertIn("max_parallel_jobs = 25", clone_text)
             self.assertFalse(os.path.exists(os.path.join(root, "instance", "agente0003")))
+
+        # Os dois tipos carregam a chave padrão do código.
+        self.assertEqual(master_keys["DEV"], sss_config.DEFAULT_CRYPTO_MASTER_KEY)
+        self.assertEqual(master_keys["PROD"], sss_config.DEFAULT_CRYPTO_MASTER_KEY)
 
         # Sem --force: recusa sobrescrever e preserva secrets.cfg intacto
         dev_sec = os.path.join(
@@ -224,6 +246,34 @@ class TestSssInstall(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("SHA256SUMS", err)
         self.assertFalse(os.path.exists(self.dest_base))
+
+    def test_recusa_sss_agentes_no_formato_antigo(self):
+        vars_path = os.path.join(self.pkg, "sss_vars.sh")
+        with open(vars_path, encoding="utf-8") as f:
+            text = f.read()
+        old = 'SSS_AGENTES="agente0001 agente0002"'
+        self.assertEqual(text.count(old), 1)
+        with open(vars_path, "w", encoding="utf-8") as f:
+            f.write(text.replace(old, 'SSS_AGENTES="agente0001:GFPREPROD agente0002"'))
+        self._write_sums()
+        code, _out, err = self._run()
+        self.assertEqual(code, 2)
+        self.assertIn("agente0001:GFPREPROD", err)
+        self.assertIn("Agentes por Ambiente", err)
+        self.assertFalse(os.path.exists(self.dest_base), "recusa antes de instalar")
+
+    def test_sem_sss_agentes_usa_os_dois_agentes_padrao(self):
+        vars_path = os.path.join(self.pkg, "sss_vars.sh")
+        with open(vars_path, encoding="utf-8") as f:
+            text = f.read()
+        with open(vars_path, "w", encoding="utf-8") as f:
+            f.write(text.replace('SSS_AGENTES="agente0001 agente0002"\n', ""))
+        self._write_sums()
+        code, _out, err = self._run("--tipo", "DEV")
+        self.assertEqual(code, 0, err)
+        instance = os.path.join(self.dest_base, "DEV", "script_scheduling_service", "instance")
+        agents = sorted(n for n in os.listdir(instance) if n.startswith("agente"))
+        self.assertEqual(agents, ["agente0001", "agente0002"])
 
 
 if __name__ == "__main__":

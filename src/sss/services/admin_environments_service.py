@@ -49,6 +49,7 @@ MSG_ENVIRONMENT_PASSWORD_INVALID = u"A senha contém caracteres não permitidos 
 MSG_ENVIRONMENT_MASTER_KEY = u"A chave mestra do servidor não está configurada; avise o administrador."
 MSG_ENVIRONMENT_CREDENTIAL_PAIR = u"Informe o usuário e a senha juntos, ou deixe os dois vazios."
 MSG_ENVIRONMENT_REMOVE_CONFLICT = u"Para remover a credencial, deixe a senha vazia e use a opção de remoção."
+MSG_ENVIRONMENT_PASSWORD_USER_CHANGED = u"Ao trocar o usuário, informe a senha do novo usuário."
 DEACTIVATION_WARNING = u"Agendamentos que usam este ambiente serão pausados no próximo ciclo."
 
 _FIELD_BY_CONSTRAINT = {
@@ -197,6 +198,8 @@ class AdminEnvironmentsService(object):
                 errors["environment_password"] = MSG_ENVIRONMENT_PASSWORD_REQUIRED
             elif new_user and not current_set:
                 errors["environment_password"] = MSG_ENVIRONMENT_PASSWORD_REQUIRED
+            elif current_set and user and user != old_user:
+                errors["environment_password"] = MSG_ENVIRONMENT_PASSWORD_USER_CHANGED
             if errors:
                 return None, None, False, None
             password_enc = old_password if current_set else None

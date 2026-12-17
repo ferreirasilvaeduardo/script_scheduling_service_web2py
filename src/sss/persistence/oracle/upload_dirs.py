@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple, cast
 from sss.persistence import db_conn
 from sss.persistence.contracts.repo_upload_dirs import AUDIT_ENTITY, RepoUploadDirs
 from sss.persistence.oracle import base
-from sss.persistence.repo_errors import RepoNotFound
+from sss.persistence.repo_errors import RepoConflict, RepoNotFound
 
 _COLS = (
     "id", "code", "name", "path",
@@ -24,6 +24,17 @@ _db = cast(Any, db_conn)
 
 def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _check_expected(
+    current: Dict[str, Any], expected: Optional[Dict[str, Any]], uid: int
+) -> None:
+    """Compara a linha já travada com os valores lidos pela tela; vazio vale NULL."""
+    for field, value in (expected or {}).items():
+        if current.get(field) != (None if value == "" else value):
+            raise RepoConflict(
+                "Diretorio de Upload ID %s alterado por outra operacao (%s)" % (uid, field)
+            )
 
 
 class RepoUploadDirsOracle(base.BaseRepoOracle, RepoUploadDirs):
@@ -172,6 +183,7 @@ class RepoUploadDirsOracle(base.BaseRepoOracle, RepoUploadDirs):
         data: Dict[str, Any],
         audit: Optional[Dict[str, Any]] = None,
         actor: Optional[str] = None,
+        expected: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         rec_actor = _base.validate_record_actor(audit=audit, actor=actor)
         uid = int(dir_id)
@@ -187,6 +199,7 @@ class RepoUploadDirsOracle(base.BaseRepoOracle, RepoUploadDirs):
                 if row is None:
                     raise RepoNotFound("Diretorio de Upload nao encontrado: %s" % uid)
                 current = self._row_to_dict(row)
+                _check_expected(current, expected, uid)
                 binds = {
                     "id": uid,
                     "code": str(data.get("code", current["code"])).strip().upper(),

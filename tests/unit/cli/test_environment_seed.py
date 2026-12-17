@@ -9,7 +9,7 @@ import secrets
 import stat
 import tempfile
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 
 from sss.cli import generate_environment_seed
 from sss.config import sss_config
@@ -94,7 +94,7 @@ class TestEnvironmentSeedSql(unittest.TestCase):
                 self.assertIn(username, sql)
                 self.assertNotIn(password, sql)
 
-    def test_cli_sem_chave_nao_cria_saida_nem_imprime_segredos(self):
+    def test_cli_sem_chave_usa_padrao_sem_imprimir_segredos(self):
         with tempfile.TemporaryDirectory() as directory:
             secrets_path = os.path.join(directory, "secrets.cfg")
             output_path = os.path.join(directory, "credentials.sql")
@@ -106,15 +106,24 @@ class TestEnvironmentSeedSql(unittest.TestCase):
                 stream.write("\n".join(rows) + "\n")
             os.chmod(secrets_path, 0o600)
             error = io.StringIO()
-            with redirect_stderr(error):
+            output = io.StringIO()
+            with redirect_stderr(error), redirect_stdout(output):
                 result = generate_environment_seed.main([
                     "--secrets-file", secrets_path, "--owner", "openrisow", "--prefix", "tbsdev_",
                     "--out-file", output_path,
                 ])
-            self.assertEqual(result, 2)
-            self.assertFalse(os.path.exists(output_path))
-            self.assertNotIn("OracleTestOnly123", error.getvalue())
-            self.assertNotIn("Pw-CLONE", error.getvalue())
+            # Sem [crypto], o gerador usa a chave padrao (decisao de 17/12/2026, README §4.1).
+            self.assertEqual(result, 0)
+            with open(output_path, encoding="utf-8") as stream:
+                sql = stream.read()
+            tokens = re.findall(r"environment_password_enc = '(enc1:[A-Za-z0-9_=-]+)'", sql)
+            self.assertEqual(len(tokens), len(ddl_builder.DEFAULT_ENVIRONMENTS))
+            default = sss_config.DEFAULT_CRYPTO_MASTER_KEY
+            self.assertTrue(sss_config.decrypt_secret(tokens[0], default).startswith("Pw-"))
+            for text in (error.getvalue(), output.getvalue(), sql):
+                self.assertNotIn("OracleTestOnly123", text)
+                self.assertNotIn("Pw-CLONE", text)
+                self.assertNotIn(default, text)
 
 
 if __name__ == "__main__":

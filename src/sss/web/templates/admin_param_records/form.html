@@ -45,7 +45,7 @@ _main_fields = [
 <div class="sss-page-header sss-detail-header">
   <div>
     <h1 class="sss-page-title">
-      {{if _new:}}Novo parâmetro CSV{{else:}}Parâmetro <span class="sss-mono">{{=param_record['group_code']}}</span>
+      {{if _new:}}Novo parâmetro compartilhado{{else:}}Parâmetro <span class="sss-mono">{{=param_record['group_code']}}</span>
       <span class="sss-status {{=_state['css_class']}}">
         <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=URL('static', 'img/icons.svg')}}#{{=_state['icon']}}"></use></svg>
         <span>{{=_state['label']}}</span>

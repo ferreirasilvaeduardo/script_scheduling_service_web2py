@@ -15,11 +15,12 @@ from sss.persistence import repo_factory
 CATALOG = {
     "EXEC_SCRIPT": u"Rodar Scripts", "VIEW_LOGS": u"Consultar Tickets", "CANCEL_TICKET": u"Cancelar Tickets",
     "MANAGE_USERS": u"Gestão de Usuários", "MANAGE_PROFILES": u"Gestão de Perfis", "MANAGE_ENVIRONMENTS": u"Gestão de Ambientes",
+    "MANAGE_AGENT_ENVS": u"Gerenciar Agentes por Ambiente",
     "MANAGE_SCRIPTS": u"Gestão de Scripts",
     "MANAGE_SCRIPT_FILES": u"Arquivos de Scripts",
     "MANAGE_PARAMETERS": u"Gestão de Parâmetros",
-    "VIEW_PARAM_RECORDS": u"Consultar Parâmetros CSV",
-    "MANAGE_PARAM_RECORDS": u"Gerenciar Parâmetros CSV",
+    "VIEW_PARAM_RECORDS": u"Consultar Parâmetros Compartilhados",
+    "MANAGE_PARAM_RECORDS": u"Gerenciar Parâmetros Compartilhados",
     "MANAGE_SCHEDULES": u"Regras de Agendamento", "VIEW_AUDIT": u"Auditoria",
     "DOWNLOAD_OUTPUT": u"Baixar Saídas",
     "UPLOAD_ACCESS": u"Upload de Arquivos",
@@ -122,7 +123,7 @@ class TestSeedRecordColumns(unittest.TestCase):
             if t["schedule_id"] is None:
                 self.assertEqual(t["created_by"], t["requested_by"], t["id"])
             else:
-                self.assertTrue(t["created_by"].startswith("SYSTEM:agt-"), t["id"])
+                self.assertTrue(t["created_by"].startswith("SYSTEM:agente-"), t["id"])
             self.assertEqual(t["updated_by"] is None, t["status"] == "PENDING", t["id"])
             if t["status"] in ("RUNNING", "SUCCESS", "FAILED"):
                 self.assertEqual(t["updated_by"], "SYSTEM:%s" % t["agent_id"], t["id"])

@@ -8,6 +8,7 @@ definida no proprio modulo do controller, sem '_' no inicio e sem parametro obri
 web2py): nomes importados, como ``redirect``, nunca viram rota.
 """
 import inspect
+import logging
 import os
 from types import ModuleType
 from typing import Any, Callable, Dict, Mapping, Optional
@@ -41,14 +42,14 @@ def load_config(path: Optional[str] = None) -> Any:
 def controllers(cfg: Any) -> Dict[str, ModuleType]:
     """Registro dos controllers, por import explicito."""
     # pylint: disable=import-outside-toplevel
-    from sss.web.controllers import (admin_environments, admin_param_records, admin_parameters,
-                                     admin_profiles, admin_scripts, admin_upload_dirs,
-                                     admin_users, audit, default, logs, outputs, schedules,
-                                     script_files, tickets, upload)
+    from sss.web.controllers import (admin_agent_envs, admin_environments, admin_param_records,
+                                     admin_parameters, admin_profiles, admin_scripts,
+                                     admin_upload_dirs, admin_users, audit, default, logs,
+                                     outputs, schedules, script_files, tickets, upload)
     registry = {module.__name__.rsplit(".", 1)[1]: module for module in (
-        admin_environments, admin_param_records, admin_parameters, admin_profiles, admin_scripts,
-        admin_upload_dirs, admin_users, audit, default, logs, outputs, schedules, script_files,
-        tickets, upload)}
+        admin_agent_envs, admin_environments, admin_param_records, admin_parameters,
+        admin_profiles, admin_scripts, admin_upload_dirs, admin_users, audit, default, logs,
+        outputs, schedules, script_files, tickets, upload)}
     if os.path.isfile(DEV_CONTROLLER):
         # Fora do pacote de implantacao (README §12.2): so se estiver presente (achado no ensaio do
         # pacote do CR-021f3: sem o arquivo, o servidor nao subia).
@@ -105,9 +106,18 @@ def render(ctx: Context, data: Mapping[str, Any]) -> str:
     return render_view(ctx, name, data)
 
 
+def warn_default_master_key(secrets: Any, log: logging.Logger) -> bool:
+    """WARN na subida quando vale a chave mestra padrão (README §4.1), sem mostrar a chave."""
+    if not getattr(secrets, "crypto_master_key_is_default", False):
+        return False
+    log.warning(sss_config.MSG_DEFAULT_CRYPTO_MASTER_KEY)
+    return True
+
+
 def make_app(cfg: Any) -> Application:
     """O Application do SSS: sessao assinada, hooks de seguranca, views e pagina de erro."""
     secrets = sss_config.get_secrets("sss_web")
+    warn_default_master_key(secrets, security.log())
     upload_dir = security.upload_dir(cfg)
     # CR-037 (D6): o temporario do envio fica no var/ do web, criado aqui se faltar (CR-032, D12).
     os.makedirs(upload_dir, 0o700, exist_ok=True)

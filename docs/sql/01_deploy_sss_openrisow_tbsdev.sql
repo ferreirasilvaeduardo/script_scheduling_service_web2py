@@ -52,6 +52,8 @@ CREATE SEQUENCE openrisow.sq_tbsdev_upload_dirs START WITH 1 INCREMENT BY 1 CACH
 
 CREATE SEQUENCE openrisow.sq_tbsdev_param_records START WITH 1 INCREMENT BY 1 CACHE 20 NOCYCLE;
 
+CREATE SEQUENCE openrisow.sq_tbsdev_agent_envs START WITH 1 INCREMENT BY 1 CACHE 20 NOCYCLE;
+
 -- ------------------------------------------------------------------------------
 -- FASE 2: TABELAS
 -- ------------------------------------------------------------------------------
@@ -335,6 +337,16 @@ CREATE TABLE openrisow.tbsdev_param_records (
     updated_by VARCHAR2(40 CHAR)
 );
 
+CREATE TABLE openrisow.tbsdev_agent_envs (
+    id NUMBER(10) NOT NULL,
+    agent_code VARCHAR2(30 CHAR) NOT NULL,
+    environment_id NUMBER(10) NOT NULL,
+    created_at DATE DEFAULT SYSDATE NOT NULL,
+    created_by VARCHAR2(40 CHAR) NOT NULL,
+    updated_at DATE,
+    updated_by VARCHAR2(40 CHAR)
+);
+
 -- ------------------------------------------------------------------------------
 -- FASE 3: CONSTRAINTS (PK, UK, CK)
 -- ------------------------------------------------------------------------------
@@ -541,6 +553,14 @@ ALTER TABLE openrisow.tbsdev_param_records ADD CONSTRAINT ck_tbsdev_prc_active C
 
 ALTER TABLE openrisow.tbsdev_param_records ADD CONSTRAINT ck_tbsdev_prc_upd CHECK ((updated_at IS NULL AND updated_by IS NULL) OR (updated_at IS NOT NULL AND updated_by IS NOT NULL));
 
+ALTER TABLE openrisow.tbsdev_agent_envs ADD CONSTRAINT pk_tbsdev_agent_envs PRIMARY KEY (id);
+
+ALTER TABLE openrisow.tbsdev_agent_envs ADD CONSTRAINT uk_tbsdev_aenv_code_env UNIQUE (agent_code, environment_id);
+
+ALTER TABLE openrisow.tbsdev_agent_envs ADD CONSTRAINT ck_tbsdev_aenv_code CHECK (REGEXP_LIKE(agent_code, '^agente[a-z0-9_-]{0,24}$'));
+
+ALTER TABLE openrisow.tbsdev_agent_envs ADD CONSTRAINT ck_tbsdev_aenv_upd CHECK ((updated_at IS NULL AND updated_by IS NULL) OR (updated_at IS NOT NULL AND updated_by IS NOT NULL));
+
 -- ------------------------------------------------------------------------------
 -- FASE 4: CONSTRAINTS (FK)
 -- ------------------------------------------------------------------------------
@@ -582,6 +602,8 @@ ALTER TABLE openrisow.tbsdev_tickets ADD CONSTRAINT fk_tbsdev_tck_usr FOREIGN KE
 ALTER TABLE openrisow.tbsdev_tickets ADD CONSTRAINT fk_tbsdev_tck_parent FOREIGN KEY (parent_ticket_id) REFERENCES openrisow.tbsdev_tickets (id) ON DELETE SET NULL;
 
 ALTER TABLE openrisow.tbsdev_tickets ADD CONSTRAINT fk_tbsdev_tck_sch FOREIGN KEY (schedule_id) REFERENCES openrisow.tbsdev_schedules (id) ON DELETE SET NULL;
+
+ALTER TABLE openrisow.tbsdev_agent_envs ADD CONSTRAINT fk_tbsdev_aenv_env FOREIGN KEY (environment_id) REFERENCES openrisow.tbsdev_environments (id) ON DELETE CASCADE;
 
 -- ------------------------------------------------------------------------------
 -- FASE 5: INDICES
@@ -636,6 +658,8 @@ CREATE INDEX openrisow.ix_tbsdev_aud_actor ON openrisow.tbsdev_audit (actor);
 CREATE INDEX openrisow.ix_tbsdev_upl_active ON openrisow.tbsdev_upload_dirs (active, code);
 
 CREATE INDEX openrisow.ix_tbsdev_prc_active ON openrisow.tbsdev_param_records (active, sort_order, id);
+
+CREATE INDEX openrisow.ix_tbsdev_aenv_env ON openrisow.tbsdev_agent_envs (environment_id);
 
 -- ------------------------------------------------------------------------------
 -- FASE 6: TRIGGERS
@@ -1001,6 +1025,24 @@ BEGIN
 END;
 /
 
+-- ==============================================================================
+-- TRIGGER: openrisow.tr_tbsdev_aenv_bi
+-- TABELA ALVO: openrisow.tbsdev_agent_envs
+-- EVENTO: BEFORE INSERT ON openrisow.tbsdev_agent_envs FOR EACH ROW
+-- FINALIDADE DE GOVERNANCA: Atribuicao automatica condicional de PK via sequence
+-- openrisow.sq_tbsdev_agent_envs. Preserva ID explicitamente informado (migracoes/carga).
+-- REGRA: AGENTS.md secao 4.2 e README secao 10.
+-- ==============================================================================
+CREATE OR REPLACE TRIGGER openrisow.tr_tbsdev_aenv_bi
+BEFORE INSERT ON openrisow.tbsdev_agent_envs
+FOR EACH ROW
+BEGIN
+    IF :NEW.id IS NULL THEN
+        SELECT openrisow.sq_tbsdev_agent_envs.NEXTVAL INTO :NEW.id FROM DUAL;
+    END IF;
+END;
+/
+
 -- ------------------------------------------------------------------------------
 -- FASE 7: DICIONARIO E GOVERNANCA DE DADOS (COMMENTS)
 -- ------------------------------------------------------------------------------
@@ -1248,6 +1290,14 @@ COMMENT ON COLUMN openrisow.tbsdev_param_records.created_at IS 'Data e hora da c
 COMMENT ON COLUMN openrisow.tbsdev_param_records.created_by IS 'Identificador do usuario ou servico responsavel pela criacao (imutavel)';
 COMMENT ON COLUMN openrisow.tbsdev_param_records.updated_at IS 'Data e hora da ultima alteracao de negocio (nulo ate a primeira alteracao)';
 COMMENT ON COLUMN openrisow.tbsdev_param_records.updated_by IS 'Identificador do usuario ou servico responsavel pela ultima alteracao';
+COMMENT ON TABLE openrisow.tbsdev_agent_envs IS 'Vinculo que define quais agentes atendem cada ambiente (lido pelo agente a cada ciclo)';
+COMMENT ON COLUMN openrisow.tbsdev_agent_envs.id IS 'Identificador unico sequencial do vinculo (chave primaria)';
+COMMENT ON COLUMN openrisow.tbsdev_agent_envs.agent_code IS 'Codigo do agente (agente*) que atende o ambiente, mesmo de tbsss_agents.code';
+COMMENT ON COLUMN openrisow.tbsdev_agent_envs.environment_id IS 'Identificador do ambiente atendido (FK para tbsss_environments)';
+COMMENT ON COLUMN openrisow.tbsdev_agent_envs.created_at IS 'Data e hora da criacao do registro no banco de dados (imutavel)';
+COMMENT ON COLUMN openrisow.tbsdev_agent_envs.created_by IS 'Identificador do usuario ou servico responsavel pela criacao (imutavel)';
+COMMENT ON COLUMN openrisow.tbsdev_agent_envs.updated_at IS 'Data e hora da ultima alteracao de negocio (nulo ate a primeira alteracao)';
+COMMENT ON COLUMN openrisow.tbsdev_agent_envs.updated_by IS 'Identificador do usuario ou servico responsavel pela ultima alteracao';
 
 
 -- ------------------------------------------------------------------------------
@@ -1399,6 +1449,24 @@ WHEN NOT MATCHED THEN
   VALUES (openrisow.sq_tbsdev_features.NEXTVAL, 'MANAGE_ENVIRONMENTS', 'ADMIN', UNISTR('Gest\00E3o de Ambientes'), 'Gerenciar ambientes e DSNs', 'Y', SYSDATE, 'SYSTEM:init_db');
 
 MERGE INTO openrisow.tbsdev_features dst
+USING (SELECT 'MANAGE_AGENT_ENVS' AS code FROM DUAL) src
+ON (dst.code = src.code)
+WHEN MATCHED THEN
+  UPDATE SET dst.name = 'Gerenciar Agentes por Ambiente',
+             dst.module = 'ADMIN',
+             dst.description = 'Definir quais agentes atendem cada ambiente (tbsss_agent_envs)',
+             dst.active = 'Y',
+             dst.updated_at = SYSDATE,
+             dst.updated_by = 'SYSTEM:init_db'
+  WHERE dst.active <> 'Y'
+     OR dst.name <> 'Gerenciar Agentes por Ambiente'
+     OR dst.module <> 'ADMIN'
+     OR dst.description <> 'Definir quais agentes atendem cada ambiente (tbsss_agent_envs)'
+WHEN NOT MATCHED THEN
+  INSERT (id, code, module, name, description, active, created_at, created_by)
+  VALUES (openrisow.sq_tbsdev_features.NEXTVAL, 'MANAGE_AGENT_ENVS', 'ADMIN', 'Gerenciar Agentes por Ambiente', 'Definir quais agentes atendem cada ambiente (tbsss_agent_envs)', 'Y', SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsdev_features dst
 USING (SELECT 'MANAGE_SCRIPTS' AS code FROM DUAL) src
 ON (dst.code = src.code)
 WHEN MATCHED THEN
@@ -1456,37 +1524,37 @@ MERGE INTO openrisow.tbsdev_features dst
 USING (SELECT 'VIEW_PARAM_RECORDS' AS code FROM DUAL) src
 ON (dst.code = src.code)
 WHEN MATCHED THEN
-  UPDATE SET dst.name = UNISTR('Consultar Par\00E2metros CSV'),
+  UPDATE SET dst.name = UNISTR('Consultar Par\00E2metros Compartilhados'),
              dst.module = 'ADMIN',
-             dst.description = UNISTR('Consultar registros de par\00E2metros globais sincronizados em params.csv'),
+             dst.description = UNISTR('Consultar par\00E2metros compartilhados entregues aos scripts de cada ticket em params.csv'),
              dst.active = 'Y',
              dst.updated_at = SYSDATE,
              dst.updated_by = 'SYSTEM:init_db'
   WHERE dst.active <> 'Y'
-     OR dst.name <> UNISTR('Consultar Par\00E2metros CSV')
+     OR dst.name <> UNISTR('Consultar Par\00E2metros Compartilhados')
      OR dst.module <> 'ADMIN'
-     OR dst.description <> UNISTR('Consultar registros de par\00E2metros globais sincronizados em params.csv')
+     OR dst.description <> UNISTR('Consultar par\00E2metros compartilhados entregues aos scripts de cada ticket em params.csv')
 WHEN NOT MATCHED THEN
   INSERT (id, code, module, name, description, active, created_at, created_by)
-  VALUES (openrisow.sq_tbsdev_features.NEXTVAL, 'VIEW_PARAM_RECORDS', 'ADMIN', UNISTR('Consultar Par\00E2metros CSV'), UNISTR('Consultar registros de par\00E2metros globais sincronizados em params.csv'), 'Y', SYSDATE, 'SYSTEM:init_db');
+  VALUES (openrisow.sq_tbsdev_features.NEXTVAL, 'VIEW_PARAM_RECORDS', 'ADMIN', UNISTR('Consultar Par\00E2metros Compartilhados'), UNISTR('Consultar par\00E2metros compartilhados entregues aos scripts de cada ticket em params.csv'), 'Y', SYSDATE, 'SYSTEM:init_db');
 
 MERGE INTO openrisow.tbsdev_features dst
 USING (SELECT 'MANAGE_PARAM_RECORDS' AS code FROM DUAL) src
 ON (dst.code = src.code)
 WHEN MATCHED THEN
-  UPDATE SET dst.name = UNISTR('Gerenciar Par\00E2metros CSV'),
+  UPDATE SET dst.name = UNISTR('Gerenciar Par\00E2metros Compartilhados'),
              dst.module = 'ADMIN',
-             dst.description = UNISTR('Criar, editar, ativar, desativar e excluir registros de par\00E2metros em params.csv'),
+             dst.description = UNISTR('Criar, editar, ativar, desativar e excluir par\00E2metros compartilhados entregues em params.csv'),
              dst.active = 'Y',
              dst.updated_at = SYSDATE,
              dst.updated_by = 'SYSTEM:init_db'
   WHERE dst.active <> 'Y'
-     OR dst.name <> UNISTR('Gerenciar Par\00E2metros CSV')
+     OR dst.name <> UNISTR('Gerenciar Par\00E2metros Compartilhados')
      OR dst.module <> 'ADMIN'
-     OR dst.description <> UNISTR('Criar, editar, ativar, desativar e excluir registros de par\00E2metros em params.csv')
+     OR dst.description <> UNISTR('Criar, editar, ativar, desativar e excluir par\00E2metros compartilhados entregues em params.csv')
 WHEN NOT MATCHED THEN
   INSERT (id, code, module, name, description, active, created_at, created_by)
-  VALUES (openrisow.sq_tbsdev_features.NEXTVAL, 'MANAGE_PARAM_RECORDS', 'ADMIN', UNISTR('Gerenciar Par\00E2metros CSV'), UNISTR('Criar, editar, ativar, desativar e excluir registros de par\00E2metros em params.csv'), 'Y', SYSDATE, 'SYSTEM:init_db');
+  VALUES (openrisow.sq_tbsdev_features.NEXTVAL, 'MANAGE_PARAM_RECORDS', 'ADMIN', UNISTR('Gerenciar Par\00E2metros Compartilhados'), UNISTR('Criar, editar, ativar, desativar e excluir par\00E2metros compartilhados entregues em params.csv'), 'Y', SYSDATE, 'SYSTEM:init_db');
 
 MERGE INTO openrisow.tbsdev_features dst
 USING (SELECT 'MANAGE_SCHEDULES' AS code FROM DUAL) src
@@ -1720,6 +1788,17 @@ USING (
   SELECT p.id AS profile_id, f.id AS feature_id
     FROM openrisow.tbsdev_profiles p, openrisow.tbsdev_features f
    WHERE p.name = 'ADMINISTRADOR' AND f.code = 'MANAGE_ENVIRONMENTS'
+) src
+ON (dst.profile_id = src.profile_id AND dst.feature_id = src.feature_id)
+WHEN NOT MATCHED THEN
+  INSERT (id, profile_id, feature_id, created_at, created_by)
+  VALUES (openrisow.sq_tbsdev_profile_feature.NEXTVAL, src.profile_id, src.feature_id, SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsdev_profile_feature dst
+USING (
+  SELECT p.id AS profile_id, f.id AS feature_id
+    FROM openrisow.tbsdev_profiles p, openrisow.tbsdev_features f
+   WHERE p.name = 'ADMINISTRADOR' AND f.code = 'MANAGE_AGENT_ENVS'
 ) src
 ON (dst.profile_id = src.profile_id AND dst.feature_id = src.feature_id)
 WHEN NOT MATCHED THEN
@@ -2065,6 +2144,61 @@ ON (dst.profile_id = src.profile_id AND dst.environment_id = src.environment_id)
 WHEN NOT MATCHED THEN
   INSERT (id, profile_id, environment_id, created_at, created_by)
   VALUES (openrisow.sq_tbsdev_profile_env.NEXTVAL, src.profile_id, src.environment_id, SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsdev_agent_envs dst
+USING (
+  SELECT 'agente0001' AS agent_code, a.id AS environment_id
+    FROM openrisow.tbsdev_environments a
+   WHERE a.name = 'GFPREPROD'
+) src
+ON (dst.agent_code = src.agent_code AND dst.environment_id = src.environment_id)
+WHEN NOT MATCHED THEN
+  INSERT (id, agent_code, environment_id, created_at, created_by)
+  VALUES (openrisow.sq_tbsdev_agent_envs.NEXTVAL, src.agent_code, src.environment_id, SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsdev_agent_envs dst
+USING (
+  SELECT 'agente0002' AS agent_code, a.id AS environment_id
+    FROM openrisow.tbsdev_environments a
+   WHERE a.name = 'CLONE1'
+) src
+ON (dst.agent_code = src.agent_code AND dst.environment_id = src.environment_id)
+WHEN NOT MATCHED THEN
+  INSERT (id, agent_code, environment_id, created_at, created_by)
+  VALUES (openrisow.sq_tbsdev_agent_envs.NEXTVAL, src.agent_code, src.environment_id, SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsdev_agent_envs dst
+USING (
+  SELECT 'agente0002' AS agent_code, a.id AS environment_id
+    FROM openrisow.tbsdev_environments a
+   WHERE a.name = 'CLONE2'
+) src
+ON (dst.agent_code = src.agent_code AND dst.environment_id = src.environment_id)
+WHEN NOT MATCHED THEN
+  INSERT (id, agent_code, environment_id, created_at, created_by)
+  VALUES (openrisow.sq_tbsdev_agent_envs.NEXTVAL, src.agent_code, src.environment_id, SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsdev_agent_envs dst
+USING (
+  SELECT 'agente0002' AS agent_code, a.id AS environment_id
+    FROM openrisow.tbsdev_environments a
+   WHERE a.name = 'CLONE6'
+) src
+ON (dst.agent_code = src.agent_code AND dst.environment_id = src.environment_id)
+WHEN NOT MATCHED THEN
+  INSERT (id, agent_code, environment_id, created_at, created_by)
+  VALUES (openrisow.sq_tbsdev_agent_envs.NEXTVAL, src.agent_code, src.environment_id, SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsdev_agent_envs dst
+USING (
+  SELECT 'agente0002' AS agent_code, a.id AS environment_id
+    FROM openrisow.tbsdev_environments a
+   WHERE a.name = 'CLONE7'
+) src
+ON (dst.agent_code = src.agent_code AND dst.environment_id = src.environment_id)
+WHEN NOT MATCHED THEN
+  INSERT (id, agent_code, environment_id, created_at, created_by)
+  VALUES (openrisow.sq_tbsdev_agent_envs.NEXTVAL, src.agent_code, src.environment_id, SYSDATE, 'SYSTEM:init_db');
 
 MERGE INTO openrisow.tbsdev_parameters dst
 USING (SELECT 'arq_origem' AS code FROM DUAL) src
@@ -5029,6 +5163,7 @@ BEGIN
     DBMS_STATS.GATHER_TABLE_STATS(ownname => 'OPENRISOW', tabname => 'TBSDEV_PROFILE_FEATURE', cascade => TRUE);
     DBMS_STATS.GATHER_TABLE_STATS(ownname => 'OPENRISOW', tabname => 'TBSDEV_PROFILE_ENV', cascade => TRUE);
     DBMS_STATS.GATHER_TABLE_STATS(ownname => 'OPENRISOW', tabname => 'TBSDEV_ENVIRONMENTS', cascade => TRUE);
+    DBMS_STATS.GATHER_TABLE_STATS(ownname => 'OPENRISOW', tabname => 'TBSDEV_AGENT_ENVS', cascade => TRUE);
     DBMS_STATS.GATHER_TABLE_STATS(ownname => 'OPENRISOW', tabname => 'TBSDEV_PARAMETERS', cascade => TRUE);
     DBMS_STATS.GATHER_TABLE_STATS(ownname => 'OPENRISOW', tabname => 'TBSDEV_SCRIPTS', cascade => TRUE);
     DBMS_STATS.GATHER_TABLE_STATS(ownname => 'OPENRISOW', tabname => 'TBSDEV_SCRIPT_ENV', cascade => TRUE);

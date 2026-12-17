@@ -22,8 +22,8 @@ _col_count = 6 if can_manage else 5
 }}
 <div class="sss-page-header sss-detail-header">
   <div>
-    <h1 class="sss-page-title">Parâmetros CSV</h1>
-    <p class="sss-page-sub">Registros estruturados exportados periodicamente pelo agente para <code>params.csv</code> (delimitador <code>|</code>) e expostos aos scripts via <code>SSS_PARAMS_CSV</code> no <code>sss_context.env</code>.</p>
+    <h1 class="sss-page-title">Parâmetros Compartilhados</h1>
+    <p class="sss-page-sub">Registros cadastrados aqui são compartilhados com os scripts de cada ticket: o agente os exporta periodicamente para <code>params.csv</code> (delimitador <code>|</code>), indicado por <code>SSS_PARAMS_CSV</code> no <code>sss_context.env</code>.</p>
   </div>
   {{if can_manage:}}
   <div class="sss-actions">
@@ -36,10 +36,10 @@ _col_count = 6 if can_manage else 5
   {{include 'components/filters.html'}}
 </section>
 
-<section class="sss-card" aria-label="Parâmetros CSV">
+<section class="sss-card" aria-label="Parâmetros Compartilhados">
   <div class="table-responsive">
     <table class="table table-sm sss-table mb-0">
-      <caption class="visually-hidden">Registros de parâmetros CSV cadastrados</caption>
+      <caption class="visually-hidden">Registros de parâmetros compartilhados cadastrados</caption>
       <thead>
         <tr>
           <th scope="col">Grupo</th>
@@ -62,7 +62,7 @@ _col_count = 6 if can_manage else 5
         </tr>
         {{elif not _items:}}
         <tr>
-          <td colspan="{{=_col_count}}" class="sss-table-state sss-table-empty">Nenhum registro de parâmetro CSV cadastrado.</td>
+          <td colspan="{{=_col_count}}" class="sss-table-state sss-table-empty">Nenhum registro de parâmetro compartilhado cadastrado.</td>
         </tr>
         {{else:}}
         {{for _row in _items:}}
@@ -85,7 +85,7 @@ _col_count = 6 if can_manage else 5
               {{_is_active = _row.get('active') == 'Y'}}
               {{modal = {
                   'id': 'param-toggle-%d' % _row['id'],
-                  'title': u'Desativar parâmetro CSV?' if _is_active else u'Reativar parâmetro CSV?',
+                  'title': u'Desativar parâmetro compartilhado?' if _is_active else u'Reativar parâmetro compartilhado?',
                   'text': (u"Ao desativar '%s' (ordem %s), o registro sai do params.csv na próxima sincronização." if _is_active else u"Ao reativar '%s' (ordem %s), o registro volta a ser exportado no params.csv na próxima sincronização.") % (_row['group_code'], _row['sort_order']),
                   'trigger_label': 'Desativar' if _is_active else 'Reativar',
                   'confirm_label': 'Desativar registro' if _is_active else 'Reativar registro',
@@ -97,7 +97,7 @@ _col_count = 6 if can_manage else 5
               {{include 'components/confirm_modal.html'}}
               {{modal = {
                   'id': 'param-delete-%d' % _row['id'],
-                  'title': u'Excluir parâmetro CSV permanentemente?',
+                  'title': u'Excluir parâmetro compartilhado permanentemente?',
                   'text': u"Deseja excluir permanentemente o registro '%s' (ordem %s)? Esta ação não pode ser desfeita." % (_row['group_code'], _row['sort_order']),
                   'trigger_label': 'Excluir',
                   'confirm_label': 'Excluir permanentemente',

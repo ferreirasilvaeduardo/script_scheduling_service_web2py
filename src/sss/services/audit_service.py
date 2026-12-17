@@ -31,7 +31,7 @@ ACTIONS = (
     "AUDIT_EXPORT", "SCHEMA_MIGRATE", "OUTPUT_DOWNLOAD",
     "UPLOAD_FILE", "UPLOAD_MKDIR", "UPLOAD_DOWNLOAD", "UPLOAD_DELETE",
     "SCRIPT_FILE_UPLOAD", "SCRIPT_FILE_MKDIR", "SCRIPT_FILE_DOWNLOAD",
-    "SCRIPT_FILE_DELETE", "SCRIPT_FILE_RESTORE",
+    "SCRIPT_FILE_DELETE", "SCRIPT_FILE_RESTORE", "AGENT_ENVS_UPDATE",
 )
 # Nomes simples das acoes e entidades na tela (CR-018b); o CSV e o banco continuam com os codigos.
 ACTION_LABELS = {
@@ -52,13 +52,14 @@ ACTION_LABELS = {
     "SCRIPT_FILE_DOWNLOAD": u"Download de arquivo de script",
     "SCRIPT_FILE_DELETE": u"Exclusão de arquivo de script",
     "SCRIPT_FILE_RESTORE": u"Restauração de backup de script",
+    "AGENT_ENVS_UPDATE": u"Agentes do ambiente",
 }
 ENTITY_LABELS = {
     "tbsss_schedules": u"Regras de agendamento", "tbsss_agents": u"Agentes", "tbsss_environments": u"Ambientes",
     "tbsss_audit": u"Auditoria", "tbsss_control": u"Controle do esquema", "tbsss_parameters": u"Parâmetros",
     "tbsss_profiles": u"Perfis", "tbsss_scripts": u"Scripts", "tbsss_tickets": u"Tickets",
     "tbsss_users": u"Usuários", "tbsss_upload_dirs": u"Diretórios de Upload",
-    "tbsss_param_records": u"Parâmetros CSV",
+    "tbsss_param_records": u"Parâmetros Compartilhados",
     "scripts_ambiente": u"Arquivos de Scripts",
 }
 

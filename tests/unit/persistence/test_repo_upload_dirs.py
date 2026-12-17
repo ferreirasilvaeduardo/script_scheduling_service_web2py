@@ -2,6 +2,7 @@
 """Testes unitarios do repositorio de Diretorios de Upload (FAKE e SQL Oracle 11gR2)."""
 from tests.support import _testenv  # noqa: F401
 
+import inspect
 import os
 import unittest
 from unittest import mock
@@ -10,7 +11,7 @@ from sss.core import security
 from sss.persistence import repo_factory
 from sss.persistence.contracts import repo_upload_dirs
 from sss.persistence.oracle import upload_dirs as oracle_upload_dirs
-from sss.persistence.repo_errors import RepoNotFound, RepoViolation
+from sss.persistence.repo_errors import RepoConflict, RepoNotFound, RepoViolation
 
 
 class TestRepoUploadDirsFake(unittest.TestCase):
@@ -29,6 +30,11 @@ class TestRepoUploadDirsFake(unittest.TestCase):
         self.addCleanup(repo_factory.configure, None)
         self.repo = repo_factory.get("upload_dirs")
         self.audit_repo = repo_factory.get("audit")
+
+    def test_update_tem_expected_como_ultimo_parametro(self) -> None:
+        # O FAKE vem do repo_factory (type(self.repo)): mesma ordem do contrato e do Oracle.
+        params = list(inspect.signature(type(self.repo).update).parameters)
+        self.assertEqual(params[-3:], ["audit", "actor", "expected"])
 
     def test_seed_e_list_active(self) -> None:
         active = self.repo.list_active()
@@ -112,6 +118,37 @@ class TestRepoUploadDirsFake(unittest.TestCase):
         self.assertIn("DEACTIVATE", actions)
         self.assertIn(repo_upload_dirs.ACTION_UPLOAD_FILE, actions)
 
+    def test_update_com_expected_confere_a_linha_atual(self) -> None:
+        created = self.repo.insert(
+            {
+                "code": "LOTE_EXPECTED", "name": "Lote", "path": "/var/shared/lote_expected",
+                "allow_upload": "Y", "allow_download": "Y", "allow_delete": "N", "active": "Y",
+            },
+            actor="admin",
+        )
+        fields = ("code", "name", "path", "allow_upload", "allow_download", "allow_delete",
+                  "active")
+        lido = dict((f, created[f]) for f in fields)
+
+        # expected igual a linha: grava
+        v2 = self.repo.update(created["id"], {"name": "Lote v2"}, expected=lido, actor="admin")
+        self.assertEqual(v2["name"], "Lote v2")
+
+        # expected antigo (outra operacao gravou antes): RepoConflict, sem gravar nem auditar
+        antes_audit = self.audit_repo.list(page=1, size=200)["total"]
+        with self.assertRaises(RepoConflict) as ctx:
+            self.repo.update(
+                created["id"], {"name": "Lote v3"}, expected=lido,
+                audit={"actor": "admin", "ip": "127.0.0.1", "action": "UPDATE", "detail": "x"},
+            )
+        self.assertIn("name", str(ctx.exception))
+        self.assertEqual(self.repo.get(created["id"])["name"], "Lote v2")
+        self.assertEqual(self.audit_repo.list(page=1, size=200)["total"], antes_audit)
+
+        # sem expected: comportamento anterior (grava direto)
+        v4 = self.repo.update(created["id"], {"name": "Lote v4"}, actor="admin")
+        self.assertEqual(v4["name"], "Lote v4")
+
     def test_update_inexistente_levanta_not_found(self) -> None:
         with self.assertRaises(RepoNotFound):
             self.repo.update(
@@ -170,6 +207,17 @@ class TestRepoUploadDirsOracleStructure(unittest.TestCase):
         with open(oracle_upload_dirs.__file__, "r", encoding="utf-8") as handle:
             src = handle.read()
         self.assertIn("FOR UPDATE WAIT 5", src)
+        # A versao otimista e conferida com a linha travada, antes do UPDATE (ADMIN_CRUD).
+        update_src = src[src.index("    def update("):]
+        update_src = update_src[:update_src.index("\n    def ", 1)]
+        self.assertIn("expected", update_src)
+        # expected e o ultimo parametro (como no param_records): audit posicional segue valido.
+        for repo_cls in (repo_upload_dirs.RepoUploadDirs, oracle_upload_dirs.RepoUploadDirsOracle):
+            params = list(inspect.signature(repo_cls.update).parameters)
+            self.assertEqual(params[-3:], ["audit", "actor", "expected"], repo_cls)
+        self.assertLess(update_src.index("FOR UPDATE WAIT 5"),
+                        update_src.index("_check_expected("))
+        self.assertLess(update_src.index("_check_expected("), update_src.index('"UPDATE "'))
         self.assertIn("ROWNUM", src)
         self.assertNotIn("FETCH FIRST", src)
 

@@ -1,4 +1,5 @@
-; config.ini do AGENTE CLONE (topologia temporaria Etapa 1): copie para instance/agente0002/config.ini.
+; config.ini do AGENTE agente0002: copie para instance/agente0002/config.ini.
+; Os ambientes ficam no banco (Etapa 2, tela Agentes por Ambiente; o seed liga CLONE1, CLONE2, CLONE6 e CLONE7).
 ; Sem [web]. Todo agente deve iniciar com o prefixo 'agente'.
 ; Segredos no instance/secrets.cfg unico; [oracle] e [storage] comuns no instance/common.ini.
 ; Suba com: bin/sss-scheduler.sh agente0002
@@ -7,7 +8,6 @@
 name = agente0002
 
 [agent]
-environments = CLONE2,CLONE1,CLONE6,CLONE7
 max_parallel_jobs = 8
 env_passthrough = ORACLE_HOME,TNS_ADMIN,NLS_LANG,LD_LIBRARY_PATH
 

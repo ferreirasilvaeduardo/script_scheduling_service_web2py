@@ -297,7 +297,10 @@ class AdminUploadDirsService(object):
             )
             audit = {"actor": ctx["login"], "ip": ip, "action": action, "detail": detail[:1000]}
             try:
-                saved = self._repo.update(current["id"], payload, audit=audit)
+                saved = self._repo.update(
+                    current["id"], payload,
+                    audit=audit, expected=_crud.expected(current, EDITABLE_FIELDS),
+                )
                 if created_on_disk:
                     saved = dict(saved, dir_created=True)
                 return saved, {}

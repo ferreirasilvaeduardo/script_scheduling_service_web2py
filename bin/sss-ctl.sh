@@ -40,11 +40,11 @@ _usage() {
     exit 2
 }
 
-# Mesma regra do sss-keepalive.sh (e do sss_config.load): [web] presente e, se houver [agent], sem environments
-# nem max_parallel_jobs.
+# Mesma regra do sss-keepalive.sh (e do sss_config.load): [web] presente e, se houver [agent], sem
+# max_parallel_jobs, o unico sinal do papel de agente (Etapa 2, D6).
 _is_web() {
     grep -q '^\[web\]' "$1" || return 1
-    ! awk '/^\[/{sec=$0; next} sec=="[agent]" && /^[[:space:]]*(environments|max_parallel_jobs)[[:space:]]*=/{found=1}
+    ! awk '/^\[/{sec=$0; next} sec=="[agent]" && /^[[:space:]]*max_parallel_jobs[[:space:]]*=/{found=1}
            END{exit !found}' "$1"
 }
 

@@ -1,0 +1,77 @@
+{{extend 'layout.html'}}
+{{
+from sss.ui import ui_helpers
+_state = ui_helpers.active_info(environment.get('active'))
+_marked = set(environment.get('marked') or ())
+_new_error = errors.get('new_agents')
+_new_desc = 'field-new_agents-ajuda' + (' field-new_agents-erro' if _new_error else '')
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">
+      Agentes do ambiente <span class="sss-mono">{{=environment['name']}}</span>
+      <span class="sss-status {{=_state['css_class']}}">
+        <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=URL('static', 'img/icons.svg')}}#{{=_state['icon']}}"></use></svg>
+        <span>{{=_state['label']}}</span>
+      </span>
+    </h1>
+    <p class="sss-page-sub">Os agentes marcados atendem este ambiente. Ao retirar um agente, ele deixa de pegar tickets novos daqui no próximo ciclo; o que já está rodando termina normalmente.</p>
+  </div>
+  <div class="sss-actions">
+    <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_agent_envs', f='index')}}">Voltar à lista</a>
+  </div>
+</div>
+
+<section class="sss-card" aria-labelledby="title-agent-envs-form">
+  <h2 class="sss-card-title" id="title-agent-envs-form">Agentes que atendem o ambiente</h2>
+  <form class="sss-card-body" method="post" action="{{=URL(c='admin_agent_envs', f='save')}}" autocomplete="off">
+    {{=csrf_field()}}
+    <input type="hidden" name="id" value="{{=environment['id']}}">
+    <input type="hidden" name="version" value="{{=environment['version']}}">
+    {{if general_error:}}
+    <div class="alert alert-danger sss-alert" role="alert">
+      <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=URL('static', 'img/icons.svg')}}#icon-alert"></use></svg>
+      <span>{{=general_error}}</span>
+    </div>
+    {{pass}}
+
+    <fieldset class="mb-3">
+      <legend class="form-label">Agentes vinculados</legend>
+      {{if environment['agents']:}}
+      {{for _i, _a in enumerate(environment['agents']):}}
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="field-agent-{{=_i}}" name="agents" value="{{=_a['code']}}"{{if _a['code'] in _marked:}} checked{{pass}}>
+        <label class="form-check-label" for="field-agent-{{=_i}}">
+          <span class="sss-mono">{{=_a['code']}}</span>
+          <span class="sss-status {{=_a['status']['css_class']}}">
+            <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=URL('static', 'img/icons.svg')}}#{{=_a['status']['icon']}}"></use></svg>
+            <span>{{=_a['status']['label']}}</span>
+          </span>
+          {{if _a.get('hostname'):}}<span class="text-muted">em {{=_a['hostname']}}</span>{{pass}}
+        </label>
+      </div>
+      {{pass}}
+      <div class="form-text">Desmarque para retirar o agente do ambiente.</div>
+      {{else:}}
+      <p class="mb-0">Nenhum agente atende este ambiente: os tickets dele ficam na fila até um agente ser vinculado.</p>
+      {{pass}}
+    </fieldset>
+
+    <div class="sss-form-field mb-3">
+      <label class="form-label" for="field-new_agents">Incluir agentes</label>
+      <input type="text" class="form-control{{=' is-invalid' if _new_error else ''}}" id="field-new_agents" name="new_agents" value="{{=environment.get('new_agents') or ''}}" maxlength="320" list="agent-suggestions" aria-describedby="{{=_new_desc}}"{{if _new_error:}} aria-invalid="true"{{pass}}{{if _new_error and focus_field == 'new_agents':}} autofocus{{pass}}>
+      <datalist id="agent-suggestions">
+        {{for _code in environment.get('suggestions') or ():}}
+        <option value="{{=_code}}"></option>
+        {{pass}}
+      </datalist>
+      <div class="form-text" id="field-new_agents-ajuda">Um ou mais códigos separados por vírgula ou espaço, sempre começando com agente (ex.: agente0003). As sugestões são os agentes que já subiram; um agente novo pode ser informado antes de subir pela primeira vez.</div>
+      {{if _new_error:}}<div class="invalid-feedback" id="field-new_agents-erro">{{=_new_error}}</div>{{pass}}
+    </div>
+
+    <div class="sss-form-actions">
+      <button type="submit" class="btn btn-primary">Salvar agentes</button>
+      <a class="btn btn-outline-secondary" href="{{=URL(c='admin_agent_envs', f='index')}}">Cancelar</a>
+    </div>
+  </form>
+</section>

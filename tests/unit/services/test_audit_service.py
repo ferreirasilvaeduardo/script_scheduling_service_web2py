@@ -56,7 +56,7 @@ class _Base(unittest.TestCase):
         self.tickets = repo_factory.get("tickets")
         self.rbac = repo_factory.get("rbac")
         self.store = repo_factory._fake_store
-        # Instante da carga do seed: o agt-host02 nasce com heartbeat congelado 30 s antes dele.
+        # Instante da carga do seed: o agente-host02 nasce com heartbeat congelado 30 s antes dele.
         self.base = self.store.agents[2]["heartbeat_at"] + datetime.timedelta(seconds=30)
         self.now = self.base
         self.store.set_clock(lambda: self.now)
@@ -120,7 +120,7 @@ class TestFilters(unittest.TestCase):
         self.assertEqual(filters["date_to"], "2026-10-01")
 
     def test_allowlist_dos_demais_filtros(self):
-        input_value = {"actor": "SYSTEM:agt-host01", "action": "LOGIN_OK", "entity": "tbsss_agents",
+        input_value = {"actor": "SYSTEM:agente-host01", "action": "LOGIN_OK", "entity": "tbsss_agents",
                    "entity_id": "12", "ip": "10.0.", "outro": "x"}
         filters, errors = audit_service.normalize_filters(input_value, TODAY)
         self.assertEqual(errors, {})
@@ -177,7 +177,7 @@ class TestList(_Base):
         cases = (
             ({"action": "LOGIN_OK"}, 3),
             ({"actor": "op.prod"}, 4),
-            ({"actor": "system:agt"}, 2),
+            ({"actor": "system:agente-host"}, 2),
             ({"entity": "tbsss_users", "entity_id": "5"}, 3),
             ({"ip": "127.0"}, 29),
             ({"ip": "10.9"}, 0),
@@ -345,17 +345,17 @@ class TestAgentsDashboard(_Base):
         return dict((a["code"], a["health"]["code"]) for a in dashboard["agents"])
 
     def test_seed_em_estados_diferentes_mudando_com_o_relogio(self):
-        self.assertEqual(self._healths(), {"agt-host01": OK, "agt-host02": DELAYED})
+        self.assertEqual(self._healths(), {"agente-host01": OK, "agente-host02": DELAYED})
         self.now = self.base + datetime.timedelta(seconds=70)
-        self.assertEqual(self._healths(), {"agt-host01": OK, "agt-host02": AT_RISK})
+        self.assertEqual(self._healths(), {"agente-host01": OK, "agente-host02": AT_RISK})
         self.now = self.base + datetime.timedelta(seconds=160)
-        self.assertEqual(self._healths(), {"agt-host01": OK, "agt-host02": OFFLINE})
+        self.assertEqual(self._healths(), {"agente-host01": OK, "agente-host02": OFFLINE})
 
     def test_cr023_pasta_base_de_cada_agente(self):
         """CR-023 (D7): o painel mostra a pasta base publicada por cada agente (nula sem base)."""
         bases = dict((a["code"], a["script_base_dir"])
                      for a in self.svc_agentes.dashboard(self.ctx["admin"])["agents"])
-        self.assertEqual(bases, {"agt-host01": "/opt/automacoes/scripts", "agt-host02": None})
+        self.assertEqual(bases, {"agente-host01": "/opt/automacoes/scripts", "agente-host02": None})
 
     def test_campos_e_tickets_running(self):
         dashboard = self.svc_agentes.dashboard(self.ctx["admin"])
@@ -369,7 +369,7 @@ class TestAgentsDashboard(_Base):
             self.assertEqual([t["id"] for t in ag["tickets"]], expected)
             self.assertEqual(ag["running"], len(expected))
         self.assertEqual(sum(dashboard["summary"].values()), 2)
-        second = [a for a in dashboard["agents"] if a["code"] == "agt-host02"][0]
+        second = [a for a in dashboard["agents"] if a["code"] == "agente-host02"][0]
         self.assertEqual((second["age_s"], second["ago"]), (30, u"há 30 s"))
 
     def _queue_diagnostics(self):
@@ -410,7 +410,7 @@ class TestAgentsDashboard(_Base):
                                           (3, 119, None, "RUNNING"), (4, 600, 42, "RUNNING"),
                                           (5, 600, None, "PENDING"), (6, 180, None, "RUNNING")):
             self.store.tickets[tid] = {"id": tid, "script_id": 1, "environment": "PRODUCAO", "status": status,
-                                      "process_id": pid, "agent_id": "agt-host01",
+                                      "process_id": pid, "agent_id": "agente-host01",
                                       "started_at": self.now - datetime.timedelta(seconds=seconds),
                                       "created_at": self.now - datetime.timedelta(days=5),
                                       "submitted_params": object()}
@@ -423,12 +423,12 @@ class TestAgentsDashboard(_Base):
     def test_diagnosticos_do_seed(self):
         """Dados de demonstracao: os tres quadros aparecem (UI_FREEZE, CR-007 R-18)."""
         dashboard = self.svc_agentes.dashboard(self.ctx["admin"])
-        self.assertEqual([a["code"] for a in dashboard["config_mismatch"]], ["agt-host02"])
+        self.assertEqual([a["code"] for a in dashboard["config_mismatch"]], ["agente-host02"])
         self.assertIn("misfire=SKIP", dashboard["config_mismatch"][0]["critical_config"])
         self.assertEqual([t["id"] for t in dashboard["running_without_pid"]], [16])
-        self.assertEqual(dashboard["unattended_queue"], [])  # agt-host02 ainda DELAYED
-        self.now = self.base + datetime.timedelta(seconds=61)  # agt-host02 AT_RISK
-        # CR-026: HOMOLOGACAO so e atendida pelo agt-host02 (o agt-host01 atende so PRODUCAO).
+        self.assertEqual(dashboard["unattended_queue"], [])  # agente-host02 ainda DELAYED
+        self.now = self.base + datetime.timedelta(seconds=61)  # agente-host02 AT_RISK
+        # CR-026: HOMOLOGACAO so e atendida pelo agente-host02 (o agente-host01 atende so PRODUCAO).
         queue_value = self.svc_agentes.dashboard(self.ctx["admin"])["unattended_queue"]
         self.assertEqual([(g["environment"], g["interpreter"], g["quantity"]) for g in queue_value],
                          [("HOMOLOGACAO", "sh", 1)])
@@ -439,7 +439,7 @@ class TestAgentsDashboard(_Base):
         self.assertEqual(self.svc_agentes.dashboard(self.ctx["admin"])["config_mismatch"], [])
         self.store.agents[2]["critical_config"] = CRITICAL_CONFIG.replace("call=30", "call=31")
         dashboard = self.svc_agentes.dashboard(self.ctx["admin"])
-        self.assertEqual([a["code"] for a in dashboard["config_mismatch"]], ["agt-host02"])
+        self.assertEqual([a["code"] for a in dashboard["config_mismatch"]], ["agente-host02"])
         self.assertEqual(dashboard["config_web"], CRITICAL_CONFIG)
         self.store.agents[1]["critical_config"] = self.store.agents[2]["critical_config"]
         self.assertEqual(len(self.svc_agentes.dashboard(self.ctx["admin"])["config_mismatch"]), 2)
@@ -447,22 +447,22 @@ class TestAgentsDashboard(_Base):
         self.assertEqual(len(self.svc_agentes.dashboard(self.ctx["admin"])["config_mismatch"]), 1)
 
     def test_tickets_do_agente(self):
-        items = self.svc_agentes.agent_tickets(self.ctx["admin"], "agt-host01")
+        items = self.svc_agentes.agent_tickets(self.ctx["admin"], "agente-host01")
         self.assertEqual([t["id"] for t in items], [11, 13, 15])
         self.assertTrue(all(t["script_name"] for t in items))
         self.assertEqual(self.svc_agentes.agent_tickets(self.ctx["admin"], "inexistente"), [])
 
     def test_somente_leitura_e_rbac(self):
-        before = [dict(a) for a in self.store.agents.values() if a["code"] == "agt-host02"]
+        before = [dict(a) for a in self.store.agents.values() if a["code"] == "agente-host02"]
         self.svc_agentes.dashboard(self.ctx["admin"])
-        after = [dict(a) for a in self.store.agents.values() if a["code"] == "agt-host02"]
+        after = [dict(a) for a in self.store.agents.values() if a["code"] == "agente-host02"]
         self.assertEqual(before, after)
         for login in ("consulta", "op.prod"):
             with self.subTest(login=login):
                 with self.assertRaises(AccessDenied):
                     self.svc_agentes.dashboard(self.ctx[login])
                 with self.assertRaises(AccessDenied):
-                    self.svc_agentes.agent_tickets(self.ctx[login], "agt-host01")
+                    self.svc_agentes.agent_tickets(self.ctx[login], "agente-host01")
 
 
 class TestHomeSummary(_Base):

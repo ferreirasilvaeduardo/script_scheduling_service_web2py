@@ -51,8 +51,14 @@ class RepoUploadDirs(object):
         data: Dict[str, Any],
         audit: Optional[Dict[str, Any]] = None,
         actor: Optional[str] = None,
+        expected: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        """Atualiza um diretorio de Upload existente (FOR UPDATE WAIT 5) com auditoria."""
+        """Atualiza um diretorio de Upload existente (FOR UPDATE WAIT 5) com auditoria.
+
+        Com `expected`, compara cada campo com a linha travada e lança RepoConflict se algum
+        divergir (versão otimista conferida na mesma transação, ADMIN_CRUD_PATTERN.md);
+        sem ele, grava direto.
+        """
         raise NotImplementedError
 
     def register_operation_audit(

@@ -1,0 +1,66 @@
+{{extend 'layout.html'}}
+{{
+# Agentes por Ambiente (Etapa 2, MANAGE_AGENT_ENVS): cada ambiente com os agentes que o atendem.
+_opt_active = [('', 'Todos'), ('Y', 'Ativos'), ('N', 'Inativos')]
+filters = {'id': 'filter-agent-envs', 'url_base': ('admin_agent_envs', 'index'), 'keep': {'size': size}, 'fields': [
+    {'name': 'name', 'label': 'Ambiente', 'kind': 'text', 'value': active_filters.get('name')},
+    {'name': 'active', 'label': u'Situação do ambiente', 'kind': 'select', 'value': active_filters.get('active'), 'options': _opt_active},
+]}
+_rows = []
+for _e in result['items']:
+    _agents = [u'%s (%s)' % (_a['code'], _a['status']['label']) for _a in _e.get('agents', [])]
+    _rows.append({
+        'name': _e['name'],
+        'agents': u', '.join(_agents) if _agents else u'Nenhum agente: o ambiente não roda scripts',
+        'active': _e['active'],
+        'action': {'href': URL(c='admin_agent_envs', f='form', args=[_e['id']]), 'label': 'Editar', 'description': u'Editar agentes do ambiente %s' % _e['name']},
+    })
+pass
+table = {'caption': 'Agentes por ambiente', 'error': error, 'rows': _rows, 'empty_message': 'Nenhum ambiente encontrado.', 'columns': [
+    {'key': 'name', 'label': 'Ambiente', 'kind': 'mono'},
+    {'key': 'agents', 'label': u'Agentes (situação)'},
+    {'key': 'active', 'label': u'Situação do ambiente', 'kind': 'active'},
+    {'key': 'action', 'label': u'Ações', 'kind': 'action'},
+]}
+_unlinked = result.get('unlinked') or []
+page = result['page']
+total = result['total']
+total_capped = result.get('total_capped', False)
+page_count = len(result['items'])
+url_base = ('admin_agent_envs', 'index')
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">Agentes por Ambiente</h1>
+    <p class="sss-page-sub">Quais agentes atendem cada ambiente. O agente relê esta lista a cada ciclo: incluir ou retirar um agente não exige reiniciá-lo. Um ambiente pode ter mais de um agente.</p>
+  </div>
+</div>
+
+<section class="sss-card" aria-label="Filtros">
+  {{include 'components/filters.html'}}
+</section>
+
+<section class="sss-card" aria-label="Agentes por ambiente">
+  {{include 'components/table.html'}}
+  {{include 'components/pagination.html'}}
+</section>
+
+{{if _unlinked:}}
+<section class="sss-card" aria-labelledby="title-unlinked">
+  <h2 class="sss-card-title" id="title-unlinked">Agentes sem ambiente</h2>
+  <div class="sss-card-body">
+    <p>Estes agentes já subiram, mas não atendem nenhum ambiente: ficam ociosos até serem vinculados.</p>
+    <ul class="list-unstyled mb-0">
+      {{for _a in _unlinked:}}
+      <li>
+        <span class="sss-mono">{{=_a['code']}}</span>
+        <span class="sss-status {{=_a['status']['css_class']}}">
+          <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=URL('static', 'img/icons.svg')}}#{{=_a['status']['icon']}}"></use></svg>
+          <span>{{=_a['status']['label']}}</span>
+        </span>
+      </li>
+      {{pass}}
+    </ul>
+  </div>
+</section>
+{{pass}}

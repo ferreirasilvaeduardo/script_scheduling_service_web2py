@@ -60,7 +60,7 @@ class TestSssCtl(unittest.TestCase):
                "[app]\nname = web0001\n[web]\nallowed_origins = http://127.0.0.1:18997 ; local\n")
         for name, env in (("agente0001", "GFPREPROD"), ("agente0002", "CLONE2")):
             _write(os.path.join(self.root, "instance", name, "config.ini"),
-                   "[app]\nname = %s\n[agent]\nenvironments = %s\n" % (name, env))
+                   "[app]\nname = %s\n[agent]\nmax_parallel_jobs = 2 ; %s\n" % (name, env))
         self.fakebin = os.path.join(self.base, "fakebin")
         _write(os.path.join(self.fakebin, "crontab"), _CRONTAB, stat.S_IRWXU)
         self.cron_file = os.path.join(self.base, "crontab.txt")
@@ -122,6 +122,33 @@ class TestSssCtl(unittest.TestCase):
             self.assertRegex(out, r"%s\s+parado, pausado" % name)
         self.assertEqual(self._run("start")[0], 0)
         self.assertEqual(self._run("status")[1].count("no ar"), 3, "a pausa sai no start")
+
+    def test_etapa2_papel_de_agente_so_por_max_parallel_jobs(self):
+        """Etapa 2 (D6): com [web], so max_parallel_jobs no [agent] faz o processo ser agente."""
+        config = os.path.join(self.root, "instance", "agente0003", "config.ini")
+        _write(config, "[app]\nname = agente0003\n[web]\nallowed_origins = http://x\n"
+                       "[agent]\nmax_parallel_jobs = 2\n")
+        code, out, err = self._run("status")
+        self.assertEqual(code, 0, err)
+        self.assertRegex(out, r"agente0003\s+parado")
+        # Sem max_parallel_jobs (environments nao conta mais), o [agent] e o parcial do web:
+        # sem porta, recusa.
+        _write(config, "[app]\nname = agente0003\n[web]\nallowed_origins = http://x\n"
+                       "[agent]\nenvironments = A\n")
+        code, _out, err = self._run("status")
+        self.assertEqual(code, 2)
+        self.assertIn("sem porta no [web] allowed_origins", err)
+
+    def test_etapa2_mesma_regra_de_papel_no_keepalive(self):
+        bodies = []
+        for name in ("sss-ctl.sh", "sss-keepalive.sh"):
+            with open(os.path.join(BIN, name), encoding="utf-8") as f:
+                text = f.read()
+            start = text.index("_is_web() {")
+            bodies.append(text[start:text.index("\n}\n", start)])
+        self.assertEqual(bodies[0], bodies[1])
+        self.assertIn("max_parallel_jobs", bodies[0])
+        self.assertNotIn("environments", bodies[0])
 
     def test_web_em_outro_endereco_e_sem_porta(self):
         code, _out, err = self._run("start", SSS_WEB_HOST="0.0.0.0")

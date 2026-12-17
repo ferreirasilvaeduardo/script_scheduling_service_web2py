@@ -24,10 +24,12 @@ _CATALOG = (
         ("MANAGE_USERS", u"Gestão de Usuários", "admin_users", "index", "icon-users"),
         ("MANAGE_PROFILES", u"Gestão de Perfis", "admin_profiles", "index", "icon-shield"),
         ("MANAGE_ENVIRONMENTS", u"Gestão de Ambientes", "admin_environments", "index", "icon-server"),
+        # Quais agentes atendem cada ambiente (Etapa 2, D4): o agente relê o vínculo a cada ciclo.
+        ("MANAGE_AGENT_ENVS", u"Agentes por Ambiente", "admin_agent_envs", "index", "icon-server"),
         ("MANAGE_SCRIPTS", u"Gestão de Scripts", "admin_scripts", "index", "icon-file-code"),
         ("MANAGE_SCRIPT_FILES", u"Arquivos de Scripts", "script_files", "index", "icon-folder"),
         ("MANAGE_PARAMETERS", u"Gestão de Parâmetros", "admin_parameters", "index", "icon-sliders"),
-        (("VIEW_PARAM_RECORDS", "MANAGE_PARAM_RECORDS"), u"Parâmetros CSV", "admin_param_records",
+        (("VIEW_PARAM_RECORDS", "MANAGE_PARAM_RECORDS"), u"Parâmetros Compartilhados", "admin_param_records",
          "index", "icon-sliders"),
         ("MANAGE_SCHEDULES", u"Regras de Agendamento", "schedules", "index", "icon-calendar"),
         ("MANAGE_UPLOAD_DIRS", u"Diretórios de Upload", "admin_upload_dirs", "index", "icon-folder"),

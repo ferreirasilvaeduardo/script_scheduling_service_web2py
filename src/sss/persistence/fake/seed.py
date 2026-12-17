@@ -14,11 +14,11 @@ from sss.core import sql_ident
 # Contas de demonstracao que permanecem sem senha utilizavel mesmo em DEV.
 _NO_PASSWORD_DEV = ("inativo", "bloqueado")
 
-# Idade inicial do heartbeat congelado do agt-host02: com os limiares padrao (10/90/180 s) ele
+# Idade inicial do heartbeat congelado do agente-host02: com os limiares padrao (10/90/180 s) ele
 # comeca DELAYED, fica AT_RISK ~1 min depois e OFFLINE ~2,5 min depois (README §13).
 _HB_FROZEN_S = 30
 # Quadros de atencao da tela de agentes (CR-007, R-18): o ticket 4 (sh em HOMOLOGACAO) ja venceu e
-# so o agt-host02 atende HOMOLOGACAO, entao aparece em "Fila sem atendente" quando ele sai de DELAYED;
+# so o agente-host02 atende HOMOLOGACAO, entao aparece em "Fila sem atendente" quando ele sai de DELAYED;
 # o RUNNING 16 foi reservado sem PID ("Rodando sem PID").
 _TICKET_QUEUE_NO_SERVER = 4
 _TICKET_NO_PID = 16
@@ -56,7 +56,7 @@ def _params_json(resolved):
 
 _ACTOR_SEED = "SYSTEM:seed"
 _REGISTRIES = ("environments", "profiles", "features", "profile_feature", "profile_env", "scripts", "profile_script",
-              "script_env", "users", "parameters", "script_param", "schedules", "param_records")
+              "script_env", "users", "parameters", "script_param", "schedules", "param_records", "agent_envs")
 
 
 def _between(value, minimum, maximum):
@@ -82,13 +82,13 @@ def _stamp_record(store, base_dt):
             if a.get("pause_reason") == "MANUAL":
                 a["updated_by"] = store.users[a["user_id"]]["login"]
             else:
-                a["updated_by"] = "SYSTEM:agt-host01"
+                a["updated_by"] = "SYSTEM:agente-host01"
             a["updated_at"] = _between(a.get("last_run_at") or a["created_at"], a["created_at"], base_dt)
     for ag in store.agents.values():
         ag.update(created_by="SYSTEM:%s" % ag["code"], updated_at=None, updated_by=None)
     for t in store.tickets.values():
         if t.get("schedule_id") is not None:
-            t["created_by"] = "SYSTEM:%s" % (t.get("agent_id") or "agt-host01")
+            t["created_by"] = "SYSTEM:%s" % (t.get("agent_id") or "agente-host01")
         else:
             t["created_by"] = t["requested_by"]
         t["updated_at"] = t["updated_by"] = None
@@ -147,7 +147,7 @@ def load_seed(store, force=False, dev_password=None):
                                 store.seqs["tbsss_environments"] = 8
 
                                 # ---------------------------------------------------------
-                                # 2. Funcionalidades canonicas (16) - Parametros CSV (VIEW/MANAGE_PARAM_RECORDS)
+                                # 2. Funcionalidades canonicas (17) - Parametros CSV (VIEW/MANAGE_PARAM_RECORDS), MANAGE_AGENT_ENVS
                                 # ---------------------------------------------------------
                                 features = [
                                     {"id": 1, "code": "EXEC_SCRIPT", "name": "Rodar Scripts", "module": "OPERATION", "description": "Preencher questionários e abrir tickets", "active": "Y"},
@@ -164,12 +164,13 @@ def load_seed(store, force=False, dev_password=None):
                                     {"id": 12, "code": "UPLOAD_ACCESS", "name": "Upload de Arquivos", "module": "OPERATION", "description": "Acessar o explorador de diretórios de Upload em disco (enviar, baixar, criar pastas e excluir conforme cadastro)", "active": "Y"},
                                     {"id": 13, "code": "MANAGE_UPLOAD_DIRS", "name": "Diretórios de Upload", "module": "ADMIN", "description": "Cadastrar e gerenciar diretórios físicos de Upload em disco", "active": "Y"},
                                     {"id": 14, "code": "MANAGE_SCRIPT_FILES", "name": "Arquivos de Scripts", "module": "ADMIN", "description": "Gerenciar arquivos, pastas e versões de backup em scripts_ambiente/", "active": "Y"},
-                                    {"id": 15, "code": "VIEW_PARAM_RECORDS", "name": "Consultar Parâmetros CSV", "module": "ADMIN", "description": "Consultar registros de parâmetros globais sincronizados em params.csv", "active": "Y"},
-                                    {"id": 16, "code": "MANAGE_PARAM_RECORDS", "name": "Gerenciar Parâmetros CSV", "module": "ADMIN", "description": "Criar, editar, ativar, desativar e excluir registros de parâmetros em params.csv", "active": "Y"},
+                                    {"id": 15, "code": "VIEW_PARAM_RECORDS", "name": "Consultar Parâmetros Compartilhados", "module": "ADMIN", "description": "Consultar parâmetros compartilhados entregues aos scripts de cada ticket em params.csv", "active": "Y"},
+                                    {"id": 16, "code": "MANAGE_PARAM_RECORDS", "name": "Gerenciar Parâmetros Compartilhados", "module": "ADMIN", "description": "Criar, editar, ativar, desativar e excluir parâmetros compartilhados entregues em params.csv", "active": "Y"},
+                                    {"id": 17, "code": "MANAGE_AGENT_ENVS", "name": "Gerenciar Agentes por Ambiente", "module": "ADMIN", "description": "Definir quais agentes atendem cada ambiente (tbsss_agent_envs)", "active": "Y"},
                                 ]
                                 for f in features:
                                     store.features[f["id"]] = f
-                                store.seqs["tbsss_features"] = 16
+                                store.seqs["tbsss_features"] = 17
 
                                 # ---------------------------------------------------------
                                 # 3. Perfis (3)
@@ -313,18 +314,28 @@ def load_seed(store, force=False, dev_password=None):
                                 # 10. Agentes (2)
                                 # ---------------------------------------------------------
                                 agents = [
-                                    {"id": 1, "code": "agt-host01", "hostname": "worker01.internal", "daemon_pid": 1001, "version": "1.0.0", "environments": "PRODUCAO", "platform": "LINUX", "script_base_dir": "/opt/automacoes/scripts", "status": "ACTIVE", "started_at": base_dt - datetime.timedelta(days=3), "heartbeat_at": base_dt, "created_at": base_dt - datetime.timedelta(days=3)},
-                                    {"id": 2, "code": "agt-host02", "hostname": "worker02.internal", "daemon_pid": 1002, "version": "1.0.0", "environments": "HOMOLOGACAO,DESENV", "platform": "UNIX", "status": "ACTIVE", "started_at": base_dt - datetime.timedelta(days=2), "heartbeat_at": base_dt - datetime.timedelta(seconds=_HB_FROZEN_S), "created_at": base_dt - datetime.timedelta(days=2)},
+                                    {"id": 1, "code": "agente-host01", "hostname": "worker01.internal", "daemon_pid": 1001, "version": "1.0.0", "environments": "PRODUCAO", "platform": "LINUX", "script_base_dir": "/opt/automacoes/scripts", "status": "ACTIVE", "started_at": base_dt - datetime.timedelta(days=3), "heartbeat_at": base_dt, "created_at": base_dt - datetime.timedelta(days=3)},
+                                    {"id": 2, "code": "agente-host02", "hostname": "worker02.internal", "daemon_pid": 1002, "version": "1.0.0", "environments": "HOMOLOGACAO,DESENV", "platform": "UNIX", "status": "ACTIVE", "started_at": base_dt - datetime.timedelta(days=2), "heartbeat_at": base_dt - datetime.timedelta(seconds=_HB_FROZEN_S), "created_at": base_dt - datetime.timedelta(days=2)},
                                 ]
-                                # Quadros de atencao do painel (CR-007, R-18): o agt-host02 ficou com a configuracao
+                                # Quadros de atencao do painel (CR-007, R-18): o agente-host02 ficou com a configuracao
                                 # antiga (misfire=SKIP) e e o unico que atende SH em HOMOLOGACAO.
                                 for ag in agents:
                                     ag["critical_config"] = ("call=30;misfire=%s"
                                                               % ("SKIP" if ag["id"] == 2 else "RUN_ONCE"))
                                     store.agents[ag["id"]] = ag
-                                # agt-host01 renova o heartbeat; agt-host02 envelhece com o relogio (F6.1).
-                                store.agents_hb_simulated.add("agt-host01")
+                                # agente-host01 renova o heartbeat; agente-host02 envelhece com o relogio (F6.1).
+                                store.agents_hb_simulated.add("agente-host01")
                                 store.seqs["tbsss_agents"] = 2
+
+                                # ---------------------------------------------------------
+                                # 10a. Agentes por Ambiente (tbsss_agent_envs, Etapa 2): o mesmo
+                                # vinculo que cada agente publica em tbsss_agents.environments.
+                                # ---------------------------------------------------------
+                                for code, env_id in (("agente-host01", 1), ("agente-host02", 2),
+                                                     ("agente-host02", 3)):
+                                    nid = store.next_id("tbsss_agent_envs")
+                                    store.agent_envs[nid] = {"id": nid, "agent_code": code,
+                                                             "environment_id": env_id}
 
                                 # ---------------------------------------------------------
                                 # 11. Agendamentos (5)
@@ -397,7 +408,7 @@ def load_seed(store, force=False, dev_password=None):
                                         sched = base_dt - datetime.timedelta(minutes=10)
                                         started = base_dt - datetime.timedelta(minutes=5)
                                         heartbeat = base_dt - datetime.timedelta(seconds=10)
-                                        agent_id = "agt-host01" if tid % 2 == 1 else "agt-host02"
+                                        agent_id = "agente-host01" if tid % 2 == 1 else "agente-host02"
                                         if tid != _TICKET_NO_PID:
                                             pid_proc = 2000 + tid
                                             pstart = 1700000000 + tid
@@ -409,7 +420,7 @@ def load_seed(store, force=False, dev_password=None):
                                         started = sched + datetime.timedelta(minutes=1)
                                         heartbeat = started + datetime.timedelta(minutes=4)
                                         finished = started + datetime.timedelta(minutes=5)
-                                        agent_id = "agt-host01"
+                                        agent_id = "agente-host01"
                                         pid_proc = 3000 + tid
                                         pstart = 1700000000 + tid
                                     elif tid <= 36:
@@ -417,7 +428,7 @@ def load_seed(store, force=False, dev_password=None):
                                         sched = base_dt - datetime.timedelta(hours=tid * 2)
                                         started = sched + datetime.timedelta(minutes=1)
                                         finished = started + datetime.timedelta(minutes=2)
-                                        agent_id = "agt-host01" if tid % 2 == 0 else "agt-host02"
+                                        agent_id = "agente-host01" if tid % 2 == 0 else "agente-host02"
                                         pid_proc = 4000 + tid
                                         pstart = 1700000000 + tid
 
@@ -564,8 +575,8 @@ def load_seed(store, force=False, dev_password=None):
                                     ("op.prod", "TICKET_CREATE", "tbsss_tickets", 11, "Ticket criado para carga_diaria em PRODUCAO"),
                                     ("admin", "TICKET_CANCEL", "tbsss_tickets", 37, "Cancelamento solicitado para ticket 37"),
                                     ("admin", "TICKET_CANCEL", "tbsss_tickets", 38, "Cancelamento solicitado para ticket 38"),
-                                    ("SYSTEM:agt-host01", "AGENT_START", "tbsss_agents", 1, "Agente agt-host01 iniciado no host worker01.internal"),
-                                    ("SYSTEM:agt-host02", "AGENT_START", "tbsss_agents", 2, "Agente agt-host02 iniciado no host worker02.internal"),
+                                    ("SYSTEM:agente-host01", "AGENT_START", "tbsss_agents", 1, "Agente agente-host01 iniciado no host worker01.internal"),
+                                    ("SYSTEM:agente-host02", "AGENT_START", "tbsss_agents", 2, "Agente agente-host02 iniciado no host worker02.internal"),
                                     ("admin", "UPDATE", "tbsss_users", 5, "Conta desbloqueada pelo administrador"),
                                 ]
                                 for i, (actor, action, ent, ent_id, det) in enumerate(actions, 1):

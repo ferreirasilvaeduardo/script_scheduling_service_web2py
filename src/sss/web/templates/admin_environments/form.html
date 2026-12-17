@@ -16,7 +16,7 @@ _fields = [
           'help': u'Informe o nome da conta do banco (ex.: app_prod).'},
         {'name': 'environment_password', 'label': 'Senha do banco do ambiente', 'kind': 'password',
       'error': errors.get('environment_password'), 'maxlength': 2930, 'autocomplete': 'new-password',
-          'help': u'Use de 4 a 2.930 bytes UTF-8 (ex.: Senha#Ambiente2026). A senha é cifrada e nunca reaparece. Deixe vazia para manter a atual.'},
+          'help': u'Use de 4 a 2.930 bytes UTF-8 (ex.: Senha#Ambiente2026). A senha é cifrada e nunca reaparece. Deixe vazia para manter a atual; ao trocar o usuário, informe a senha dele.'},
 ]
 if not _new:
     _deactivate = env.get('active') == 'Y'

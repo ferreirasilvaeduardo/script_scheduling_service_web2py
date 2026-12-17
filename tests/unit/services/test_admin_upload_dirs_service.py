@@ -12,7 +12,7 @@ from unittest import mock
 from sss.core import rbac
 from sss.core import security
 from sss.persistence import repo_factory
-from sss.persistence.repo_errors import RepoViolation
+from sss.persistence.repo_errors import RepoConflict, RepoViolation
 from sss.services import admin_crud
 from sss.services import admin_upload_dirs_service as svc_mod
 
@@ -225,6 +225,61 @@ class TestAdminUploadDirsService(unittest.TestCase):
         self.assertIsNone(bad_race)
         self.assertIn("code", errs_race)
         self.assertFalse(os.path.exists(os.path.join(self.shared_base, "rollback_pai")))
+
+    def test_edicao_confere_versao_no_repositorio_e_desfaz_pasta_no_conflito(self) -> None:
+        ctx = _ctx()
+        saved, errs = self.svc.save(ctx, "127.0.0.1", {
+            "code": "LOTE_RACE", "name": "Lote Race", "path": self.dir_abs,
+            "allow_upload": "Y", "allow_download": "Y", "allow_delete": "N",
+        })
+        self.assertEqual(errs, {})
+        assert saved is not None
+
+        # O servico passa ao repositorio os 7 campos editaveis lidos (expected=).
+        form_data = self.svc.form(ctx, saved["id"])
+        real_update = self.repo.update
+        with mock.patch.object(self.repo, "update", wraps=real_update) as spy:
+            ok, ok_errs = self.svc.save(ctx, "127.0.0.1", {
+                "code": "LOTE_RACE", "name": "Lote Race v2", "path": self.dir_abs,
+                "allow_upload": "Y", "allow_download": "Y", "allow_delete": "N",
+                "active": "Y", "version": form_data["version"],
+            }, dir_id=saved["id"])
+        self.assertEqual(ok_errs, {})
+        assert ok is not None
+        expected = spy.call_args[1]["expected"]
+        self.assertEqual(set(expected), set(svc_mod.EDITABLE_FIELDS))
+        self.assertEqual(expected["name"], "Lote Race")
+
+        # Corrida: outro administrador grava entre a conferencia do servico e a trava do repo.
+        form_data = self.svc.form(ctx, saved["id"])
+        nova_pasta = os.path.join(self.shared_base, "race_pai", "race_sub")
+
+        def outra_operacao_antes(dir_id, data, audit=None, actor=None, expected=None):
+            real_update(dir_id, {"name": "Gravado por outro"}, actor="op.prod")
+            return real_update(dir_id, data, audit=audit, actor=actor, expected=expected)
+
+        with mock.patch.object(self.repo, "update", side_effect=outra_operacao_antes):
+            stale, stale_errs = self.svc.save(ctx, "127.0.0.1", {
+                "code": "LOTE_RACE", "name": "Lote Race v3", "path": "race_pai/race_sub",
+                "allow_upload": "Y", "allow_download": "Y", "allow_delete": "N",
+                "active": "Y", "version": form_data["version"],
+                "confirm_create": "Y", "confirm_path": nova_pasta,
+            }, dir_id=saved["id"])
+        self.assertIsNone(stale)
+        self.assertEqual(stale_errs, {admin_crud.GENERAL_FIELD: svc_mod._ui.message("conflict")})
+        self.assertEqual(self.repo.get(saved["id"])["name"], "Gravado por outro")
+        self.assertFalse(os.path.exists(os.path.join(self.shared_base, "race_pai")))
+
+        # Conflito vindo do repositorio tambem e tratado quando o servico nao cria pasta.
+        form_data = self.svc.form(ctx, saved["id"])
+        with mock.patch.object(self.repo, "update", side_effect=RepoConflict("alterado")):
+            stale2, stale2_errs = self.svc.save(ctx, "127.0.0.1", {
+                "code": "LOTE_RACE", "name": "Lote Race v4", "path": self.dir_abs,
+                "allow_upload": "Y", "allow_download": "Y", "allow_delete": "N",
+                "active": "Y", "version": form_data["version"],
+            }, dir_id=saved["id"])
+        self.assertIsNone(stale2)
+        self.assertIn(admin_crud.GENERAL_FIELD, stale2_errs)
 
 
 if __name__ == "__main__":

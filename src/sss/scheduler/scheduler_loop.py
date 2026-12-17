@@ -48,6 +48,8 @@ EXIT_ENVIRONMENTS = 17
 EXIT_STARTUP = 18
 EXIT_THREADS = 19
 EXIT_REGISTRATION_LOST = 20
+# Coluna tbsss_agents.environments (VARCHAR2(1000 CHAR)): a lista publicada do vinculo (Etapa 2).
+AGENT_ENVIRONMENTS_MAX = 1000
 
 # Motivos de encerramento -> (status, status_reason, return_code) do README §5.2.
 _FINAL = {
@@ -127,7 +129,14 @@ class Agent(object):
         self.lock = None
         self.agent_db_id = None
         self.last_hb_ok = None
-        self.active_environments = []
+        # Etapa 2 (D5): ambientes do vinculo em tbsss_agent_envs, relidos a cada ciclo do orquestrador.
+        # served: vinculados com credencial valida (publicados e expurgados); claimable: os ativos entre eles.
+        self.served_environments = []
+        self.claimable_environments = []
+        self._credential_problems = {}
+        self._inactive_warned = set()
+        self._published_environments = None
+        self._environments_read_failed = False
         # Startup check: grupos ainda em encerramento (o laco avanca e limpa) e pastas preservadas.
         self.stopping = {}
         self.preserved = set()
@@ -236,14 +245,15 @@ class Agent(object):
                                  'Python 3 como python3', version, path, extra={"action": "INICIO"})
 
     def _step3_secrets(self):
-        if self.secrets is not None:
-            return
-        try:
-            load = self._load_secrets or (
-                lambda: sss_config.load_secrets(self.cfg.secrets.secrets_file, cfg=self.cfg, role="agent"))
-            self.secrets = load()
-        except sss_config.ConfigError as exc:
-            self._fail(EXIT_SECRETS, "secrets.cfg invalido: %s", exc)
+        if self.secrets is None:
+            try:
+                load = self._load_secrets or (
+                    lambda: sss_config.load_secrets(self.cfg.secrets.secrets_file, cfg=self.cfg, role="agent"))
+                self.secrets = load()
+            except sss_config.ConfigError as exc:
+                self._fail(EXIT_SECRETS, "secrets.cfg invalido: %s", exc)
+        if getattr(self.secrets, "crypto_master_key_is_default", False):
+            self.log.warning(sss_config.MSG_DEFAULT_CRYPTO_MASTER_KEY, extra={"action": "INICIO"})
 
     def _ensure_dir(self, key, path, mode):
         """CR-032 (D12): cria a pasta que falta, fora das pastas do sistema (o prepare_dirs.py saiu)."""
@@ -360,32 +370,55 @@ class Agent(object):
         except Exception as exc:  # noqa: BLE001 - driver, versao do esquema ou leitura: CRITICAL
             self._fail(EXIT_DATABASE, "banco: %s", exc)
 
-    def _step6_environment_credentials(self):
-        """Valida DSNs atendidos contra credencial do banco ou fallback legado, sem decifrar."""
-        try:
-            credentials = self.repo.environment_credentials(self._conn(), self.cfg.agent.environments)
-        except Exception as exc:  # noqa: BLE001 - consulta de startup; detalhe seguro do erro
-            self._fail(EXIT_ENVIRONMENTS, "leitura das credenciais dos ambientes: %s", exc)
+    def _read_linked(self, conn):
+        """(ativos, inativos) do vinculo do agente em tbsss_agent_envs (Etapa 2, D5)."""
+        active, inactive = self.repo.agent_environments(conn, self.agent_id)
+        return list(active), list(inactive)
+
+    def _check_credentials(self, conn, names):
+        """{ambiente: (codigo de saida, motivo)} das credenciais invalidas, sem decifrar (README §8.12 passo 6)."""
+        if not names:
+            return {}
+        credentials = self.repo.environment_credentials(conn, names)
         legacy = getattr(self.secrets, "environments", {}) or {}
-        missing = []
-        for name in self.cfg.agent.environments:
+        problems = {}
+        for name in names:
             environment = credentials.get(name)
             if environment is None:
                 continue
             user = environment.get("environment_user")
             encrypted = environment.get("environment_password_enc")
             if bool(user) != bool(encrypted):
-                self._fail(EXIT_ENVIRONMENTS, "credencial incompleta no cadastro do ambiente %s", name)
-            if encrypted:
+                problems[name] = (EXIT_ENVIRONMENTS, "credencial incompleta no cadastro do ambiente %s" % name)
+            elif encrypted:
                 if not encrypted.startswith("enc1:") or len(encrypted) > 4000:
-                    self._fail(EXIT_ENVIRONMENTS, "token de credencial invalido no ambiente %s", name)
-                if not getattr(self.secrets, "crypto_master_key", None):
-                    self._fail(EXIT_SECRETS, "[crypto] master_key obrigatoria para credenciais do ambiente")
+                    problems[name] = (EXIT_ENVIRONMENTS, "token de credencial invalido no ambiente %s" % name)
+                elif not getattr(self.secrets, "crypto_master_key", None):
+                    problems[name] = (EXIT_SECRETS,
+                                      "[crypto] master_key obrigatoria para credenciais do ambiente %s" % name)
             elif environment.get("connection") and name not in legacy:
-                missing.append(name)
-        if missing:
-            self._fail(EXIT_SECRETS, "ambientes com DSN sem credencial no banco ou secrets.cfg: %s",
-                       ", ".join(sorted(missing)))
+                problems[name] = (EXIT_SECRETS, "ambiente %s com DSN sem credencial no banco ou secrets.cfg" % name)
+        return problems
+
+    def _step6_environment_credentials(self):
+        """Le o vinculo do agente e valida a credencial efetiva de cada ambiente, sem decifrar (Etapa 2, D5/D7).
+
+        Na subida, credencial invalida recusa (12 ou 17); sem vinculo, o agente sobe ocioso com WARN (D7)."""
+        try:
+            conn = self._conn()
+            active, inactive = self._read_linked(conn)
+            problems = self._check_credentials(conn, sorted(active + inactive))
+        except Exception as exc:  # noqa: BLE001 - consulta de startup; detalhe seguro do erro
+            self._fail(EXIT_ENVIRONMENTS, "leitura dos ambientes vinculados e das credenciais: %s", exc)
+        for code in (EXIT_ENVIRONMENTS, EXIT_SECRETS):
+            reasons = [problems[n][1] for n in sorted(problems) if problems[n][0] == code]
+            if reasons:
+                self._fail(code, "%s", "; ".join(reasons))
+        self.served_environments = sorted(active + inactive)
+        self.claimable_environments = sorted(active)
+        if not self.served_environments:
+            self.log.warning("agente sem ambiente vinculado: sobe ocioso ate ser vinculado na tela Agentes por "
+                             "Ambiente (Etapa 2, D7)", extra={"action": "INICIO"})
 
     def _step7_registration(self):
         agent = self.cfg.agent
@@ -394,7 +427,8 @@ class Agent(object):
         try:
             self.agent_db_id = self.repo.register_agent(self._conn(), {
                 "code": agent.agent_id, "hostname": self.hostname, "pid": self.pid,
-                "version": sss_config.SSS_VERSION, "environments": ",".join(agent.environments),
+                "version": sss_config.SSS_VERSION,
+                "environments": self._environments_csv(self.served_environments),
                 "platform": self.plat.NAME,
                 "script_base_dir": getattr(agent, "script_base_dir", None),
                 "critical_config": critical, "node_offline_timeout_s": agent.node_offline_timeout_s,
@@ -410,17 +444,77 @@ class Agent(object):
                 self.log.critical("config_criticos diverge do agente %s: local=%s remoto=%s", code, critical, other)
             self._fail(EXIT_REGISTRATION, "configuracao critica diferente da dos outros agentes (CR-007, R-23)")
         self.last_hb_ok = start
+        self._published_environments = self._environments_csv(self.served_environments)
 
     def _step8_environments(self):
-        try:
-            active, nonexistent = self.repo.active_environments(self._conn(), self.cfg.agent.environments)
-        except Exception as exc:  # noqa: BLE001
-            self._fail(EXIT_ENVIRONMENTS, "leitura dos ambientes: %s", exc)
-        if nonexistent:
-            self._fail(EXIT_ENVIRONMENTS, "ambientes atendidos inexistentes: %s", ", ".join(nonexistent))
-        for name in sorted(set(self.cfg.agent.environments) - set(active)):
+        """Ambiente vinculado inativo: WARN e ignorado ate ser reativado (README §8.12 passo 8)."""
+        for name in sorted(set(self.served_environments) - set(self.claimable_environments)):
             self.log.warning("ambiente atendido %s inativo: ignorado ate ser reativado", name)
-        self.active_environments = active
+            self._inactive_warned.add(name)
+
+    def _environments_csv(self, names):
+        """Lista publicada em tbsss_agents.environments, limitada a coluna (1000 caracteres)."""
+        text = ""
+        for name in names:
+            candidate = name if not text else text + "," + name
+            if len(candidate) > AGENT_ENVIRONMENTS_MAX:
+                self.log.warning("lista de ambientes do agente acima de %d caracteres: publicada ate %s",
+                                 AGENT_ENVIRONMENTS_MAX, text.rsplit(",", 1)[-1], extra={"action": "AMBIENTES"})
+                break
+            text = candidate
+        return text
+
+    def _refresh_environments(self):
+        """Releitura do vinculo a cada ciclo do orquestrador (Etapa 2, D5).
+
+        Ambiente novo tem a credencial validada aqui, sem derrubar o agente: invalido fica fora do claim, com
+        ERROR uma vez por mudanca. Ambiente retirado deixa de receber claim novo (o que roda termina). Falha de
+        leitura mantem a ultima lista. A lista efetiva e regravada em tbsss_agents.environments quando muda.
+        """
+        conn = self._conn()
+        try:
+            active, inactive = self._read_linked(conn)
+            linked = sorted(active + inactive)
+            problems = self._check_credentials(conn, linked)
+        except Exception as exc:  # noqa: BLE001 - falha transitoria: mantem a ultima lista (D5)
+            if not self._environments_read_failed:
+                self.log.warning("releitura dos ambientes vinculados falhou: mantida a ultima lista (%s)",
+                                 exc.__class__.__name__, extra={"action": "AMBIENTES"})
+            self._environments_read_failed = True
+            return
+        if self._environments_read_failed:
+            self.log.info("releitura dos ambientes vinculados voltou", extra={"action": "AMBIENTES"})
+        self._environments_read_failed = False
+        for name in sorted(problems):
+            if self._credential_problems.get(name) != problems[name]:
+                self.log.error("ambiente %s fora do claim: %s", name, problems[name][1],
+                               extra={"action": "AMBIENTES"})
+        for name in sorted(set(self._credential_problems) - set(problems)):
+            if name in linked:
+                self.log.info("ambiente %s com credencial valida: volta ao claim", name,
+                              extra={"action": "AMBIENTES"})
+        self._credential_problems = problems
+        served = [n for n in linked if n not in problems]
+        claimable = [n for n in sorted(active) if n not in problems]
+        for name in sorted(set(inactive) - self._inactive_warned):
+            if name not in problems:
+                self.log.warning("ambiente atendido %s inativo: ignorado ate ser reativado", name,
+                                 extra={"action": "AMBIENTES"})
+        self._inactive_warned = set(inactive)
+        added = sorted(set(claimable) - set(self.claimable_environments))
+        removed = sorted(set(self.claimable_environments) - set(claimable))
+        if added or removed:
+            self.log.info("ambientes do agente: incluidos %s; retirados %s (claim novo so nos atuais)",
+                          ", ".join(added) or "-", ", ".join(removed) or "-", extra={"action": "AMBIENTES"})
+        if self.served_environments and not served:
+            self.log.warning("agente sem ambiente vinculado: fica ocioso ate ser vinculado na tela Agentes por "
+                             "Ambiente (Etapa 2, D7)", extra={"action": "AMBIENTES"})
+        self.served_environments = served
+        self.claimable_environments = claimable
+        csv = self._environments_csv(served)
+        if csv != self._published_environments:
+            self.repo.publish_environments(conn, self.agent_id, self.hostname, self.pid, csv)
+            self._published_environments = csv
 
     def _sync_upload_dirs(self, startup=False):
         """Sincroniza var/<agent_id>/upload_dirs.env com os diretorios ativos do banco."""
@@ -1049,7 +1143,7 @@ class Agent(object):
         if active_ids is None:
             return []
         env_dirs = []
-        for env in getattr(self.cfg.agent, "environments", ()):
+        for env in self.served_environments:
             try:
                 env_dirs.append(log_paths.environment_dir(env))
             except ValueError:
@@ -1078,7 +1172,7 @@ class Agent(object):
         if active_ids is None:
             return []
         env_dirs = []
-        for env in getattr(self.cfg.agent, "environments", ()):
+        for env in self.served_environments:
             try:
                 env_dirs.append(log_paths.environment_dir(env))
             except ValueError:
@@ -1202,7 +1296,7 @@ class Agent(object):
     def _orchestrator_cycle(self):
         agent = self.cfg.agent
         conn = self._conn()
-        self.active_environments, _nonexistent = self.repo.active_environments(conn, agent.environments)
+        self._refresh_environments()
         critical = sss_config.critical_config(self.cfg)
         for code, other in self.repo.check_config(conn, self.agent_id, critical, agent.node_offline_timeout_s):
             self.log.error("CONFIG_DIVERGENTE: agente %s local=%s remoto=%s", code, critical, other,
@@ -1254,7 +1348,7 @@ class Agent(object):
     def _claims(self):
         agent = self.cfg.agent
         slots = agent.max_parallel_jobs - len(self.executions)
-        if slots <= 0 or not self.active_environments or not self._can_continue():
+        if slots <= 0 or not self.claimable_environments or not self._can_continue():
             return
         free = self.plat.free_space_mb(self.cfg.logging.log_dir)
         if free < agent.log_dir_min_free_mb:
@@ -1277,7 +1371,7 @@ class Agent(object):
         budget = agent.heartbeat_interval_s / 2.0
         conn = self._conn()
         # CR-026: o agente atende qualquer interpretador; a escolha e so pelo ambiente.
-        for cand in self.repo.candidates(conn, self.active_environments, slots, agent.queue_aging_min):
+        for cand in self.repo.candidates(conn, self.claimable_environments, slots, agent.queue_aging_min):
             if len(self.executions) >= agent.max_parallel_jobs or self.clock() - start > budget \
                     or not self._can_continue():
                 break

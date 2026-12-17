@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional, cast
 
 from sss.persistence.contracts.repo_upload_dirs import AUDIT_ENTITY, RepoUploadDirs
 from sss.persistence.fake import store as fake_store
-from sss.persistence.repo_errors import RepoNotFound, RepoViolation
+from sss.persistence.repo_errors import RepoConflict, RepoNotFound, RepoViolation
 
 _RE_CODE = re.compile(r"^[A-Z][A-Z0-9_]{1,499}$")
 _YES_NO = ("Y", "N")
@@ -119,6 +119,7 @@ class RepoUploadDirsFake(RepoUploadDirs):
         data: Dict[str, Any],
         audit: Optional[Dict[str, Any]] = None,
         actor: Optional[str] = None,
+        expected: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         rec_actor = self._store.record_actor(audit=audit, actor=actor)
         uid = int(dir_id)
@@ -126,6 +127,11 @@ class RepoUploadDirsFake(RepoUploadDirs):
             current = self._store.upload_dirs.get(uid)
             if current is None:
                 raise RepoNotFound("Diretorio de Upload nao encontrado: %s" % uid)
+            for field, value in (expected or {}).items():
+                if current.get(field) != (None if value == "" else value):
+                    raise RepoConflict(
+                        "Diretorio de Upload ID %s alterado por outra operacao (%s)" % (uid, field)
+                    )
             updated = copy.deepcopy(current)
             updated["code"] = str(data.get("code", current["code"])).strip().upper()
             updated["name"] = str(data.get("name", current["name"])).strip()

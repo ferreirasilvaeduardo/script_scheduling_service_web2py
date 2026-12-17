@@ -50,6 +50,8 @@ class FakeDataStore(object):
         self.upload_dirs = collections.OrderedDict()
         # Parametros CSV globais (tabela 18).
         self.param_records = collections.OrderedDict()
+        # Agentes por Ambiente (tabela 19, Etapa 2): protegido por lock_catalog, como o ambiente pai.
+        self.agent_envs = collections.OrderedDict()
         self.audit = collections.OrderedDict()
         # Linha unica de controle (tabela 16, CR-007 D4): versao do esquema.
         self.control = collections.OrderedDict()
@@ -160,6 +162,7 @@ class FakeDataStore(object):
                                     self.tickets.clear()
                                     self.agents.clear()
                                     self.upload_dirs.clear()
+                                    self.agent_envs.clear()
                                     self.audit.clear()
                                     self.control.clear()
                                     self.seqs.clear()

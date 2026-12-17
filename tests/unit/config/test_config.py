@@ -208,7 +208,8 @@ class TestConfig(unittest.TestCase):
         # [agent]
         # CR-032 (D4): agent_id, work_dir e log_dir saem sempre do name.
         self.assertEqual((cfg.app.name, cfg.app.role, cfg.agent.agent_id), ("agente0001", "agent", "agente0001"))
-        self.assertEqual(cfg.agent.environments, ("PRODUCAO", "HOMOLOGACAO"))
+        # Etapa 2 (D6): os ambientes do agente vem so do banco; o config nao os tem mais.
+        self.assertNotIn("environments", sss_config.AgentConfig._fields)
         self.assertFalse(hasattr(cfg.agent, "base_script_dirs"))
         self.assertEqual(cfg.agent.work_dir, os.path.join(sss_config.VAR_DIR, "agente0001", "works"))
         self.assertFalse(hasattr(cfg.agent, "script_owner_uids"), "CR-011")
@@ -289,7 +290,7 @@ class TestConfig(unittest.TestCase):
                 sss_config.load(self._copy_and_edit_ini(sections_to_remove=remove))
             self.assertIn("precisa ser de um processo", str(ctx.exception))
         with self.assertRaises(sss_config.ConfigError):
-            sss_config.load(self._copy_and_edit_ini(changes={"agent": {"environments": "A"},
+            sss_config.load(self._copy_and_edit_ini(changes={"agent": {"max_parallel_jobs": "2"},
                                                              "web": {"allowed_origins": "http://x"}}))
 
     def test_chave_desconhecida(self):
@@ -645,7 +646,9 @@ class TestConfig(unittest.TestCase):
         path_sec, tokens = self._create_temp_secrets(mode=0o600)
         # CR-032 (D14): cada papel le o que precisa do arquivo compartilhado; revisao do CR-032 (achado 3): os
         # segredos das secoes do outro papel tambem entram no masking (o script le o mesmo arquivo).
-        everything = sorted([tokens["oracle_pwd"], tokens["cookie_key"], tokens["prod_pwd"], tokens["hml_pwd"]])
+        # Sem [crypto] no arquivo, a chave padrao tambem e segredo carregado (decisao de 17/12/2026).
+        everything = sorted([tokens["oracle_pwd"], tokens["cookie_key"], tokens["prod_pwd"], tokens["hml_pwd"],
+                             sss_config.DEFAULT_CRYPTO_MASTER_KEY])
         seg = sss_config.load_secrets(path_sec)
         self.assertEqual(sorted(self.masked), everything)
         self.assertEqual(seg.environments, {}, "o web nao le os ambientes")
@@ -657,7 +660,8 @@ class TestConfig(unittest.TestCase):
         del self.masked[:]
         path_sec, tokens = self._create_temp_secrets(mode=0o600, include_oracle=False)
         sss_config.load_secrets(path_sec, data_backend="FAKE")
-        self.assertEqual(sorted(self.masked), sorted([tokens["cookie_key"], tokens["prod_pwd"], tokens["hml_pwd"]]))
+        self.assertEqual(sorted(self.masked), sorted([tokens["cookie_key"], tokens["prod_pwd"], tokens["hml_pwd"],
+                                                      sss_config.DEFAULT_CRYPTO_MASTER_KEY]))
 
     def test_enc1_round_trip_limite_e_autenticacao(self):
         key = secrets.token_hex(32)
@@ -687,9 +691,31 @@ class TestConfig(unittest.TestCase):
         agent_secrets = sss_config.load_secrets(path_sec, role="agent")
         self.assertEqual(web_secrets.crypto_master_key, key)
         self.assertEqual(agent_secrets.crypto_master_key, key)
+        self.assertFalse(web_secrets.crypto_master_key_is_default)
+        self.assertFalse(agent_secrets.crypto_master_key_is_default)
         self.assertIn(key, self.masked)
         self.assertNotIn(key, repr(web_secrets))
         self.assertNotIn(key, str(agent_secrets))
+
+    def test_crypto_master_key_padrao_quando_ausente_ou_vazia(self):
+        """Decisao de 17/12/2026 (README §4.1): sem [crypto], sem master_key ou com ela vazia vale o padrao."""
+        default = sss_config.DEFAULT_CRYPTO_MASTER_KEY
+        self.assertGreaterEqual(len(default.encode("utf-8")), sss_config.CRYPTO_MASTER_KEY_MIN_BYTES)
+        for extra in ("", "\n[crypto]\n", "\n[crypto]\nmaster_key =\n", "\n[crypto]\nmaster_key =    \n"):
+            with self.subTest(extra=extra):
+                del self.masked[:]
+                path_sec, _tokens = self._create_temp_secrets(mode=0o600)
+                with open(path_sec, "a", encoding="utf-8") as f:
+                    f.write(extra)
+                for role in ("web", "agent"):
+                    loaded = sss_config.load_secrets(path_sec, role=role)
+                    self.assertEqual(loaded.crypto_master_key, default)
+                    self.assertTrue(loaded.crypto_master_key_is_default)
+                    self.assertNotIn(default, repr(loaded))
+                self.assertIn(default, self.masked)
+        token = sss_config.encrypt_secret("SenhaAmbienteSegura", default)
+        self.assertEqual(sss_config.decrypt_secret(token, default), "SenhaAmbienteSegura")
+        self.assertNotIn(default, sss_config.MSG_DEFAULT_CRYPTO_MASTER_KEY)
 
     def test_crypto_master_key_valida_faixa_e_chaves_desconhecidas(self):
         path_sec, _tokens = self._create_temp_secrets(mode=0o600)
@@ -922,7 +948,7 @@ class TestConfigCR007(unittest.TestCase):
         self.assertEqual(web.agent.heartbeat_interval_s, 10, "o web usa os padroes do agente (fila, saude)")
         agent = sss_config.load(self._ini_text(
             "[app]\nsss_env = PROD\nname = agente0001\n" + self._ORACLE +
-            "[agent]\nenvironments = PRODUCAO\nmax_parallel_jobs = 2\noutput_dir =\n"))
+            "[agent]\nmax_parallel_jobs = 2\noutput_dir =\n"))
         base = os.path.join(var, "agente0001")
         self.assertEqual((agent.app.role, agent.agent.agent_id, agent.agent.work_dir, agent.logging.log_dir,
                           agent.agent.script_base_dir, agent.agent.output_dir),
@@ -936,11 +962,11 @@ class TestConfigCR007(unittest.TestCase):
         sss_config.load(self._ini_text("[app]\nsss_env = PROD\nname = web0001\n" + self._ORACLE +
                                        "[web]\nallowed_origins = https://x\n"))
         sss_config.load(self._ini_text("[app]\nsss_env = PROD\nname = agente0001\n" + self._ORACLE +
-                                       "[agent]\nenvironments = PRODUCAO\nmax_parallel_jobs = 2\n"))
+                                       "[agent]\nmax_parallel_jobs = 2\n"))
         # CR-032 (D4): agent_id escrito e ignorado com aviso; vale o name.
         sss_config.pending_warnings()
         cfg = sss_config.load(self._ini_text("[app]\nsss_env = DEV\nname = agente0001\n" + self._ORACLE +
-                                             "[agent]\nagent_id = outro\nenvironments = A\nmax_parallel_jobs = 1\n"))
+                                             "[agent]\nagent_id = outro\nmax_parallel_jobs = 1\n"))
         self.assertEqual(cfg.agent.agent_id, "agente0001")
         self.assertTrue(any("[agent] agent_id ignorada" in w for w in sss_config.pending_warnings()))
         with self.assertRaises(sss_config.ConfigError):
@@ -971,7 +997,7 @@ class TestConfigCR007(unittest.TestCase):
         os.makedirs(folder)
         self.addCleanup(shutil.rmtree, folder, True)
         text = ("[app]\nsss_env = DEV\nname = %s\n" + self._ORACLE +
-                "[agent]\nenvironments = A\nmax_parallel_jobs = 1\n")
+                "[agent]\nmax_parallel_jobs = 1\n")
         path = os.path.join(folder, "config.ini")
         with open(path, "w", encoding="utf-8") as f:
             f.write(text % "agente0001")
@@ -1013,7 +1039,7 @@ class TestConfigCR007(unittest.TestCase):
     def test_cr032_sem_usuario_de_execucao(self):
         """CR-032 (D7): exec_users, exec_work_dir e helper_path ficam so com aviso; a subida segue."""
         agent_ini = ("[app]\nsss_env = PROD\nname = agente0001\n" + self._ORACLE +
-                     "[agent]\nenvironments = A\nmax_parallel_jobs = 1\n")
+                     "[agent]\nmax_parallel_jobs = 1\n")
         sss_config.pending_warnings()
         cfg = sss_config.load(self._ini_text(agent_ini + "exec_users = A=sssprd\nexec_work_dir = /srv/exec\n"
                                              "helper_path = /opt/sss/bin/sss-helper\nusuarios_execucao = A=x\n"))
@@ -1062,7 +1088,7 @@ class TestConfigCR007(unittest.TestCase):
         """CR-032 (D18): o [oracle] do instance/common.ini vale para web e agente; o processo sobrepoe chave a
         chave; o common.ini so aceita [oracle]; sem ele, o [oracle] inteiro no config do processo."""
         common = os.path.join(self.tmp_dir, "common.ini")
-        agent = "[app]\nname = agente0001\n[agent]\nenvironments = A\nmax_parallel_jobs = 1\n"
+        agent = "[app]\nname = agente0001\n[agent]\nmax_parallel_jobs = 1\n"
         web = "[app]\nname = web0001\n[web]\nallowed_origins = http://x\n"
         with self.assertRaises(sss_config.ConfigError) as ctx:
             sss_config.load(self._ini_text(agent))
@@ -1162,13 +1188,13 @@ class TestConfigCR007(unittest.TestCase):
                     ("storage", "script_upload_max_size_mb"): 1024}
         for (sec, key), value in expected.items():
             self.assertEqual(getattr(getattr(cfg, sec), key), value, key)
-        # Os obrigatorios: name, oracle (user, dsn, owner; prefixo e fixo por ambiente), environments,
+        # Os obrigatorios: name, oracle (user, dsn, owner; prefixo e fixo por ambiente),
         # max_parallel_jobs e allowed_origins (CR-032, D4: agent_id, work_dir e log_dir saem do name).
         required = sorted((sec, k) for sec, fields in sss_config.SCHEMA.items() for k, cdef in fields.items()
                           if cdef.required)
         self.assertEqual(required, sorted([
             ("app", "name"), ("oracle", "user"), ("oracle", "dsn"), ("oracle", "owner"),
-            ("agent", "environments"), ("agent", "max_parallel_jobs"),
+            ("agent", "max_parallel_jobs"),
             ("web", "allowed_origins")]))
 
     def test_pasta_de_saida(self):
@@ -1348,9 +1374,22 @@ class TestConfigCR007(unittest.TestCase):
         cfg = self._load(agent={"env_passthrough": "ORACLE_HOME,LD_LIBRARY_PATH,NLS_LANG,TNS_ADMIN"})
         self.assertIn("LD_LIBRARY_PATH", cfg.agent.env_passthrough)
 
-    def test_ambientes_atendidos_cabem_na_coluna(self):
-        names = ",".join("AMBIENTE_%04d_XXXXXXXXXXXXX" % i for i in range(40))
-        self._refusal("environments", agent={"environments": names})
+    def test_etapa2_environments_recusada_apontando_a_tela(self):
+        # Etapa 2 (D6): a lista de ambientes saiu do config; a linha antiga recusa a subida (codigo 11).
+        for key in ("environments", "ambientes_atendidos"):
+            with self.subTest(key=key):
+                exc = self._refusal(key, agent={key: "PRODUCAO"})
+                self.assertEqual(exc.section, "agent")
+                self.assertIn("Agentes por Ambiente", str(exc))
+                self.assertIn("apague a linha", str(exc))
+
+    def test_etapa2_papel_de_agente_so_por_max_parallel_jobs(self):
+        # [web] com [agent] que tenha max_parallel_jobs nao e o web: dois papeis, recusado.
+        with self.assertRaises(sss_config.ConfigError) as ctx:
+            sss_config.load(self._copy_and_edit_ini(changes={"agent": {"max_parallel_jobs": "2"},
+                                                             "web": {"allowed_origins": "http://x"}}))
+        self.assertIn("precisa ser de um processo", str(ctx.exception))
+        self.assertEqual(sss_config._AGENT_ONLY_REQUIRED, ("max_parallel_jobs",))
 
     def _secrets(self, sections):
         path = os.path.join(self.tmp_dir, "secrets_papel.cfg")

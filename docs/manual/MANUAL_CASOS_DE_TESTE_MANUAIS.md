@@ -1,15 +1,15 @@
 # Manual de Casos de Teste Manuais — Roteiro Passo a Passo de Homologação em DEV
 
 **Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev+2612151140` (Fases 1 a 5 + Arquivos de Scripts)
-**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (18 tabelas · zero LOBs · 16 funcionalidades RBAC). As evidências históricas abaixo não cobrem Parâmetros CSV.
+**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (19 tabelas · zero LOBs · 17 funcionalidades RBAC). As evidências históricas abaixo não cobrem Parâmetros Compartilhados nem Agentes por Ambiente.
 **URL Base no Navegador (Google Chrome via túnel):** `http://127.0.0.1:18000/script_scheduling_service/`
-**Evidência histórica de referência:** `docs/homologation/SSS_Homologation_Evidence_2026-12-15_r2.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-15_r2.md` (**37 casos · 458/458 verificações OK · 125 figuras; rodada anterior ao CT-35 de Parâmetros CSV**)
+**Evidência histórica de referência:** `docs/homologation/SSS_Homologation_Evidence_2026-12-15_r2.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-15_r2.md` (**37 casos · 458/458 verificações OK · 125 figuras; rodada anterior ao CT-35 de Parâmetros Compartilhados**)
 
 ---
 
 ## Orientações Gerais antes de Iniciar a Homologação Manual
 
-**Parâmetros CSV:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. As evidências históricas de 15/12 não cobrem esse módulo; gere uma nova rodada antes de considerá-lo homologado.
+**Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. As evidências históricas de 15/12 não cobrem esse módulo; gere uma nova rodada antes de considerá-lo homologado.
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
 1. Confirme com a equipe que a **Perna 1** está ativa no bastion **Clone 7 (`10.238.10.109`)**, encaminhando a porta `18000` para `127.0.0.1:18000` no servidor destino `10.129.164.55`.
@@ -20,7 +20,7 @@
 3. Abra o **Google Chrome** em `http://127.0.0.1:18000/` e confirme que o topo exibe a **faixa amarela** `AMBIENTE DEV — DADOS E EXECUÇÕES NÃO PRODUTIVOS` e o rodapé mostra `Ambiente DEV`.
 
 ### 2. Pré-condições do Ambiente DEV (3067)
-* **Processos no ar:** `web0001` e o agente multi-ambiente `agente0001` (`GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7`, `max_parallel_jobs = 8`) — ou os 5 agentes em instalações multi-nó legadas — todos com status `OK` no painel **Agentes** e em `scripts/health.py --name agente0001` (`SSS OK - 0 problemas | healthy_agents=1` no agente único).
+* **Processos no ar:** `web0001`, `agente0001` e `agente0002` (`max_parallel_jobs = 8`), com o vínculo do seed na tela **Agentes por Ambiente** (`agente0001` → `GFPREPROD`; `agente0002` → `CLONE1`, `CLONE2`, `CLONE6`, `CLONE7`), todos com status `OK` no painel **Agentes** e em `scripts/health.py --name agente0001` (`SSS OK - 0 problemas | healthy_agents=2`).
 * **Scripts em disco (`<RAIZ>/scripts_ambiente/`):** pasta `utilitarios/` (14 utilitários do seed, permissões `0444`/`0555`) e pasta `diagnostico/` (`gerar_saida.sh`, `pasta_trabalho.sh`, `nao_existe.sh`, `interp_py36.py`, `interp_info.py`, `interp_sem_shebang.sh`, `interp_env.py`, `interp_shebang_ausente.py`, `upload_dirs.sh`).
 * **Massa de arquivos em disco (`var/shared/homolog_massa/`):**
   * `clientes_20261022.txt` (5.000 linhas)
@@ -1667,22 +1667,22 @@ Validar ponta a ponta o módulo **`ADMINISTRAÇÃO → Arquivos de Scripts`** (`
 
 ---
 
-## Caso 37 — `CT-35` — Parâmetros CSV (`tbsss_param_records`, RBAC e sincronização do agente)
+## Caso 37 — `CT-35` — Parâmetros Compartilhados (`tbsss_param_records`, RBAC e sincronização do agente)
 
 ### 1. Identificador e Título
-`CT-35 — Parâmetros CSV: consulta, gestão, validação e exportação para params.csv`
+`CT-35 — Parâmetros Compartilhados: consulta, gestão, validação e exportação para params.csv`
 
 ### 2. Objetivo
 Validar consulta com `VIEW_PARAM_RECORDS`, bloqueio de escrita sem `MANAGE_PARAM_RECORDS`, CRUD na Web, recusa de `|`, CR, LF e caracteres de controle, sincronização de `params.csv` em UTF-8/delimitador `|`/modo `0600`, backup em `.bkp/` apenas quando o conteúdo muda, limite `params_max_backups` e exposição de `SSS_PARAMS_CSV` em `sss_context.env`.
 
 ### 3. Pré-requisitos e Ambiente
-* DEV autorizado, com Web e agente real ativos, esquema `tbsdev_` de 18 tabelas e diretório compartilhado acessível.
-* Usuários `admin` e `consulta` ativos; o agente que atende `GFPREPROD` pode sincronizar parâmetros CSV.
+* DEV autorizado, com Web e agente real ativos, esquema `tbsdev_` de 19 tabelas e diretório compartilhado acessível.
+* Usuários `admin` e `consulta` ativos; o agente que atende `GFPREPROD` pode sincronizar parâmetros compartilhados.
 * O caso restaura a matriz original de `CONSULTA` e exclui o registro de teste ao final.
 
 ### 4. Procedimento Passo a Passo
 1. Como `admin`, registre a matriz atual do perfil `CONSULTA` e altere temporariamente suas funcionalidades para somente `VIEW_PARAM_RECORDS`.
-2. Entre como `consulta`, abra **ADMINISTRAÇÃO → Parâmetros CSV**, filtre por grupo e confirme que a listagem funciona, mas não exibe **Novo parâmetro**, **Editar**, **Desativar**, **Reativar** ou **Excluir**. O acesso direto a `/admin_param_records/form` e o POST de gravação com CSRF válido devem retornar `403`.
+2. Entre como `consulta`, abra **ADMINISTRAÇÃO → Parâmetros Compartilhados**, filtre por grupo e confirme que a listagem funciona, mas não exibe **Novo parâmetro**, **Editar**, **Desativar**, **Reativar** ou **Excluir**. O acesso direto a `/admin_param_records/form` e o POST de gravação com CSRF válido devem retornar `403`.
 3. Como `admin`, teste a validação de texto com `|`, CR, LF e controle; confirme que os valores são recusados sem truncamento. Teste também `group_code` e `val_01` acima de 500 caracteres.
 4. Crie um registro temporário `HOMOLOG_<AAAAMMDD>_PARAMS_CSV_<HHMM>` com `sort_order = 10` e valor sintético em `val_01`. Edite o valor, desative e reative o registro; confirme cada alteração na lista.
 5. Aguarde a sincronização do agente. No servidor, confira `var/<agente>/params.csv`, cabeçalho `group_code|sort_order|val_01|...|val_10`, linha do registro ativo e modo `0600`.

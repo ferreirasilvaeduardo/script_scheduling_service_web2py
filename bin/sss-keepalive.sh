@@ -45,11 +45,11 @@ _log() {
     printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$2" >> "var/$1/logs/keepalive.log"
 }
 
-# Papel como o sss_config.load decide (README §12.1): [web] presente e, se houver [agent], sem environments nem
-# max_parallel_jobs (o [agent] parcial do web so tem misfire_policy) e o web.
+# Papel como o sss_config.load decide (README §12.1): [web] presente e, se houver [agent], sem max_parallel_jobs
+# (o unico sinal do papel de agente, Etapa 2, D6; o [agent] parcial do web so tem misfire_policy) e o web.
 _is_web() {
     grep -q '^\[web\]' "$1" || return 1
-    ! awk '/^\[/{sec=$0; next} sec=="[agent]" && /^[[:space:]]*(environments|max_parallel_jobs)[[:space:]]*=/{found=1}
+    ! awk '/^\[/{sec=$0; next} sec=="[agent]" && /^[[:space:]]*max_parallel_jobs[[:space:]]*=/{found=1}
            END{exit !found}' "$1"
 }
 

@@ -778,8 +778,8 @@ class BaseRepoContractTest(object):
         tid = self.m.ticket(**base)
         t = tck.get(tid)
         self._check_insert(t, c["u2"]["login"])
-        tid_sch = self.m.ticket(actor="SYSTEM:agt-host01", **base)
-        self._check_insert(tck.get(tid_sch), "SYSTEM:agt-host01")
+        tid_sch = self.m.ticket(actor="SYSTEM:agente-host01", **base)
+        self._check_insert(tck.get(tid_sch), "SYSTEM:agente-host01")
 
         self.assertEqual(tck.request_cancel(tid, "admin", "10.0.0.1"), "CANCELADO")
         self._check_update(t, tck.get(tid), "admin")

@@ -7,6 +7,7 @@ repositorio (CR-021f1).
 import io
 import logging
 import os
+import re
 import sys
 import types
 import unittest
@@ -20,6 +21,7 @@ if APP_DIR not in sys.path:
 
 from sss.config import app_context  # noqa: E402
 from sss.web.framework import HTTP, Context, Markup, Request, Response, Route, Session  # noqa: E402
+from sss.web.framework.request import Args  # noqa: E402
 
 from sss.web.app import bootstrap, context, security  # noqa: E402
 
@@ -384,6 +386,130 @@ class SecurityHooksTest(unittest.TestCase):
         self.assertEqual(raised.exception.status, 400)
 
 
+class AgentEnvsControllerTest(unittest.TestCase):
+    """Tela Agentes por Ambiente (Etapa 2, 2b): rotas, views sem inline, fluxo de gravação."""
+
+    def setUp(self):
+        from sss.core import rbac  # pylint: disable=import-outside-toplevel
+        from sss.core import security as core_sec  # pylint: disable=import-outside-toplevel
+        from sss.persistence import repo_factory  # pylint: disable=import-outside-toplevel
+        from sss.services import admin_agent_envs_service  # pylint: disable=import-outside-toplevel
+        from sss.web.controllers import admin_agent_envs  # pylint: disable=import-outside-toplevel
+
+        p_iter = mock.patch.object(core_sec, "ITERATIONS", 1000)
+        p_iter.start()
+        self.addCleanup(p_iter.stop)
+        p_pwd = mock.patch.dict(os.environ, {repo_factory.ENV_DEV_PASSWORD: "senha-dev-teste-123"})
+        p_pwd.start()
+        self.addCleanup(p_pwd.stop)
+        p_log = mock.patch.object(security, "log", return_value=LOG)
+        p_log.start()
+        self.addCleanup(p_log.stop)
+        repo_factory.configure({"app": {"data_backend": "FAKE"}})
+        repo_factory.reset_singletons()
+        self.addCleanup(repo_factory.reset_singletons)
+        self.addCleanup(repo_factory.configure, None)
+        self.repo = repo_factory.get("agent_envs")
+        self.controller = admin_agent_envs
+        svc = admin_agent_envs_service.AdminAgentEnvsService(
+            self.repo, repo_factory.get("catalog"), repo_factory.get("agents"), LOG)
+        self.ctx = rbac.user_context({
+            "user_id": 1, "login": "admin", "profile_id": 1, "active_user": "Y",
+            "active_profile": "Y", "is_admin": "N", "perm_version": 1,
+            "features": ["MANAGE_AGENT_ENVS"], "environments": [], "scripts": []})
+        patcher = mock.patch.object(admin_agent_envs, "_require_func", return_value=self.ctx)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        p_svc = mock.patch.object(admin_agent_envs.service, "_service", return_value=svc)
+        p_svc.start()
+        self.addCleanup(p_svc.stop)
+        previous = app_context.get_config()
+        self.addCleanup(app_context.set_config, previous)
+        app_context.set_config(types.SimpleNamespace(
+            app=types.SimpleNamespace(name="web0001"),
+            web=types.SimpleNamespace(trusted_proxies=())))
+
+    @staticmethod
+    def _bind(function, method="GET", args=(), post=None):
+        ctx = _context(controller="admin_agent_envs", function=function, method=method)
+        ctx.request.args = Args(list(args))
+        ctx.session.csrf_token = "token"
+        ctx.response.env_label = "DEV"
+        ctx.response.sss_menu = []
+        ctx.response.sss_version = "test"
+        ctx.response.sss_scripts = []
+        ctx.response.flash = None
+        if post:
+            ctx.request.post_vars.update(post)
+        context.bind(ctx)
+        return ctx
+
+    def _assert_no_inline(self, html):
+        lowered = html.lower()
+        self.assertNotIn("style=", lowered)
+        self.assertIsNone(re.search(r"<script(?![^>]*\bsrc=)", lowered), "só script externo")
+        for event in (" onclick=", " onchange=", " onsubmit=", " onload="):
+            self.assertNotIn(event, lowered)
+
+    def test_actions_registered(self):
+        registry = bootstrap.controllers(types.SimpleNamespace(
+            app=types.SimpleNamespace(name="web0001")))
+        self.assertEqual(set(bootstrap.actions(registry["admin_agent_envs"])),
+                         {"index", "form", "save"})
+
+    def test_index_e_form_renderizam_sem_inline(self):
+        ctx = self._bind("index")
+        data = self.controller.index()
+        html = bootstrap.render_view(ctx, "admin_agent_envs/index.html", data)
+        self.assertIn("agente-host01 (Ativo)", html)
+        self.assertIn("/admin_agent_envs/form/1", html)
+        self._assert_no_inline(html)
+        ctx = self._bind("form", args=["2"])
+        data = self.controller.form()
+        html = bootstrap.render_view(ctx, ctx.response.view, data)
+        self.assertIn('list="agent-suggestions"', html)
+        self.assertIn('<option value="agente-host01"></option>', html)
+        self.assertIn('value="agente-host02" checked', html)
+        self.assertIn('name="_csrf"', html)
+        self._assert_no_inline(html)
+
+    def test_form_de_ambiente_inexistente_e_404(self):
+        self._bind("form", args=["999"])
+        with self.assertRaises(HTTP) as raised:
+            self.controller.form()
+        self.assertEqual(raised.exception.status, 404)
+
+    def test_save_so_por_post(self):
+        self._bind("save", method="GET")
+        with self.assertRaises(HTTP) as raised:
+            self.controller.save()
+        self.assertEqual(raised.exception.status, 405)
+
+    def test_save_grava_e_redireciona(self):
+        version = self.controller.service.form(self.ctx, 1)["version"]
+        ctx = self._bind("save", method="POST", post={
+            "id": "1", "version": version, "agents": "agente-host01",
+            "new_agents": "agente0007"})
+        with self.assertRaises(HTTP) as raised:
+            self.controller.save()
+        self.assertEqual(raised.exception.status, 303)
+        self.assertEqual(self.repo.get(1), ["agente-host01", "agente0007"])
+        self.assertEqual(ctx.session.flash["kind"], "success")
+
+    def test_save_com_erro_mantem_o_que_foi_enviado(self):
+        version = self.controller.service.form(self.ctx, 2)["version"]
+        ctx = self._bind("save", method="POST", post={
+            "id": "2", "version": version, "agents": [], "new_agents": "Agente-X"})
+        page = self.controller.save()
+        self.assertIn("new_agents", page["errors"])
+        self.assertEqual(page["environment"]["marked"], [])
+        self.assertEqual(page["environment"]["new_agents"], "Agente-X")
+        self.assertEqual(self.repo.get(2), ["agente-host02"])
+        html = bootstrap.render_view(ctx, ctx.response.view, page)
+        self.assertNotIn('value="agente-host02" checked', html)
+        self.assertIn('aria-invalid="true"', html)
+
+
 class ScriptFilesControllerTest(unittest.TestCase):
     """Fluxo HTTP dos controllers script_files/* e pre-preenchimento em admin_scripts/form."""
 
@@ -575,6 +701,25 @@ class ScriptFilesControllerTest(unittest.TestCase):
         self.assertEqual(form_ctx["scr"]["path_file"], "lote/helper.sh")
         self.assertEqual(form_ctx["scr"]["interpreter"], "bash")
         self.assertTrue(form_ctx["can_manage_script_files"])
+
+
+class DefaultMasterKeyWarningTest(unittest.TestCase):
+    """Subida do web com a chave mestra padrao (decisao de 17/12/2026, README §4.1)."""
+
+    def test_warns_only_for_default_key_and_never_logs_it(self):
+        from sss.config import sss_config  # pylint: disable=import-outside-toplevel
+        default = sss_config.DEFAULT_CRYPTO_MASTER_KEY
+        log = logging.getLogger("sss_web_default_key_test")
+        with self.assertLogs(log, "WARNING") as logs:
+            self.assertTrue(bootstrap.warn_default_master_key(
+                sss_config.Secrets(None, None, {}, crypto_master_key=default,
+                                   crypto_master_key_is_default=True), log))
+        self.assertIn(sss_config.MSG_DEFAULT_CRYPTO_MASTER_KEY, logs.output[0])
+        self.assertNotIn(default, "".join(logs.output))
+        own = sss_config.Secrets(None, None, {}, crypto_master_key="k" * 32)
+        with mock.patch.object(log, "warning") as warning:
+            self.assertFalse(bootstrap.warn_default_master_key(own, log))
+        warning.assert_not_called()
 
 
 class RunWebCheckTest(unittest.TestCase):

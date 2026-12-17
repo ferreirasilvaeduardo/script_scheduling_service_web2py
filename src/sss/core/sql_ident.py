@@ -15,6 +15,8 @@ OWNER_PATTERN = r"^[A-Za-z][A-Za-z0-9_]{0,29}$"
 PREFIX_PATTERN = r"^[a-z][a-z0-9_]{0,7}$"
 IDENTIFIER_PATTERN = r"^[a-zA-Z][a-zA-Z0-9_]{0,29}$"
 IDENT_ASCII_LOWER_PATTERN = r"^[a-z][a-z0-9_]*$"
+# Codigo de agente (Fase 2: agente*), o mesmo do boot (sss_config) e da CK de tbsss_agent_envs.
+AGENT_CODE_PATTERN = "^agente[a-z0-9_-]{0,24}$"
 
 _RE_OWNER = re.compile(OWNER_PATTERN)
 _RE_PREFIXO = re.compile(PREFIX_PATTERN)
@@ -40,7 +42,7 @@ FBI_TCK_OCCUR_EXPR = (
 
 # Versao do esquema que o codigo espera em tbsss_control (CR-007, D4). Toda mudanca de esquema a
 # incrementa e traz a migracao src/sss/cli/migrations/m<NNNN>_*.py no mesmo pacote (AGENTS §4.16).
-SCHEMA_VERSION = 1  # corte limpo de 18 tabelas autorizado em 16/12/2026 (AGENTS §4.16)
+SCHEMA_VERSION = 1  # corte limpo de 18 tabelas (16/12/2026) + agent_envs (17/12/2026; AGENTS §4.16)
 
 # Prefixos oficiais fixos por ambiente (nao parametrizados pelo config; DEV = tbsdev_, PROD = tbsprd_).
 PREFIX_DEV = "tbsdev_"
@@ -162,11 +164,11 @@ def sequence(owner, prefix, entity):
 
 
 # ---------------------------------------------------------------------------
-# Registro Declarativo das 18 Tabelas (README §10; Fase 3)
+# Registro Declarativo das 19 Tabelas (README §10; Fase 3)
 # ---------------------------------------------------------------------------
 
 def _build_table_registry():
-    """Constroi o registro declarativo ordenado das 18 tabelas do SSS."""
+    """Constroi o registro declarativo ordenado das 19 tabelas do SSS."""
     r = OrderedDict()
 
     # 1. Ambientes
@@ -757,7 +759,7 @@ def _build_table_registry():
         ('entity', 'param_records'),
         ('fisico', 'param_records'),
         ('abrev', 'prc'),
-        ('rotulo', 'Parametros CSV'),
+        ('rotulo', 'Parametros Compartilhados'),
         ('colunas', OrderedDict([
             ('id', {'name': 'id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
             ('group_code', {'name': 'group_code', 'tipo': 'VARCHAR2(500 CHAR)', 'not_null': True, 'default': None}),
@@ -784,6 +786,34 @@ def _build_table_registry():
         ])),
         ('indices', OrderedDict([
             ('active', {'sufixo': 'active', 'colunas': ('active', 'sort_order', 'id'), 'expr': None, 'fbi': False}),
+        ])),
+        ('trigger_bu', None),
+    ])
+
+    # 19. Agentes por Ambiente (Etapa 2, D1/D2 de 17/12/2026): quais agentes atendem cada ambiente.
+    # O agente entra pelo codigo (sem FK para tbsss_agents: o vinculo pode existir antes da 1a subida).
+    r['agent_envs'] = OrderedDict([
+        ('entity', 'agent_envs'),
+        ('fisico', 'agent_envs'),
+        ('abrev', 'aenv'),
+        ('rotulo', 'Agentes por Ambiente'),
+        ('colunas', OrderedDict([
+            ('id', {'name': 'id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
+            ('agent_code', {'name': 'agent_code', 'tipo': 'VARCHAR2(30 CHAR)', 'not_null': True, 'default': None}),
+            ('environment_id', {'name': 'environment_id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
+        ])),
+        ('pk', {'colunas': ('id',), 'sufixo': None}),
+        ('uks', OrderedDict([
+            ('code_env', {'sufixo': 'code_env', 'colunas': ('agent_code', 'environment_id')}),
+        ])),
+        ('fks', OrderedDict([
+            ('env', {'sufixo': 'env', 'colunas': ('environment_id',), 'ref_tabela': 'environments', 'ref_colunas': ('id',), 'on_delete': 'CASCADE'}),
+        ])),
+        ('cks', OrderedDict([
+            ('code', {'sufixo': 'code', 'expr': "REGEXP_LIKE(agent_code, '" + AGENT_CODE_PATTERN + "')"}),
+        ])),
+        ('indices', OrderedDict([
+            ('env', {'sufixo': 'env', 'colunas': ('environment_id',), 'expr': None, 'fbi': False}),
         ])),
         ('trigger_bu', None),
     ])

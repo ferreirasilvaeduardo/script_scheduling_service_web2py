@@ -87,7 +87,7 @@ class TestRecordPanel(unittest.TestCase):
 
     def test_nome_ator(self):
         self.assertEqual(ui_helpers.actor_name("op.prod"), "op.prod")
-        self.assertEqual(ui_helpers.actor_name("SYSTEM:agt-host01"), u"Sistema (agente agt-host01)")
+        self.assertEqual(ui_helpers.actor_name("SYSTEM:agente-host01"), u"Sistema (agente agente-host01)")
         self.assertEqual(ui_helpers.actor_name("SYSTEM:init_db"), u"Sistema (instalação)")
         self.assertEqual(ui_helpers.actor_name("SYSTEM:seed"), u"Sistema (dados de demonstração)")
         self.assertEqual(ui_helpers.actor_name("SYSTEM"), u"Sistema")
@@ -324,8 +324,8 @@ class TestBuildMenu(unittest.TestCase):
         self.assertEqual(self._codes(menu), [
             ("OPERATION", ["EXEC_SCRIPT", "VIEW_LOGS", "DOWNLOAD_OUTPUT", "UPLOAD_ACCESS",
                            "MANAGE_SCHEDULES", "VIEW_AUDIT"]),
-            ("ADMIN", ["MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_SCRIPTS",
-                       "MANAGE_SCRIPT_FILES", "MANAGE_PARAMETERS", "VIEW_PARAM_RECORDS", "MANAGE_SCHEDULES",
+            ("ADMIN", ["MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_AGENT_ENVS",
+                       "MANAGE_SCRIPTS", "MANAGE_SCRIPT_FILES", "MANAGE_PARAMETERS", "VIEW_PARAM_RECORDS", "MANAGE_SCHEDULES",
                        "MANAGE_UPLOAD_DIRS", "VIEW_AUDIT"]),
         ])
         self.assertEqual(self._codes(ui_menu.build_menu(None, "Y")), self._codes(menu))

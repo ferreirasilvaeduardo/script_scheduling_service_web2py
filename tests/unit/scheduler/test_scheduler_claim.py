@@ -23,6 +23,7 @@ from unittest import mock
 
 from sss.scheduler import executor
 from sss.core import masking
+from sss.config import log_paths
 from sss.platform import path_guard
 from sss.platform import os_platform
 from sss.core import rbac
@@ -36,7 +37,7 @@ AMB = "DEV"
 ENV_PASSWORD = "SenhaDoAmbiente#2026"
 
 _Agent = collections.namedtuple("_Agent", (
-    "agent_id", "environments", "work_dir", "heartbeat_interval_s", "fence_timeout_s", "node_offline_timeout_s", "kill_grace_s",
+    "agent_id", "work_dir", "heartbeat_interval_s", "fence_timeout_s", "node_offline_timeout_s", "kill_grace_s",
     "misfire_policy", "misfire_tolerance_s", "cron_horizon_days", "queue_aging_min", "child_locale",
     "cancel_poll_interval_s", "orchestrator_interval_s", "max_parallel_jobs",
     "log_dir_min_free_mb", "script_timeout_s", "env_passthrough", "output_dir",
@@ -94,6 +95,9 @@ class _Db(object):
         self.sysdate_offset_s = 0
         self.upload_dirs = []
         self.param_records = []
+        # Etapa 2 (D5): ambientes vinculados ao agente (tbsss_agent_envs) e as listas publicadas.
+        self.linked = [AMB]
+        self.published = []
 
     def _fail(self, method):
         self.calls[method] += 1
@@ -139,18 +143,27 @@ class _Db(object):
 
     # -- contrato do RepoSchedulerQueue
 
-    def active_environments(self, conn, served):
-        self._fail("active_environments")
-        return ([AMB] if self.environment["active"] == "Y" and AMB in served else []), []
+    def agent_environments(self, conn, agent_code):
+        self._fail("agent_environments")
+        active = [n for n in self.linked if n != AMB or self.environment["active"] == "Y"]
+        return sorted(active), sorted(n for n in self.linked if n not in active)
+
+    def publish_environments(self, conn, agent_id, hostname, pid, environments):
+        self._fail("publish_environments")
+        self.published.append(environments)
 
     def environment_credentials(self, conn, served):
         self._fail("environment_credentials")
-        if AMB not in served:
-            return {}
-        return {AMB: {
-            "name": AMB, "connection": self.environment["connection"], "environment_user": None,
-            "environment_password_enc": None,
-        }}
+        rows = {}
+        for name in served:
+            if name == AMB:
+                rows[AMB] = {"name": AMB, "connection": self.environment["connection"],
+                             "environment_user": self.environment.get("environment_user"),
+                             "environment_password_enc": self.environment.get("environment_password_enc")}
+            else:
+                rows[name] = {"name": name, "connection": None, "environment_user": None,
+                              "environment_password_enc": None}
+        return rows
 
     def active_upload_dirs(self, conn):
         self._fail("active_upload_dirs")
@@ -271,6 +284,7 @@ class _Db(object):
         return marked
 
     def register_agent(self, conn, data, process_exists):
+        self.registered_environments = data["environments"]
         return 1
 
     def stop_agent(self, conn, agent_id, hostname, pid, mode):
@@ -369,7 +383,7 @@ class _Base(unittest.TestCase):
         shutil.rmtree(self.root, ignore_errors=True)
 
     def cfg(self, **changes):
-        base = dict(agent_id="agente_t", environments=(AMB,), work_dir=self.work,
+        base = dict(agent_id="agente_t", work_dir=self.work,
                     heartbeat_interval_s=0.2, fence_timeout_s=40, node_offline_timeout_s=120, kill_grace_s=1,
                     misfire_policy="RUN_ONCE", misfire_tolerance_s=300, cron_horizon_days=366,
                     queue_aging_min=30, child_locale="C.UTF-8",
@@ -928,6 +942,108 @@ class TestPending(_Base):
         self.run_loop(lambda: self.db.tickets[with_pid]["status"] == "FAILED"
                    and self.db.tickets[without_pid]["status"] == "PENDING")
         self.assertEqual(self.final(with_pid), ("FAILED", "ORPHAN_PROCESS", -2))
+
+
+class TestLinkedEnvironments(_Base):
+    """Etapa 2 (D5, D7): o vinculo relido a cada ciclo, sem reiniciar o agente."""
+
+    def _lines(self, logs, text):
+        return [x for x in logs.output if text in x]
+
+    def test_sem_vinculo_fica_ocioso_e_entra_em_operacao_pela_releitura(self):
+        self.db.linked = []
+        tid = self.db.ticket(self.db.script("echo ok\n"))
+        self.start_agent()
+        self.assertEqual(self.db.registered_environments, "")
+        self.run_loop(lambda: False, limit=0.4)
+        self.assertEqual(self.db.tickets[tid]["status"], "PENDING", "ocioso: sem claim")
+        self.assertEqual(self.db.calls["candidates"], 0)
+        self.assertEqual(self.db.published, [], "lista vazia ja publicada no registro")
+        self.db.linked = [AMB]
+        with self.assertLogs("sss_scheduler", "INFO") as logs:
+            self.run_loop(self.finished(tid))
+        self.assertEqual(self.db.tickets[tid]["status"], "SUCCESS")
+        self.assertEqual(self.db.published, [AMB], "regravada uma vez, quando mudou")
+        self.assertTrue(self._lines(logs, "incluidos DEV"))
+
+    def test_retirado_nao_recebe_claim_novo_e_o_que_roda_termina(self):
+        ready = os.path.join(self.root, "pronto")
+        release = os.path.join(self.root, "libera")
+        running = self.db.ticket(self.db.script(
+            "touch %s\nwhile [ ! -e %s ]; do sleep 0.05; done\n" % (ready, release)))
+        self.start_agent()
+        self.run_loop(lambda: os.path.exists(ready))
+        self.db.linked = []
+        waiting = self.db.ticket(self.db.script("echo novo\n"))
+        with self.assertLogs("sss_scheduler", "WARNING") as logs:
+            self.run_loop(lambda: self.db.published == [""], limit=5)
+        self.assertTrue(self._lines(logs, "sem ambiente vinculado"))
+        open(release, "w").close()
+        self.run_loop(self.finished(running))
+        self.assertEqual(self.db.tickets[running]["status"], "SUCCESS", "o que ja rodava termina")
+        self.run_loop(lambda: False, limit=0.3)
+        self.assertEqual(self.db.tickets[waiting]["status"], "PENDING", "sem claim novo")
+        self.assertEqual(self.ag.claimable_environments, [])
+
+    def test_credencial_ruim_no_ciclo_tira_do_claim_sem_derrubar(self):
+        self.start_agent()
+        self.db.environment["environment_user"] = "app_dev"  # usuario sem o token: par incompleto
+        tid = self.db.ticket(self.db.script("echo ok\n"))
+        with self.assertLogs("sss_scheduler", "INFO") as logs:
+            for _ in range(4):
+                self.ag._refresh_environments()
+        errors = self._lines(logs, "ERROR:sss_scheduler:ambiente DEV fora do claim")
+        self.assertEqual(len(errors), 1, "ERROR uma vez por mudanca")
+        self.assertIn("credencial incompleta", errors[0])
+        self.assertNotIn("app_dev", errors[0])
+        self.assertEqual((self.ag.claimable_environments, self.ag.served_environments), ([], []))
+        self.assertEqual(self.db.published, [""])
+        self.run_loop(lambda: False, limit=0.3)
+        self.assertEqual(self.db.tickets[tid]["status"], "PENDING")
+        del self.db.environment["environment_user"]
+        with self.assertLogs("sss_scheduler", "INFO") as logs:
+            self.run_loop(self.finished(tid))
+        self.assertTrue(self._lines(logs, "ambiente DEV com credencial valida: volta ao claim"))
+        self.assertEqual(self.db.published, ["", AMB])
+
+    def test_falha_na_releitura_mantem_a_ultima_lista(self):
+        self.start_agent()
+        self.db.failures["agent_environments"] = [_NetworkError(), _NetworkError()]
+        with self.assertLogs("sss_scheduler", "INFO") as logs:
+            for _ in range(2):
+                self.ag._refresh_environments()
+                self.assertEqual(self.ag.claimable_environments, [AMB], "lista mantida na falha")
+                self.assertEqual(self.ag.served_environments, [AMB])
+            self.ag._refresh_environments()
+        self.assertEqual(len(self._lines(logs, "mantida a ultima lista")), 1, "WARN so na primeira")
+        self.assertEqual(len(self._lines(logs, "releitura dos ambientes vinculados voltou")), 1)
+        self.assertEqual(self.ag.claimable_environments, [AMB])
+        self.assertEqual(self.db.published, [])
+
+    def test_inativo_avisa_uma_vez_e_sai_do_claim(self):
+        self.db.linked = [AMB, "HML"]
+        self.start_agent()
+        self.assertEqual(self.db.registered_environments, "DEV,HML")
+        self.db.environment["active"] = "N"
+        with self.assertLogs("sss_scheduler", "WARNING") as logs:
+            for _ in range(3):
+                self.ag._refresh_environments()
+        self.assertEqual(len(self._lines(logs, "ambiente atendido DEV inativo")), 1)
+        self.assertEqual(self.ag.claimable_environments, ["HML"])
+        self.assertEqual(self.ag.served_environments, [AMB, "HML"], "inativo continua publicado")
+        self.assertEqual(self.db.published, [], "lista efetiva nao mudou")
+
+    def test_expurgos_usam_a_lista_efetiva(self):
+        self.db.linked = [AMB, "HML"]
+        self.start_agent(output_dir=self.root)
+        self.db.linked = ["HML"]
+        self.ag._refresh_environments()
+        with mock.patch.object(sl.executor, "purge_expired_output_dirs", return_value=[]) as out, \
+                mock.patch.object(sl.executor, "purge_expired_log_dirs", return_value=[]) as logs_purge:
+            self.ag._purge_expired_output_dirs(force=True)
+            self.ag._purge_expired_log_dirs(force=True)
+        self.assertEqual(out.call_args[0][1], [log_paths.environment_dir("HML")])
+        self.assertEqual(logs_purge.call_args[0][1], [log_paths.environment_dir("HML")])
 
 
 class TestCycles(_Base):

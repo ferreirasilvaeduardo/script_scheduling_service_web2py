@@ -84,6 +84,7 @@ class RepoSchedulerQueue(object):
         self._fea, self._senv, self._sch = t("features"), t("script_env"), t("schedules")
         self._upl = t("upload_dirs")
         self._prc = t("param_records")
+        self._aenv = t("agent_envs")
         self._seq_agt = sql_ident.sequence(owner, prefix, "agents")
         self._seq_aud = sql_ident.sequence(owner, prefix, "audit")
 
@@ -107,19 +108,20 @@ class RepoSchedulerQueue(object):
     # Selecao de candidatos (§8.2) e claim (§8.3)
     # -------------------------------------------------------------------------
 
-    def active_environments(self, conn, served):
-        """(ativos, inexistentes) entre os ambientes atendidos, relidos a cada ciclo do orquestrador (D2)."""
-        names = sorted(set(served or ()))
-        if not names:
-            return [], []
-        ph, binds = _placeholders("env", names)
+    def agent_environments(self, conn, agent_code):
+        """(ativos, inativos) entre os ambientes vinculados ao agente em tbsss_agent_envs (Etapa 2, D5).
+
+        Relido a cada ciclo do orquestrador; nomes em ordem, valores sempre em bind.
+        """
         cur = conn.cursor()
         try:
-            cur.execute("SELECT name, active FROM " + self._env + " WHERE name IN (" + ph + ")", binds)
-            found = dict((r[0], (r[1] or "").strip()) for r in cur.fetchall())
+            cur.execute("SELECT e.name, e.active FROM " + self._aenv + " l JOIN " + self._env +
+                        " e ON e.id = l.environment_id WHERE l.agent_code = :agent_code "
+                        "ORDER BY NLSSORT(e.name, 'NLS_SORT=BINARY')", {"agent_code": agent_code})
+            rows = [(r[0], (r[1] or "").strip()) for r in cur.fetchall()]
         finally:
             cur.close()
-        return [n for n in names if found.get(n) == "Y"], [n for n in names if n not in found]
+        return [n for n, a in rows if a == "Y"], [n for n, a in rows if a != "Y"]
 
     def environment_credentials(self, conn, served):
         """Credenciais internas dos ambientes atendidos; nunca usadas em listagens Web."""
@@ -572,6 +574,23 @@ class RepoSchedulerQueue(object):
                 self._auditar(cur, conn, actor, "AGENT_START", aid,
                               "Agente iniciado em %s (pid %s, versao %s)" % (d["hostname"], d["pid"], d["version"]))
                 return aid
+            finally:
+                cur.close()
+
+    def publish_environments(self, conn, agent_id, hostname, pid, environments):
+        """Regrava tbsss_agents.environments com a lista efetiva do agente (Etapa 2, D5).
+
+        Só quando a lista muda; rotina técnica, sem updated_* (como o heartbeat). rowcount 0 no agente:
+        ROLLBACK e RegistrationLost (o registro foi assumido por outro processo).
+        """
+        with _Transaction(conn):
+            cur = conn.cursor()
+            try:
+                cur.execute("UPDATE " + self._agt + " SET environments = :environments WHERE code = :agent_id "
+                            "AND hostname = :hostname AND daemon_pid = :pid AND status = 'ACTIVE'",
+                            environments=environments, agent_id=agent_id, hostname=hostname, pid=int(pid))
+                if cur.rowcount != 1:
+                    raise RegistrationLost("registro do agente %s assumido por outro processo" % agent_id)
             finally:
                 cur.close()
 

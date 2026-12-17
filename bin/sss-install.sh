@@ -1,7 +1,7 @@
 #!/bin/bash
 # Instalacao limpa assistida do SSS a partir de um pacote (DEPLOYMENT-SERVER):
 # valida SHA256SUMS, extrai sss-<versao>.tar.gz e utilitarios.tar.gz e gera toda a arvore instance/
-# (common.ini, env.sh, secrets.cfg com cookie_key aleatoria, web e agentes) para DEV e/ou PROD.
+# (common.ini, env.sh, secrets.cfg com cookie_key aleatoria e [crypto] master_key vazia, web e agentes) para DEV e/ou PROD.
 #
 # Uso:
 #   ./sss-install.sh [--pkg <pasta_do_pacote>] [--tipo DEV|PROD] [--force]
@@ -11,7 +11,9 @@
 #   - valida SHA256SUMS externo e interno antes de instalar (codigo 2);
 #   - nunca sobrescreve instalacao existente sem --force (codigo 3), recomendando bin/sss-update.sh;
 #   - mesmo com --force, recusa prosseguir se houver processo do SSS rodando na raiz alvo (codigo 3);
-#   - nunca grava senhas reais: secrets.cfg nasce com 0600 e placeholders CHANGE_ME.
+#   - nunca grava senhas reais: secrets.cfg nasce com 0600 e placeholders CHANGE_ME;
+#   - cookie_key e gerada aqui e nunca aparece na tela; [crypto] master_key nasce vazia
+#     (usa DEFAULT_CRYPTO_MASTER_KEY de src/sss/config/sss_config.py, com WARN na subida).
 set -euo pipefail
 
 if [ "$(id -u)" -eq 0 ]; then
@@ -100,6 +102,20 @@ set +u
 # shellcheck disable=SC1091
 . "${PKG_DIR}/sss_vars.sh"
 set -u
+
+# Etapa 2 (D6): SSS_AGENTES traz so os codigos; os ambientes de cada agente vem do banco
+# (tbsss_agent_envs, tela Administracao > Agentes por Ambiente). O formato antigo nome:AMB e recusado.
+SSS_AGENTES="${SSS_AGENTES:-agente0001 agente0002}"
+for a in ${SSS_AGENTES}; do
+    case "${a}" in
+        *:*)
+            echo "Erro: SSS_AGENTES com '${a}': o formato nome:AMBIENTE nao e mais aceito (Etapa 2)." >&2
+            echo "      Deixe so os codigos (ex.: SSS_AGENTES=\"agente0001 agente0002\"); os ambientes de cada" >&2
+            echo "      agente sao definidos no banco, pela tela Administracao > Agentes por Ambiente." >&2
+            exit 2
+            ;;
+    esac
+done
 
 PYTHON="${PYTHON:-python3}"
 if ! command -v "${PYTHON}" >/dev/null 2>&1; then
@@ -232,12 +248,17 @@ EOF
     } > "${R}/instance/env.sh"
     chmod 0600 "${R}/instance/env.sh"
 
-    # instance/secrets.cfg (0600) — cookie_key aleatoria, senhas em CHANGE_ME
+    # instance/secrets.cfg (0600) — cookie_key aleatoria, [crypto] master_key vazia (chave padrao do codigo),
+    # senhas em CHANGE_ME
     COOKIE_KEY="$("${PYTHON}" -c 'import secrets; print(secrets.token_urlsafe(48))')"
     (
         umask 077
         {
             printf '[oracle]\npassword = CHANGE_ME\n\n[web]\ncookie_key = %s\n' "${COOKIE_KEY}"
+            printf '\n[crypto]\n'
+            printf '# Vazia = usa DEFAULT_CRYPTO_MASTER_KEY de src/sss/config/sss_config.py (WARN na subida).\n'
+            printf '# Para chave propria (recomendada no 3067/PROD), preencha com pelo menos 32 bytes.\n'
+            printf 'master_key =\n'
             for e in $(printf '%s\n' ${SSS_AMBIENTES} | tr ',' ' '); do
                 printf '\n[environment:%s]\nuser = CHANGE_ME\npassword = CHANGE_ME\n' "${e}"
             done
@@ -256,17 +277,15 @@ allowed_origins = http://127.0.0.1:${PORT}
 EOF
     chmod 0640 "${R}/instance/${SSS_WEB}/config.ini"
 
-    # instance/<agente>/config.ini (0640; padrao Fase 5: 1 agente multi-ambiente)
-    for a in ${SSS_AGENTES:-agente0001:GFPREPROD agente0002:CLONE2,CLONE1,CLONE6,CLONE7}; do
-        name="${a%%:*}"
-        env_name="${a#*:}"
+    # instance/<agente>/config.ini (0640). Sem [agent] environments: o vinculo agente <-> ambiente
+    # vem do banco (seed do 01_deploy: agente0001 -> GFPREPROD; agente0002 -> CLONE1,2,6,7).
+    for name in ${SSS_AGENTES}; do
         mkdir -p -m 0750 "${R}/instance/${name}"
         cat > "${R}/instance/${name}/config.ini" <<EOF
 [app]
 name = ${name}
 
 [agent]
-environments = ${env_name}
 max_parallel_jobs = ${SSS_MAX_PARALLEL:-8}
 env_passthrough = ORACLE_HOME,TNS_ADMIN,NLS_LANG,LD_LIBRARY_PATH,PYTHONPATH
 EOF
@@ -288,6 +307,8 @@ echo "  1. Preencha as senhas (substituindo CHANGE_ME) em:"
 for root in "${INSTALLED_ROOTS[@]}"; do
     echo "       ${root}/instance/secrets.cfg"
 done
+echo "     A [crypto] master_key ficou vazia: vale a chave padrao do codigo (WARN na subida). Para chave propria,"
+echo "     preencha-a com a mesma chave que gerou os tokens enc1: do banco (DEPLOYMENT §7.2)."
 echo "  2. Valide o ambiente e suba os processos (instance/env.sh ja e carregado automaticamente pelo sss-ctl.sh):"
 for root in "${INSTALLED_ROOTS[@]}"; do
     echo "       cd ${root} && . instance/env.sh && \"\$PYTHON\" scripts/check_env.py --name ${SSS_WEB} && bin/sss-ctl.sh start"

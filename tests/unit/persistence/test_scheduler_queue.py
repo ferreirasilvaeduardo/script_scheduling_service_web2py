@@ -314,9 +314,38 @@ class TestWithoutDb(unittest.TestCase):
     def test_conferir_config_e_ambientes_ativos(self):
         conn = _Conn([("critical_config <> :config", (1, [("srv-02", "hb=20")]))])
         self.assertEqual(self.repo.check_config(conn, AGENT, "hb=10", 120), [("srv-02", "hb=20")])
-        conn = _Conn([("SELECT name, active", (2, [("PRD", "Y"), ("HML", "N")]))])
-        self.assertEqual(self.repo.active_environments(conn, ["PRD", "HML", "DEV"]), (["PRD"], ["DEV"]))
-        self.assertEqual(conn.executed[0][1], {"env0": "DEV", "env1": "HML", "env2": "PRD"})
+        # Etapa 2 (2c): a lista do config saiu; o agente le so o vinculo (agent_environments).
+        self.assertFalse(hasattr(self.repo, "active_environments"))
+
+    def test_publica_a_lista_efetiva_do_agente(self):
+        """Etapa 2 (D5): regrava tbsss_agents.environments sem updated_*; registro perdido faz ROLLBACK."""
+        conn = _Conn([("UPDATE OWN_X.pfx_agents", (1, []))])
+        self.repo.publish_environments(conn, AGENT, "host", 77, "CLONE1,CLONE2")
+        sql, binds = conn.executed[0]
+        self.assertEqual(binds, {"environments": "CLONE1,CLONE2", "agent_id": AGENT, "hostname": "host",
+                                 "pid": 77})
+        self.assertIn("SET environments = :environments WHERE code = :agent_id", sql)
+        self.assertIn("hostname = :hostname AND daemon_pid = :pid AND status = 'ACTIVE'", sql)
+        self.assertNotIn("updated_", sql)
+        self.assertNotIn("CLONE1", sql, "valor so em bind")
+        self.assertEqual(conn.commits, 1)
+        conn = _Conn([("UPDATE OWN_X.pfx_agents", (0, []))])
+        with self.assertRaises(RegistrationLost):
+            self.repo.publish_environments(conn, AGENT, "host", 77, "")
+        self.assertEqual((conn.commits, conn.rollbacks), (0, 1))
+
+    def test_ambientes_vinculados_ao_agente(self):
+        """Etapa 2 (D5): o vinculo vem de tbsss_agent_envs, com o codigo do agente em bind."""
+        conn = _Conn([("FROM OWN_X.pfx_agent_envs l JOIN OWN_X.pfx_environments e", (3, [
+            ("CLONE1", "Y"), ("CLONE2", "N"), ("CLONE6", "Y"),
+        ]))])
+        self.assertEqual(self.repo.agent_environments(conn, AGENT), (["CLONE1", "CLONE6"], ["CLONE2"]))
+        sql, binds = conn.executed[0]
+        self.assertEqual(binds, {"agent_code": AGENT})
+        self.assertIn("WHERE l.agent_code = :agent_code", sql)
+        self.assertIn("ORDER BY NLSSORT(e.name, 'NLS_SORT=BINARY')", sql)
+        # Sem vinculo: as duas listas vazias (o agente sobe ocioso, D7).
+        self.assertEqual(self.repo.agent_environments(_Conn([("pfx_agent_envs", (0, []))]), AGENT), ([], []))
 
     def test_credenciais_internas_dos_ambientes_usam_binds(self):
         conn = _Conn([("environment_password_enc FROM OWN_X.pfx_environments WHERE name IN", (1, [

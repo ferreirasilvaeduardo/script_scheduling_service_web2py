@@ -47,6 +47,12 @@ BUILD_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file
 ENVIRONMENT_PASSWORD_MAX_BYTES = 2930
 ENVIRONMENT_PASSWORD_TOKEN_MAX_CHARS = 4000
 CRYPTO_MASTER_KEY_MIN_BYTES = 32
+# Chave mestra padrão (decisão de 17/12/2026, README §4.1): vale quando [crypto] ou master_key está ausente
+# ou vazia. Ela está no git, então qualquer token gravado com ela é decifrável por quem tem o código; em
+# servidores compartilhados configure chave própria (a subida avisa com WARN).
+DEFAULT_CRYPTO_MASTER_KEY = "01234567899876543210012345678998"
+MSG_DEFAULT_CRYPTO_MASTER_KEY = ("[crypto] master_key ausente: usando a chave padrão do código; "
+                                 "configure uma chave própria no secrets.cfg")
 
 
 def _enc1_key_pair(master_key, salt):
@@ -246,7 +252,6 @@ RENAMED_KEYS = {
     ("agent", "saida_dir"): "output_dir",
     # CR-016b: configuracao e operacao em ingles
     ("oracle", "modo_driver"): "driver_mode",
-    ("agent", "ambientes_atendidos"): "environments",
     ("agent", "fila_envelhecimento_min"): "queue_aging_min",
     ("agent", "log_dir_min_livre_mb"): "log_dir_min_free_mb",
     ("web", "sessao_max_horas"): "session_max_hours",
@@ -263,7 +268,11 @@ AGENT_NAME_PREFIX = "agente"
 WEB_NAME_PREFIX = "web"
 _RE_AGENT_NAME = re.compile(r"^agente[a-z0-9_-]{0,24}$")
 _RE_WEB_NAME = re.compile(r"^web[a-z0-9_-]{0,27}$")
-_ENVIRONMENTS_MAX = 1000
+# Etapa 2 (D6): os ambientes do agente vem so do banco (tbsss_agent_envs), pela tela Agentes por Ambiente.
+REMOVED_AGENT_ENVIRONMENTS_KEYS = ("environments", "ambientes_atendidos")
+MSG_AGENT_ENVIRONMENTS_REMOVED = (
+    "[agent] %s nao e mais aceita (Etapa 2): os ambientes do agente sao definidos no banco, pela tela "
+    "Administracao > Agentes por Ambiente; apague a linha do config.ini")
 ROLES = ("web", "agent")
 
 _log = logging.getLogger("sss_config")
@@ -343,7 +352,6 @@ SCHEMA = collections.OrderedDict([
         ("call_timeout_ms", FieldDef("int", required=False, min_val=1, max_val=3600000, default=30000)),
     ])),
     ("agent", collections.OrderedDict([
-        ("environments", FieldDef("list_csv", required=True)),
         ("max_parallel_jobs", FieldDef("int", required=True, min_val=1, max_val=999)),
         # Pedido do responsavel pelo produto (2026-10-27): padrao de 168 h; maximo igual ao do cadastro do
         # script (tbsss_scripts.timeout_s, NUMBER(7)).
@@ -438,7 +446,7 @@ class SecretsConfig(_ItemAccessMixin, collections.namedtuple("SecretsConfig", ["
 
 
 class AgentConfig(_ItemAccessMixin, collections.namedtuple("AgentConfig", [
-    "agent_id", "environments", "work_dir",
+    "agent_id", "work_dir",
     "max_parallel_jobs", "schedule_batch_size", "orchestrator_interval_s",
     "cancel_poll_interval_s", "heartbeat_interval_s", "fence_timeout_s",
     "node_offline_timeout_s", "kill_grace_s", "script_timeout_s",
@@ -617,7 +625,9 @@ _ROLE_SKIPPED = {"web": ("agent",), "agent": ("web",)}
 # CR-032 (D2, D3): os tempos de saude e os ajustes do desdobro ficaram fixos; sobra so a politica de misfire.
 WEB_AGENT_KEYS = ("misfire_policy",)
 # Chaves que so o agente tem: um [agent] com qualquer delas e o do formato unico, e nao o parcial do web.
-_AGENT_ONLY_REQUIRED = ("environments", "max_parallel_jobs")
+# Etapa 2 (D6): max_parallel_jobs e o unico sinal do papel de agente (o mesmo no sss-ctl.sh e no
+# sss-keepalive.sh).
+_AGENT_ONLY_REQUIRED = ("max_parallel_jobs",)
 
 
 def env_label(install_type: Optional[str] = None) -> str:
@@ -883,6 +893,12 @@ def load(ini_path: str) -> "Config":
         if sec not in SCHEMA:
             raise ConfigError(section=sec, key=None, reason="Secao desconhecida no config.ini: [%s]" % sec)
 
+    # Etapa 2 (D6): a lista de ambientes saiu do config; a linha antiga e recusada (codigo 11) apontando a tela.
+    if cp.has_section("agent"):
+        for k in REMOVED_AGENT_ENVIRONMENTS_KEYS:
+            if k in cp["agent"]:
+                raise ConfigError(section="agent", key=k, reason=MSG_AGENT_ENVIRONMENTS_REMOVED % k)
+
     # 2. Validar presenca e chaves de cada secao
     role = role_of(cp.sections())
     if role == "all" and "web" in cp and "agent" in cp and not any(k in cp["agent"] for k in _AGENT_ONLY_REQUIRED):
@@ -1127,11 +1143,7 @@ def _validate_cr007(app, oracle, agent, logging_dict, storage_dict, role="all"):
 
 
 def _validate_agent_paths(app, agent, logging_dict):
-    """Validacoes do agente (CR-007, CR-012, CR-023): ambientes e pastas."""
-    if len(",".join(agent["environments"])) > _ENVIRONMENTS_MAX:
-        raise ConfigError(section="agent", key="environments",
-                         reason="Lista com mais de %d caracteres (coluna tbsss_agentes.ambientes)" % _ENVIRONMENTS_MAX)
-
+    """Validacoes do agente (CR-007, CR-012, CR-023): pastas."""
     if agent["output_dir"]:
         # CR-012: a pasta de saida nao se sobrepoe as pastas do SSS (README §8.13).
         if not os.path.isabs(agent["output_dir"]):
@@ -1226,13 +1238,15 @@ class EnvironmentSecret(object):
 class Secrets(object):
     """Container seguro de segredos carregados do secrets.cfg."""
 
-    __slots__ = ("_oracle", "_web", "_environments", "_crypto_master_key")
+    __slots__ = ("_oracle", "_web", "_environments", "_crypto_master_key", "_crypto_master_key_is_default")
 
-    def __init__(self, oracle_password, cookie_key, environments, crypto_master_key=None):
+    def __init__(self, oracle_password, cookie_key, environments, crypto_master_key=None,
+                 crypto_master_key_is_default=False):
         self._oracle = OracleSecret(oracle_password) if oracle_password is not None else None
         self._web = WebSecret(cookie_key) if cookie_key is not None else None
         self._environments = dict(environments)
         self._crypto_master_key = crypto_master_key
+        self._crypto_master_key_is_default = bool(crypto_master_key_is_default)
 
     @property
     def oracle(self):
@@ -1257,6 +1271,11 @@ class Secrets(object):
     @property
     def crypto_master_key(self):
         return self._crypto_master_key
+
+    @property
+    def crypto_master_key_is_default(self):
+        """True quando a chave veio de DEFAULT_CRYPTO_MASTER_KEY (nenhuma chave informada)."""
+        return self._crypto_master_key_is_default
 
     def get_environment(self, name):
         return self._environments.get(name)
@@ -1348,9 +1367,11 @@ def load_secrets(path, cfg=None, data_backend=None, role="web"):
         if unknown_crypto_keys:
             key = sorted(unknown_crypto_keys)[0]
             raise ConfigError(section="crypto", key=key, reason="Chave desconhecida em [crypto].")
-        crypto_master_key = cp["crypto"].get("master_key", "").strip()
-        if not crypto_master_key:
-            raise ConfigError(section="crypto", key="master_key", reason="Nao pode ser vazia.")
+        crypto_master_key = cp["crypto"].get("master_key", "").strip() or None
+    crypto_master_key_is_default = not crypto_master_key
+    if crypto_master_key_is_default:
+        crypto_master_key = DEFAULT_CRYPTO_MASTER_KEY
+    else:
         try:
             _validate_master_key(crypto_master_key)
         except ConfigError:
@@ -1407,7 +1428,8 @@ def load_secrets(path, cfg=None, data_backend=None, role="web"):
             raise ConfigError(section=sec, key=None, reason="Secao desconhecida em secrets.cfg: [%s]" % sec)
 
     secrets_value = Secrets(oracle_password=oracle_password, cookie_key=cookie_key,
-                           environments=environments, crypto_master_key=crypto_master_key)
+                           environments=environments, crypto_master_key=crypto_master_key,
+                           crypto_master_key_is_default=crypto_master_key_is_default)
 
     # Import tardio para nao acoplar carregar() ao masking. Sem masking.py a carga de
     # segredos falha (ImportError): segredo sem mascaramento nunca chega aos logs (AGENTS §3.3).

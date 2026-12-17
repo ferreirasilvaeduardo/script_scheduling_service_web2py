@@ -26,13 +26,15 @@ FEATURE_CATALOG = (
     ("ADMIN", "MANAGE_USERS", "Gestão de Usuários", "Gerenciar operadores e credenciais"),
     ("ADMIN", "MANAGE_PROFILES", "Gestão de Perfis", "Gerenciar perfis e matrizes de permissão"),
     ("ADMIN", "MANAGE_ENVIRONMENTS", "Gestão de Ambientes", "Gerenciar ambientes e DSNs"),
+    ("ADMIN", "MANAGE_AGENT_ENVS", "Gerenciar Agentes por Ambiente",
+     "Definir quais agentes atendem cada ambiente (tbsss_agent_envs)"),
     ("ADMIN", "MANAGE_SCRIPTS", "Gestão de Scripts", "Cadastrar rotinas e homologação por ambiente"),
     ("ADMIN", "MANAGE_SCRIPT_FILES", "Arquivos de Scripts", "Gerenciar arquivos, pastas e versões de backup em scripts_ambiente/"),
     ("ADMIN", "MANAGE_PARAMETERS", "Gestão de Parâmetros", "Gerenciar perguntas e flags reutilizáveis"),
-    ("ADMIN", "VIEW_PARAM_RECORDS", "Consultar Parâmetros CSV",
-     "Consultar registros de parâmetros globais sincronizados em params.csv"),
-    ("ADMIN", "MANAGE_PARAM_RECORDS", "Gerenciar Parâmetros CSV",
-     "Criar, editar, ativar, desativar e excluir registros de parâmetros em params.csv"),
+    ("ADMIN", "VIEW_PARAM_RECORDS", "Consultar Parâmetros Compartilhados",
+     "Consultar parâmetros compartilhados entregues aos scripts de cada ticket em params.csv"),
+    ("ADMIN", "MANAGE_PARAM_RECORDS", "Gerenciar Parâmetros Compartilhados",
+     "Criar, editar, ativar, desativar e excluir parâmetros compartilhados entregues em params.csv"),
     ("ADMIN", "MANAGE_SCHEDULES", "Regras de Agendamento", "Criar e gerenciar recorrências"),
     ("ADMIN", "MANAGE_UPLOAD_DIRS", "Diretórios de Upload", "Cadastrar e gerenciar diretórios físicos de Upload em disco"),
     ("ADMIN", "VIEW_AUDIT", "Auditoria", "Consultar a trilha de auditoria e os agentes"),
@@ -48,11 +50,18 @@ DEFAULT_ENVIRONMENTS = (
     ("GFPREPROD", "BRTLVLTY3067SL (10.129.177.188)", "10.129.177.188/GFPR", "Y"),
 )
 
+# Vinculo padrao agente -> ambientes (Etapa 2, D6 de 17/12/2026): a topologia temporaria da Etapa 1.
+# (codigo do agente, nomes de ambiente de DEFAULT_ENVIRONMENTS). O MERGE so inclui o que falta.
+DEFAULT_AGENT_ENVS = (
+    ("agente0001", ("GFPREPROD",)),
+    ("agente0002", ("CLONE1", "CLONE2", "CLONE6", "CLONE7")),
+)
+
 # Catalogo padrao de perfis operacionais e administrativos (nome, descricao, is_admin, funcionalidades, ambientes)
 DEFAULT_PROFILES = (
     ("ADMINISTRADOR", "Acesso irrestrito a todas as funcionalidades e ambientes", "Y", (
         "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT", "UPLOAD_ACCESS",
-        "MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_SCRIPTS",
+        "MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_AGENT_ENVS", "MANAGE_SCRIPTS",
         "MANAGE_SCRIPT_FILES", "MANAGE_PARAMETERS", "VIEW_PARAM_RECORDS", "MANAGE_PARAM_RECORDS",
         "MANAGE_SCHEDULES", "MANAGE_UPLOAD_DIRS", "VIEW_AUDIT"
     ), ("CLONE2", "CLONE1", "CLONE6", "CLONE7", "GFPREPROD")),
@@ -216,6 +225,7 @@ TABLE_COMMENTS = {
     "control": "Linha unica de controle global com a versao do esquema instalada",
     "upload_dirs": "Diretorios fisicos de Upload em disco gerenciados pela interface Web e injetados no sss_context.env (Fase 2)",
     "param_records": "Registros de parametros globais sincronizados pelo agente em params.csv (SSS_PARAMS_CSV)",
+    "agent_envs": "Vinculo que define quais agentes atendem cada ambiente (lido pelo agente a cada ciclo)",
 }
 
 COLUMN_COMMENTS = {
@@ -415,6 +425,11 @@ COLUMN_COMMENTS = {
         "val_08": "Valor posicional 08 exportado no params.csv (ate 500 caracteres)",
         "val_09": "Valor posicional 09 exportado no params.csv (ate 500 caracteres)",
         "val_10": "Valor posicional 10 exportado no params.csv (ate 500 caracteres)",
+    },
+    "agent_envs": {
+        "id": "Identificador unico sequencial do vinculo (chave primaria)",
+        "agent_code": "Codigo do agente (agente*) que atende o ambiente, mesmo de tbsss_agents.code",
+        "environment_id": "Identificador do ambiente atendido (FK para tbsss_environments)",
     },
 }
 
@@ -750,6 +765,10 @@ def build_grants_by_role(owner, prefix, user_roles):
             commands.append("GRANT SELECT, INSERT, UPDATE, DELETE ON {}.{} TO {};".format(
                 owner, schema[ent]["tabela"], usr_web
             ))
+        # Vinculo agente x ambiente: a tela grava por diferenca (insere e exclui, nunca altera).
+        commands.append("GRANT SELECT, INSERT, DELETE ON {}.{} TO {};".format(
+            owner, schema["agent_envs"]["tabela"], usr_web
+        ))
 
         commands.append("GRANT SELECT, INSERT, UPDATE ON {}.{} TO {};".format(
             owner, schema["tickets"]["tabela"], usr_web
@@ -777,7 +796,7 @@ def build_grants_by_role(owner, prefix, user_roles):
         registries_and_assoc = (
             "environments", "profiles", "features", "profile_feature", "profile_env",
             "scripts", "profile_script", "script_env", "users", "parameters", "script_param",
-            "upload_dirs", "param_records",
+            "upload_dirs", "param_records", "agent_envs",
         )
         for ent in registries_and_assoc:
             commands.append("GRANT SELECT ON {}.{} TO {};".format(
@@ -1032,6 +1051,28 @@ def build_seed_statements(owner, prefix, admin_login=None, admin_name=None, admi
             )
             commands.append(sql_penv)
 
+    # 3c. Vinculo padrao agente -> ambiente (DEFAULT_AGENT_ENVS; so inclui o que falta)
+    tb_aenv = "{}.{}".format(owner, schema["agent_envs"]["tabela"])
+    sq_aenv = "{}.{}".format(owner, schema["agent_envs"]["sequence"])
+    for agent_code, agent_env_names in DEFAULT_AGENT_ENVS:
+        for a_name in agent_env_names:
+            sql_aenv = (
+                "MERGE INTO {tb_aenv} dst\n"
+                "USING (\n"
+                "  SELECT '{agent_code}' AS agent_code, a.id AS environment_id\n"
+                "    FROM {tb_env} a\n"
+                "   WHERE a.name = '{env_name}'\n"
+                ") src\n"
+                "ON (dst.agent_code = src.agent_code AND dst.environment_id = src.environment_id)\n"
+                "WHEN NOT MATCHED THEN\n"
+                "  INSERT (id, agent_code, environment_id, created_at, created_by)\n"
+                "  VALUES ({sq_aenv}.NEXTVAL, src.agent_code, src.environment_id, SYSDATE, 'SYSTEM:init_db');"
+            ).format(
+                tb_aenv=tb_aenv, sq_aenv=sq_aenv, tb_env=tb_env,
+                agent_code=_escape_sql(agent_code), env_name=_escape_sql(a_name)
+            )
+            commands.append(sql_aenv)
+
     # 4. Parametros padrao reutilizaveis
     tb_prm = "{}.{}".format(owner, schema["parameters"]["tabela"])
     sq_prm = "{}.{}".format(owner, schema["parameters"]["sequence"])
@@ -1257,6 +1298,7 @@ def build_seed_script(owner, prefix, admin_login=None, admin_name=None, admin_pa
         schema["profile_feature"]["tabela"].upper(),
         schema["profile_env"]["tabela"].upper(),
         schema["environments"]["tabela"].upper(),
+        schema["agent_envs"]["tabela"].upper(),
         schema["parameters"]["tabela"].upper(),
         schema["scripts"]["tabela"].upper(),
         schema["script_env"]["tabela"].upper(),
@@ -1302,6 +1344,7 @@ def build_seed_script(owner, prefix, admin_login=None, admin_name=None, admin_pa
 
 
 ROLLBACK_ENTITY_ORDER = (
+    "agent_envs",
     "param_records",
     "upload_dirs",
     "tickets",

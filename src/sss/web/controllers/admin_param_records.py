@@ -22,9 +22,9 @@ _ui = cast(Any, ui_helpers)
 _FUNC_VIEW = service.FEATURE_VIEW
 _FUNC_MANAGE = service.FEATURE_MANAGE
 _SIZES = (20, 50, 100)
-_MSG_NOT_FOUND = u"Registro de parâmetro CSV não encontrado."
+_MSG_NOT_FOUND = u"Registro de parâmetro compartilhado não encontrado."
 _MSG_LIST_FAILED = (
-    u"Não foi possível carregar os parâmetros CSV. Tente novamente em instantes."
+    u"Não foi possível carregar os parâmetros compartilhados. Tente novamente em instantes."
 )
 
 
@@ -34,9 +34,9 @@ def _form_page(
 ) -> Dict[str, Any]:
     title_group = data.get("group_code") or ""
     response.title = (
-        (u"Parâmetro CSV %s — SSS" % title_group)
+        (u"Parâmetro compartilhado %s — SSS" % title_group)
         if data.get("id")
-        else u"Novo parâmetro CSV — SSS"
+        else u"Novo parâmetro compartilhado — SSS"
     )
     response.view = "admin_param_records/form.html"
     errs = errors or {}
@@ -72,7 +72,7 @@ def index() -> Dict[str, Any]:
         )
         result = {"items": [], "total": 0, "page": 1, "size": size}
         error = _MSG_LIST_FAILED
-    response.title = u"Parâmetros CSV — SSS"
+    response.title = u"Parâmetros Compartilhados — SSS"
     return dict(
         result=result,
         error=error,
@@ -133,7 +133,7 @@ def save() -> Dict[str, Any]:
     if not errors and saved is not None:
         session.flash = {
             "kind": "success",
-            "message": u"Registro de parâmetro CSV salvo com sucesso.",
+            "message": u"Registro de parâmetro compartilhado salvo com sucesso.",
         }
         redirect(URL(c="admin_param_records", f="index"))
     try:
@@ -197,7 +197,7 @@ def toggle() -> None:
         )
         session.flash = {
             "kind": "danger",
-            "message": u"Não foi possível alterar a situação do parâmetro CSV.",
+            "message": u"Não foi possível alterar a situação do parâmetro compartilhado.",
         }
         redirect(URL(c="admin_param_records", f="index"))
         return
@@ -234,12 +234,12 @@ def delete() -> None:
         )
         session.flash = {
             "kind": "danger",
-            "message": u"Não foi possível excluir o parâmetro CSV.",
+            "message": u"Não foi possível excluir o parâmetro compartilhado.",
         }
         redirect(URL(c="admin_param_records", f="index"))
         return
     session.flash = {
         "kind": "success",
-        "message": u"Registro de parâmetro CSV excluído com sucesso.",
+        "message": u"Registro de parâmetro compartilhado excluído com sucesso.",
     }
     redirect(URL(c="admin_param_records", f="index"))

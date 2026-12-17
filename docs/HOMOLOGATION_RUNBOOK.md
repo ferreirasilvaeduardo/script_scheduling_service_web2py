@@ -52,14 +52,18 @@ Confira antes de subir o DEV local. Se alguma falhar, **não suba** e não rode 
    - Registre a parada e, depois da rodada, devolva o 3067 ao ar (`start` e `cron install`, passos 12 e 14 do DEPLOYMENT-SERVER), com o DEV local parado antes.
    - No modo remoto (passo 6, homologar o próprio 3067), vale o inverso: o DEV e o PROD desta máquina parados.
 2. **Esquema `tbsdev_` conferido antes de subir** (no `sqlplus` ou cliente equivalente, com a conta da instalação; a senha nunca no comando):
-   - `SELECT COUNT(*) FROM all_tables WHERE owner = 'OPENRISOW' AND table_name LIKE 'TBSDEV\_%' ESCAPE '\';` → **18**;
+   - `SELECT COUNT(*) FROM all_tables WHERE owner = 'OPENRISOW' AND table_name LIKE 'TBSDEV\_%' ESCAPE '\';` → **19** (com `TBSDEV_AGENT_ENVS`, Etapa 2; com 18, o esquema é o v1 anterior à Etapa 2, incompatível, e só é recriado com autorização operacional);
+   - `SELECT agent_code, COUNT(*) FROM openrisow.tbsdev_agent_envs GROUP BY agent_code ORDER BY agent_code;` → `agente0001` **1** e `agente0002` **4** (o vínculo do seed, que o roteiro usa);
    - `SELECT schema_version FROM openrisow.tbsdev_control;` → **1** (a versão do código: `grep -n '^SCHEMA_VERSION' src/sss/core/sql_ident.py`);
+   - `SELECT COUNT(*) FROM all_tab_columns WHERE owner = 'OPENRISOW' AND table_name = 'TBSDEV_ENVIRONMENTS' AND column_name IN ('ENVIRONMENT_USER', 'ENVIRONMENT_PASSWORD_ENC');` → **2** (colunas de credencial, exceção de 17/12/2026 do `SCHEMA_VERSION` 1). Esquema v1 anterior sem elas é incompatível (README §11.1; AGENTS §4.16) e só é recriado com autorização operacional;
    - ou o `docs/sql/99_validate_deploy_openrisow_tbsdev.sql` inteiro, sem linha de falha;
    - `SELECT name FROM openrisow.tbsdev_profiles ORDER BY name;` → `ADMINISTRADOR`, `CONSULTA`, `OPERADOR` (mais o `HOMOLOG_RESTRITO` e os `HOMOLOG_<data>_P<hhmm>` de rodadas anteriores). Com outro número de tabelas, outra versão ou os perfis do seed antigo (`ADMINISTRATOR`, `OPERATOR_*`, `READ_ONLY`), **pare**: o esquema não é o do código (o seed só faz `MERGE`; nunca rode o `init_db` num banco em uso).
 3. **Usuários do seed e senha.** O seed cadastra só `admin` (ADMINISTRADOR), `op.prod` (OPERADOR) e `consulta` (CONSULTA), com a senha inicial do `docs/DEPLOYMENT.md` §5.3 (o roteiro a lê de lá; não a copie para comando, log ou arquivo versionado).
    - `op.prod` e `consulta` precisam estar na senha inicial, ativos e desbloqueados (o CT-14 bloqueia e desbloqueia o `consulta`).
    - O `admin` está na senha inicial ou na do `~/.sss_homolog_pw`: decida o `SSS_ADMIN_START` no passo 4.
 4. **Túnel do GFPR estável durante toda a rodada.** Nesta máquina, o DSN do GFPR é o túnel SSH `localhost:2424` (para `10.129.177.188:1521`; DEPLOYMENT-SERVER, Apêndice A). Se o túnel cair no meio, os agentes e o web recebem `ORA-12541` e a rodada se perde. Suba o túnel com keepalive, por exemplo `ssh -N -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -L 2424:10.129.177.188:1521 <conta>@<bastion>`, e confira a porta (`nc -z localhost 2424`) antes de subir o DEV local.
+   - Com o túnel local, o DSN do cadastro do ambiente pode ser remapeado no `[connection_map]` do `config.ini` de cada agente (`host:porta = host:porta`, só em memória; README §8.6 e §12.1), em vez de alterar o cadastro. Reinicie o agente após mudar o arquivo.
+5. **`[crypto] master_key` no `instance/secrets.cfg`.** Quando algum ambiente tem senha cifrada no cadastro (`enc1:`), o `instance/secrets.cfg` do agente precisa de `[crypto] master_key` (no mínimo 32 bytes UTF-8, a mesma do web que cifrou). Sem a seção, web e agente usam a chave padrão do código e registram WARN na subida; os tokens só abrem se os dois estiverem na mesma situação. Confira só que a seção existe (`grep -c '^\[crypto\]' instance/secrets.cfg` → `1`); **nunca** imprima a chave.
 
 ### 3.1 Massa própria do roteiro: perfil restrito e usuário de teste
 
@@ -80,10 +84,10 @@ O seed não tem mais perfil nem usuário de escopo restrito (o `11966d7` retirou
 1. **Código no commit a homologar.**
    - No servidor: atualizado pelo `docs/DEPLOYMENT-SERVER.md` passo 15.1.
    - Confira a versão no log de subida do agente: `agente inicializado (versao 1.0.0-dev+<BUILD>`.
-2. **Processos no ar:** o web (`web0001`) e o agente multi-ambiente (`agente0001` atendendo GFPREPROD, CLONE2, CLONE1, CLONE6, CLONE7; ou agentes dedicados em topologias multi-servidor).
+2. **Processos no ar:** o web (`web0001`) e dois agentes, com o vínculo do seed em Agentes por Ambiente (README §12.1; Etapa 2): `agente0001` (GFPREPROD) e `agente0002` (CLONE1, CLONE2, CLONE6, CLONE7). O roteiro usa esse vínculo do seed; se ele foi alterado na tela, informe-o em `SSS_AGENT_BY_ENV` (ex.: `GFPREPROD=agente0001,CLONE1=agente0002`).
    - `make ctl` (ou `bin/sss-ctl.sh status` na raiz) mostra os processos configurados `no ar`.
-   - `scripts/health.py --name agente0001` mostra `SSS OK - 0 problemas | healthy_agents=<n>` (`1` no padrão de agente único, `5` se multi-agente).
-   - `scripts/check_env.py --name agente0001` termina com `Todos os pre-requisitos foram atendidos`.
+   - `scripts/health.py --name agente0001` mostra `SSS OK - 0 problemas | healthy_agents=2` na topologia vigente; confira também com `--name agente0002`.
+   - `scripts/check_env.py --name agente0001` termina com `Todos os pre-requisitos foram atendidos`; confira também com `--name agente0002`.
 3. **Scripts na pasta base** (`[agent] script_base_dir`; sem a chave, `scripts_ambiente/` da raiz), com `utilitarios/` e `diagnostico/`.
    - O seed cadastra **só** os 14 utilitários, com caminho relativo (`utilitarios/zipar_arquivos.py` etc.).
    - Os diagnósticos (`diagnostico/gerar_saida.sh`, `pasta_trabalho.sh`, `nao_existe.sh`, `interp_*.*`, `upload_dirs.sh`) **não** são do seed: o roteiro os cadastra pela tela nos CT-28 a CT-33 (`diag_*`, só GFPREPROD), roda e desativa no próprio caso (desativando também os diretórios automáticos `SSS_ENTRADA_DIAG_*`). Os arquivos precisam estar em `scripts_ambiente/diagnostico/` (no DEV local e no servidor).
@@ -100,7 +104,7 @@ O seed não tem mais perfil nem usuário de escopo restrito (o `11966d7` retirou
      No servidor remoto, leve a pasta junto com o pacote (ex.: `tar -czf diagnostico.tar.gz scripts_ambiente/diagnostico` no repositório e `tar -xzf diagnostico.tar.gz -C <RAIZ>` lá). Os diagnósticos são só da homologação: não fazem parte da instalação de produção.
 4. **Massa de teste** em `var/shared/homolog_massa` (`[storage] shared_base_dir`): textos para o `contar_linhas_arquivo` e o `gerar_hash_arquivo` e um lote grande para o ticket longo do `zipar_arquivos` (as telas de "Rodando" e o cancelamento em execução precisam dele).
    - Gere com `make homolog-massa` (DEV local; `LOTE_MB=` troca o tamanho do lote, padrão 4.608 MB).
-   - No servidor, rode o `gerar_massa.py` lá, na raiz: `python3 gerar_massa.py --config instance/agente0001/config.ini --lote-mb 2048`.
+   - O `gerar_massa.py` mora em `dev/others/homologation/tools/` e **não** vai no pacote: no servidor, copie-o para a raiz antes de rodar. Qualquer dos dois agentes serve no `--config`, porque a massa é compartilhada (`[storage] shared_base_dir`): `python3 gerar_massa.py --config instance/agente0001/config.ini --lote-mb 2048`.
    - Arquivo que já existe é mantido: rodar de novo é barato.
    - Confira antes o espaço livre da partição do `var/`.
 5. **Interpretadores do CT-32** (CR-025 a CR-027):
@@ -199,7 +203,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 | CT-31, CT-32 | Caminho relativo à pasta base; interpretador do disparo, do `#!` e do cadastro |
 | CT-33 | Módulo Upload em disco (`ADMINISTRAÇÃO → Diretórios de Upload`, `OPERAÇÃO → Upload` Explorer, uso via `SSS_UPLOAD_*` nos scripts) |
 | CT-34 | Módulo Arquivos de Scripts (`ADMINISTRAÇÃO → Arquivos de Scripts`, `MANAGE_SCRIPT_FILES`: pastas, upload múltiplo atômico tudo-ou-nada, `.bkp/`, restauração, preview 512 KiB, vínculo e bloqueio contra script ativo, validação na reativação, symlink e RBAC 403 / auditoria `SCRIPT_FILE_*`) |
-| CT-35 | Parâmetros CSV (`tbsss_param_records`): perfil somente com `VIEW_PARAM_RECORDS`, bloqueio de escrita sem `MANAGE_PARAM_RECORDS`, validação de `|`/CR/LF/controles, CRUD pela Web, exportação atômica `0600`, backup em `.bkp/`, ausência de backup em sincronização sem mudança, retenção e `SSS_PARAMS_CSV` no contexto do ticket |
+| CT-35 | Parâmetros Compartilhados (`tbsss_param_records`): perfil somente com `VIEW_PARAM_RECORDS`, bloqueio de escrita sem `MANAGE_PARAM_RECORDS`, validação de `|`/CR/LF/controles, CRUD pela Web, exportação atômica `0600`, backup em `.bkp/`, ausência de backup em sincronização sem mudança, retenção e `SSS_PARAMS_CSV` no contexto do ticket |
 | ENCERRAMENTO | Regras `HOMOLOG_*` pausadas (ficam como evidência); `homolog.restrito` desativado; com `SSS_ADMIN_RESET=seed`, admin de volta à senha inicial e login conferido |
 
 ---
@@ -282,6 +286,8 @@ tail -5 $E/execucao.log                                                         
 
 Confira o `.docx` (o XML de dentro), o `.md`, o `results.json` e o log. O resultado esperado é **0** em todos. As senhas não aparecem no comando nem na tela.
 
+O token `enc1:` e a senha de ambiente (credencial do cadastro de ambientes) também não podem aparecer em log, tela, auditoria nem `sss_context.env`. Confira sem imprimir o valor: `grep -c 'enc1:'` nos mesmos arquivos (esperado **0**) e, para a senha de ambiente, o mesmo `grep -cF -f` com um arquivo temporário `0600`, apagado logo depois.
+
 ```bash
 cd /portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service
 D=2026-10-30_r4; E=dev/others/homologation/evidence_20261030_3067_dev_r4
@@ -338,7 +344,7 @@ git push origin main
 | Falhas espalhadas no modo remoto, com `ssh` | bastion recusando conexões seguidas | o roteiro já tenta 3 vezes; repita os casos afetados |
 | Mensagem que chega tarde pelo túnel | espera fixa curta no roteiro | o roteiro espera pela mensagem (`waitForFunction`); se aparecer outro caso, corrija o roteiro e repita só ele |
 | Web local não sobe na 18000 | túnel do 3067 ocupando a porta | `make tunel-3067 CMD=stop` ou outra porta |
-| Tickets da MASSA não terminam | agente sem a pasta base ou sem a massa | passo 3.2 (`script_base_dir`, `inputs` do `agente0001`) |
+| Tickets da MASSA não terminam | agente sem a pasta base ou sem a massa | passo 3.2 (`script_base_dir` e massa em `var/shared/homolog_massa`; o agente do ambiente do ticket no ar: `agente0001` para GFPREPROD, `agente0002` para os CLONE) |
 | `PREPARO`: "Scripts do seed lidos da matriz do OPERADOR" não OK | seed antigo (sem `OPERADOR`) ou matriz do `OPERADOR` mudada à mão | passo 3.0, item 2; devolva a matriz do `OPERADOR` aos 14 utilitários |
 | CT-12, CT-13, CT-23 ou CT-25 sem os perfis `ADMINISTRADOR`, `OPERADOR`, `CONSULTA` | esquema com o seed antigo | passo 3.0, item 2 (pare; não é defeito do roteiro) |
 | CT-01 e casos do `homolog.restrito` falham no login | `PREPARO` não rodou nesta pasta, ou o usuário ficou inativo (ENCERRAMENTO) | rode `PREPARO` antes (passo 9) |

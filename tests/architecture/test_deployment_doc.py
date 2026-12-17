@@ -27,16 +27,9 @@ def _body():
 class TestDeploymentGuide(unittest.TestCase):
 
     def test_initial_agent_topology_partitions_seed_environments(self):
-        # O sss_vars.sh é do servidor (fora do git); o padrão versionado é o do bin/sss-install.sh.
-        installer = os.path.join(APP, "bin", "sss-install.sh")
-        with io.open(installer, encoding="utf-8") as source:
-            match = re.search(r"\$\{SSS_AGENTES:-([^}]+)\}", source.read())
-        self.assertIsNotNone(match, "o sss-install.sh deve ter o padrão de SSS_AGENTES")
-        assignments = {}
-        for item in match.group(1).split():
-            name, environments = item.split(":", 1)
-            assignments[name] = environments.split(",")
-
+        # Etapa 2 (D6): o vinculo inicial e o seed do banco (DEFAULT_AGENT_ENVS, 01_deploy); o
+        # sss-install.sh so cria as pastas dos agentes pelo padrao de SSS_AGENTES (so codigos).
+        assignments = {name: list(envs) for name, envs in ddl_builder.DEFAULT_AGENT_ENVS}
         self.assertEqual(set(assignments), {"agente0001", "agente0002"})
         all_environments = [name for values in assignments.values() for name in values]
         expected = {name for name, _description, _dsn, _production in ddl_builder.DEFAULT_ENVIRONMENTS}
@@ -45,12 +38,21 @@ class TestDeploymentGuide(unittest.TestCase):
         self.assertTrue(all("CLONE" not in name for name in assignments["agente0001"]))
         self.assertTrue(all("CLONE" in name for name in assignments["agente0002"]))
 
-        for agent_name in ("agente0001", "agente0002"):
+        installer = os.path.join(APP, "bin", "sss-install.sh")
+        with io.open(installer, encoding="utf-8") as source:
+            match = re.search(r"\$\{SSS_AGENTES:-([^}]+)\}", source.read())
+        self.assertIsNotNone(match, "o sss-install.sh deve ter o padrao de SSS_AGENTES")
+        self.assertEqual(match.group(1).split(), sorted(assignments))
+        self.assertNotIn(":", match.group(1), "SSS_AGENTES so com codigos")
+
+        for agent_name in sorted(assignments):
             path = os.path.join(APP, "instance", "exemplos", agent_name, "config.ini.example")
             config = configparser.ConfigParser(inline_comment_prefixes=(";", "#"))
             self.assertEqual(config.read(path, encoding="utf-8"), [path])
             self.assertEqual(config.get("app", "name"), agent_name)
-            self.assertEqual(config.get("agent", "environments").split(","), assignments[agent_name])
+            # Etapa 2 (D6): o vinculo vem do banco; o exemplo nao traz mais [agent] environments.
+            self.assertFalse(config.has_option("agent", "environments"))
+            self.assertTrue(config.has_option("agent", "max_parallel_jobs"))
 
     def test_comandos_citados_existem(self):
         body = _body()
