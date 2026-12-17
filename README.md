@@ -762,7 +762,9 @@ O campo `detail` nunca contém segredos nem valores de parâmetros sensíveis.
 | Inclusão | `CREATE` | `campo: valor` **somente dos campos preenchidos**: campos vazios são omitidos. Todos os campos do formulário entram, inclusive `description` (parâmetros e scripts) e `stage` (scripts). Referências aparecem pelo nome, e o campo pelo nome técnico, em inglês: `profile: OPERADOR` |
 | Alteração | `UPDATE` | `campo: antigo → novo`, só dos campos que mudaram (salvar sem mudança não audita) |
 | Desativação | `DEACTIVATE` | `active: Y → N`, mais o impacto (ex.: `agendamentos ativos afetados: 2`) |
-| Reativação | `UPDATE` | `active: N → Y` (não existe ação de reativação própria) |
+| Reativação | `UPDATE` | `active: N → Y` (não existe ação de reativação própria, salvo a exceção abaixo) |
+
+**Exceção: Parâmetros Compartilhados** (`tbsss_param_records`, §5.13; decisão H-2 de 17/12/2026). É o único cadastro com exclusão física, e as ações próprias deixam a trilha da tela mais clara: a reativação grava `ACTIVATE` e a exclusão grava `DELETE`; inclusão, alteração e desativação seguem `CREATE`, `UPDATE` e `DEACTIVATE`. O `detail` é um resumo do registro, e não a lista `campo: antigo → novo`: `Registro de parametro compartilhado cadastrado (group=…, order=…, active=…)` na inclusão, `… atualizado (group=…, order=…, active=…)` na gravação do formulário (que também usa `ACTIVATE` ou `DEACTIVATE` quando a situação muda), `… desativado` ou `… reativado (id=…, group=…)` e `… excluido (id=…, group=…, order=…)`. A entidade é `tbsss_param_records`, com o id do registro.
 
 Todo `detail` passa pelo `masking.py`, inclusive os de vínculos de parâmetros, homologação e matriz, e é limitado a 1.000 caracteres. Valores de parâmetros sensíveis aparecem sempre como `****`.
 
@@ -2649,7 +2651,7 @@ END;
   * `entity_id NUMBER(10)`
   * `detail VARCHAR2(1000 CHAR)`
   * `created_at DATE DEFAULT SYSDATE NOT NULL`
-* **Ações:** `LOGIN_OK`, `LOGIN_FAILED`, `LOGIN_LOCKED`, `LOGOUT`, `TICKET_CREATE`, `TICKET_CANCEL`, `TICKET_RERUN`, `CREATE`, `UPDATE`, `DEACTIVATE`, `PERM_UPDATE`, `SCHEDULE_PAUSE`, `AGENT_START`, `AGENT_STOP`, `PURGE` (só linhas antigas, CR-030), `AUDIT_EXPORT` (exportação CSV da trilha, F6.1), `SCHEMA_MIGRATE` (migração de versão do esquema, CR-007), `OUTPUT_DOWNLOAD` (download de saída, CR-020a), `UPLOAD_FILE`, `UPLOAD_MKDIR`, `UPLOAD_DOWNLOAD` e `UPLOAD_DELETE` (módulo Upload em disco, Fase 2), `AGENT_ENVS_UPDATE` (agentes do ambiente, Etapa 2). O catálogo é mantido em código (`audit_service.ACTIONS`) e não usa CK, para permitir extensão.
+* **Ações:** `LOGIN_OK`, `LOGIN_FAILED`, `LOGIN_LOCKED`, `LOGOUT`, `TICKET_CREATE`, `TICKET_CANCEL`, `TICKET_RERUN`, `CREATE`, `UPDATE`, `DEACTIVATE`, `ACTIVATE` e `DELETE` (só nos Parâmetros Compartilhados, §4.4), `PERM_UPDATE`, `SCHEDULE_PAUSE`, `AGENT_START`, `AGENT_STOP`, `PURGE` (só linhas antigas, CR-030), `AUDIT_EXPORT` (exportação CSV da trilha, F6.1), `SCHEMA_MIGRATE` (migração de versão do esquema, CR-007), `OUTPUT_DOWNLOAD` (download de saída, CR-020a), `UPLOAD_FILE`, `UPLOAD_MKDIR`, `UPLOAD_DOWNLOAD` e `UPLOAD_DELETE` (módulo Upload em disco, Fase 2), `AGENT_ENVS_UPDATE` (agentes do ambiente, Etapa 2). O catálogo é mantido em código (`audit_service.ACTIONS`) e não usa CK, para permitir extensão.
 * A tabela não tem FKs intencionalmente: a trilha sobrevive a exclusões.
 * **Privilégios (CR-007, D1b):** web com `SELECT` e `INSERT`; agente só com `INSERT`. Nenhuma conta de aplicação tem `UPDATE` nem `DELETE` (a limpeza manual do §11.3 é feita pelo DBA ou pela conta dona do esquema).
 

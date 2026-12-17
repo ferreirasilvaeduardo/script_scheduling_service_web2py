@@ -504,7 +504,7 @@ O código deve compilar e rodar em **CPython 3.6.0 ou superior**. As versões va
 - [ ] Entrada recusada (nunca truncada) acima do limite; nenhum valor sensível, nem derivado, no HTML.
 - [ ] Senha de ambiente cifrada no banco somente como `enc1:` autenticado; chave mestra fora do código, salvo `DEFAULT_CRYPTO_MASTER_KEY` (§3.3) com WARN; senha decifrada apenas no agente e mascarada antes de log; senha/cipher nunca em UI, auditoria ou `sss_context.env`.
 - [ ] Mensagens ao usuário pelo catálogo de `ui_helpers`, em duas partes; telas de consulta só com `GET`, sem gravação nem auditoria.
-- [ ] Auditoria gravada pelo repositório na mesma operação da ação (`audit=`).
+- [ ] Auditoria gravada pelo repositório na mesma operação da ação (`audit=`); reativação de cadastro audita `UPDATE`, salvo nos Parâmetros Compartilhados (`ACTIVATE`, e `DELETE` na exclusão física; README §4.4, decisão H-2).
 - [ ] Colunas de registro (§4.15): `created_*` em todo `INSERT`, `updated_*` só em alteração de negócio, ator obrigatório.
 - [ ] Mudança de esquema segue incremento/migração, salvo as exceções de corte limpo e credenciais de ambiente explicitamente registradas em §4.16; privilégio novo atualiza a tabela de GRANTs por papel (§4.17).
 - [ ] Daemon: nenhuma espera dentro de operação, fence conferido depois de cada chamada ao banco, encerramento por máquina de estados, estado local antes do banco (§3.2, §6; README §8.1).
