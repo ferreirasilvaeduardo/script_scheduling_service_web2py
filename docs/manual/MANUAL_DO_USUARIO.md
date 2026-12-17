@@ -1,7 +1,7 @@
 # Script Scheduling Service (SSS) — Manual do Usuário e Guia Prático de Operação
 
 > **Público-alvo:** Novos integrantes da equipe e operadores do dia a dia.
-> **Referência visual:** Todas as figuras citadas neste guia correspondem às **125 telas** e **37 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-15_r2.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-15_r2.md` — **458/458 verificações OK**, build `1.0.0-dev+2612151140`, Fases 1 a 5 + módulo **Arquivos de Scripts**).
+> **Referência visual:** Todas as figuras citadas neste guia correspondem às **134 telas** e **39 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-17.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-17.md`), rodada de 17/12/2026 no DEV com a Etapa 2 (Agentes por Ambiente).
 
 ---
 
@@ -18,6 +18,8 @@
   4. [Acompanhando Execuções e Lendo Logs](#4-acompanhando-execuções-e-lendo-logs)
   5. [Gestão de Arquivos (Upload em Disco, Saídas, Diretórios de Upload e Arquivos de Scripts)](#5-gestão-de-arquivos-upload-em-disco-saídas-diretórios-de-upload-e-arquivos-de-scripts)
   6. [Agendamentos Recorrentes e Agenda](#6-agendamentos-recorrentes-e-agenda)
+     * [6.1 Parâmetros Compartilhados](#61-parâmetros-compartilhados-paramscsv-para-todos-os-scripts)
+     * [6.2 Agentes por Ambiente](#62-agentes-por-ambiente-quais-agentes-atendem-cada-ambiente)
 * **PARTE 3 — Guia Técnico para Desenvolvedores de Scripts**
   7. [Contexto em Arquivo (`SSS_CONTEXT_FILE`) e Parâmetros Sigilosos (`SSS_PARAM_*`)](#7-contexto-em-arquivo-sss_context_file-e-parâmetros-sigilosos-sss_param_)
 * [Glossário Rápido e Dicas do Dia a Dia](#glossário-rápido-e-dicas-do-dia-a-dia)
@@ -52,7 +54,8 @@ O sistema funciona em três blocos independentes que se comunicam através do **
              ▼
   ┌─────────────────────┐
   │  Agentes (agente*)  │  Pega o ticket na fila, roda o script isolado e mantém
-  │ agente0001..0005    │  logs e saídas diretamente no disco compartilhado.
+  │ agente0001, 0002... │  logs e saídas diretamente no disco compartilhado. Os
+  │                     │  ambientes de cada agente vêm da tela Agentes por Ambiente.
   └─────────────────────┘
 ```
 
@@ -167,7 +170,7 @@ Ter uma visão imediata do movimento recente (últimas 24 horas), da saúde dos 
      * **`Cancelado`** (cinza) — cancelado a pedido.
    * Clique em **`Ver tickets`** para abrir a fila completa.
    * Confira o cartão **`Meus últimos tickets`** para abrir rapidamente um pedido recente com um clique.
-   * Quando liberado ao perfil, confira também **`Próximos agendamentos`** e **`Saúde dos agentes`** (mostra se o agente multi-ambiente `agente0001` — ou os agentes configurados em topologias multi-servidor — está `OK` e há quantos segundos enviou o último sinal de vida).
+   * Quando liberado ao perfil, confira também **`Próximos agendamentos`** e **`Saúde dos agentes`** (mostra se cada agente — por exemplo `agente0001` e `agente0002` — está `OK` e há quantos segundos enviou o último sinal de vida).
 2. **Em "O que eu posso fazer" (Figura 10):**
    * Clique no botão **`O que eu posso fazer`** no topo direito.
    * Consulte as três listas exibidas para o seu perfil: **Funcionalidades**, **Ambientes** liberados e quantos **Scripts** você pode rodar (com atalho direto para os cartões de `Rodar um script`).
@@ -429,6 +432,26 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 * Na criação/edição (Figura 56), qualquer erro de horário, data de fim anterior ao início ou sintaxe CRON inválida aparece imediatamente no quadro **`Próximas execuções`** e ao salvar.
 * Regras pausadas (Figura 58) deixam de gerar novos tickets, mas permanecem visíveis no histórico e podem ser reativadas a qualquer momento sem perder o questionário preenchido.
 * Na **`Agenda`** (Figura 59), regras pausadas não aparecem como execuções futuras, dando uma visão fiel do que realmente vai rodar nos próximos 7 dias.
+
+### 6.1 Parâmetros Compartilhados (`params.csv` para todos os scripts)
+
+**Objetivo:** cadastrar registros entregues aos scripts de todo ticket no arquivo apontado por `SSS_PARAMS_CSV`. Não confundir com a tela **`Parâmetros`**, que define as perguntas respondidas em cada disparo.
+**Caminho no menu:** `ADMINISTRAÇÃO` → `Parâmetros Compartilhados` (consulta com `VIEW_PARAM_RECORDS`; incluir, editar, ativar, desativar e excluir com `MANAGE_PARAM_RECORDS`).
+
+1. A lista mostra os registros por grupo e ordem, com filtro por **`Grupo`**, **`Situação`** e **`Busca nos valores`**. Um perfil só com `VIEW_PARAM_RECORDS` vê a lista sem as ações de escrita (Figura 125).
+2. Clique em **`Novo parâmetro`** e informe **`Código do grupo`**, **`Ordem de classificação`**, **`Situação`**, **`Descrição`** (opcional) e os valores posicionais `val_01` a `val_10`, até 500 caracteres cada (Figura 126). O cadastro recusa `|`, quebras de linha e caracteres de controle, sem truncar.
+3. Edite, desative, reative ou exclua pela lista (Figura 127). Desativados saem do `params.csv` na próxima sincronização e voltam ao reativar. Toda ação é auditada; a reativação registra `ACTIVATE` e a exclusão `DELETE`.
+4. O agente lê os registros ativos na subida e a cada `[agent] params_sync_interval_seconds` e grava `var/<agente>/params.csv` (UTF-8, `0600`, delimitado por `|`). O caminho chega ao script em `SSS_PARAMS_CSV`, no `sss_context.env` do ticket (Figura 128). A leitura no script está na seção 7.
+
+### 6.2 Agentes por Ambiente (quais agentes atendem cada ambiente)
+
+**Objetivo:** definir, por ambiente, quais agentes o atendem. O vínculo fica no banco (`tbsss_agent_envs`) e o agente o relê a cada ciclo, sem reiniciar.
+**Caminho no menu:** `ADMINISTRAÇÃO` → `Agentes por Ambiente` (requer `MANAGE_AGENT_ENVS`, só do `ADMINISTRADOR`; sem ela o item não aparece e a URL responde `403`).
+
+1. A lista mostra cada ambiente com os agentes vinculados e a situação de cada agente (ativo, parado ou nunca subiu), e indica agentes que subiram sem ambiente (Figura 129).
+2. Clique no ambiente: o formulário traz os agentes vinculados marcados e o campo **`Incluir agentes`**, com sugestões dos agentes conhecidos (Figura 130). Códigos fora do padrão `agente*` são recusados no campo (Figura 131).
+3. Salve. Sem mudança, a tela só avisa **`Nenhuma alteração: a lista de agentes do ambiente já era esta.`** Com mudança, em até um ciclo do agente (cerca de 10 s) o painel **`Agentes`** mostra o ambiente na lista do agente, sem reinício (Figura 132), e a Auditoria registra **Agentes do ambiente** (`AGENT_ENVS_UPDATE`) com a lista antes e depois (Figura 133).
+4. Retirar um ambiente de um agente impede novos tickets daquele ambiente nesse agente; o que já está rodando termina normalmente. A antiga chave `[agent] environments` do `config.ini` é recusada na subida: os ambientes vêm só desta tela.
 
 ---
 

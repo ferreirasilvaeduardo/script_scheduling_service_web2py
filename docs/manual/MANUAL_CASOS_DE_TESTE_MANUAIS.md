@@ -1,9 +1,9 @@
 # Manual de Casos de Teste Manuais — Roteiro Passo a Passo de Homologação em DEV
 
-**Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev+2612151140` (Fases 1 a 5 + Arquivos de Scripts)
-**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (19 tabelas · zero LOBs · 17 funcionalidades RBAC). As evidências históricas abaixo não cobrem Parâmetros Compartilhados nem Agentes por Ambiente.
+**Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev` (Fases 1 a 5 + Arquivos de Scripts, Parâmetros Compartilhados e Agentes por Ambiente da Etapa 2)
+**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (19 tabelas · zero LOBs · 17 funcionalidades RBAC).
 **URL Base no Navegador (Google Chrome via túnel):** `http://127.0.0.1:18000/script_scheduling_service/`
-**Evidência histórica de referência:** `docs/homologation/SSS_Homologation_Evidence_2026-12-15_r2.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-15_r2.md` (**37 casos · 458/458 verificações OK · 125 figuras; rodada anterior ao CT-35 de Parâmetros Compartilhados**)
+**Evidência de referência:** `docs/homologation/SSS_Homologation_Evidence_2026-12-17.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-17.md` (**39 casos · 509/509 verificações OK · 134 figuras**, DEV local na porta `18003` com `agente0001` e `agente0002` sobre o `tbsdev_` recriado; as figuras citadas em cada caso são as dessa rodada). Valores próprios do 3067 (interpretadores, caminhos) aparecem nos passos; na evidência local valem os equivalentes desta máquina.
 
 ---
 
@@ -1392,6 +1392,7 @@ Validar o CRUD administrativo **`ADMINISTRAÇÃO → Diretórios de Upload`** (`
      * **Permitir download:** marcado (`Y`)
      * **Permitir exclusão:** marcado (`Y`)
    * Clique em **Salvar** e confira na lista que o caminho foi resolvido para `<RAIZ>/var/shared/carga_fiscal`.
+   * Se a pasta `carga_fiscal` ainda não existir (instalação recém-criada, sem a pré-condição acima), o formulário pede a confirmação da criação física: clique em **`Confirmar, criar diretório e salvar`** e confira a mensagem **`Diretório físico criado no servidor e cadastro de Upload salvo com sucesso.`** (caminho exercitado na evidência de 17/12/2026).
 5. **Testar duplicidade de `CODE`:**
    * Clique em **Novo diretório**, informe novamente **Código:** `CARGA_FISCAL` e caminho `carga_fiscal` → **Salvar** → confirme recusa no campo **Código** (`Já existe um diretório de Upload cadastrado com este código.`).
 6. **Conferir quadro Registro e Auditoria:**
@@ -1538,7 +1539,7 @@ Validar os 4 nomes de interpretador do cadastro (`python3`, `python`, `bash`, `s
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
 * **Figura 99** (`CT-32_1.png`) — Disparo com o interpretador informado (caminho completo).
-* **Figura 100** (`CT-32_2.png`) — Detalhe: `#!` do Python 3.8.5, nada digitado.
+* **Figura 100** (`CT-32_2.png`) — Detalhe: `#!` do Python da pasta base, nada digitado (`3.6.0` na evidência local; `3.8.5` no 3067).
 * **Figura 101** (`CT-32_3.png`) — Detalhe: nome digitado que não existe (pulado, vale o cadastro).
 * **Figura 102** (`CT-32_4.png`) — Detalhe: o digitado vence o `#!` existente.
 * **Figura 103** (`CT-32_5.png`) — Detalhe: `#!` inexistente ignorado, vale o cadastro (`python3`).
@@ -1702,7 +1703,10 @@ Validar consulta com `VIEW_PARAM_RECORDS`, bloqueio de escrita sem `MANAGE_PARAM
 * Obrigatório: excluir o registro temporário, confirmar sua remoção de `params.csv` e restaurar a matriz original de `CONSULTA`.
 
 ### 7. Evidências
-* Capturas `CT-35_<n>.png`, verificações em `results.json` e estado em `state.json`, gerados pela próxima rodada de `capture_evidence.js`.
+* **Figura 125** (`CT-35_1.png`) — Parâmetros Compartilhados: perfil somente leitura com `VIEW_PARAM_RECORDS`.
+* **Figura 126** (`CT-35_2.png`) — Parâmetros Compartilhados: inclusão do registro temporário.
+* **Figura 127** (`CT-35_3.png`) — Parâmetros Compartilhados: registro gerenciado pelo administrador.
+* **Figura 128** (`CT-35_4.png`) — Ticket com `SSS_PARAMS_CSV` no `sss_context.env`.
 
 ---
 
@@ -1739,11 +1743,11 @@ Validar a tela **ADMINISTRAÇÃO → Agentes por Ambiente** (`MANAGE_AGENT_ENVS`
 * Obrigatório: o `CLONE6` de volta só com o `agente0002` (o roteiro faz isso no `finally`).
 
 ### 7. Evidências
-* **Figura 126** (`CT-36_1.png`) — Agentes por Ambiente: lista por ambiente.
-* **Figura 127** (`CT-36_2.png`) — Agentes do ambiente CLONE6: formulário.
-* **Figura 128** (`CT-36_3.png`) — Código de agente inválido recusado.
-* **Figura 129** (`CT-36_4.png`) — Painel Agentes: agente0001 com CLONE6 publicado sem reiniciar.
-* **Figura 130** (`CT-36_5.png`) — Auditoria: Agentes do ambiente.
+* **Figura 129** (`CT-36_1.png`) — Agentes por Ambiente: lista por ambiente.
+* **Figura 130** (`CT-36_2.png`) — Agentes do ambiente CLONE6: formulário.
+* **Figura 131** (`CT-36_3.png`) — Código de agente inválido recusado.
+* **Figura 132** (`CT-36_4.png`) — Painel Agentes: agente0001 com CLONE6 publicado sem reiniciar.
+* **Figura 133** (`CT-36_5.png`) — Auditoria: Agentes do ambiente.
 
 ---
 
@@ -1786,7 +1790,7 @@ Deixar o ambiente DEV do servidor 3067 limpo, seguro e pronto para operação no
 * Este caso **é** a etapa final de limpeza da rodada. Os registros `HOMOLOG_<AAAAMMDD>_*` (tickets, ambiente inativo, perfil temporário inativo, regras pausadas e trilha de auditoria) permanecem no banco como evidência auditável. Ao encerrar o dia, pode fechar o terminal do túnel SSH (`Ctrl+C`) na sua estação.
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 125** (`ENCERRAMENTO_1.png`) — Regras da homologação pausadas ao final.
+* **Figura 134** (`ENCERRAMENTO_1.png`) — Regras da homologação pausadas ao final.
 
 ---
 
