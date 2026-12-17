@@ -1211,6 +1211,47 @@ RODADAS["20261215_r2"] = dict(RODADAS["20261214_r2"], **{
         u"em scripts_ambiente/.",
     ],
 })
+RODADAS["20261217"] = dict(RODADAS["20261215_r2"], **{
+    "commit": u"43c6728 (Etapa 2 Agentes por Ambiente e chave mestra padrao 1644892 + CT-36 3a7293f "
+              u"+ correcoes de roteiro 43c6728), DEV local desta maquina",
+    "instalacao": u"DEV local desta maquina (WSL2) contra o GFPR, prefixo fixo tbsdev_ recriado em "
+                  u"17/12/2026 (19 tabelas, zero LOBs, 17 funcionalidades RBAC, schema_version=1)",
+    "endereco": u"127.0.0.1:18003 (web0001 local)",
+    "python": u"3.6.0",
+    "web": u"Servidor web web0001 local subido pelo bin/sss-keepalive.sh web0001:18003 (Python 3.6.0, "
+           u"driver_mode=thick), reiniciado antes da rodada para carregar o codigo da Etapa 2.",
+    "nome_agente": u"agente0001 e agente0002",
+    "agente": u"2 agentes locais (Etapa 2, vinculo pela tela Agentes por Ambiente em tbsss_agent_envs): "
+              u"agente0001=GFPREPROD e agente0002=CLONE1, CLONE2, CLONE6 e CLONE7, subidos pelo "
+              u"bin/sss-keepalive.sh com Python 3.6.0 e driver_mode=thick, sem [agent] environments.",
+    "ressalva": dict(RODADAS["20261215_r2"]["ressalva"], **{
+        "CT-20": u"Estados Atrasado/Em risco/Offline e quadros de atencao nao reproduziveis com "
+                 u"agentes saudaveis no ar; validados nos testes automatizados.",
+    }),
+    "seed_scripts": u"Scripts do seed em scripts_ambiente/utilitarios e os de diagnostico em "
+                    u"scripts_ambiente/diagnostico, com o #! do interp_py36.py apontando para o Python 3.6.0 "
+                    u"do pyenv local.",
+    "topo_5_agentes": False,
+    "etapa2": True,
+    "defeitos": [],
+    "observacoes": [
+        u"Homologacao completa do DEV local (web0001 na porta 18003, agente0001 e agente0002) apos a "
+        u"recriacao autorizada do esquema tbsdev_ no GFPR (19 tabelas, 17 funcionalidades), com a "
+        u"Etapa 2 (Agentes por Ambiente, CT-36) e a chave mestra padrao. Marca %s." % STAMP,
+        u"Na passada completa (376/394 OK), 18 verificacoes falharam por defeitos exclusivos do "
+        u"roteiro, sem erro no log do web: cadastro de script sem Grupo/Categoria/Etapa, "
+        u"obrigatorios desde edbb563 (CT-16, CT-28, CT-30 a CT-32, CT-34), pasta "
+        u"var/shared/carga_fiscal inexistente no DEV recriado sem confirmar a criacao fisica "
+        u"(CT-29 e CT-33 em cascata), parametro caminho_arquivo no CT-35 e titulo flex no CT-36. "
+        u"Corrigidos em 43c6728.",
+        u"Apos a correcao, foram repetidos PREPARO, CT-16, CT-28 a CT-36 e ENCERRAMENTO na mesma "
+        u"pasta (repeticao_roteiro.log: 253/253 OK). Resultado consolidado: 39 casos com "
+        u"509/509 verificacoes OK e 134 figuras.",
+        u"O admin estava na senha inicial do seed (esquema recriado), sem SSS_ADMIN_START, e "
+        u"ficou na senha do ~/.sss_homolog_pw ao final; registros HOMOLOG_20261217_* "
+        u"permanecem como evidencia.",
+    ],
+})
 # Massa propria do roteiro (decisao 3.a, depois do 11966d7): o seed so tem ADMINISTRADOR, OPERADOR e CONSULTA
 # (admin, op.prod e consulta); o caso PREPARO do capture_evidence.js cria ou reaproveita, pela tela, o perfil
 # HOMOLOG_RESTRITO e o usuario homolog.restrito. As rodadas com "massa_propria": True recebem estes textos por
@@ -1323,6 +1364,17 @@ if RODADA.get("topo_5_agentes"):
         u"No DEV do 3067 a rodada executou com 5 agentes ativos (agente0001 a agente0005, um por "
         u"ambiente); a topologia consolidada em agente único multi-ambiente segue validada na "
         u"documentação e testes."
+    )
+if RODADA.get("etapa2"):
+    # Textos herdados das fases anteriores com as contagens da epoca: a Etapa 2 tem 19 tabelas e 17 funcionalidades.
+    if "CT-09" in ADAPTACAO:
+        ADAPTACAO["CT-09"] = ADAPTACAO["CT-09"].replace(
+            u"esquema enxuto de 17 tabelas sem tbsss_ticket_answer",
+            u"esquema sem tbsss_ticket_answer (19 tabelas na Etapa 2)")
+    ADAPTACAO["CT-20"] = (
+        u"Etapa 2: os ambientes de cada agente vêm só do banco (tbsss_agent_envs, tela Agentes por "
+        u"Ambiente); a rodada executou com agente0001 (GFPREPROD) e agente0002 (CLONE1, CLONE2, "
+        u"CLONE6 e CLONE7), sem [agent] environments no config.ini."
     )
 if RODADA.get("script_files"):
     ADAPTACAO["CT-34"] = (
