@@ -326,13 +326,15 @@ class AdminExecGroupsService(object):
         }
 
     def step_form(self, ctx: Any, group_id: Any, step_order: Any = None, script_id: Any = None,
-                  environment: Any = None, values: Any = None, errors: Any = None) -> Any:
+                  environment: Any = None, values: Any = None, errors: Any = None,
+                  choose: Any = None) -> Any:
         """Formulário de um passo em etapas (D-G11): script, ambiente e questionário.
 
-        Na edição, sem script ou ambiente escolhidos, valem os do passo. Com um ambiente só, vai
-        direto ao questionário. Respostas sigilosas salvas nunca são devolvidas: o campo vem com
-        'kept' verdadeiro. Lança RepoNotFound (grupo ou passo), AccessDenied e OperationDenied
-        (script inativo, ambiente não homologado).
+        Na edição, sem script ou ambiente escolhidos, valem os do passo, a não ser que choose
+        peça a escolha de novo ('script' ou 'environment', botões "Trocar" da tela, G4). Com um
+        ambiente só, vai direto ao questionário. Respostas sigilosas salvas nunca são
+        devolvidas: o campo vem com 'kept' verdadeiro. Lança RepoNotFound (grupo ou passo),
+        AccessDenied e OperationDenied (script inativo, ambiente não homologado).
         """
         _crud.require_feature(ctx, FEATURE)
         group = self._get(group_id)
@@ -347,7 +349,9 @@ class AdminExecGroupsService(object):
                 "on_failure_options": list(ON_FAILURE_LABELS.items()),
                 "version": self.version(group), "warning": self.running_warning(group["id"]),
                 "errors": errors or {}}
-        if script_id in (None, "") and current is not None:
+        if choose == "script":
+            script_id = None
+        elif script_id in (None, "") and current is not None:
             script_id = current["script_id"]
         if script_id in (None, ""):
             data["scripts"] = self.available_scripts()
@@ -361,7 +365,7 @@ class AdminExecGroupsService(object):
                     environments=[{"name": e["name"], "description": e.get("description") or "",
                                    "production": e.get("is_production") == "Y"} for e in envs])
         same_script = current is not None and int(current["script_id"]) == script["id"]
-        if environment in (None, "") and same_script:
+        if environment in (None, "") and same_script and choose != "environment":
             environment = current["environment"]
         if environment in (None, "") and len(envs) == 1:
             environment = envs[0]["name"]
@@ -648,9 +652,11 @@ def form(ctx: Any, group_id: Any = None) -> Any:
 
 
 def step_form(ctx: Any, group_id: Any, step_order: Any = None, script_id: Any = None,
-              environment: Any = None, values: Any = None, errors: Any = None) -> Any:
+              environment: Any = None, values: Any = None, errors: Any = None,
+              choose: Any = None) -> Any:
     """Formulário de um passo (serviço padrão)."""
-    return _service().step_form(ctx, group_id, step_order, script_id, environment, values, errors)
+    return _service().step_form(ctx, group_id, step_order, script_id, environment, values, errors,
+                                choose)
 
 
 def save(ctx: Any, ip: Any, group_id: Any, data: Any) -> Any:

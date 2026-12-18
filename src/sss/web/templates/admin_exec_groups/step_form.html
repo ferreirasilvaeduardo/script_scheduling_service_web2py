@@ -1,0 +1,133 @@
+{{extend 'layout.html'}}
+{{
+# Passo de um grupo de execução (CR-042 G4, D-G11), em etapas como nos agendamentos: 1. script
+# ativo, 2. ambiente ativo e homologado (pulada com um ambiente só), 3. regra de falha e respostas
+# fixas. Quem cadastra não precisa poder rodar o script (D-G4): o disparo confere. Resposta
+# sigilosa salva nunca volta ao HTML; deixada em branco, mantém o valor (se o script não mudou).
+icons = URL('static', 'img/icons.svg')
+_group = data['group']
+_order = data['step_order']
+_stage = data['stage']
+_script = data['script']
+_base_vars = {'step': _order} if _order else {}
+_title = (u'Passo %d do grupo %s' % (_order, _group['name'])) if _order else (u'Novo passo do grupo %s' % _group['name'])
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">{{=_title}}</h1>
+    <p class="sss-page-sub">{{if _order:}}Altere o script, o ambiente, a regra de falha ou as respostas fixas deste passo.{{else:}}O passo novo entra no fim da lista; depois você pode mudar a ordem.{{pass}}</p>
+  </div>
+  <div class="sss-actions">
+    <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_exec_groups', f='form', args=[_group['id']])}}">Voltar ao grupo</a>
+  </div>
+</div>
+
+{{if data.get('warning'):}}
+<div class="alert alert-warning sss-alert" role="note">
+  <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=icons}}#icon-alert"></use></svg>
+  <span>{{=data['warning']}}</span>
+</div>
+{{pass}}
+
+{{if _stage == 'script':}}
+<section class="sss-card" aria-labelledby="title-script" data-component="scriptSearch">
+  <h2 class="sss-card-title" id="title-script">1. Escolha o script do passo.</h2>
+  <div class="sss-card-body">
+    {{if not data['scripts']:}}
+    <p class="mb-0">Nenhum script ativo está homologado em um ambiente ativo. Cadastre a homologação em Gestão de Scripts.</p>
+    {{else:}}
+    <div class="sss-search mb-3">
+      <label class="form-label" for="search-script">Buscar script</label>
+      <input class="form-control form-control-sm" type="search" id="search-script" maxlength="60" autocomplete="off" placeholder="Nome ou descrição" data-ref="searchTerm" data-action="filter">
+    </div>
+    <p class="sss-search-empty" data-ref="noResult" hidden role="status">Nenhum script corresponde à busca.</p>
+    <section class="sss-group-scripts" data-group>
+      <ul class="sss-list-choice">
+        {{for _s in data['scripts']:}}
+        <li data-search="{{=(_s['name'] + ' ' + _s['description']).lower()}}">
+          <a class="sss-choice" href="{{=URL(c='admin_exec_groups', f='step_form', args=[_group['id']], vars=dict(_base_vars, script_id=_s['id']))}}">
+            <span class="sss-choice-name sss-mono">{{=_s['name']}}</span>
+            <span class="sss-choice-desc">{{=_s['description']}}</span>
+          </a>
+        </li>
+        {{pass}}
+      </ul>
+    </section>
+    {{pass}}
+  </div>
+</section>
+{{else:}}
+<section class="sss-card" aria-labelledby="title-target">
+  <h2 class="sss-card-title" id="title-target">1. Script{{if _stage == 'questionnaire':}} e ambiente{{pass}}</h2>
+  <div class="sss-card-body sss-chosen">
+    <span><span class="sss-mono">{{=_script['name']}}</span> — {{=_script['description']}}{{if _stage == 'questionnaire':}} · <strong>{{=data['environment']}}</strong>{{pass}}</span>
+    <span class="sss-actions">
+      <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_exec_groups', f='step_form', args=[_group['id']], vars=dict(_base_vars, choose='script'))}}">Trocar script</a>
+      {{if _stage == 'questionnaire' and len(data['environments']) > 1:}}
+      <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_exec_groups', f='step_form', args=[_group['id']], vars=dict(_base_vars, script_id=_script['id'], choose='environment'))}}">Trocar ambiente</a>
+      {{pass}}
+    </span>
+  </div>
+</section>
+{{pass}}
+
+{{if _stage == 'environment':}}
+<section class="sss-card" aria-labelledby="title-environment">
+  <h2 class="sss-card-title" id="title-environment">2. Escolha o ambiente onde o passo vai rodar.</h2>
+  <div class="sss-card-body">
+    <ul class="sss-list-choice">
+      {{for _a in data['environments']:}}
+      <li>
+        <a class="sss-choice" href="{{=URL(c='admin_exec_groups', f='step_form', args=[_group['id']], vars=dict(_base_vars, script_id=_script['id'], environment=_a['name']))}}">
+          <span class="sss-choice-name">{{=_a['name']}}{{if _a['production']:}} <span class="badge text-bg-danger">Produção</span>{{pass}}</span>
+          <span class="sss-choice-desc">{{=_a['description']}}</span>
+        </a>
+      </li>
+      {{pass}}
+    </ul>
+  </div>
+</section>
+{{pass}}
+
+{{if _stage == 'questionnaire':}}
+<form id="form-step" method="post" action="{{=URL(c='admin_exec_groups', f='save_step')}}" autocomplete="off">
+  {{=csrf_field()}}
+  <input type="hidden" name="id" value="{{=_group['id']}}">
+  {{if _order:}}<input type="hidden" name="step_order" value="{{=_order}}">{{pass}}
+  <input type="hidden" name="version" value="{{=data['version']}}">
+  <input type="hidden" name="script_id" value="{{=_script['id']}}">
+  <input type="hidden" name="environment" value="{{=data['environment']}}">
+
+  {{if errors:}}
+  <div class="alert alert-danger sss-alert-list" role="alert" id="summary-errors">
+    <p class="mb-1"><strong>Não foi possível salvar o passo:</strong></p>
+    <ul class="mb-0">
+      {{if general_error:}}<li>{{=general_error}}</li>{{pass}}
+      {{for _k in ('script_id', 'environment', 'on_failure'):}}{{if errors.get(_k):}}<li>{{=errors[_k]}}</li>{{pass}}{{pass}}
+      {{for _c in form['fields']:}}{{if _c['error']:}}<li>{{=_c['error']}}</li>{{pass}}{{pass}}
+    </ul>
+  </div>
+  {{pass}}
+
+  <section class="sss-card" aria-labelledby="title-on-failure">
+    <h2 class="sss-card-title" id="title-on-failure">2. Se o passo falhar</h2>
+    <div class="sss-card-body">
+      {{field = {'name': 'on_failure', 'label': u'O que fazer se o passo falhar', 'kind': 'select', 'value': data['on_failure'], 'error': errors.get('on_failure'), 'required': True, 'options': data['on_failure_options'], 'help': u'Parar: o grupo termina com erro e os passos seguintes não rodam. Continuar: o passo seguinte roda, e o grupo termina com erro no fim. Um passo cancelado sempre para o grupo.'} }}
+      {{include 'components/form_field.html'}}
+    </div>
+  </section>
+
+  <section class="sss-card" aria-labelledby="title-questionnaire">
+    <h2 class="sss-card-title" id="title-questionnaire">3. Respostas fixas</h2>
+    <div class="sss-card-body">
+      <p class="form-text">As respostas valem em toda execução do grupo e são conferidas de novo no disparo.</p>
+      {{include 'components/questionnaire.html'}}
+    </div>
+  </section>
+
+  <div class="sss-form-actions">
+    <button type="submit" class="btn btn-primary">{{=u'Salvar passo' if _order else 'Incluir passo'}}</button>
+    <a class="btn btn-outline-secondary" href="{{=URL(c='admin_exec_groups', f='form', args=[_group['id']])}}">Cancelar</a>
+  </div>
+</form>
+{{pass}}

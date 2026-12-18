@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **Em andamento** desde 2026-12-18: fases G0 (este documento, decisões D-G6 a D-G8, `3dcbdbe`), G1 (tabelas 21 a 24, `MANAGE_EXEC_GROUPS` e script aditivo, `38eee35`), P4 (script aditivo no DEV do GFPR), G2 (repositórios, decisão D-G10, `48792ae`) e G3 (serviço do cadastro, decisão D-G11) concluídas. Faltam as fases G4 a G7 (§12) |
+| Status | **Em andamento** desde 2026-12-18: fases G0 (este documento, decisões D-G6 a D-G8, `3dcbdbe`), G1 (tabelas 21 a 24, `MANAGE_EXEC_GROUPS` e script aditivo, `38eee35`), P4 (script aditivo no DEV do GFPR), G2 (repositórios, decisão D-G10, `48792ae`), G3 (serviço do cadastro, decisão D-G11, `be42e24`) e G4 (tela do cadastro, decisão D-G12) concluídas. Faltam as fases G5 a G7 (§12) |
 | Origem | Pedido do responsável pelo produto (18/12/2026): cadastrar grupos de scripts que rodam em sequência (A, depois B, depois C), cada passo no seu ambiente, com a regra do que fazer quando um passo falha, acompanhamento, cancelamento e retomada pela tela web |
-| Decisões | D-G1 = A, D-G2 = B, D-G3 = A, D-G4 = A, D-G5 = A, D-G6 = A, D-G7 = A, D-G8 = A, D-G10 = A e D-G11 = A (18/12/2026, §1); D-G9 na G7 |
+| Decisões | D-G1 = A, D-G2 = B, D-G3 = A, D-G4 = A, D-G5 = A, D-G6 = A, D-G7 = A, D-G8 = A, D-G10 = A, D-G11 = A e D-G12 = B (18/12/2026, §1); D-G9 na G7 |
 | Precedência | Enquanto o CR-042 estiver em andamento, o README e o AGENTS descrevem o **código atual**. Cada fase leva a sua parte deste documento para o README e o AGENTS no mesmo commit do código (§12). Ao fim da G7, este documento vira histórico |
 
 ## 1. Decisões
@@ -21,6 +21,7 @@
 | D-G8 | **A** | Editar e desativar um grupo com execução em andamento é permitido: a execução segue o snapshot do disparo até o fim (e na retomada), e a tela avisa que a mudança vale para a próxima execução. Grupo inativo não é disparado nem retomado (§8.1) |
 | D-G10 | **A** | Na retomada, os passos seguintes ao retomado voltam a `WAITING` e **guardam o ticket anterior** ("Não rodou (antes: ticket #N)" na tela). O avanço cria o ticket de um passo com `parent_ticket_id` igual ao `ticket_id` anterior dele, nulo na primeira vez (§6 e §7.2), e todos os passos refeitos ficam ligados ao ticket anterior pela ligação de reexecução (README §5.5) |
 | D-G11 | **A** | Os passos do cadastro são editados **um por vez** (fase G3): o `save` grava o cabeçalho do grupo (nome e descrição) ou um único passo, novo ou existente, com script e ambiente escolhidos em etapas como nos agendamentos; toda gravação usa a versão do grupo inteiro (§8.1) |
+| D-G12 | **B** | Desativar e reativar o grupo por **uma** rota, `toggle_active` (POST), como nos demais cadastros (`ADMIN_CRUD_PATTERN`), no lugar de `deactivate` e `activate`: o serviço da G3 já alterna a situação, e a versão do grupo cobre o `active`, então uma página antiga não inverte duas vezes (fase G4) |
 | D-G9 | *na G7* | Número do caso de homologação. **Proposta:** CT-41 (o CT-40 ficou com os documentos na tela, CR-043 M2), como na D-C7a; a homologação minuciosa H3 a H8 passa a CT-42 a CT-47 (renumeração só do plano) |
 
 Regras de desenho aprovadas com o plano G0 a G7:
@@ -168,8 +169,8 @@ Um ticket `FAILED` por qualquer motivo (`EXIT_ERROR`, `TIMEOUT`, `NODE_OFFLINE`,
 * `index`: lista com nome, número de passos, situação e a última execução.
 * `form` e `save`: nome, descrição, situação e os passos (script, ambiente homologado, regra de falha, respostas fixas com o mesmo formulário de perguntas dos agendamentos). Versão otimista por hash dos campos, que cobre os passos (`ADMIN_CRUD_PATTERN`).
 * `step_up`, `step_down` e `step_remove` (POST): mudam a ordem e renumeram, na mesma versão otimista.
-* **Um passo por vez (D-G11):** o formulário do grupo edita só o cabeçalho; cada passo tem o seu formulário em etapas (script ativo, ambiente ativo e homologado, regra de falha e respostas fixas), que inclui o passo no fim da lista ou altera o escolhido. Resposta sigilosa deixada vazia mantém o valor salvo, se o script não mudou.
-* `deactivate` e `activate` (POST). Grupo com execução nunca é apagado.
+* **Um passo por vez (D-G11):** o formulário do grupo edita só o cabeçalho; cada passo tem o seu formulário em etapas (`step_form/<id>` e `save_step`: script ativo, ambiente ativo e homologado, regra de falha e respostas fixas), que inclui o passo no fim da lista ou altera o escolhido. Resposta sigilosa deixada vazia mantém o valor salvo, se o script não mudou. Na edição, "Trocar script" e "Trocar ambiente" refazem a escolha (`choose=script` ou `choose=environment`, G4).
+* `toggle_active` (POST, decisão D-G12): desativa o ativo e reativa o inativo, pela versão do grupo. Grupo com execução nunca é apagado.
 * Com execução em andamento (D-G8): a edição e a desativação são permitidas, com o aviso "Este grupo tem uma execução em andamento (#N). A mudança vale para a próxima execução."
 * Auditoria `CREATE`, `UPDATE` e `DEACTIVATE`/`ACTIVATE` na entidade `tbsss_exec_groups`, com o diff dos passos; respostas sigilosas como `****` (README §4.4).
 
@@ -208,7 +209,7 @@ Um ticket `FAILED` por qualquer motivo (`EXIT_ERROR`, `TIMEOUT`, `NODE_OFFLINE`,
 | P4 (feita) | `04_add` no DEV do GFPR, com autorização | — |
 | G2 (feita) | `RepoExecGroups` e `RepoGroupRuns` no FAKE e no Oracle, auditoria na transação, testes comuns; ações `GROUP_RUN_*` no catálogo da auditoria; decisão D-G10 | README §2.5, §4.4 e §10 |
 | G3 (feita) | `admin_exec_groups_service`, passos editados um por vez (D-G11) | README §2.5, §4.4 e §10 |
-| G4 | Tela do cadastro, menu, rotas no CT-37 | README §2.4.3 |
+| G4 (feita) | Tela do cadastro, menu, rotas no CT-37; decisão D-G12 | README §2.4.3 e §4.3.D |
 | G5 | Disparo, lista, detalhe, cancelar, retomar e a linha no detalhe do ticket | README §2.4.3, §4.4 e §5 |
 | G6 | Avanço no orquestrador e testes de ponta a ponta | README §8.1 |
 | G7 | Caso de homologação (D-G9), manuais pelos geradores, runbook, ensaio; commit só depois do ensaio | runbook e manual de casos; AGENTS §4.20 (fim do CR-042) |

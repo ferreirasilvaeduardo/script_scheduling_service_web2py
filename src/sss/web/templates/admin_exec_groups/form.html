@@ -1,0 +1,168 @@
+{{extend 'layout.html'}}
+{{
+# Grupo de execução (CR-042 G4, §8.1): o cabeçalho (nome e descrição) e, na edição, os passos.
+# Cada passo é editado no seu formulário (D-G11); mover, remover e desativar usam a versão do
+# grupo inteiro. Respostas sigilosas aparecem só pelo marcador (README §4.4).
+from sss.ui import ui_helpers
+icons = URL('static', 'img/icons.svg')
+_new = not group.get('id')
+_state = ui_helpers.active_info(group.get('active'))
+_steps = group.get('steps') or []
+_count = len(_steps)
+_header_fields = [
+    {'name': 'name', 'label': 'Nome do grupo', 'value': group.get('name'), 'error': errors.get('name'),
+     'required': True, 'maxlength': 60,
+     'help': u'Até 60 caracteres, único entre os grupos (ex.: FECHAMENTO_MENSAL).'},
+    {'name': 'description', 'label': u'Descrição', 'kind': 'textarea', 'value': group.get('description'),
+     'error': errors.get('description'), 'maxlength': 400,
+     'help': u'Opcional, até 400 caracteres: para que serve o grupo e quando rodar.'},
+]
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">
+      {{if _new:}}Novo grupo de execução{{else:}}Grupo {{=group['name']}}
+      <span class="sss-status {{=_state['css_class']}}">
+        <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=icons}}#{{=_state['icon']}}"></use></svg>
+        <span>{{=_state['label']}}</span>
+      </span>{{pass}}
+    </h1>
+    {{if _new:}}
+    <p class="sss-page-sub">Dê um nome ao grupo. Depois de incluir, você cadastra os passos na ordem em que vão rodar.</p>
+    {{else:}}
+    <p class="sss-page-sub">Os passos rodam na ordem da lista, um de cada vez. Um grupo inativo não é disparado nem retomado.</p>
+    {{pass}}
+  </div>
+  <div class="sss-actions">
+    {{if not _new:}}
+    {{_on = group.get('active') == 'Y'}}
+    {{modal = {
+        'id': 'group-toggle',
+        'title': u'Desativar o grupo?' if _on else u'Reativar o grupo?',
+        'text': (u"Ao desativar '%s', ele não pode mais ser disparado nem retomado. Uma execução em andamento segue até o fim." if _on else u"Ao reativar '%s', ele volta a poder ser disparado.") % group['name'],
+        'trigger_label': 'Desativar' if _on else 'Reativar',
+        'confirm_label': 'Desativar grupo' if _on else 'Reativar grupo',
+        'variant': 'danger' if _on else 'normal',
+        'action': URL(c='admin_exec_groups', f='toggle_active'),
+        'hidden_fields': {'id': group['id'], 'version': group['version']},
+    }
+    }}
+    {{include 'components/confirm_modal.html'}}
+    {{pass}}
+    <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_exec_groups', f='index')}}">Voltar à lista</a>
+  </div>
+</div>
+
+{{if group.get('warning'):}}
+<div class="alert alert-warning sss-alert" role="note">
+  <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=icons}}#icon-alert"></use></svg>
+  <span>{{=group['warning']}}</span>
+</div>
+{{pass}}
+
+<section class="sss-card" aria-labelledby="title-group-header">
+  <h2 class="sss-card-title" id="title-group-header">Dados do grupo</h2>
+  <form class="sss-card-body" method="post" action="{{=URL(c='admin_exec_groups', f='save')}}" autocomplete="off">
+    {{=csrf_field()}}
+    {{if not _new:}}
+    <input type="hidden" name="id" value="{{=group['id']}}">
+    <input type="hidden" name="version" value="{{=group['version']}}">
+    {{pass}}
+    {{if general_error:}}
+    <div class="alert alert-danger sss-alert" role="alert">
+      <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=icons}}#icon-alert"></use></svg>
+      <span>{{=general_error}}</span>
+    </div>
+    {{pass}}
+    {{for field in _header_fields:}}
+    {{include 'components/form_field.html'}}
+    {{pass}}
+    <div class="sss-form-actions">
+      <button type="submit" class="btn btn-primary">{{='Incluir grupo' if _new else u'Salvar alterações'}}</button>
+      <a class="btn btn-outline-secondary" href="{{=URL(c='admin_exec_groups', f='index')}}">Cancelar</a>
+    </div>
+  </form>
+</section>
+
+{{if not _new:}}
+<section class="sss-card" aria-labelledby="title-group-steps">
+  <h2 class="sss-card-title" id="title-group-steps">Passos ({{=_count}} de no máximo {{=step_max}})</h2>
+  <div class="table-responsive">
+    <table class="table table-sm sss-table mb-0">
+      <caption class="visually-hidden">Passos do grupo, na ordem em que rodam</caption>
+      <thead>
+        <tr>
+          <th scope="col">Ordem</th>
+          <th scope="col">Script</th>
+          <th scope="col">Ambiente</th>
+          <th scope="col">Se o passo falhar</th>
+          <th scope="col">Respostas fixas</th>
+          <th scope="col">Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{if not _steps:}}
+        <tr>
+          <td colspan="6" class="sss-table-state sss-table-empty">Nenhum passo cadastrado. Inclua o primeiro passo: o grupo só pode ser disparado com pelo menos um.</td>
+        </tr>
+        {{pass}}
+        {{for _s in _steps:}}
+        {{_order = _s['step_order']
+        _hidden = {'id': group['id'], 'step_order': _order, 'version': group['version']}
+        }}
+        <tr>
+          <td class="sss-mono">{{=_order}}</td>
+          <td class="sss-mono">{{=_s['script_name']}}</td>
+          <td>{{=_s['environment']}}</td>
+          <td>{{=_s['on_failure_label']}}</td>
+          <td class="sss-mono">{{=_s['params_text'] or '-'}}</td>
+          <td class="sss-table-actions">
+            <div class="d-inline-flex flex-wrap gap-1 align-items-center">
+              <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_exec_groups', f='step_form', args=[group['id']], vars={'step': _order})}}" aria-label="Editar o passo {{=_order}}">Editar</a>
+              {{if _order > 1:}}
+              <form class="d-inline" method="post" action="{{=URL(c='admin_exec_groups', f='step_up')}}">
+                {{=csrf_field()}}
+                {{for _k, _v in sorted(_hidden.items()):}}<input type="hidden" name="{{=_k}}" value="{{=_v}}">{{pass}}
+                <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="Mover o passo {{=_order}} para cima">Subir</button>
+              </form>
+              {{pass}}
+              {{if _order < _count:}}
+              <form class="d-inline" method="post" action="{{=URL(c='admin_exec_groups', f='step_down')}}">
+                {{=csrf_field()}}
+                {{for _k, _v in sorted(_hidden.items()):}}<input type="hidden" name="{{=_k}}" value="{{=_v}}">{{pass}}
+                <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="Mover o passo {{=_order}} para baixo">Descer</button>
+              </form>
+              {{pass}}
+              {{modal = {
+                  'id': 'step-remove-%d' % _order,
+                  'title': u'Remover o passo %d?' % _order,
+                  'text': u"O passo %d (script %s, ambiente %s) sai do grupo e os passos seguintes são renumerados. Uma execução em andamento segue com os passos do disparo." % (_order, _s['script_name'], _s['environment']),
+                  'trigger_label': 'Remover',
+                  'confirm_label': 'Remover passo',
+                  'variant': 'danger',
+                  'action': URL(c='admin_exec_groups', f='step_remove'),
+                  'hidden_fields': _hidden,
+              }
+              }}
+              {{include 'components/confirm_modal.html'}}
+            </div>
+          </td>
+        </tr>
+        {{pass}}
+      </tbody>
+    </table>
+  </div>
+  <div class="sss-card-body">
+    {{if _count < step_max:}}
+    <a class="btn btn-sm btn-primary" href="{{=URL(c='admin_exec_groups', f='step_form', args=[group['id']])}}">Incluir passo</a>
+    {{else:}}
+    <p class="sss-text-muted mb-0">O grupo já tem o número máximo de passos ({{=step_max}}).</p>
+    {{pass}}
+  </div>
+</section>
+{{pass}}
+
+{{if not _new and group.get('record'):}}
+{{record = group['record']}}
+{{include 'components/record.html'}}
+{{pass}}

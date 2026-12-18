@@ -1,0 +1,102 @@
+{{extend 'layout.html'}}
+{{
+# Lista dos grupos de execução (CR-042 G4, §8.1): nome, passos, situação e a última execução.
+from sss.ui import ui_helpers
+icons = URL('static', 'img/icons.svg')
+_opt_active = [('', 'Todos'), ('Y', 'Ativos'), ('N', 'Inativos')]
+filters = {
+    'id': 'filter-exec-groups',
+    'url_base': ('admin_exec_groups', 'index'),
+    'keep': {'size': size},
+    'fields': [
+        {'name': 'name', 'label': 'Nome', 'kind': 'text', 'value': active_filters.get('name')},
+        {'name': 'active', 'label': u'Situação', 'kind': 'select', 'value': active_filters.get('active'), 'options': _opt_active},
+    ],
+}
+_items = result['items']
+page = result['page']
+total = result['total']
+total_capped = result.get('total_capped', False)
+page_count = len(_items)
+url_base = ('admin_exec_groups', 'index')
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">Grupos de Execução</h1>
+    <p class="sss-page-sub">Scripts que rodam em sequência, cada passo no seu ambiente: o passo seguinte só começa quando o anterior termina. Aqui você cadastra os grupos e os passos; quem dispara precisa poder rodar todos os passos.</p>
+  </div>
+  <div class="sss-actions">
+    <a class="btn btn-sm btn-primary" href="{{=URL(c='admin_exec_groups', f='form')}}">Novo grupo</a>
+  </div>
+</div>
+
+<section class="sss-card" aria-label="Filtros">
+  {{include 'components/filters.html'}}
+</section>
+
+<section class="sss-card" aria-label="Grupos de Execução">
+  <div class="table-responsive">
+    <table class="table table-sm sss-table mb-0">
+      <caption class="visually-hidden">Grupos de execução cadastrados</caption>
+      <thead>
+        <tr>
+          <th scope="col">Nome</th>
+          <th scope="col">Descrição</th>
+          <th scope="col">Passos</th>
+          <th scope="col">Situação</th>
+          <th scope="col">Última execução</th>
+          <th scope="col">Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{if error:}}
+        <tr>
+          <td colspan="6" class="sss-table-state">
+            <div class="alert alert-danger mb-0" role="alert">
+              <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=icons}}#icon-alert"></use></svg>
+              <span>{{=error}}</span>
+            </div>
+          </td>
+        </tr>
+        {{elif not _items:}}
+        <tr>
+          <td colspan="6" class="sss-table-state sss-table-empty">Nenhum grupo de execução cadastrado.</td>
+        </tr>
+        {{else:}}
+        {{for _row in _items:}}
+        {{_active = ui_helpers.active_info(_row.get('active'))
+        _last = _row.get('last_run')}}
+        <tr>
+          <td><a href="{{=URL(c='admin_exec_groups', f='form', args=[_row['id']])}}">{{=_row['name']}}</a></td>
+          <td>{{=_row.get('description') or '-'}}</td>
+          <td class="sss-mono">{{=_row.get('step_count') or 0}}</td>
+          <td>
+            <span class="sss-status {{=_active['css_class']}}">
+              <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=icons}}#{{=_active['icon']}}"></use></svg>
+              <span>{{=_active['label']}}</span>
+            </span>
+          </td>
+          <td>
+            {{if _last:}}
+            {{_run = ui_helpers.status_info(_last['status'])}}
+            <span class="sss-mono">#{{=_last['id']}}</span>
+            <span class="sss-status {{=_run['css_class']}}">
+              <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=icons}}#{{=_run['icon']}}"></use></svg>
+              <span>{{=_run['label']}}</span>
+            </span>
+            <span class="sss-text-muted">passo {{=_last['current_step']}} de {{=_last['step_count']}} · {{=ui_helpers.format_date(_last['started_at'])}}</span>
+            {{else:}}
+            <span class="sss-text-muted">Nunca rodou</span>
+            {{pass}}
+          </td>
+          <td class="sss-table-actions">
+            <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_exec_groups', f='form', args=[_row['id']])}}" aria-label="Editar o grupo {{=_row['name']}}">Editar</a>
+          </td>
+        </tr>
+        {{pass}}
+        {{pass}}
+      </tbody>
+    </table>
+  </div>
+  {{include 'components/pagination.html'}}
+</section>

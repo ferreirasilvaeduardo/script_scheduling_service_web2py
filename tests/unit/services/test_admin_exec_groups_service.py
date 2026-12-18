@@ -296,6 +296,22 @@ class TestFormularioDoPasso(_Base):
         self.assertIsNone(field["value"])
         self.assertNotIn(SECRET, json.dumps(data, default=str))
 
+    def test_trocar_refaz_a_escolha_na_edicao(self):
+        # Botões "Trocar script" e "Trocar ambiente" da tela (G4): sem choose, valem os do passo.
+        gid = self.new_group()
+        self.add_step(gid, CARGA, "PRODUCAO", answers=self.carga_answers())
+        admin = self.ctx["admin"]
+        data = self.svc.step_form(admin, gid, step_order="1", choose="script")
+        self.assertEqual(("script", 1), (data["stage"], data["step_order"]))
+        self.assertIn(CARGA, [s["id"] for s in data["scripts"]])
+        data = self.svc.step_form(admin, gid, step_order="1", script_id=str(CARGA),
+                                  choose="environment")
+        self.assertEqual("environment", data["stage"])
+        data = self.svc.step_form(admin, gid, step_order="1", script_id=str(FISCAL),
+                                  choose="environment")
+        self.assertEqual(("questionnaire", "PRODUCAO"), (data["stage"], data["environment"]),
+                         "um ambiente só segue direto ao questionário")
+
 
 class TestSituacaoELista(_Base):
 

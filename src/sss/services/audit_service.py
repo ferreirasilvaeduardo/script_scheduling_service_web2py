@@ -89,7 +89,7 @@ ENTITIES = (
     "tbsss_schedules", "tbsss_agents", "tbsss_environments", "tbsss_audit", "tbsss_control",
     "tbsss_parameters", "tbsss_profiles", "tbsss_scripts", "tbsss_tickets", "tbsss_users",
     "tbsss_upload_dirs", "tbsss_param_records", "tbsss_settings", "scripts_ambiente",
-    # CR-042: os links para as telas dos grupos entram com as telas (fases G4 e G5).
+    # CR-042: o link do grupo entrou com a tela (G4); o da execucao entra com a tela dela (G5).
     "tbsss_exec_groups", "tbsss_group_runs",
 )
 
@@ -105,6 +105,7 @@ ENTITY_SCREENS = {
     "tbsss_parameters": ("admin_parameters", "form", "MANAGE_PARAMETERS"),
     "tbsss_upload_dirs": ("admin_upload_dirs", "form", "MANAGE_UPLOAD_DIRS"),
     "tbsss_param_records": ("admin_param_records", "form", "MANAGE_PARAM_RECORDS"),
+    "tbsss_exec_groups": ("admin_exec_groups", "form", "MANAGE_EXEC_GROUPS"),
 }
 
 MAX_LENGTH = 100

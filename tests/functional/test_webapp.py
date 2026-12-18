@@ -1351,5 +1351,275 @@ class DocsControllerTest(unittest.TestCase):
             self.assertIsNone(resolve(Route("docs", function, "html", [])), function)
 
 
+class ExecGroupsControllerTest(unittest.TestCase):
+    """Cadastro de grupos de execução (CR-042 G4): rotas, etapas do passo, ordem e situação."""
+
+    # Seed FAKE: carga_diaria (1) em HOMOLOGACAO e PRODUCAO, com documento_cliente sigiloso;
+    # cleanup_tmp (3) sem parâmetros.
+    CARGA, CLEANUP = 1, 3
+    SECRET = "segredo-do-cliente-123"
+
+    def setUp(self):
+        from sss.core import rbac  # pylint: disable=import-outside-toplevel
+        from sss.core import security as core_sec  # pylint: disable=import-outside-toplevel
+        from sss.persistence import repo_factory  # pylint: disable=import-outside-toplevel
+        from sss.services import admin_exec_groups_service  # pylint: disable=import-outside-toplevel
+        from sss.services import ticket_service  # pylint: disable=import-outside-toplevel
+        from sss.web.controllers import admin_exec_groups  # pylint: disable=import-outside-toplevel
+
+        p_iter = mock.patch.object(core_sec, "ITERATIONS", 1000)
+        p_iter.start()
+        self.addCleanup(p_iter.stop)
+        p_pwd = mock.patch.dict(os.environ, {repo_factory.ENV_DEV_PASSWORD: "senha-dev-teste-123"})
+        p_pwd.start()
+        self.addCleanup(p_pwd.stop)
+        p_log = mock.patch.object(security, "log", return_value=LOG)
+        p_log.start()
+        self.addCleanup(p_log.stop)
+        repo_factory.configure({"app": {"data_backend": "FAKE"}})
+        repo_factory.reset_singletons()
+        self.addCleanup(repo_factory.reset_singletons)
+        self.addCleanup(repo_factory.configure, None)
+        self.groups = repo_factory.get("exec_groups")
+        catalog = repo_factory.get("catalog")
+        trigger = ticket_service.TicketService(catalog, repo_factory.get("tickets"), LOG)
+        self.svc = admin_exec_groups_service.AdminExecGroupsService(
+            self.groups, repo_factory.get("group_runs"), catalog, trigger,
+            repo_factory.get("tickets").now, LOG)
+        self.controller = admin_exec_groups
+        self.ctx = rbac.user_context({
+            "user_id": 1, "login": "admin", "profile_id": 1, "active_user": "Y",
+            "active_profile": "Y", "is_admin": "N", "perm_version": 1,
+            "features": ["MANAGE_EXEC_GROUPS"], "environments": [], "scripts": []})
+        p_func = mock.patch.object(admin_exec_groups, "_require_func", return_value=self.ctx)
+        p_func.start()
+        self.addCleanup(p_func.stop)
+        p_svc = mock.patch.object(admin_exec_groups.service, "_service", return_value=self.svc)
+        p_svc.start()
+        self.addCleanup(p_svc.stop)
+        previous = app_context.get_config()
+        self.addCleanup(app_context.set_config, previous)
+        app_context.set_config(types.SimpleNamespace(
+            app=types.SimpleNamespace(name="web0001"),
+            web=types.SimpleNamespace(trusted_proxies=())))
+
+    @staticmethod
+    def _bind(function, method="GET", args=(), post=None, get=None):
+        ctx = _context(controller="admin_exec_groups", function=function, method=method)
+        ctx.request.args = Args(list(args))
+        ctx.session.csrf_token = "token"
+        ctx.response.env_label = "DEV"
+        ctx.response.sss_menu = []
+        ctx.response.sss_version = "test"
+        ctx.response.sss_scripts = []
+        ctx.response.flash = None
+        if post:
+            ctx.request.post_vars.update(post)
+        if get:
+            ctx.request.get_vars.update(get)
+        context.bind(ctx)
+        return ctx
+
+    def _render(self, ctx, data):
+        html = bootstrap.render_view(ctx, ctx.response.view or "admin_exec_groups/index.html",
+                                     data)
+        lowered = html.lower()
+        self.assertNotIn("style=", lowered)
+        self.assertIsNone(re.search(r"<script(?![^>]*\bsrc=)", lowered), "só script externo")
+        for event in (" onclick=", " onchange=", " onsubmit=", " onload="):
+            self.assertNotIn(event, lowered)
+        return html
+
+    def _post(self, function, post):
+        ctx = self._bind(function, method="POST", post=post)
+        with self.assertRaises(HTTP) as raised:
+            getattr(self.controller, function)()
+        self.assertEqual(raised.exception.status, 303, function)
+        return ctx, raised.exception.headers["Location"]
+
+    def _new_group(self, name=u"Fechamento"):
+        _ctx, location = self._post("save", {"name": name})
+        gid = int(location.rsplit("/", 1)[1])
+        self.assertEqual(self.groups.get(gid)["name"], name)
+        return gid
+
+    def _version(self, gid):
+        return self.svc.form(self.ctx, gid)["version"]
+
+    def _add_step(self, gid, script_id=None, environment="PRODUCAO", extra=None):
+        post = {"id": str(gid), "version": self._version(gid),
+                "script_id": str(script_id or self.CLEANUP), "environment": environment,
+                "on_failure": "STOP"}
+        post.update(extra or {})
+        ctx, location = self._post("save_step", post)
+        self.assertTrue(location.endswith("/admin_exec_groups/form/%d" % gid), location)
+        self.assertEqual(ctx.session.flash["kind"], "success")
+
+    def _orders(self, gid):
+        return [(s["step_order"], s["script_id"]) for s in self.groups.get(gid)["steps"]]
+
+    def test_actions_registered(self):
+        registry = bootstrap.controllers(types.SimpleNamespace(
+            app=types.SimpleNamespace(name="web0001")))
+        self.assertEqual(set(bootstrap.actions(registry["admin_exec_groups"])),
+                         {"index", "form", "save", "step_form", "save_step", "step_up",
+                          "step_down", "step_remove", "toggle_active"})
+
+    def test_inclui_grupo_e_lista(self):
+        ctx, location = self._post("save", {"name": u"Fechamento", "description": u"Mensal"})
+        self.assertIn("/admin_exec_groups/form/", location)
+        self.assertIn(u"inclua os passos", ctx.session.flash["message"])
+        ctx = self._bind("index")
+        html = self._render(ctx, self.controller.index())
+        self.assertIn(u"Fechamento", html)
+        self.assertIn(u"Nunca rodou", html)
+        self.assertIn("/admin_exec_groups/form/", html)
+
+    def test_cabecalho_com_erro_mantem_o_enviado(self):
+        gid = self._new_group()
+        ctx = self._bind("save", method="POST", post={
+            "id": str(gid), "version": self._version(gid), "name": "",
+            "description": u"Descrição nova"})
+        page = self.controller.save()
+        self.assertIn("name", page["errors"])
+        self.assertEqual(page["group"]["description"], u"Descrição nova")
+        html = self._render(ctx, page)
+        self.assertIn('aria-invalid="true"', html)
+        self.assertEqual(self.groups.get(gid)["name"], u"Fechamento")
+
+    def test_passo_em_etapas_e_sigilosa_fora_do_html(self):
+        gid = self._new_group()
+        ctx = self._bind("step_form", args=[str(gid)])
+        page = self.controller.step_form()
+        self.assertEqual(page["data"]["stage"], "script")
+        html = self._render(ctx, page)
+        self.assertIn("/admin_exec_groups/step_form/%d?script_id=%d" % (gid, self.CARGA), html)
+        ctx = self._bind("step_form", args=[str(gid)], get={"script_id": str(self.CARGA)})
+        page = self.controller.step_form()
+        self.assertEqual(page["data"]["stage"], "environment")
+        html = self._render(ctx, page)
+        self.assertIn("environment=HOMOLOGACAO", html)
+        ctx = self._bind("step_form", args=[str(gid)],
+                         get={"script_id": str(self.CARGA), "environment": "PRODUCAO"})
+        page = self.controller.step_form()
+        self.assertEqual(page["data"]["stage"], "questionnaire")
+        html = self._render(ctx, page)
+        self.assertIn('name="on_failure"', html)
+        self.assertIn('name="p_documento_cliente"', html)
+        self._add_step(gid, self.CARGA, extra={
+            "p_data_ref": "2026-12-01", "p_modo_exec": "REAL",
+            "p_documento_cliente": self.SECRET})
+        ctx = self._bind("form", args=[str(gid)])
+        html = self._render(ctx, self.controller.form())
+        self.assertIn("documento_cliente=******", html)
+        self.assertNotIn(self.SECRET, html)
+        ctx = self._bind("step_form", args=[str(gid)], get={"step": "1"})
+        page = self.controller.step_form()
+        self.assertEqual(page["data"]["stage"], "questionnaire")
+        html = self._render(ctx, page)
+        self.assertNotIn(self.SECRET, html)
+        self.assertIn(u"Valor sigiloso já salvo", html)
+        self.assertIn('name="step_order" value="1"', html)
+
+    def test_trocar_script_e_ambiente_na_edicao(self):
+        gid = self._new_group()
+        self._add_step(gid, self.CARGA, extra={
+            "p_data_ref": "2026-12-01", "p_modo_exec": "REAL",
+            "p_documento_cliente": self.SECRET})
+        self._bind("step_form", args=[str(gid)], get={"step": "1", "choose": "script"})
+        self.assertEqual(self.controller.step_form()["data"]["stage"], "script")
+        self._bind("step_form", args=[str(gid)],
+                   get={"step": "1", "script_id": str(self.CARGA), "choose": "environment"})
+        self.assertEqual(self.controller.step_form()["data"]["stage"], "environment")
+        self._bind("step_form", args=[str(gid)], get={"step": "1", "choose": "outro"})
+        self.assertEqual(self.controller.step_form()["data"]["stage"], "questionnaire")
+
+    def test_passo_com_erro_volta_ao_questionario(self):
+        gid = self._new_group()
+        ctx = self._bind("save_step", method="POST", post={
+            "id": str(gid), "version": self._version(gid), "script_id": str(self.CARGA),
+            "environment": "PRODUCAO", "on_failure": "CONTINUE", "p_modo_exec": "REAL",
+            "p_data_ref": "2026-13-45"})
+        page = self.controller.save_step()
+        self.assertTrue(page["errors"])
+        self.assertEqual(page["data"]["on_failure"], "CONTINUE")
+        html = self._render(ctx, page)
+        self.assertIn(u"Não foi possível salvar o passo", html)
+        self.assertEqual(self.groups.get(gid)["steps"], [])
+
+    def test_mover_remover_e_conflito(self):
+        gid = self._new_group()
+        self._add_step(gid, self.CLEANUP)
+        self._add_step(gid, self.CARGA, extra={
+            "p_data_ref": "2026-12-01", "p_modo_exec": "REAL",
+            "p_documento_cliente": self.SECRET})
+        old = self._version(gid)
+        self._post("step_down", {"id": str(gid), "step_order": "1", "version": old})
+        self.assertEqual(self._orders(gid), [(1, self.CARGA), (2, self.CLEANUP)])
+        ctx, _location = self._post("step_up", {"id": str(gid), "step_order": "2",
+                                                "version": old})
+        self.assertEqual(ctx.session.flash["kind"], "warning", "versão velha")
+        self.assertEqual(self._orders(gid), [(1, self.CARGA), (2, self.CLEANUP)])
+        ctx, _location = self._post("step_up", {"id": str(gid), "step_order": "1",
+                                                "version": self._version(gid)})
+        self.assertEqual(ctx.session.flash["kind"], "warning", "já na ponta")
+        ctx, _location = self._post("step_remove", {"id": str(gid), "step_order": "1",
+                                                    "version": self._version(gid)})
+        self.assertEqual(ctx.session.flash["kind"], "success")
+        self.assertEqual(self._orders(gid), [(1, self.CLEANUP)])
+
+    def test_desativar_e_reativar(self):
+        gid = self._new_group()
+        ctx, location = self._post("toggle_active", {"id": str(gid),
+                                                     "version": self._version(gid)})
+        self.assertTrue(location.endswith("/admin_exec_groups/form/%d" % gid))
+        self.assertIn(u"desativado", ctx.session.flash["message"])
+        self.assertEqual(self.groups.get(gid)["active"], "N")
+        ctx = self._bind("form", args=[str(gid)])
+        html = self._render(ctx, self.controller.form())
+        self.assertIn(u"Reativar", html)
+        self._post("toggle_active", {"id": str(gid), "version": self._version(gid)})
+        self.assertEqual(self.groups.get(gid)["active"], "Y")
+
+    def test_inexistente_e_404(self):
+        gid = self._new_group()
+        for function, args, get in (("form", ["999"], None), ("form", ["abc"], None),
+                                    ("step_form", ["999"], None),
+                                    ("step_form", [str(gid)], {"step": "7"})):
+            self._bind(function, args=args, get=get)
+            with self.assertRaises(HTTP) as raised:
+                getattr(self.controller, function)()
+            self.assertEqual(raised.exception.status, 404, (function, args))
+
+    def test_escrita_so_por_post(self):
+        for function in ("save", "save_step", "step_up", "step_down", "step_remove",
+                         "toggle_active"):
+            self._bind(function, method="GET")
+            with self.assertRaises(HTTP) as raised:
+                getattr(self.controller, function)()
+            self.assertEqual(raised.exception.status, 405, function)
+
+    def test_sem_funcionalidade_e_403(self):
+        from sss.core import rbac  # pylint: disable=import-outside-toplevel
+        gid = self._new_group()
+        no_feature = rbac.user_context({
+            "user_id": 2, "login": "op", "profile_id": 2, "active_user": "Y",
+            "active_profile": "Y", "is_admin": "N", "perm_version": 1,
+            "features": ["EXEC_SCRIPT"], "environments": [], "scripts": []})
+        post = {"id": str(gid), "name": u"Outro", "step_order": "1",
+                "version": self._version(gid)}
+        with mock.patch.object(self.controller, "_require_func", return_value=no_feature):
+            for function, method in (("index", "GET"), ("form", "GET"), ("save", "POST"),
+                                     ("step_form", "GET"), ("save_step", "POST"),
+                                     ("step_up", "POST"), ("step_down", "POST"),
+                                     ("step_remove", "POST"), ("toggle_active", "POST")):
+                self._bind(function, method=method, args=[str(gid)], post=post)
+                with self.assertRaises(HTTP) as raised:
+                    getattr(self.controller, function)()
+                self.assertEqual(raised.exception.status, 403, function)
+        self.assertEqual(self.groups.get(gid)["name"], u"Fechamento")
+        self.assertEqual(self.groups.get(gid)["active"], "Y")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -32,6 +32,8 @@ _CATALOG = (
         (("VIEW_PARAM_RECORDS", "MANAGE_PARAM_RECORDS"), u"Parâmetros Compartilhados", "admin_param_records",
          "index", "icon-sliders"),
         ("MANAGE_SCHEDULES", u"Regras de Agendamento", "schedules", "index", "icon-calendar"),
+        # Scripts em sequencia, cada passo no seu ambiente (CR-042 G4): so o cadastro.
+        ("MANAGE_EXEC_GROUPS", u"Grupos de Execução", "admin_exec_groups", "index", "icon-list"),
         ("MANAGE_UPLOAD_DIRS", u"Diretórios de Upload", "admin_upload_dirs", "index", "icon-folder"),
         # Parametros do sistema guardados no banco; sem cadastro vale o padrao (CR-040, C4).
         ("MANAGE_SETTINGS", u"Configurações", "admin_settings", "index", "icon-sliders"),

@@ -326,7 +326,7 @@ class TestBuildMenu(unittest.TestCase):
                            "MANAGE_SCHEDULES", "VIEW_AUDIT"]),
             ("ADMIN", ["MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_AGENT_ENVS",
                        "MANAGE_SCRIPTS", "MANAGE_SCRIPT_FILES", "MANAGE_PARAMETERS", "VIEW_PARAM_RECORDS", "MANAGE_SCHEDULES",
-                       "MANAGE_UPLOAD_DIRS", "MANAGE_SETTINGS", "VIEW_AUDIT"]),
+                       "MANAGE_EXEC_GROUPS", "MANAGE_UPLOAD_DIRS", "MANAGE_SETTINGS", "VIEW_AUDIT"]),
             ("HELP", [None, "VIEW_TECH_DOCS"]),
         ])
         self.assertEqual(self._codes(ui_menu.build_menu(None, "Y")), self._codes(menu))
