@@ -208,6 +208,64 @@ class TestRoutineCatalog(_Base):
 
 
 
+class TestDisplayOrder(_Base):
+    """CR-041: ordem de exibicao (sort_order) na arvore de Rodar um script e no disparo."""
+
+    def test_chave_unica_padrao_e_desempate(self):
+        from sss.services import ticket_service as ts_mod
+        items = [{"id": 4, "name": "beta"}, {"id": 3, "name": "Alfa", "sort_order": 100},
+                 {"id": 2, "name": "zeta", "sort_order": 10}, {"id": 1, "name": "alfa", "sort_order": None},
+                 {"id": 5, "name": "omega", "sort_order": 0}]
+        ordered = sorted(items, key=ts_mod.script_sort_key)
+        # 0 e 10 primeiro; sem valor vale 100; empate pelo nome sem maiusculas, depois o nome e o id.
+        self.assertEqual([i["id"] for i in ordered], [5, 2, 3, 1, 4])
+        self.assertEqual(ts_mod.script_sort_key({"name": "x"})[0], 100)
+
+    def test_arvore_ramos_pelo_menor_e_cartoes_pela_chave(self):
+        from sss.services import ticket_service as ts_mod
+        cards = [
+            {"id": 1, "name": "a1", "script_group": "ALFA", "category": "C", "stage": "E", "status_code": "NONE"},
+            {"id": 2, "name": "z1", "script_group": "ZULU", "category": "C1", "stage": "E",
+             "status_code": "NONE", "sort_order": 100},
+            {"id": 3, "name": "z2", "script_group": "ZULU", "category": "C2", "stage": "E",
+             "status_code": "NONE", "sort_order": 5},
+            {"id": 4, "name": "z0", "script_group": "ZULU", "category": "C2", "stage": "E",
+             "status_code": "NONE", "sort_order": 50},
+        ]
+        tree = ts_mod.build_catalog_tree(cards)
+        # ZULU tem um script com 5 em um subnivel: vem antes de ALFA (100).
+        self.assertEqual([n["label"] for n in tree], ["ZULU", "ALFA"])
+        self.assertEqual([n["label"] for n in tree[0]["children"]], ["C2", "C1"])
+        self.assertEqual([c["id"] for c in tree[0]["children"][0]["children"][0]["cards"]], [3, 4])
+
+    def test_sem_cadastro_a_ordem_e_a_alfabetica(self):
+        from sss.services import ticket_service as ts_mod
+        cards = [{"id": i, "name": n, "script_group": g, "category": "C", "stage": "E", "status_code": "NONE",
+                  "sort_order": 100}
+                 for i, (n, g) in enumerate((("b", "G2"), ("A", "G1"), ("c", "G1"), ("a", "G2")), 1)]
+        tree = ts_mod.build_catalog_tree(cards)
+        self.assertEqual([n["label"] for n in tree], ["G1", "G2"])
+        self.assertEqual([c["name"] for c in tree[1]["children"][0]["children"][0]["cards"]], ["a", "b"])
+
+    def test_disparo_e_arvore_reais_seguem_o_cadastro(self):
+        admin = self.ctx["admin"]
+        sid = self.catalog.scripts_insert(
+            {"name": "zz_carga", "script_group": "CARGAS", "category": "DAILY", "stage": "PROCESSAMENTO",
+             "interpreter": "python3", "path_file": "zz_carga.py", "param_type": "NONE", "sort_order": 50},
+            actor="admin")["id"]
+        self.catalog.homologation_save(sid, [1], actor="admin")
+        group = [g for g in self.svc.available_scripts(admin) if g["script_group"] == "CARGAS"][0]
+        self.assertEqual([s["name"] for s in group["scripts"]], ["zz_carga", "carga_diaria"])
+        fiscal = [s for s in self.catalog.scripts_list(page=1, size=100)["items"]
+                  if s["name"] == "validacao_fiscal"][0]
+        self.catalog.scripts_update(fiscal["id"], {"sort_order": 1}, actor="admin")
+        tree = self.svc.routine_catalog_tree(admin)
+        self.assertEqual(tree[0]["label"], "FISCAL")
+        # Os grupos do disparo continuam em ordem alfabetica (README §5.8).
+        labels = [g["script_group"] for g in self.svc.available_scripts(admin)]
+        self.assertEqual(labels, sorted(labels))
+
+
 class TestScriptHistory(_Base):
     """CR-004 U7 (README §5.8)."""
 

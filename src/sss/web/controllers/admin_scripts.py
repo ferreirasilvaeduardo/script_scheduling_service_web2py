@@ -26,7 +26,7 @@ _log = _security.LOG
 _FUNC = "MANAGE_SCRIPTS"
 _SIZES = (20, 50, 100)
 _FIELDS = ("name", "description", "script_group", "category", "stage", "interpreter", "path_file", "param_type",
-           "max_parallel_env", "timeout_s", "version")
+           "max_parallel_env", "timeout_s", "sort_order", "version")
 _JS = "js/app/scripts_admin.js"
 _MAX_JSON = 50000
 _MAX_IDS = 1000
@@ -40,7 +40,7 @@ def _empty_form(ctx):
     return {"id": None, "name": "", "description": "", "script_group": "", "category": "", "stage": "",
             "interpreter": path_guard.ALLOWLIST[0], "path_file": "",
             "param_type": "NAMED",
-            "max_parallel_env": 1, "timeout_s": "", "active": "Y", "version": "", "active_schedules": 0,
+            "max_parallel_env": 1, "timeout_s": "", "sort_order": service.DEFAULT_SORT_ORDER, "active": "Y", "version": "", "active_schedules": 0,
             "profiles_selection": [],
             "environments_selection": [],
             "parameters_links": [],
@@ -56,7 +56,7 @@ def _form_page(ctx, data, errors=None):
     errors = errors or {}
     fields = [{"name": n, "error": errors.get(n)} for n in ("name", "description", "script_group", "category", "stage",
                                                           "interpreter", "path_file", "param_type",
-                                                          "max_parallel_env", "timeout_s")]
+                                                          "max_parallel_env", "timeout_s", "sort_order")]
     return dict(scr=data, errors=errors, general_error=errors.get(admin_crud.GENERAL_FIELD), interpreters=service.INTERPRETER_LABELS,
                 param_types=service.PARAM_TYPE_LABELS, focus_field=ui_helpers.first_invalid_field(fields),
                 deactivation_warning=service.DEACTIVATION_WARNING,

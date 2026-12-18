@@ -1070,6 +1070,43 @@ class CatalogTreeAndTicketsSortViewsTest(unittest.TestCase):
             self.assertIn('maxlength="50"', html)
             self.assertIn('required', html)
 
+    def test_admin_scripts_ordem_de_exibicao_no_form_e_na_lista(self):
+        """CR-041: campo Ordem de exibicao no formulario (com erro) e coluna Ordem na lista."""
+        from sss.services import admin_scripts_service  # pylint: disable=import-outside-toplevel
+        scr = {
+            "id": None, "name": "", "description": "", "script_group": "",
+            "category": "", "stage": "", "interpreter": "python3",
+            "path_file": "", "param_type": "NAMED", "max_parallel_env": 1,
+            "timeout_s": "", "sort_order": "100000", "active": "Y", "version": "", "active_schedules": 0,
+            "validation_note": admin_scripts_service.VALIDATION_NOTE,
+            "profiles_selection": [], "environments_selection": [],
+            "parameters_links": [], "parameters_available": [], "parameters_version": "",
+        }
+        html = self._render(
+            "admin_scripts/form.html",
+            scr=scr, errors={"sort_order": admin_scripts_service.MSG_SORT_ORDER}, general_error=None,
+            focus_field="sort_order", interpreters=admin_scripts_service.INTERPRETER_LABELS,
+            param_types=admin_scripts_service.PARAM_TYPE_LABELS,
+            deactivation_warning=admin_scripts_service.DEACTIVATION_WARNING,
+            can_manage_script_files=False,
+        )
+        self.assertIn('id="field-sort_order"', html)
+        self.assertIn('name="sort_order"', html)
+        self.assertIn(u"Ordem de exibição", html)
+        self.assertIn(u"em branco vale 100", html)
+        self.assertIn(u"Informe um número de 0 a 99999", html)
+        item = {"id": 7, "name": "carga", "sort_order": 30, "script_group": "G", "category": "C",
+                "interpreter": "python3", "path_file": "carga.py", "homologated_environments": [],
+                "profile_names": [], "param_type": "NAMED", "param_names": [], "active": "Y"}
+        html = self._render(
+            "admin_scripts/index.html",
+            result={"items": [item], "total": 1, "page": 1, "size": 20}, error=None, active_filters={},
+            size=20, interpreters=admin_scripts_service.INTERPRETER_LABELS, query_params={"size": 20},
+            can_manage_script_files=False,
+        )
+        self.assertIn(">Ordem<", html)
+        self.assertIn(">30<", html)
+
     def test_tickets_catalog_renderiza_arvore_recolhida_e_controller_anexa_js(self):
         from sss.services import ticket_service  # pylint: disable=import-outside-toplevel
         from sss.web.controllers import tickets  # pylint: disable=import-outside-toplevel

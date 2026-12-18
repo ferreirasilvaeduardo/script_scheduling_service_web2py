@@ -22,13 +22,14 @@ from sss.ui import ui_helpers
 from sss.services.admin_crud import GENERAL_FIELD, OperationDenied
 from sss.core.params_compiler import ParamError, PARAM_TYPES
 from sss.platform.path_guard import Code, PathGuardError
+from sss.persistence.contracts.repo_catalog import DEFAULT_SORT_ORDER, MAX_SORT_ORDER
 from sss.persistence.repo_errors import RepoConflict, RepoNotFound, RepoViolation
 
 FEATURE = "MANAGE_SCRIPTS"
 EDITABLE_FIELDS = ("name", "description", "script_group", "category", "stage", "interpreter", "path_file",
-                    "param_type", "max_parallel_env", "timeout_s", "active")
+                    "param_type", "max_parallel_env", "timeout_s", "sort_order", "active")
 INSERT_FIELDS = ("name", "description", "script_group", "category", "stage", "interpreter", "path_file",
-                   "param_type", "max_parallel_env", "timeout_s")
+                   "param_type", "max_parallel_env", "timeout_s", "sort_order")
 
 
 
@@ -101,6 +102,8 @@ MSG_NAME_RESERVED = u"Este nome é reservado pelo sistema. Escolha outro."
 MSG_PARAM_TYPE = u"Selecione como os argumentos são montados."
 MSG_PARALLEL = u"Informe um número de 1 a 999."
 MSG_TIMEOUT = u"Informe um número de segundos entre 1 e %d, ou deixe em branco." % MAX_TIMEOUT
+MSG_SORT_ORDER = (u"Informe um número de 0 a %d, ou deixe em branco para o padrão (%d)."
+                  % (MAX_SORT_ORDER, DEFAULT_SORT_ORDER))
 MSG_NONE_LINKED = (
     u"Este script tem parâmetros não sigilosos vinculados: remova-os antes de usar "
     u"\"Sem argumentos\"."
@@ -124,6 +127,7 @@ _FIELD_BY_CONSTRAINT = {
     "ck_tbsss_scr_path": ("path_file", PATH_MESSAGES[Code.PATH_NOT_NORMALIZED]),
     "ck_tbsss_scr_paral": ("max_parallel_env", MSG_PARALLEL),
     "ck_tbsss_scr_tmout": ("timeout_s", MSG_TIMEOUT),
+    "ck_tbsss_scr_sort": ("sort_order", MSG_SORT_ORDER),
     "ck_tbsss_scr_ptype": ("param_type", MSG_PARAM_TYPE),
     "sss_scr_nenhum_vinculado": ("param_type", MSG_NONE_LINKED),
 }
@@ -337,8 +341,8 @@ class AdminScriptsService(object):
         if script_id in (None, ""):
             return dict(common, id=None, name="", description="", script_group="", category="", stage="",
                         interpreter=path_guard.ALLOWLIST[0], path_file="", param_type="NAMED",
-                        max_parallel_env=1, timeout_s="", active="Y", version="", active_schedules=0,
-                        record=None)
+                        max_parallel_env=1, timeout_s="", sort_order=DEFAULT_SORT_ORDER, active="Y",
+                        version="", active_schedules=0, record=None)
         s = self._get(script_id)
         data = dict((c, s.get(c)) for c in EDITABLE_FIELDS)
         for c in ("description", "script_group", "category", "stage"):
@@ -383,7 +387,12 @@ class AdminScriptsService(object):
             "path_file": self._field_text(data, "path_file", errors, required_flag=True),
             "max_parallel_env": self._integer(data, "max_parallel_env", 1, 999, errors, MSG_PARALLEL),
             "timeout_s": self._integer(data, "timeout_s", 1, MAX_TIMEOUT, errors, MSG_TIMEOUT, optional=True),
+            # CR-041: ordem de exibicao no catalogo e no disparo; em branco vale o padrao.
+            "sort_order": self._integer(data, "sort_order", 0, MAX_SORT_ORDER, errors, MSG_SORT_ORDER,
+                                        optional=True),
         }
+        if reg["sort_order"] is None and "sort_order" not in errors:
+            reg["sort_order"] = DEFAULT_SORT_ORDER
         # Valor exato da allowlist: um HTML adulterado nunca grava outro interpretador.
         cmd = data.get("interpreter")
         try:

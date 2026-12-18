@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
 """Contrato de persistencia para catalogo (ambientes, scripts, homologacoes, parametros e vinculos)."""
 
+# CR-041: padrao da coluna tbsss_scripts.sort_order (ordem de exibicao; ck 0..99999), o mesmo do DEFAULT.
+DEFAULT_SORT_ORDER = 100
+MAX_SORT_ORDER = 99999
+
 
 class RepoCatalog(object):
     """Contrato abstrato para gestao de environments, scripts e parametros.

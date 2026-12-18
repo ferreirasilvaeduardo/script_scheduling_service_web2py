@@ -34,6 +34,8 @@ _fields_c = [
 _fields_d = [
     {'name': 'max_parallel_env', 'label': u'Execuções simultâneas por ambiente', 'kind': 'number', 'value': _s.get('max_parallel_env'), 'error': errors.get('max_parallel_env'), 'required': True, 'help': u'De 1 a 999.'},
     {'name': 'timeout_s', 'label': 'Tempo limite (segundos)', 'kind': 'number', 'value': _s.get('timeout_s'), 'error': errors.get('timeout_s'), 'help': u'Em branco usa o padrão do agente.'},
+    {'name': 'sort_order', 'label': u'Ordem de exibição', 'kind': 'number', 'value': _s.get('sort_order'), 'error': errors.get('sort_order'),
+     'help': u'Posição em Rodar um script e no disparo: o menor aparece primeiro; empate pelo nome. De 0 a 99999; em branco vale 100. Use passos de 10 (10, 20, 30) para encaixar outro depois.'},
 ]
 if not _new:
     _deactivate = _s.get('active') == 'Y'

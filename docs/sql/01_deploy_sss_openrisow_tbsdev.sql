@@ -134,6 +134,7 @@ CREATE TABLE openrisow.tbsdev_scripts (
     max_parallel_env NUMBER(3) DEFAULT 1 NOT NULL,
     timeout_s NUMBER(7),
     active CHAR(1) DEFAULT 'Y' NOT NULL,
+    sort_order NUMBER(5) DEFAULT 100 NOT NULL,
     created_at DATE DEFAULT SYSDATE NOT NULL,
     created_by VARCHAR2(40 CHAR) NOT NULL,
     updated_at DATE,
@@ -433,6 +434,8 @@ ALTER TABLE openrisow.tbsdev_scripts ADD CONSTRAINT ck_tbsdev_scr_int CHECK (int
 ALTER TABLE openrisow.tbsdev_scripts ADD CONSTRAINT ck_tbsdev_scr_path CHECK (INSTR(path_file, '..') = 0 AND INSTR(path_file, '//') = 0 AND INSTR(path_file, '\') = 0);
 
 ALTER TABLE openrisow.tbsdev_scripts ADD CONSTRAINT ck_tbsdev_scr_tmout CHECK (timeout_s IS NULL OR timeout_s > 0);
+
+ALTER TABLE openrisow.tbsdev_scripts ADD CONSTRAINT ck_tbsdev_scr_sort CHECK (sort_order BETWEEN 0 AND 99999);
 
 ALTER TABLE openrisow.tbsdev_scripts ADD CONSTRAINT ck_tbsdev_scr_upd CHECK ((updated_at IS NULL AND updated_by IS NULL) OR (updated_at IS NOT NULL AND updated_by IS NOT NULL));
 
@@ -1150,6 +1153,7 @@ COMMENT ON COLUMN openrisow.tbsdev_scripts.param_type IS 'Montagem dos argumento
 COMMENT ON COLUMN openrisow.tbsdev_scripts.max_parallel_env IS 'Maximo de execucoes simultaneas da rotina no mesmo ambiente';
 COMMENT ON COLUMN openrisow.tbsdev_scripts.timeout_s IS 'Tempo maximo de execucao em segundos; nulo usa o script_timeout_s do agente';
 COMMENT ON COLUMN openrisow.tbsdev_scripts.active IS 'Indicador de disponibilidade da rotina para novas execucoes (Y/N)';
+COMMENT ON COLUMN openrisow.tbsdev_scripts.sort_order IS 'Ordem de exibicao no catalogo e no disparo (0 a 99999, padrao 100; empate pelo nome)';
 COMMENT ON COLUMN openrisow.tbsdev_scripts.created_at IS 'Data e hora da criacao do registro no banco de dados (imutavel)';
 COMMENT ON COLUMN openrisow.tbsdev_scripts.created_by IS 'Identificador do usuario ou servico responsavel pela criacao (imutavel)';
 COMMENT ON COLUMN openrisow.tbsdev_scripts.updated_at IS 'Data e hora da ultima alteracao de negocio (nulo ate a primeira alteracao)';

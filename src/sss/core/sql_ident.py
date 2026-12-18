@@ -339,6 +339,8 @@ def _build_table_registry():
             ('max_parallel_env', {'name': 'max_parallel_env', 'tipo': 'NUMBER(3)', 'not_null': True, 'default': '1'}),
             ('timeout_s', {'name': 'timeout_s', 'tipo': 'NUMBER(7)', 'not_null': False, 'default': None}),
             ('active', {'name': 'active', 'tipo': 'CHAR(1)', 'not_null': True, 'default': "'Y'"}),
+            # CR-041 (D-S1): ordem de exibicao no catalogo e no disparo (menor primeiro; empate pelo nome).
+            ('sort_order', {'name': 'sort_order', 'tipo': 'NUMBER(5)', 'not_null': True, 'default': '100'}),
         ])),
         ('pk', {'colunas': ('id',), 'sufixo': None}),
         ('uks', OrderedDict([
@@ -357,6 +359,7 @@ def _build_table_registry():
             # CR-023: absoluto ou relativo a [agent] script_base_dir (sem exigir a '/' inicial)
             ('path', {'sufixo': 'path', 'expr': "INSTR(path_file, '..') = 0 AND INSTR(path_file, '//') = 0 AND INSTR(path_file, '\\') = 0"}),
             ('tmout', {'sufixo': 'tmout', 'expr': "timeout_s IS NULL OR timeout_s > 0"}),
+            ('sort', {'sufixo': 'sort', 'expr': "sort_order BETWEEN 0 AND 99999"}),
         ])),
         ('indices', OrderedDict()),
         ('trigger_bu', None),

@@ -764,7 +764,7 @@ O campo `detail` nunca contém segredos nem valores de parâmetros sensíveis.
 
 | Situação | Ação | `detail` |
 |---|---|---|
-| Inclusão | `CREATE` | `campo: valor` **somente dos campos preenchidos**: campos vazios são omitidos. Todos os campos do formulário entram, inclusive `description` (parâmetros e scripts) e `stage` (scripts). Referências aparecem pelo nome, e o campo pelo nome técnico, em inglês: `profile: OPERADOR` |
+| Inclusão | `CREATE` | `campo: valor` **somente dos campos preenchidos**: campos vazios são omitidos. Todos os campos do formulário entram, inclusive `description` (parâmetros e scripts), `stage` e `sort_order` (scripts). Referências aparecem pelo nome, e o campo pelo nome técnico, em inglês: `profile: OPERADOR` |
 | Alteração | `UPDATE` | `campo: antigo -> novo` (seta em ASCII, §2.2), só dos campos que mudaram (salvar sem mudança não audita) |
 | Desativação | `DEACTIVATE` | `active: Y -> N`, mais o impacto (ex.: `agendamentos ativos afetados: 2`) |
 | Reativação | `UPDATE` | `active: N -> Y` (não existe ação de reativação própria, salvo a exceção abaixo) |
@@ -1059,6 +1059,7 @@ O topo do detalhe (`tickets/detail/<id>`) responde "o que está acontecendo?" an
   * o link "Ver histórico".
 * **Leitura do catálogo (CR-018c):** os cartões, o disparo, "O que eu posso fazer" e a nova regra montam os ambientes de cada script a partir de um retrato único do catálogo por tela (`ticket_service._catalog_view`: a lista de ambientes e a de scripts, que traz a homologação em lote), sem ler a homologação e os ambientes script a script. A decisão continua em `rbac.can_execute`, ambiente a ambiente. Um script além do teto da listagem (1.000, o mesmo limite da matriz, §4.3.B.1) tem a homologação lida só para ele. Os vínculos de parâmetros (as perguntas de cada cartão) continuam lidos por script.
 * **Árvore expansível e filtros no navegador (`catalogTree`, `src/sss/web/static/js/app/catalog.js`):** o catálogo já vem completo e montado pelo servidor (`ticket_service.routine_catalog_tree` / `build_catalog_tree`) em árvore de até 3 níveis (**Grupo** → **Categoria** → **Etapa**), pulando automaticamente eventuais níveis vazios e exibindo trilha de contexto nos subníveis (`<Categoria> (em <Grupo>)` e `<Etapa> (em <Grupo> > <Categoria>)`).
+  * **Ordem (CR-041):** os cartões de um ramo seguem a ordem de exibição do cadastro (`sort_order`, §8.5), depois o nome sem diferenciar maiúsculas, o nome e o id (`ticket_service.script_sort_key`, a única chave dessa ordem); os ramos de um mesmo nível seguem o menor `sort_order` dos scripts que contêm, inclusive nos subníveis, e depois o rótulo. Sem cadastro, todos ficam em 100 e a ordem é a alfabética. A mesma chave ordena os scripts de cada grupo e categoria na lista do disparo, da nova regra de agendamento (§7.6) e de "O que eu posso fazer" (`available_scripts`), com os grupos e as categorias em ordem alfabética.
   * Cada cabeçalho expansível exibe o nome do ramo, a quantidade de rotinas visíveis e o resumo compacto das situações simples no escopo RBAC do usuário (`Esperando`, `Rodando`, `Deu certo`, `Deu erro`, `Cancelado`, com ícone e texto).
   * A árvore inicia **recolhida por padrão**, oferecendo botões **`Expandir tudo`** e **`Recolher tudo`**, filtro rápido por situação da última execução (`Todas`, `Deu erro`, `Rodando`, `Esperando`, `Deu certo`, `Cancelado`, `Sem execução`) e busca instantânea por nome, descrição, grupo, categoria e etapa (`stage`).
   * Com busca ou filtro rápido ativo, apenas os ramos com correspondência são expandidos automaticamente; ao limpar os filtros ou recarregar a página, o estado expandido/recolhido escolhido pelo usuário é preservado via `sessionStorage`.
@@ -1614,7 +1615,7 @@ Implementação: `src/sss/web/controllers/schedules.py`, `src/sss/services/sched
 
 * **Validação estrita (sem truncamento):** todo campo recebido é validado no tamanho e no formato exatos. Um valor mais longo ou fora do formato é **recusado** com mensagem no campo, nunca cortado. Exemplos: dia do mês `100` ou `311`, hora `03:000`, data com segundos ou frações (`…T10:00:00.999`).
 * **Escolha de script e ambiente:** na inclusão, a escolha é feita em etapas e usa os mesmos filtros do disparo (§4.3.A): só aparecem scripts e ambientes em que o editor tem `can_execute`. Por isso, quem não é admin precisa também de `EXEC_SCRIPT`.
-  * **Mesma forma do disparo (CR-017c):** os scripts aparecem numa lista clicável, agrupada por grupo e categoria, com a busca dos cartões de Rodar um script (§5.8); os ambientes, numa lista clicável com o selo "Produção" (§5.4). Com um único ambiente para o editor, a tela vai direto à recorrência e ao questionário, sem "Trocar ambiente".
+  * **Mesma forma do disparo (CR-017c):** os scripts aparecem numa lista clicável, agrupada por grupo e categoria, na ordem de exibição dos scripts (CR-041), com a busca dos cartões de Rodar um script (§5.8); os ambientes, numa lista clicável com o selo "Produção" (§5.4). Com um único ambiente para o editor, a tela vai direto à recorrência e ao questionário, sem "Trocar ambiente".
 * **Edição (D2):** script e ambiente ficam **fixos**. Para usar outro script ou ambiente, cria-se uma nova regra.
 * **`user_id`:** a inclusão e a edição gravam o editor, que precisa ter `can_execute` vigente (§10). Sem essa permissão, a operação é negada e a regra fica intacta. A tela de edição sempre avisa: "Ao salvar, esta regra passará a executar com as suas permissões." O criador original fica em `created_by`, que nunca muda (§10, CR-006).
 * **Datas:**
@@ -1922,6 +1923,7 @@ Não há filtro por pasta (CR-005) nem por pasta base (CR-023): o claim não olh
   * **nome reservado (D7):** o nome cuja pasta de log (§8.4, passo 3) seria `app` é recusado: "Este nome é reservado pelo sistema. Escolha outro.";
   * o `name` do script é texto livre de 1 a 60 caracteres (sem caracteres de controle), único e editável, porque o snapshot guarda o nome da época e tickets e agendamentos referenciam o `script_id`. Renomear um script muda a pasta dos **próximos** logs de execução; os antigos ficam onde estão;
   * `script_group` (Grupo), `category` (Categoria) e `stage` (Etapa) são obrigatórios na inclusão e na edição (`1..50` caracteres após `strip()`, sem caracteres de controle nem truncamento silencioso), alimentando os 3 níveis da árvore em `tickets/catalog`;
+  * **ordem de exibição (`sort_order`, CR-041):** campo numérico "Ordem de exibição", de 0 a 99999; em branco vale o padrão 100 ("Informe um número de 0 a 99999, ou deixe em branco para o padrão (100)." fora da faixa). A ajuda sugere passos de 10 (10, 20, 30) para encaixar outro script depois. Vale em Rodar um script e no disparo (§5.8). A lista do cadastro continua por nome e só mostra a coluna "Ordem" (decisão D-S3). Entra na `version` do formulário e na auditoria como os demais campos;
   * a unicidade do `name` **diferencia maiúsculas de minúsculas**, como a UK `uk_tbsss_scr_name` no Oracle: `Carga` e `carga` são nomes distintos (e dividem a pasta de log `carga`, o que é aceito, porque o arquivo leva o número do ticket). O FAKE segue a mesma regra;
   * depois de salvar com sucesso, a tela **volta ao formulário do script**, e não à lista, para mostrar os atalhos de homologação e de vínculo de parâmetros. É uma exceção documentada ao `ADMIN_CRUD_PATTERN.md`.
 
@@ -2425,6 +2427,7 @@ END;
   * `ck_tbsss_scr_grp (LENGTH(TRIM(script_group)) > 0)`
   * `ck_tbsss_scr_cat (LENGTH(TRIM(category)) > 0)`
   * `ck_tbsss_scr_stg (LENGTH(TRIM(stage)) > 0)`
+  * `ck_tbsss_scr_sort (sort_order BETWEEN 0 AND 99999)` (CR-041)
   * `ck_tbsss_scr_upd` (colunas de registro, CR-006)
 * **Colunas:**
   * `id`
@@ -2439,6 +2442,7 @@ END;
   * `max_parallel_env NUMBER(3) DEFAULT 1 NOT NULL`
   * `timeout_s NUMBER(7)`
   * `active CHAR(1) DEFAULT 'Y' NOT NULL`
+  * `sort_order NUMBER(5) DEFAULT 100 NOT NULL` (CR-041: ordem de exibição em Rodar um script e no disparo, §5.8; o menor aparece primeiro, e o empate vai pelo nome. Entrou na versão 1 pela exceção D-S1, §11.1; o seed não grava a coluna, então o `MERGE` nunca desfaz a ordem escolhida no cadastro)
   * `created_at DATE DEFAULT SYSDATE NOT NULL` (CR-006)
   * `created_by VARCHAR2(40 CHAR) NOT NULL` (CR-006)
   * `updated_at DATE` (CR-006)
@@ -2777,6 +2781,7 @@ END;
   * **Corte limpo autorizado (16/12/2026):** a inclusão de `tbsss_param_records` é uma exceção explícita: o esquema consolidado tem 18 tabelas e permanece na versão 1, sem migração. Os seis scripts oficiais representam a recriação limpa; não execute rollback ou recriação de banco compartilhado sem autorização operacional. Mudanças posteriores exigem incremento e migração conforme AGENTS §4.16; o mecanismo de aplicação ainda precisa ser implementado;
   * **Exceção de Agentes por Ambiente (17/12/2026, Etapa 2, D2):** a tabela `tbsss_agent_envs` (§10, tabela 19) entra na instalação limpa consolidada, que passa a ter 19 tabelas, mantendo `SCHEMA_VERSION = 1`, sem migração. Um v1 sem a tabela é incompatível e só é atualizado por recriação limpa autorizada, sem apagar banco compartilhado por este procedimento.
   * **Exceção de Configurações (18/12/2026, CR-040, D-C2):** a tabela `tbsss_settings` (§10, tabela 20) entra na instalação limpa consolidada, que passa a ter 20 tabelas, mantendo `SCHEMA_VERSION = 1`, sem migração. Um v1 sem a tabela é incompatível e só é atualizado por recriação limpa autorizada, sem apagar banco compartilhado por este procedimento.
+  * **Exceção da ordem de exibição dos scripts (18/12/2026, CR-041, D-S1):** a coluna `sort_order` e a CK `ck_tbsss_scr_sort` de `tbsss_scripts` (§10, tabela 6) entram na instalação limpa consolidada, mantendo `SCHEMA_VERSION = 1`, sem migração. Um v1 sem a coluna é incompatível (o `init_db` acusa a divergência e não corrige) e só é atualizado por recriação limpa autorizada (decisão D-S2: no DEV, o ciclo `02_rollback` → `01_deploy` → `99_validate`), sem apagar banco compartilhado por este procedimento.
   * **Exceção de credenciais de ambiente (17/12/2026):** as colunas opcionais `environment_user` e `environment_password_enc` e a CK `ck_tbsss_env_cred` entram na instalação limpa consolidada, mantendo `SCHEMA_VERSION = 1`, sem `m0002` nem executor novo. Isso só é compatível com esquema v1 que contenha essas colunas e a CK. A validação real do esquema detecta a estrutura antiga; não altera tabelas existentes. Atualização de um v1 anterior exige recriação limpa autorizada, sem apagar banco compartilhado por este procedimento.
   * **Nomes em inglês (CR-016a):** entraram direto na versão 1, pela regra acima. O esquema anterior (nomes em português) não convive com o novo: com `<prefixo>controle` no owner (o prefixo do ambiente; `sql_ident.LEGACY_CONTROL_TABLE`), o `init_db` aborta (código 3) e pede o `02_rollback_sss.sql` **da versão anterior** antes. Um esquema antigo com outro prefixo (ex.: `tbsss_controle`) não é detectado. Web e agente do código novo não acham `tbsss_control` num banco antigo e recusam subir (código 15);
   * depois das fases, **conferência do esquema real contra o registro**: colunas (`ALL_TAB_COLUMNS`: presença, `NULLABLE`, `DATA_DEFAULT` e coluna sobrando; tipo e tamanho não são comparados), CKs (`SEARCH_CONDITION`), índices (`ALL_INDEXES`: só existência e unicidade; colunas e expressões não são comparadas) e objetos inválidos (`ALL_OBJECTS.STATUS = 'INVALID'` e `ALL_ERRORS`, inclusive triggers compiladas com erro, que o modo Thin só reporta como aviso). Divergência aborta com a lista; o `init_db` nunca corrige sozinho um objeto existente.

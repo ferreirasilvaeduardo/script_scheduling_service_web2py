@@ -368,6 +368,47 @@ class TestRegistration(_Base):
 
 
 @_SKIP_ROOT
+class TestSortOrder(_Base):
+    """CR-041: campo Ordem de exibicao (sort_order) no cadastro."""
+
+    def test_em_branco_vale_100_e_entra_na_auditoria(self):
+        self.assertEqual(self.svc.form(self.ctx["admin"])["sort_order"], 100)
+        sid, errors, _ = self._insert(sort_order="")
+        self.assertEqual(errors, {})
+        self.assertEqual(self.catalog.scripts_get(sid)["sort_order"], 100)
+        self.assertIn("sort_order: 100", self._audits("CREATE")[0]["detail"])
+        sid2, errors, _ = self._insert(name="Outro", sort_order="0")
+        self.assertEqual((errors, self.catalog.scripts_get(sid2)["sort_order"]), ({}, 0))
+
+    def test_fora_da_faixa_recusado_sem_gravar(self):
+        for value in ("-1", "100000", "x", "1.5"):
+            sid, errors, _ = self._insert(sort_order=value)
+            self.assertIsNone(sid, value)
+            self.assertEqual(errors.get("sort_order"), scr_mod.MSG_SORT_ORDER, value)
+        self.assertEqual(scr_mod.MSG_SORT_ORDER,
+                         u"Informe um número de 0 a 99999, ou deixe em branco para o padrão (100).")
+
+    def test_edicao_muda_versao_audita_e_desativar_preserva(self):
+        before = self.svc.form(self.ctx["admin"], str(S_CARGA))
+        self.assertEqual(before["sort_order"], 100)
+        _sid, errors, _ = self._edit(S_CARGA, sort_order="20")
+        self.assertEqual(errors, {})
+        after = self.svc.form(self.ctx["admin"], str(S_CARGA))
+        self.assertEqual(after["sort_order"], 20)
+        self.assertNotEqual(after["version"], before["version"])
+        self.assertIn("sort_order: 100 -> 20", self._audits("UPDATE")[0]["detail"])
+        self.svc.toggle_active(self.ctx["admin"], IP, str(S_CARGA), after["version"])
+        self.assertEqual(self.catalog.scripts_get(S_CARGA)["sort_order"], 20)
+
+    def test_ck_no_repositorio(self):
+        with self.assertRaises(RepoViolation) as cm:
+            self.catalog.scripts_update(S_CARGA, {"sort_order": 100000}, actor="admin")
+        self.assertEqual(cm.exception.constraint, "ck_tbsss_scr_sort")
+        self.assertEqual(scr_mod._FIELD_BY_CONSTRAINT["ck_tbsss_scr_sort"],
+                         ("sort_order", scr_mod.MSG_SORT_ORDER))
+
+
+@_SKIP_ROOT
 class TestHomologation(_Base):
 
     def test_homologacao_com_auditoria_e_inativo(self):

@@ -281,6 +281,7 @@ COLUMN_COMMENTS = {
         "max_parallel_env": "Maximo de execucoes simultaneas da rotina no mesmo ambiente",
         "timeout_s": "Tempo maximo de execucao em segundos; nulo usa o script_timeout_s do agente",
         "active": "Indicador de disponibilidade da rotina para novas execucoes (Y/N)",
+        "sort_order": "Ordem de exibicao no catalogo e no disparo (0 a 99999, padrao 100; empate pelo nome)",
     },
     "profile_script": {
         "id": "Identificador unico sequencial do vinculo (chave primaria)",

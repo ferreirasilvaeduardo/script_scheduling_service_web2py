@@ -22,6 +22,7 @@ from sss.platform import path_guard
 from sss.core import rbac
 from sss.services import output_browse_service
 from sss.ui import ui_helpers
+from sss.persistence.contracts.repo_catalog import DEFAULT_SORT_ORDER
 from sss.persistence.repo_errors import RepoError, RepoNotFound
 
 GENERAL_FIELD = params_compiler.GENERAL_KEY
@@ -280,11 +281,22 @@ def _card_levels(card):
     return levels
 
 
+def script_sort_key(script):
+    """Chave unica da ordem de exibicao dos scripts (CR-041): sort_order (sem valor, o padrao 100), depois o
+    nome sem diferenciar maiusculas, o nome e o id. Usada na arvore de Rodar um script e no disparo."""
+    order = script.get("sort_order")
+    name = script.get("name") or ""
+    return (DEFAULT_SORT_ORDER if order is None else int(order), name.lower(), name, script.get("id") or 0)
+
+
 def build_catalog_tree(cards):
-    """Monta arvore expansivel de ate 3 niveis (Exemplo 2) com contadores e resumo de situacoes."""
+    """Monta arvore expansivel de ate 3 niveis (Exemplo 2) com contadores e resumo de situacoes.
+
+    Ordem (CR-041): os cartoes de um ramo por script_sort_key; os ramos de um nivel pelo menor sort_order dos
+    scripts que contem (inclusive nos subniveis), depois o rotulo."""
     root_children = {}
 
-    for card in sorted(cards, key=lambda c: ((c.get("name") or "").lower(), c.get("name") or "", c.get("id") or 0)):
+    for card in sorted(cards, key=script_sort_key):
         levels = _card_levels(card)
         bucket = root_children
         node = None
@@ -295,9 +307,15 @@ def build_catalog_tree(cards):
             bucket = node["children"]
         node["cards"].append(card)
 
+    def _min_order(raw_node):
+        orders = [script_sort_key(c)[0] for c in raw_node["cards"]]
+        orders.extend(_min_order(sub) for sub in raw_node["children"].values())
+        return min(orders) if orders else DEFAULT_SORT_ORDER
+
     def _finalize(children_map, ancestors, path_pairs):
         result = []
-        ordered = sorted(children_map.items(), key=lambda kv: (kv[0][1].lower(), kv[0][1]))
+        ordered = sorted(children_map.items(),
+                         key=lambda kv: (_min_order(kv[1]), kv[0][1].lower(), kv[0][1]))
         for pair, raw_node in ordered:
             next_pairs = path_pairs + (pair,)
             sub_nodes = _finalize(raw_node["children"], ancestors + (raw_node["label"],), next_pairs)
@@ -449,7 +467,8 @@ class TicketService(object):
             return []
         view = view or self._catalog_view()
         candidates = sorted(self._catalog.executable_scripts(ctx),
-                            key=lambda s: ((s.get("script_group") or ""), (s.get("category") or ""), s["name"]))
+                            key=lambda s: ((s.get("script_group") or ""), (s.get("category") or ""))
+                            + script_sort_key(s))
         result = []
         for script in candidates:
             environments = self._executable_environments(ctx, script, view)
@@ -479,6 +498,7 @@ class TicketService(object):
                 "name": script["name"],
                 "description": script.get("description") or "",
                 "stage": raw_stage,
+                "sort_order": script.get("sort_order"),
                 "raw_group": raw_group,
                 "raw_category": raw_category,
                 "raw_stage": raw_stage,

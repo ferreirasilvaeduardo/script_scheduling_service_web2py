@@ -215,6 +215,7 @@ def load_seed(store, force=False, dev_password=None):
                                     {"id": 6, "name": "validacao_fiscal", "description": "Checagem de consistencia de SPED", "script_group": "FISCAL", "category": "SPED", "stage": "VALIDACAO", "interpreter": "python3", "path_file": "validacao_fiscal.py", "param_type": "NAMED", "max_parallel_env": 1, "timeout_s": 900, "active": "Y"},
                                 ]
                                 for s in scripts:
+                                    s.setdefault("sort_order", 100)  # CR-041: padrao da coluna
                                     store.scripts[s["id"]] = s
                                 store.seqs["tbsss_scripts"] = 6
 

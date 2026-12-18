@@ -17,7 +17,7 @@ import re
 from sss.platform import path_guard
 from sss.persistence import db_conn
 from sss.persistence import repo_errors
-from sss.persistence.contracts.repo_catalog import RepoCatalog
+from sss.persistence.contracts.repo_catalog import DEFAULT_SORT_ORDER, MAX_SORT_ORDER, RepoCatalog
 from sss.persistence.oracle.base import BaseRepoOracle, write_audit, validate_record_actor
 
 _RE_ENV_NAME = re.compile(r"^[A-Z0-9_]{1,30}$")
@@ -33,7 +33,7 @@ _COLS_ENV = ("id", "name", "description", "connection", "active", "is_production
 _COLS_ENV_LIST = tuple(field for field in _COLS_ENV
                        if field not in ("environment_user", "environment_password_enc"))
 _COLS_SCR = ("id", "name", "description", "script_group", "category", "stage", "interpreter", "path_file",
-             "param_type", "max_parallel_env", "timeout_s", "active",
+             "param_type", "max_parallel_env", "timeout_s", "active", "sort_order",
              "created_at", "created_by", "updated_at", "updated_by")
 _COLS_PRM = ("id", "code", "param_flag", "label", "description", "component_type", "options_json",
              "default_value", "validation_regex", "sensitive", "active",
@@ -42,7 +42,7 @@ _COLS_SPRM = ("id", "parameter_id", "sort_order", "required", "default_value_ove
               "created_at", "created_by", "updated_at", "updated_by")
 
 _FIELDS_SCR_UPDATABLE = ("name", "description", "script_group", "category", "stage", "interpreter", "path_file",
-                          "param_type", "max_parallel_env", "timeout_s", "active")
+                          "param_type", "max_parallel_env", "timeout_s", "active", "sort_order")
 
 
 def _column_list(cols, alias=""):
@@ -90,15 +90,15 @@ _SQL_SCR_LIST = (
 _SQL_SCR_COUNT = "SELECT COUNT(*) FROM (SELECT s.id FROM {scr} s WHERE {where_count})"
 _SQL_SCR_INSERT = (
     "INSERT INTO {scr} (id, name, description, script_group, category, stage, interpreter, path_file, param_type, "
-    "max_parallel_env, timeout_s, active, created_at, created_by, updated_at, updated_by) "
+    "max_parallel_env, timeout_s, active, sort_order, created_at, created_by, updated_at, updated_by) "
     "VALUES (:id, :name, :description, :script_group, :category, :stage, :interpreter, :path_file, :param_type, "
-    ":max_parallel_env, :timeout_s, :active, SYSDATE, :actor, NULL, NULL)"
+    ":max_parallel_env, :timeout_s, :active, :sort_order, SYSDATE, :actor, NULL, NULL)"
 )
 _SQL_SCR_UPDATE = (
     "UPDATE {scr} SET name = :name, description = :description, script_group = :script_group, category = :category, "
     "stage = :stage, interpreter = :interpreter, path_file = :path_file, param_type = :param_type, "
     "max_parallel_env = :max_parallel_env, timeout_s = :timeout_s, active = :active, "
-    "updated_at = SYSDATE, updated_by = :actor WHERE id = :id"
+    "sort_order = :sort_order, updated_at = SYSDATE, updated_by = :actor WHERE id = :id"
 )
 _SQL_SCR_STAMP = "UPDATE {scr} SET updated_at = SYSDATE, updated_by = :actor WHERE id = :id"
 _SQL_SCR_HOMOLOGATED = (
@@ -621,6 +621,9 @@ class RepoCatalogOracle(BaseRepoOracle, RepoCatalog):
         if tmout is not None and int(tmout) <= 0:
             raise repo_errors.RepoViolation("timeout_seg deve ser maior que zero",
                                            constraint=self._ck("scripts", "tmout"))
+        if not (0 <= int(base.get("sort_order", DEFAULT_SORT_ORDER)) <= MAX_SORT_ORDER):
+            raise repo_errors.RepoViolation("sort_order deve estar entre 0 e 99999",
+                                           constraint=self._ck("scripts", "sort"))
 
     def _nome_script_livre(self, conn, name, current_id):
         if self._existe(conn, self._sql["SCR_NAME_IN_USE"], {"name": name, "id": current_id}):
@@ -670,6 +673,7 @@ class RepoCatalogOracle(BaseRepoOracle, RepoCatalog):
             "max_parallel_env": int(reg.get("max_parallel_env", 1)),
             "timeout_s": int(tmout) if tmout is not None else None,
             "active": reg.get("active", "Y"),
+            "sort_order": int(reg.get("sort_order", DEFAULT_SORT_ORDER)),
             "actor": actor,
         }
 

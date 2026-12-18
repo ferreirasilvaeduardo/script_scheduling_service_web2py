@@ -5,7 +5,7 @@ import datetime
 import re
 
 from sss.platform import path_guard
-from sss.persistence.contracts.repo_catalog import RepoCatalog
+from sss.persistence.contracts.repo_catalog import DEFAULT_SORT_ORDER, MAX_SORT_ORDER, RepoCatalog
 from sss.persistence.repo_errors import RepoConflict, RepoNotFound, RepoViolation
 from sss.persistence.fake.store import paginate
 
@@ -295,6 +295,8 @@ class RepoCatalogFake(RepoCatalog):
         tmout = base.get("timeout_s")
         if tmout is not None and int(tmout) <= 0:
             raise RepoViolation("timeout_seg deve ser maior que zero", constraint="ck_tbsss_scr_tmout")
+        if not (0 <= int(base.get("sort_order", DEFAULT_SORT_ORDER)) <= MAX_SORT_ORDER):
+            raise RepoViolation("sort_order deve estar entre 0 e 99999", constraint="ck_tbsss_scr_sort")
         for sid, s in self._store.scripts.items():
             # UK do Oracle diferencia maiusculas (README §8.5): 'Carga' e 'carga' sao nomes distintos.
             if (current_value is None or sid != current_value["id"]) and s["name"] == base["name"]:
@@ -320,6 +322,7 @@ class RepoCatalogFake(RepoCatalog):
                 "max_parallel_env": int(data.get("max_parallel_env", 1)),
                 "timeout_s": int(tmout) if tmout is not None else None,
                 "active": data.get("active", "Y"),
+                "sort_order": int(data.get("sort_order", DEFAULT_SORT_ORDER)),
             }
             self._store.stamp_insert(new, actor)
             self._store.scripts[sid] = copy.deepcopy(new)
@@ -337,7 +340,7 @@ class RepoCatalogFake(RepoCatalog):
                 if current.get(field) != value:
                     raise RepoConflict("Script ID %s alterado por outra operacao (%s)" % (id, field))
             fields = ("name", "description", "script_group", "category", "stage", "interpreter", "path_file",
-                      "param_type", "max_parallel_env", "timeout_s", "active")
+                      "param_type", "max_parallel_env", "timeout_s", "active", "sort_order")
             changes = dict((k, data[k]) for k in fields if k in data)
             self._validar_script(changes, current)
             if "param_type" in changes and changes["param_type"] != current["param_type"]:
@@ -347,6 +350,8 @@ class RepoCatalogFake(RepoCatalog):
                 changes["max_parallel_env"] = int(changes["max_parallel_env"])
             if changes.get("timeout_s") is not None:
                 changes["timeout_s"] = int(changes["timeout_s"])
+            if "sort_order" in changes:
+                changes["sort_order"] = int(changes["sort_order"])
             current.update(changes)
             self._store.stamp_update(current, actor)
             self._auditar_script(audit, id)
