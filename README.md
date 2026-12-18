@@ -2,7 +2,7 @@
 
 Serviço web corporativo para gestão, agendamento e execução distribuída de rotinas em Python e Shell em servidores Unix/Linux restritos, integrado ao Oracle Database >= 11gR2 e com arquitetura multi-ambiente e multi-nó.
 
-> **Change requests aplicados:** os CRs estão em `docs/architecture/`; o texto abaixo já os incorpora, salvo o CR-040, em andamento (nota no §10 e no §12.1).
+> **Change requests aplicados:** os CRs estão em `docs/architecture/`; o texto abaixo já os incorpora, salvo o CR-040 e o CR-042, em andamento (notas no §10 e no §12.1).
 >
 > **Autoridade documental:** este README é a autoridade máxima de **negócio, dados e algoritmos**. O `AGENTS.md` é a autoridade sobre **como codificar**. Em conflito sobre regra de negócio ou modelo de dados, prevalece este documento. Em caso de lacuna, o desenvolvedor ou agente deve **parar e perguntar**, sem presumir.
 
@@ -2266,6 +2266,8 @@ UK/FK/CK/IX = {uk|fk|ck|ix}_{prefixo}{abrev}_{sufixo}   ix_tbsss_tck_queue
 ## 10. Modelo de Dados Completo (20 tabelas)
 
 > **CR-040 em andamento (configuração no banco, 18/12/2026):** a especificação está em `docs/architecture/CR-040-settings-in-database.md`. Ela leva para a tabela `tbsss_settings` e para a tela Administração > Configurações os ajustes hoje feitos no `config.ini`; sem cadastro, vale o padrão do sistema. A tabela 20, `tbsss_settings`, já está no registro e no SQL gerado (fase C1, nova exceção na versão 1 do esquema, decisão D-C2), e, desde a fase C5, o agente e o web leem dela as chaves do catálogo (sem linha, o padrão do sistema; §8.12); o valor dessas chaves no `config.ini` não vale mais (§12.1). Os bancos instalados antes da C1 têm 19 tabelas e só recebem a tabela 20 por recriação limpa autorizada (§11.1).
+
+> **CR-042 em andamento (grupos de execução, 18/12/2026):** a especificação está em `docs/architecture/CR-042-exec-groups.md`. Ela acrescenta grupos de scripts que rodam em sequência, cada passo como um ticket comum do seu ambiente, avançados pelo ciclo do orquestrador do agente, com disparo, acompanhamento, cancelamento e retomada pela tela web. As tabelas 21 a 24 (`tbsss_exec_groups`, `tbsss_exec_group_steps`, `tbsss_group_runs` e `tbsss_group_run_steps`) entram na fase G1, por nova exceção na versão 1 do esquema (decisão D-G1), com um script aditivo para os bancos já recriados. Até cada fase chegar, este README descreve o código atual.
 
 **Padrões globais:**
 
