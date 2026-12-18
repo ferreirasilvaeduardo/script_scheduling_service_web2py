@@ -56,7 +56,9 @@ Confira antes de subir o DEV local. Se alguma falhar, **não suba** e não rode 
    - `SELECT agent_code, COUNT(*) FROM openrisow.tbsdev_agent_envs GROUP BY agent_code ORDER BY agent_code;` → `agente0001` **1** e `agente0002` **4** (o vínculo do seed, que o roteiro usa);
    - `SELECT schema_version FROM openrisow.tbsdev_control;` → **1** (a versão do código: `grep -n '^SCHEMA_VERSION' src/sss/core/sql_ident.py`);
    - `SELECT COUNT(*) FROM all_tab_columns WHERE owner = 'OPENRISOW' AND table_name = 'TBSDEV_ENVIRONMENTS' AND column_name IN ('ENVIRONMENT_USER', 'ENVIRONMENT_PASSWORD_ENC');` → **2** (colunas de credencial, exceção de 17/12/2026 do `SCHEMA_VERSION` 1). Esquema v1 anterior sem elas é incompatível (README §11.1; AGENTS §4.16) e só é recriado com autorização operacional;
+   - `SELECT COUNT(*) FROM all_tab_columns WHERE owner = 'OPENRISOW' AND table_name = 'TBSDEV_SCRIPTS' AND column_name = 'SORT_ORDER';` → **1** (ordem de exibição dos scripts, exceção D-S1 do CR-041; sem ela, o esquema é um v1 anterior, incompatível);
    - ou o `docs/sql/99_validate_deploy_openrisow_tbsdev.sql` inteiro, sem linha de falha;
+   - **Banco recém-recriado:** antes de subir os agentes, `ls -d var/*/works/ticket_* 2>/dev/null | wc -l` → **0**. Os números dos tickets recomeçam em 1 e o agente recusa um ticket novo cuja pasta de trabalho guarde o estado de uma execução antiga (`FAILED/SPAWN_ERROR`, "pasta com estado local"): mova as antigas para uma cópia de segurança (decisão D-S4; README §11.1, DEPLOYMENT-SERVER §15.2);
    - `SELECT name FROM openrisow.tbsdev_profiles ORDER BY name;` → `ADMINISTRADOR`, `CONSULTA`, `OPERADOR` (mais o `HOMOLOG_RESTRITO` e os `HOMOLOG_<data>_P<hhmm>` de rodadas anteriores). Com outro número de tabelas, outra versão ou os perfis do seed antigo (`ADMINISTRATOR`, `OPERATOR_*`, `READ_ONLY`), **pare**: o esquema não é o do código (o seed só faz `MERGE`; nunca rode o `init_db` num banco em uso).
 3. **Usuários do seed e senha.** O seed cadastra só `admin` (ADMINISTRADOR), `op.prod` (OPERADOR) e `consulta` (CONSULTA), com a senha inicial do `docs/DEPLOYMENT.md` §5.3 (o roteiro a lê de lá; não a copie para comando, log ou arquivo versionado).
    - `op.prod` e `consulta` precisam estar na senha inicial, ativos e desbloqueados (o CT-14 bloqueia e desbloqueia o `consulta`).
@@ -192,7 +194,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 | MASSA | Tickets reais criados pelas telas e executados pelos agentes (usa a massa do passo 3.2, item 4) |
 | CT-04 a CT-09 | Rodar script e histórico, disparo, lista e filtros, detalhe e log em disco compartilhado (`var/logs/`, `/logs/chunk` e `/logs/download`, Fase 4), cancelamento, reexecução via `submitted_params` JSON (Fase 5) |
 | CT-10 | Perfil somente leitura |
-| CT-11 a CT-16 | Cadastros: ambientes (com o nome repetido, batimento A1), perfis e matriz (perfis do seed `ADMINISTRADOR`, `OPERADOR`, `CONSULTA` e o `HOMOLOG_RESTRITO`), quem pode o quê, usuários, parâmetros, scripts e vínculos |
+| CT-11 a CT-16 | Cadastros: ambientes (com o nome repetido, batimento A1), perfis e matriz (perfis do seed `ADMINISTRADOR`, `OPERADOR`, `CONSULTA` e o `HOMOLOG_RESTRITO`), quem pode o quê, usuários, parâmetros, scripts e vínculos; no CT-16, a ordem de exibição dos scripts (CR-041): coluna Ordem na lista do cadastro (por nome), padrão 100, `100000` recusado, o último cartão de Rodar um script passa a primeiro com `10`, auditoria `sort_order: 100 -> 10` e volta ao 100 no fim |
 | CT-17, CT-18 | Regras de agendamento e agenda dos próximos 7 dias |
 | CT-19 | Auditoria: trilha, filtros e CSV |
 | CT-20, CT-21 | Painel de agentes; acesso direto pela URL sem permissão (ticket de CLONE2 para o `homolog.restrito` → 404) |

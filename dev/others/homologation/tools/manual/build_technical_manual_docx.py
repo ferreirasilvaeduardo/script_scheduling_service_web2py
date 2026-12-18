@@ -773,7 +773,10 @@ def main():
          "ticket_service.routine_catalog_tree "
          "organiza a árvore de até 3 níveis (pulando vazios) para o componente catalogTree "
          "(catalog.js, com estado "
-         "em sessionStorage, filtro rápido por situação e resumo no escopo RBAC); tickets/index "
+         "em sessionStorage, filtro rápido por situação e resumo no escopo RBAC). A ordem de "
+         "exibição vem de tbsss_scripts.sort_order (NUMBER(5) DEFAULT 100, ck_tbsss_scr_sort 0 a "
+         "99999; CR-041) pela chave única ticket_service.script_sort_key (sort_order, nome, id): "
+         "cartões pela chave e ramos pelo menor sort_order que contêm; tickets/index "
          "usa tickets.js para "
          "ordenação client-side de 9 colunas (preservada em recargas do #auto-refresh)."),
         ("Agentes por Ambiente (tbsss_agent_envs, Etapa 2): ",

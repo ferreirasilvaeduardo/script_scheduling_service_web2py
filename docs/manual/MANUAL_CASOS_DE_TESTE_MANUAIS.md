@@ -803,7 +803,7 @@ Validar a listagem do Dicionário de Parâmetros (`/admin_parameters/`), a cria�
 `CT-16 — Gestão de Scripts, homologação e vínculo de parâmetros`
 
 ### 2. Objetivo
-Validar a obrigatoriedade e o limite de **50 caracteres** de **Grupo** (`script_group`), **Categoria** (`category`) e **Etapa** (`stage`), as regras de segurança de caminho de arquivo de script (`path_file` relativo à pasta base `scripts_ambiente/`, CR-023), a recusa de caminhos inseguros (`./`, `..`, diretórios do sistema, pasta do SSS, barra final), a recusa do nome reservado `App`, a nota de conferência pelo agente em caminho inexistente no nó web, a tela de **Homologação** por ambiente e a tela de **Parâmetros** com prévia do comando.
+Validar a obrigatoriedade e o limite de **50 caracteres** de **Grupo** (`script_group`), **Categoria** (`category`) e **Etapa** (`stage`), as regras de segurança de caminho de arquivo de script (`path_file` relativo à pasta base `scripts_ambiente/`, CR-023), a recusa de caminhos inseguros (`./`, `..`, diretórios do sistema, pasta do SSS, barra final), a recusa do nome reservado `App`, a nota de conferência pelo agente em caminho inexistente no nó web, a tela de **Homologação** por ambiente, a tela de **Parâmetros** com prévia do comando e a **Ordem de exibição** (`sort_order`, CR-041): coluna **Ordem** na lista, que continua por nome; padrão 100; faixa de 0 a 99999; efeito em **Rodar um script**; e auditoria.
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/admin_scripts/index`
@@ -830,6 +830,13 @@ Validar a obrigatoriedade e o limite de **50 caracteres** de **Grupo** (`script_
 7. **Conferir Homologação e Vínculo de Parâmetros:**
    * Na lista, clique em **Homologação** em `contar_linhas_arquivo` e confirme os 5 ambientes ativos marcados.
    * Clique em **Parâmetros** em `contar_linhas_arquivo` e confira os parâmetros vinculados e a prévia do comando montado.
+8. **Conferir a Ordem de exibição (CR-041):**
+   * Na lista de **Gestão de Scripts**, confira a coluna **Ordem** e que a lista continua em ordem alfabética do nome.
+   * Em **OPERAÇÃO** → **Rodar um script**, anote o script do **último** cartão (no seed, `substituir_texto`).
+   * Abra **Editar** nesse script: o campo **Ordem de exibição** mostra `100`. Digite `100000` e clique em **Salvar**; depois digite `10` e clique em **Salvar**.
+   * Volte a **Rodar um script** e confira que o script passou a ser o **primeiro** cartão, com o ramo dele no topo da árvore.
+   * Em **ADMINISTRAÇÃO** → **Auditoria**, filtre a entidade **Scripts** e a ação `UPDATE` e confira a linha do script.
+   * Reabra **Editar** no script, volte a **Ordem de exibição** para `100` e clique em **Salvar**.
 
 ### 5. Resultado Esperado (Critérios de Aceite)
 * Cada caminho proibido do Passo 3 é recusado com mensagem literal específica:
@@ -840,9 +847,11 @@ Validar a obrigatoriedade e o limite de **50 caracteres** de **Grupo** (`script_
 * Nome `App` é recusado com **`Este nome é reservado pelo sistema. Escolha outro.`**; **Grupo**, **Categoria** e **Etapa** vazios ou acima de **50 caracteres** são recusados com mensagem específica no campo (sem truncamento silencioso), aceitando até **50 caracteres**.
 * Caminho válido que não existe no nó web (`/opt/automacoes/scripts/nao_existe_neste_no.sh`) **é salvo** exibindo a nota informativa de que o agente confere o arquivo na execução (CR-011).
 * Telas **Homologação** (5 ambientes ativos) e **Parâmetros** (com prévia do comando) carregam corretamente.
+* **Ordem de exibição:** `100000` é recusado com **`Informe um número de 0 a 99999, ou deixe em branco para o padrão (100).`**, sem gravar; `10` é salvo (**`Script salvo com sucesso.`**) e o script passa a ser o primeiro em **Rodar um script**; a auditoria `UPDATE` traz **`sort_order: 100 -> 10`**; a lista do cadastro continua por nome; com `100` de volta, **Rodar um script** volta à ordem de antes.
 
 ### 6. Ações de Limpeza / Rollback
 * **Obrigatório (Passo 6):** restaurar **Arquivo do script** de `contar_linhas_arquivo` para `utilitarios/contar_linhas_arquivo.sh`.
+* **Obrigatório (Passo 8):** devolver a **Ordem de exibição** do script alterado para `100`.
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
 * **Figura 49** (`CT-16_1.png`) — Lista de scripts.
@@ -850,6 +859,8 @@ Validar a obrigatoriedade e o limite de **50 caracteres** de **Grupo** (`script_
 * **Figura 51** (`CT-16_3.png`) — Script salvo com a nota de conferência pelo agente.
 * **Figura 52** (`CT-16_4.png`) — Homologação por ambiente.
 * **Figura 53** (`CT-16_5.png`) — Vínculo de parâmetros.
+* `CT-16_6.png` — Gestão de Scripts: script com a ordem de exibição 10 (CR-041).
+* `CT-16_7.png` — Rodar um script: o script primeiro pela ordem de exibição (CR-041). Os números destas duas figuras são atribuídos na próxima rodada oficial.
 
 ---
 

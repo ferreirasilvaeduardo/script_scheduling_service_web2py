@@ -1497,7 +1497,74 @@ CTS['CT-16'] = async () => {
     await clickText('button', 'Pré-visualizar', { wait: 1500 });
     await expectText('Vínculo de parâmetros com a prévia do comando', 'caminho_arquivo');
     await snap('Vínculo de parâmetros', { full: true });
+    await checkScriptSortOrder();
 };
+
+// CR-041: ordem de exibicao dos scripts (sort_order, padrao 100, 0 a 99999). A lista do cadastro segue por nome,
+// com a coluna Ordem (D-S3); o campo do formulario muda a posicao em Rodar um script (o script que aparece por
+// ultimo passa a vir primeiro com 10); a auditoria registra sort_order: 100 -> 10; o finally devolve o 100.
+async function cardsInOrder() {
+    await go('/tickets/catalog');
+    return page.$$eval('li.sss-card-routine', (cards) => cards.map((c) => {
+        const a = c.querySelector('a[href*="/tickets/history/"]');
+        return { name: ((c.querySelector('h3') || {}).innerText || '').trim(),
+            id: a ? (a.getAttribute('href').match(/history\/(\d+)/) || [])[1] : null };
+    }));
+}
+
+async function sortOrderSave(sid, value) {
+    await go(`/admin_scripts/form/${sid}`);
+    await fill('#field-sort_order', value);
+    await submit('/admin_scripts/save');
+}
+
+async function checkScriptSortOrder() {
+    await go('/admin_scripts/index?size=100');
+    const heads = await page.$$eval('table.sss-table thead th', (ths) => ths.map((t) => t.textContent.trim()));
+    const names = await page.$$eval('table.sss-table tbody tr td:first-child', (tds) => tds.map((t) => t.innerText.trim()));
+    check('Lista do cadastro com a coluna Ordem (CR-041)', heads.includes('Ordem'), heads.join(' | '));
+    check('Lista do cadastro continua por nome (D-S3)',
+        names.length > 1 && names.join('\n') === names.slice().sort().join('\n'), names.slice(0, 5).join(', ') + '…');
+    const before = await cardsInOrder();
+    const alvo = before[before.length - 1];
+    if (!alvo || !alvo.id || before.length < 2) {
+        check('Rodar um script com dois ou mais cartões para conferir a ordem', false, before.length + ' cartão(ões)');
+        return;
+    }
+    await go(`/admin_scripts/form/${alvo.id}`);
+    const inicial = await page.$eval('#field-sort_order', (e) => e.value).catch(() => '');
+    check(`Ordem de exibição de ${alvo.name} sem cadastro: 100`, inicial === '100', inicial);
+    await expectText('Formulário explica a Ordem de exibição', 'Ordem de exibição', 'o menor aparece primeiro',
+        'em branco vale 100', 'passos de 10');
+    await sortOrderSave(alvo.id, '100000');
+    check('Ordem fora da faixa (100000) recusada no campo',
+        (await errorOf('sort_order')).includes('Informe um número de 0 a 99999'), await errorOf('sort_order'));
+    const audFilter = { entity: 'tbsss_scripts', entity_id: String(alvo.id), action: 'UPDATE' };
+    const audBefore = await auditRows(audFilter);
+    try {
+        await sortOrderSave(alvo.id, '10');
+        await expectText(`Ordem 10 salva em ${alvo.name}`, 'Script salvo com sucesso.');
+        const valor = await page.$eval('#field-sort_order', (e) => e.value).catch(() => '');
+        check('Formulário mostra a ordem salva (10)', valor === '10', valor);
+        await snap(`Gestão de Scripts: ${alvo.name} com a ordem de exibição 10`, { full: true });
+        const after = await cardsInOrder();
+        check(`${alvo.name}, antes o último cartão, passa a ser o primeiro em Rodar um script`,
+            after.length === before.length && after[0].id === alvo.id,
+            `antes: ${before[0].name} … ${alvo.name}; depois: ${after[0].name}`);
+        await clickText('button[data-action="expandAll"]', 'Expandir tudo');
+        await snap(`Rodar um script: ${alvo.name} primeiro pela ordem de exibição`, { full: true });
+        const rows = newRows(await auditRows(audFilter), audBefore);
+        check('Auditoria UPDATE do script com sort_order: 100 -> 10',
+            rows.length === 1 && rows[0].detail.includes('sort_order: 100 -> 10'), rows.map((r) => r.detail).join(' || '));
+    } finally {
+        await sortOrderSave(alvo.id, '100');
+    }
+    await go(`/admin_scripts/form/${alvo.id}`);
+    const final = await page.$eval('#field-sort_order', (e) => e.value).catch(() => '');
+    check(`Ordem de ${alvo.name} devolvida ao padrão (100) no fim`, final === '100', final);
+    const restored = await cardsInOrder();
+    check('Rodar um script volta à ordem de antes', restored.map((c) => c.id).join(',') === before.map((c) => c.id).join(','));
+}
 
 function hhmm(offsetMin) {
     const d = new Date(Date.now() + offsetMin * 60000);

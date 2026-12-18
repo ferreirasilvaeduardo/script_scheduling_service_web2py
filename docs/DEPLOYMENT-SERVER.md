@@ -646,7 +646,10 @@ Só com autorização, um tipo de cada vez. O `02_rollback` apaga as tabelas e o
 . ~/sss_pacote/sss_vars.sh; sss_tipo DEV && cd "$R"            # depois, sss_tipo PROD
 O=$(echo "$SSS_OWNER" | tr A-Z a-z)
 bin/sss-ctl.sh stop; echo "codigo $?"                            # esperado: parado ..., codigo 0 (pausado, o cron não sobe)
-ls -d var/*/works/ticket_* 2>/dev/null | wc -l                   # esperado: 0 (uma sobra o agente limpa na subida)
+W=$HOME/sss_registro/works_${P}$(date +%Y%m%d%H%M)               # cópia das pastas de trabalho (D-S4)
+for a in var/*/works; do ls -d "$a"/ticket_* >/dev/null 2>&1 || continue
+    n=$(basename "$(dirname "$a")"); mkdir -p "$W/$n" && mv "$a"/ticket_* "$W/$n"/; done
+ls -d var/*/works/ticket_* 2>/dev/null | wc -l                   # esperado: 0
 cat > ~/sss_registro/${P}_02.sql <<EOF
 SET TERMOUT OFF
 SPOOL $HOME/sss_registro/${P}_02_rollback.log
@@ -662,7 +665,7 @@ sqlplus -L "$SSS_DB_USER@$DSN" @$HOME/sss_registro/${P}_02.sql; echo "codigo $?"
 grep 'Rollback do SSS concluido' ~/sss_registro/${P}_02_rollback.log   # esperado: a linha
 ```
 
-Depois, o passo 9 inteiro deste tipo: a conferência do prefixo vazio (`0`), o `01` e o `99`, com as mesmas conferências (os logs antigos do passo 9 são sobrescritos). Por fim, `bin/sss-ctl.sh start` e as conferências do passo 12. As pastas de saída, de trabalho e de logs dos tickets antigos ficam em disco: o nome delas tem ambiente, script e minuto, e não colide com os tickets novos (os números recomeçam em 1).
+Depois, o passo 9 inteiro deste tipo: a conferência do prefixo vazio (`0`), o `01` e o `99`, com as mesmas conferências (os logs antigos do passo 9 são sobrescritos). Por fim, `bin/sss-ctl.sh start` e as conferências do passo 12. As pastas de saída e de logs dos tickets antigos ficam em disco: o caminho delas tem ambiente, script e minuto, e não colide com os tickets novos (os números recomeçam em 1). As pastas de trabalho (`var/<agente>/works/ticket_<id>/`) colidiriam, porque o nome é só o número e elas ficam até `work_dir_retention_days` (365 dias): por isso o bloco acima as move para `$W` antes da recriação (decisão D-S4; README §11.1). Sem isso, o agente recusa o ticket novo de mesmo número com `FAILED/SPAWN_ERROR` ("pasta com estado local"). Apague `$W` quando não precisar mais delas.
 
 ### 15.3 Migração para o prefixo fixo (a75e3c1)
 

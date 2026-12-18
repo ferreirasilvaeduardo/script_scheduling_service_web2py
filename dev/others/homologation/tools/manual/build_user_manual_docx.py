@@ -728,7 +728,10 @@ def main():
          "compacto de situações simples por ramo. Use Expandir tudo / Recolher tudo, o filtro "
          "rápido Situação e a "
          "busca por nome, descrição, grupo, categoria ou etapa (preservando os ramos abertos "
-         "manualmente). Clique no script desejado."),
+         "manualmente). Dentro de cada ramo, os scripts seguem a Ordem de exibição do "
+         "cadastro (Gestão de Scripts, de 0 a 99999, padrão 100; o menor primeiro, empate pelo "
+         "nome; CR-041), e o ramo com o menor número sobe para o topo; sem ajuste, a ordem é "
+         "alfabética. Clique no script desejado."),
         ("Etapa 2 — Seleção de ambiente: ",
          "escolha o ambiente onde o script vai rodar (ex.: GFPREPROD, CLONE2, CLONE6, CLONE7). "
          "Ambientes produtivos aparecem com o selo vermelho Produção. Se houver apenas um "

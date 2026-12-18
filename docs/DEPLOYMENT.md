@@ -301,7 +301,7 @@ EXIT
 * O `01` para no primeiro erro (`WHENEVER SQLERROR EXIT FAILURE ROLLBACK`): sai com código diferente de zero e sem a linha `Implantacao do SSS concluida com sucesso!` (só ASCII, decisão 16 A). Com o `01` interrompido, rode o `02` antes de aplicá-lo de novo. O `02` e o `99` seguem com `WHENEVER SQLERROR CONTINUE`: procure `ORA-` e `SP2-` nos logs deles.
 * O `99` só lê. As duas linhas de resumo precisam dizer `OK: nenhuma falha`.
 * Com contas separadas, `sss_web` e `sss_agente` são criadas antes do `01`; com a conta única (§4.0), nenhuma conta nova. Nenhum GRANT vai para PUBLIC.
-* **Rollback total** (só em instalação nova ou com autorização): `@docs/sql/02_rollback_sss_openrisow_tbsprd.sql`. Ele apaga os dados.
+* **Rollback total** (só em instalação nova ou com autorização): `@docs/sql/02_rollback_sss_openrisow_tbsprd.sql`. Ele apaga os dados. Antes de subir os agentes de novo, com o SSS parado, mova as pastas `var/<agente>/works/ticket_*` para uma cópia: os números dos tickets recomeçam e o agente recusa uma pasta de trabalho com estado de outra execução (decisão D-S4; DEPLOYMENT-SERVER §15.2).
 
 ### 5.3 Usuários iniciais
 
