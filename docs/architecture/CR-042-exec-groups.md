@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **Em andamento** desde 2026-12-18: fase G0 (este documento, decisões D-G6 a D-G8). Faltam G1 a G7 e a P4 (§12) |
+| Status | **Em andamento** desde 2026-12-18: fases G0 (este documento, decisões D-G6 a D-G8, `3dcbdbe`) e G1 (tabelas 21 a 24, `MANAGE_EXEC_GROUPS` e script aditivo) concluídas. Faltam a P4 e as fases G2 a G7 (§12) |
 | Origem | Pedido do responsável pelo produto (18/12/2026): cadastrar grupos de scripts que rodam em sequência (A, depois B, depois C), cada passo no seu ambiente, com a regra do que fazer quando um passo falha, acompanhamento, cancelamento e retomada pela tela web |
 | Decisões | D-G1 = A, D-G2 = B, D-G3 = A, D-G4 = A, D-G5 = A, D-G6 = A, D-G7 = A e D-G8 = A (18/12/2026, §1); D-G9 na G7 |
 | Precedência | Enquanto o CR-042 estiver em andamento, o README e o AGENTS descrevem o **código atual**. Cada fase leva a sua parte deste documento para o README e o AGENTS no mesmo commit do código (§12). Ao fim da G7, este documento vira histórico |
@@ -199,8 +199,8 @@ Um ticket `FAILED` por qualquer motivo (`EXIT_ERROR`, `TIMEOUT`, `NODE_OFFLINE`,
 
 | Fase | Entrega | README / AGENTS no mesmo commit |
 |---|---|---|
-| G0 | Este documento e notas de "CR-042 em andamento"; decisões D-G6 a D-G8 | README §10 (nota); AGENTS §4.20; CLAUDE.md, GEMINI.md e PROJECT_CONTEXT.md |
-| G1 | Tabelas 21 a 24 no `sql_ident` e no `ddl_builder`, `MANAGE_EXEC_GROUPS` no seed, `docs/sql` refeito, script aditivo `04_add` | README §4.3 (19 funcionalidades), §9.2, §10 (24 tabelas) e §11.1; AGENTS §4.16 (exceção D-G1); CLAUDE.md e GEMINI.md (contagens) |
+| G0 (feita) | Este documento e notas de "CR-042 em andamento"; decisões D-G6 a D-G8 | README §10 (nota); AGENTS §4.20; CLAUDE.md, GEMINI.md e PROJECT_CONTEXT.md |
+| G1 (feita) | Tabelas 21 a 24 no `sql_ident` e no `ddl_builder`, `MANAGE_EXEC_GROUPS` no seed, `docs/sql` refeito, script aditivo `04_add` | README §4.3 (19 funcionalidades), §9.2, §10 (24 tabelas) e §11.1; AGENTS §4.16 (exceção D-G1); CLAUDE.md e GEMINI.md (contagens) |
 | P4 | `04_add` no DEV do GFPR, com autorização | — |
 | G2 | `RepoExecGroups` e `RepoGroupRuns` no FAKE e no Oracle, auditoria na transação, testes comuns | README §2.5 |
 | G3 | `admin_exec_groups_service` | README §4.4 |

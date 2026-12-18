@@ -147,7 +147,7 @@ def load_seed(store, force=False, dev_password=None):
                                 store.seqs["tbsss_environments"] = 8
 
                                 # ---------------------------------------------------------
-                                # 2. Funcionalidades canonicas (18) - Parametros CSV (VIEW/MANAGE_PARAM_RECORDS), MANAGE_AGENT_ENVS, MANAGE_SETTINGS
+                                # 2. Funcionalidades canonicas (19) - Parametros CSV (VIEW/MANAGE_PARAM_RECORDS), MANAGE_AGENT_ENVS, MANAGE_SETTINGS, MANAGE_EXEC_GROUPS
                                 # ---------------------------------------------------------
                                 features = [
                                     {"id": 1, "code": "EXEC_SCRIPT", "name": "Rodar Scripts", "module": "OPERATION", "description": "Preencher questionários e abrir tickets", "active": "Y"},
@@ -168,10 +168,11 @@ def load_seed(store, force=False, dev_password=None):
                                     {"id": 16, "code": "MANAGE_PARAM_RECORDS", "name": "Gerenciar Parâmetros Compartilhados", "module": "ADMIN", "description": "Criar, editar, ativar, desativar e excluir parâmetros compartilhados entregues em params.csv", "active": "Y"},
                                     {"id": 17, "code": "MANAGE_AGENT_ENVS", "name": "Gerenciar Agentes por Ambiente", "module": "ADMIN", "description": "Definir quais agentes atendem cada ambiente (tbsss_agent_envs)", "active": "Y"},
                                     {"id": 18, "code": "MANAGE_SETTINGS", "name": "Gerenciar Configurações", "module": "ADMIN", "description": "Ajustar os parâmetros do sistema guardados no banco (tbsss_settings); sem cadastro vale o padrão", "active": "Y"},
+                                    {"id": 19, "code": "MANAGE_EXEC_GROUPS", "name": "Grupos de Execução", "module": "ADMIN", "description": "Cadastrar grupos de scripts que rodam em sequência, com a regra de falha de cada passo", "active": "Y"},
                                 ]
                                 for f in features:
                                     store.features[f["id"]] = f
-                                store.seqs["tbsss_features"] = 18
+                                store.seqs["tbsss_features"] = 19
 
                                 # ---------------------------------------------------------
                                 # 3. Perfis (3)

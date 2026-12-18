@@ -68,10 +68,10 @@ class TestDdlBuilder(unittest.TestCase):
     def test_triggers_bi_e_bu_literais(self):
         """Valida que toda trigger _bi segue o template do AGENTS §4.2 e _bu aplica imutabilidade."""
         triggers = [item for item in self.statements if item.kind == "TRIGGER"]
-        self.assertEqual(len(triggers), 22, "Devem existir 20 triggers _bi e 2 _bu")
+        self.assertEqual(len(triggers), 26, "Devem existir 24 triggers _bi e 2 _bu")
 
         bi_triggers = [t for t in triggers if t.name.endswith("_bi")]
-        self.assertEqual(len(bi_triggers), 20)
+        self.assertEqual(len(bi_triggers), 24)
 
         template_expected = (
             "BEGIN\n"
@@ -622,7 +622,7 @@ class TestDdlSeedAndRollback(unittest.TestCase):
         self.assertIn("MERGE INTO openrisow.tbsss_profile_feature", sql_seed)
         self.assertIn("MERGE INTO openrisow.tbsss_environments", sql_seed)
         self.assertIn("MERGE INTO openrisow.tbsss_control", sql_seed)
-        self.assertEqual(len(ddl_builder.FEATURE_CATALOG), 18)
+        self.assertEqual(len(ddl_builder.FEATURE_CATALOG), 19)
         self.assertIn("'MANAGE_SCRIPT_FILES'", sql_seed)
         admin_features = [p[3] for p in ddl_builder.DEFAULT_PROFILES if p[0] == "ADMINISTRADOR"][0]
         self.assertIn("MANAGE_SCRIPT_FILES", admin_features)
@@ -633,6 +633,10 @@ class TestDdlSeedAndRollback(unittest.TestCase):
         self.assertEqual([p[0] for p in ddl_builder.DEFAULT_PROFILES if "MANAGE_SETTINGS" in p[3]],
                          ["ADMINISTRADOR"])
         self.assertEqual([p[0] for p in ddl_builder.DEFAULT_PROFILES if "MANAGE_AGENT_ENVS" in p[3]],
+                         ["ADMINISTRADOR"])
+        # CR-042 (G1, D-G4): MANAGE_EXEC_GROUPS e a 19a funcionalidade, so do ADMINISTRADOR no seed.
+        self.assertIn("'MANAGE_EXEC_GROUPS'", sql_seed)
+        self.assertEqual([p[0] for p in ddl_builder.DEFAULT_PROFILES if "MANAGE_EXEC_GROUPS" in p[3]],
                          ["ADMINISTRADOR"])
         self.assertEqual(len(admin_features), len(ddl_builder.FEATURE_CATALOG))
 
@@ -671,17 +675,21 @@ class TestDdlSeedAndRollback(unittest.TestCase):
                         seed.index("MERGE INTO openrisow.tbsss_agent_envs"))
 
     def test_gerar_script_rollback(self):
-        """Script de rollback contem drop de 22 triggers, 20 tabelas CASCADE PURGE e 20 sequences."""
+        """Script de rollback contem drop de 26 triggers, 24 tabelas CASCADE PURGE e 24 sequences."""
         sql_rb = ddl_builder.build_rollback_script(self.owner, self.prefixo)
 
-        # 22 triggers (20 _bi e 2 _bu)
-        self.assertEqual(sql_rb.count("DROP TRIGGER openrisow.tr_"), 22)
+        # 26 triggers (24 _bi e 2 _bu)
+        self.assertEqual(sql_rb.count("DROP TRIGGER openrisow.tr_"), 26)
 
-        # 20 tabelas
-        self.assertEqual(sql_rb.count("CASCADE CONSTRAINTS PURGE;"), 20)
+        # 24 tabelas
+        self.assertEqual(sql_rb.count("CASCADE CONSTRAINTS PURGE;"), 24)
 
-        # 20 sequences
-        self.assertEqual(sql_rb.count("DROP SEQUENCE openrisow.sq_"), 20)
+        # 24 sequences
+        self.assertEqual(sql_rb.count("DROP SEQUENCE openrisow.sq_"), 24)
+        # CR-042: os passos saem antes da execucao e do grupo, e a execucao antes dos tickets
+        order = [sql_rb.index("DROP TABLE openrisow.tbsss_%s " % e) for e in
+                 ("group_run_steps", "group_runs", "exec_group_steps", "exec_groups", "tickets")]
+        self.assertEqual(order, sorted(order))
         # O vinculo sai antes dos ambientes
         self.assertLess(sql_rb.index("DROP TABLE openrisow.tbsss_agent_envs"),
                         sql_rb.index("DROP TABLE openrisow.tbsss_environments"))
@@ -744,7 +752,8 @@ class TestDdlSeedAndRollback(unittest.TestCase):
             for base in ("01_deploy_sss", "02_rollback_sss", "99_validate_deploy"):
                 self.assertTrue(os.path.isfile(os.path.join(tmp_dir, base + suffix)), base)
             self.assertEqual(sorted(os.listdir(tmp_dir)),
-                             sorted(b + suffix for b in ("01_deploy_sss", "02_rollback_sss", "99_validate_deploy")))
+                             sorted(b + suffix for b in ("01_deploy_sss", "02_rollback_sss", "04_add_exec_groups",
+                                                         "99_validate_deploy")))
 
         with tempfile.TemporaryDirectory() as tmp_dir2:
             ret = init_db.main([
@@ -769,7 +778,7 @@ class TestDdlSeedAndRollback(unittest.TestCase):
                 self.assertEqual(gerar_scripts_sql.main(["--owner", owner, "--prefix", "tbsdev_",
                                                          "--out-dir", tmp]), 0)
             names = sorted(os.listdir(tmp))
-            self.assertEqual(len(names), 6, names)
+            self.assertEqual(len(names), 8, names)
             with open(os.path.join(tmp, "01_deploy_sss_owner_b_tbsdev.sql"), encoding="utf-8") as f:
                 self.assertIn("rode antes o 02_rollback_sss_owner_b_tbsdev.sql", f.read())
 
@@ -787,7 +796,8 @@ class TestDdlSeedAndRollback(unittest.TestCase):
                 self.assertEqual(generate_sql.main(["--owner", "openrisow", "--out-dir", tmp]), 0)
                 self.assertEqual(sorted(os.listdir(tmp)),
                                  sorted("%s_openrisow_%s.sql" % (b, expected) for b in
-                                        ("01_deploy_sss", "02_rollback_sss", "99_validate_deploy")), env)
+                                        ("01_deploy_sss", "02_rollback_sss", "04_add_exec_groups",
+                                         "99_validate_deploy")), env)
 
     def test_generate_sql_prefix_valido_vence_o_ambiente(self):
         from sss.cli import generate_sql
@@ -810,6 +820,75 @@ class TestDdlSeedAndRollback(unittest.TestCase):
                 self.assertIn("tbsprd_", err.getvalue())
                 self.assertEqual(std.getvalue(), "")
                 self.assertFalse(os.path.exists(out), prefix)
+
+
+class TestExecGroupsAddScript(unittest.TestCase):
+    """CR-042 (G1, D-G1): script aditivo 04_add_exec_groups para os bancos v1 de 20 tabelas."""
+
+    def setUp(self):
+        self.sql = ddl_builder.ascii_sql(ddl_builder.build_exec_groups_add_script(
+            "openrisow", "tbsdev_", {"web": "sss_web", "agent": "sss_agt"}))
+
+    def test_nome_do_arquivo(self):
+        self.assertEqual(ddl_builder.sql_file_name("add_exec_groups", "OPENRISOW", "tbsdev_"),
+                         "04_add_exec_groups_openrisow_tbsdev.sql")
+
+    def test_so_ascii_e_nada_apagado(self):
+        self.assertTrue(all(ord(c) < 128 for c in self.sql))
+        # ON DELETE das FKs e o privilegio DELETE dos GRANTs nao apagam nada; o resto nao pode aparecer.
+        sem_fk = "\n".join(l for l in self.sql.splitlines() if not l.startswith("GRANT "))
+        sem_fk = sem_fk.replace("ON DELETE CASCADE", "").replace("ON DELETE SET NULL", "")
+        for word in ("DROP", "DELETE", "TRUNCATE", "MODIFY", "RENAME"):
+            self.assertNotIn(word, sem_fk.upper(), word)
+        self.assertNotIn("ALTER TABLE openrisow.tbsdev_tickets", self.sql)
+        self.assertIn("WHENEVER SQLERROR EXIT FAILURE ROLLBACK;", self.sql)
+        self.assertTrue(self.sql.rstrip().endswith("EXIT;"))
+
+    def test_cria_so_os_objetos_das_tabelas_novas_e_todos(self):
+        novas = set(ddl_builder.EXEC_GROUP_ENTITIES)
+        esperados = [item for item in ddl_builder.build_ddl_statements("openrisow", "tbsdev_")
+                     if item.entity in novas]
+        outros = [item for item in ddl_builder.build_ddl_statements("openrisow", "tbsdev_")
+                  if item.entity not in novas]
+        for item in esperados:
+            self.assertIn("-- %s %s\n" % (item.kind, item.name), self.sql)
+        for item in outros:
+            self.assertNotIn("-- %s %s\n" % (item.kind, item.name), self.sql)
+        self.assertIn("CREATE UNIQUE INDEX openrisow.ix_tbsdev_grn_run ON openrisow.tbsdev_group_runs "
+                      "((CASE WHEN status = ''RUNNING'' THEN group_id END))", self.sql)
+
+    def test_todo_create_e_alter_protegido_contra_ja_existe(self):
+        blocos = self.sql.count("EXECUTE IMMEDIATE '")
+        criados = [item for item in ddl_builder.build_ddl_statements("openrisow", "tbsdev_")
+                   if item.entity in ddl_builder.EXEC_GROUP_ENTITIES and item.kind != "TRIGGER"]
+        self.assertEqual(blocos, len(criados))
+        self.assertEqual(self.sql.count("IF SQLCODE NOT IN (-955, -2260, -2261, -2264, -2275, -1408) THEN"), blocos)
+        self.assertEqual(self.sql.count("CREATE OR REPLACE TRIGGER"), 4)
+        for line in self.sql.splitlines():
+            if line.startswith(("CREATE ", "ALTER ")) and not line.startswith("CREATE OR REPLACE TRIGGER "):
+                self.fail("comando fora do bloco protegido: %s" % line)
+
+    def test_merge_da_funcionalidade_e_do_vinculo_do_administrador(self):
+        self.assertIn("USING (SELECT 'MANAGE_EXEC_GROUPS' AS code FROM DUAL)", self.sql)
+        self.assertIn("WHERE p.name = 'ADMINISTRADOR' AND f.code = 'MANAGE_EXEC_GROUPS'", self.sql)
+        self.assertEqual(self.sql.count("MERGE INTO"), 2)
+        self.assertLess(self.sql.index("MERGE INTO"), self.sql.index("COMMIT;"))
+
+    def test_grants_so_das_tabelas_novas(self):
+        grants = [l for l in self.sql.splitlines() if l.startswith("GRANT ")]
+        self.assertTrue(grants)
+        for g in grants:
+            self.assertTrue(any("openrisow.%s " % n in g for e in ddl_builder.EXEC_GROUP_ENTITIES
+                                for n in ("tbsdev_" + e, "sq_tbsdev_" + e)), g)
+        self.assertIn("GRANT SELECT, UPDATE ON openrisow.tbsdev_group_runs TO sss_agt;", grants)
+        self.assertIn("GRANT SELECT, INSERT, UPDATE ON openrisow.tbsdev_group_runs TO sss_web;", grants)
+        self.assertNotIn("PUBLIC", self.sql)
+
+    def test_comentarios_so_das_tabelas_novas(self):
+        comments = [l for l in self.sql.splitlines() if l.startswith("COMMENT ON")]
+        self.assertTrue(comments)
+        for c in comments:
+            self.assertRegex(c, r"openrisow\.tbsdev_(exec_groups|exec_group_steps|group_runs|group_run_steps)[ .]")
 
 
 def _decode_unistr(sql):

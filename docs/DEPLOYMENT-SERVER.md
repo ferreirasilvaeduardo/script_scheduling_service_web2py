@@ -419,7 +419,7 @@ stat -c '%a %U %n' instance/env.sh            # esperado: 600 <SSS_CONTA> instan
 
 Um esquema por tipo: `tbsdev_` para o DEV e `tbsprd_` para o PROD. O `01_deploy` só cria objetos do seu prefixo. **Nunca rode aqui nada contra os esquemas de `SSS_OUTROS_PREFIXOS`** (aposentados, passo 0).
 
-Os comandos vão num arquivo `.sql`, e o `sqlplus` pede a senha no terminal (`-L`: uma tentativa só). Em cada tipo, primeiro a conferência de que o prefixo está vazio (esperado `0`; com as 19 tabelas (ou as 18 do v1 anterior à Etapa 2) já criadas, siga o passo 15.2 para recriação limpa ou 15.3 se reaproveitar sem mudança de esquema):
+Os comandos vão num arquivo `.sql`, e o `sqlplus` pede a senha no terminal (`-L`: uma tentativa só). Em cada tipo, primeiro a conferência de que o prefixo está vazio (esperado `0`; com as 24 tabelas (ou um esquema mais antigo, de 18 a 20 tabelas) já criadas, siga o passo 15.2 para recriação limpa ou 15.3 se reaproveitar sem mudança de esquema):
 
 ```bash
 . ~/sss_pacote/sss_vars.sh; sss_tipo DEV && cd "$R"            # depois, sss_tipo PROD
@@ -713,7 +713,7 @@ sqlplus -L "$SSS_DB_USER@$DSN" @$HOME/sss_registro/${P}_00_contagem.sql   # sozi
 ```
 
 * **`0`:** o esquema é novo. Rode o passo 9 deste tipo a partir da conferência da DDL: o `01_deploy_sss_${O}_${P}.sql` e o `99_validate_deploy_${O}_${P}.sql`, com as mesmas conferências.
-* **`19`:** a contagem, sozinha, não comprova que o esquema corresponde ao corte vigente. Antes de reaproveitá-lo, confirme os 19 objetos de tabela do registro, inclusive `tbsss_param_records` e `tbsss_agent_envs` (Etapa 2), as colunas, os objetos e as 17 funcionalidades RBAC, inclusive `VIEW_PARAM_RECORDS`, `MANAGE_PARAM_RECORDS` e `MANAGE_AGENT_ENVS`, e, em `tbsss_environments`, as colunas `environment_user` e `environment_password_enc` e a CK `ck_tbsss_env_cred` (exceção de 17/12/2026): sem elas, o esquema v1 anterior é incompatível e só é recriado com autorização operacional. A versão gravada também não distingue esquemas antigos com a mesma versão:
+* **`24`:** a contagem, sozinha, não comprova que o esquema corresponde ao corte vigente. Antes de reaproveitá-lo, confirme os 24 objetos de tabela do registro, inclusive `tbsss_param_records`, `tbsss_agent_envs` (Etapa 2), `tbsss_settings` (CR-040) e as quatro dos grupos de execução (CR-042), as colunas, os objetos e as 19 funcionalidades RBAC, inclusive `VIEW_PARAM_RECORDS`, `MANAGE_PARAM_RECORDS`, `MANAGE_AGENT_ENVS`, `MANAGE_SETTINGS` e `MANAGE_EXEC_GROUPS`, e, em `tbsss_environments`, as colunas `environment_user` e `environment_password_enc` e a CK `ck_tbsss_env_cred` (exceção de 17/12/2026): sem elas, o esquema v1 anterior é incompatível e só é recriado com autorização operacional. A versão gravada também não distingue esquemas antigos com a mesma versão:
 
 ```bash
 cat > ~/sss_registro/${P}_00_versao.sql <<EOF
@@ -728,7 +728,9 @@ sqlplus -L "$SSS_DB_USER@$DSN" @$HOME/sss_registro/${P}_00_versao.sql    # sozin
 ```
 
 * **Outro número de tabelas ou versão diferente:** **pare** e consulte o responsável. A recriação limpa do passo 15.2 apaga dados e exige autorização operacional explícita; não há migração automática dos esquemas anteriores.
-* **Recriar do zero (DEV e PROD — corte limpo):** somente com autorização e o código atualizado, siga o passo 15.2: `02_rollback_sss_<owner>_<prefixo>.sql` → `01_deploy_sss_<owner>_<prefixo>.sql` → `99_validate_deploy_<owner>_<prefixo>.sql`. Confirme **19 tabelas**, zero LOBs e zero falhas na validação. Configure os diretórios compartilhados e as instâncias antes de iniciar os processos. O agente aceita `params_sync_interval_seconds` e `params_max_backups` opcionais; consulte README §5.13.
+* **Recriar do zero (DEV e PROD — corte limpo):** somente com autorização e o código atualizado, siga o passo 15.2: `02_rollback_sss_<owner>_<prefixo>.sql` → `01_deploy_sss_<owner>_<prefixo>.sql` → `99_validate_deploy_<owner>_<prefixo>.sql`. Confirme **24 tabelas**, zero LOBs e zero falhas na validação. Configure os diretórios compartilhados e as instâncias antes de iniciar os processos. O agente aceita `params_sync_interval_seconds` e `params_max_backups` opcionais; consulte README §5.13.
+* **Esquema de 20 tabelas (sem os grupos de execução, CR-042):** é o v1 anterior à fase G1 do CR-042. Não precisa ser recriado: com autorização operacional, rode o `04_add_exec_groups_${O}_${P}.sql` (só cria as tabelas 21 a 24 e a funcionalidade `MANAGE_EXEC_GROUPS`, nada apaga, e pode rodar de novo) e depois o `99_validate_deploy_${O}_${P}.sql`, esperando zero falhas (README §11.1, exceção D-G1).
+* **Esquema de 19 tabelas (sem `tbsss_settings`):** é o v1 anterior ao CR-040 e é incompatível; a recriação do passo 15.2 só com autorização operacional.
 * **Esquema de 18 tabelas (sem `tbsss_agent_envs`):** é o v1 anterior à Etapa 2 e é incompatível: o agente não lê o vínculo e a tela Agentes por Ambiente falha. Não há migração; a recriação do passo 15.2 só com autorização operacional.
 * **Esquema legado de 17 tabelas:** o `MERGE` histórico que adicionava apenas `MANAGE_SCRIPT_FILES` não atualiza o esquema para o corte vigente. O código atual também exige `tbsss_param_records` e as funcionalidades `VIEW_PARAM_RECORDS` e `MANAGE_PARAM_RECORDS`; não há migração automática para esse salto. **Não aplique esse `MERGE` isoladamente nem inicie a versão atual sobre o esquema legado.** Pare e obtenha decisão operacional para a atualização. Se aprovada a recriação limpa, siga o passo 15.2, que remove os dados existentes.
 

@@ -11,6 +11,10 @@ WHENEVER SQLERROR CONTINUE;
 -- ------------------------------------------------------------------------------
 -- 1. DROP TRIGGERS
 -- ------------------------------------------------------------------------------
+DROP TRIGGER openrisow.tr_tbsdev_grs_bi;
+DROP TRIGGER openrisow.tr_tbsdev_grn_bi;
+DROP TRIGGER openrisow.tr_tbsdev_egs_bi;
+DROP TRIGGER openrisow.tr_tbsdev_egr_bi;
 DROP TRIGGER openrisow.tr_tbsdev_stg_bi;
 DROP TRIGGER openrisow.tr_tbsdev_aenv_bi;
 DROP TRIGGER openrisow.tr_tbsdev_prc_bi;
@@ -37,6 +41,10 @@ DROP TRIGGER openrisow.tr_tbsdev_ctl_bi;
 -- ------------------------------------------------------------------------------
 -- 2. DROP TABELAS (CASCADE CONSTRAINTS PURGE)
 -- ------------------------------------------------------------------------------
+DROP TABLE openrisow.tbsdev_group_run_steps CASCADE CONSTRAINTS PURGE;
+DROP TABLE openrisow.tbsdev_group_runs CASCADE CONSTRAINTS PURGE;
+DROP TABLE openrisow.tbsdev_exec_group_steps CASCADE CONSTRAINTS PURGE;
+DROP TABLE openrisow.tbsdev_exec_groups CASCADE CONSTRAINTS PURGE;
 DROP TABLE openrisow.tbsdev_settings CASCADE CONSTRAINTS PURGE;
 DROP TABLE openrisow.tbsdev_agent_envs CASCADE CONSTRAINTS PURGE;
 DROP TABLE openrisow.tbsdev_param_records CASCADE CONSTRAINTS PURGE;
@@ -61,6 +69,10 @@ DROP TABLE openrisow.tbsdev_control CASCADE CONSTRAINTS PURGE;
 -- ------------------------------------------------------------------------------
 -- 3. DROP SEQUENCES
 -- ------------------------------------------------------------------------------
+DROP SEQUENCE openrisow.sq_tbsdev_group_run_steps;
+DROP SEQUENCE openrisow.sq_tbsdev_group_runs;
+DROP SEQUENCE openrisow.sq_tbsdev_exec_group_steps;
+DROP SEQUENCE openrisow.sq_tbsdev_exec_groups;
 DROP SEQUENCE openrisow.sq_tbsdev_settings;
 DROP SEQUENCE openrisow.sq_tbsdev_agent_envs;
 DROP SEQUENCE openrisow.sq_tbsdev_param_records;

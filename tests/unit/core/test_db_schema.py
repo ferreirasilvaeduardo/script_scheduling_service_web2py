@@ -8,8 +8,8 @@ Cobertura obrigatoria (AGENTS.md §7.4):
 - Toda tabela com sequence, trigger _bi e id NUMBER(10) NOT NULL;
 - Toda coluna VARCHAR2 com CHAR explicito;
 - Toda flag CHAR(1) com CK IN ('S','N');
-- 20 tabelas exatas (CR-007: controle; Fase 2: upload_dirs; Fase 3: sem tabela de saida; Etapa 2: agent_envs;
-  CR-040: settings);
+- 24 tabelas exatas (CR-007: controle; Fase 2: upload_dirs; Fase 3: sem tabela de saida; Etapa 2: agent_envs;
+  CR-040: settings; CR-042: os quatro de grupos de execucao);
 - Teste negativo de identificador com 31 caracteres;
 - Colunas de registro do CR-006 e README §10 igual ao registro.
 """
@@ -84,7 +84,7 @@ class TestDbSchema(unittest.TestCase):
             self.assertFalse(regex.match(bad), bad)
 
     def test_dezessete_tabelas_exatas(self):
-        """Verifica presenca e contagem exata das 20 tabelas do README §10 (Fase 5; CR-040)."""
+        """Verifica presenca e contagem exata das 24 tabelas do README §10 (Fase 5; CR-040; CR-042)."""
         entities_expected = [
             "environments",
             "profiles",
@@ -106,8 +106,12 @@ class TestDbSchema(unittest.TestCase):
             "param_records",
             "agent_envs",
             "settings",
+            "exec_groups",
+            "exec_group_steps",
+            "group_runs",
+            "group_run_steps",
         ]
-        self.assertEqual(len(TABLES), 20, "Devem existir exatamente 20 tabelas")
+        self.assertEqual(len(TABLES), 24, "Devem existir exatamente 24 tabelas")
         self.assertEqual(list(TABLES.keys()), entities_expected)
 
     def test_reproducao_exata_readme_9_2(self):
@@ -280,7 +284,7 @@ class TestDbSchema(unittest.TestCase):
                 )
 
     def test_colunas_registro_cr006(self):
-        """CR-006 (README §10): 18 tabelas com created/updated at/by no fim e CK _upd; auditoria sem."""
+        """CR-006 (README §10): 22 tabelas com created/updated at/by no fim e CK _upd; auditoria sem."""
         expected = [
             ("created_at", "DATE", True, "SYSDATE"),
             ("created_by", "VARCHAR2(40 CHAR)", True, None),
@@ -303,7 +307,31 @@ class TestDbSchema(unittest.TestCase):
             self.assertIn("ck_tbsss_{}_upd".format(abbr), schema[entity]["cks"])
         self.assertEqual(sql_ident.TABLES_WITHOUT_RECORD, ("audit", "control"))
         self.assertEqual(
-            sum(1 for e in TABLES if "upd" in TABLES[e]["cks"]), 18)
+            sum(1 for e in TABLES if "upd" in TABLES[e]["cks"]), 22)
+
+    def test_registro_cr042_grupos_de_execucao(self):
+        """CR-042 (G1): FKs e cascatas, estados, uma execucao em andamento por grupo (D-G3) e passos sem buraco."""
+        egs, grn, grs = TABLES["exec_group_steps"], TABLES["group_runs"], TABLES["group_run_steps"]
+        self.assertEqual(egs["fks"]["grp"]["on_delete"], "CASCADE")
+        self.assertIsNone(grn["fks"]["grp"]["on_delete"], "grupo com execucao nunca e apagado")
+        self.assertEqual(grs["fks"]["run"]["on_delete"], "CASCADE")
+        self.assertEqual(grs["fks"]["tck"]["on_delete"], "SET NULL")
+        self.assertEqual(egs["uks"]["grp_ord"]["colunas"], ("group_id", "step_order"))
+        self.assertEqual(grs["uks"]["run_ord"]["colunas"], ("run_id", "step_order"))
+        run = grn["indices"]["run"]
+        self.assertTrue(run["fbi"] and run["unico"])
+        self.assertEqual(run["expr"], "((CASE WHEN status = 'RUNNING' THEN group_id END))")
+        self.assertIn(sql_ident.FBI_GRN_RUN_GROUP_CASE, run["expr"])
+        self.assertEqual(grn["cks"]["stat"]["expr"], "status IN ('RUNNING','SUCCESS','FAILED','CANCELLED')")
+        self.assertEqual(grs["cks"]["stat"]["expr"],
+                         "status IN ('WAITING','QUEUED','SUCCESS','FAILED','CANCELLED')")
+        for t in (egs, grs):
+            self.assertEqual(t["cks"]["fail"]["expr"], "on_failure IN ('STOP', 'CONTINUE')")
+        self.assertEqual(egs["colunas"]["on_failure"]["default"], "'STOP'")
+        self.assertEqual(grs["colunas"]["status"]["default"], "'WAITING'")
+        self.assertEqual(grs["colunas"]["submitted_params"]["tipo"],
+                         TABLES["tickets"]["colunas"]["submitted_params"]["tipo"])
+        self.assertEqual(egs["colunas"]["params_json"]["tipo"], TABLES["schedules"]["colunas"]["params_json"]["tipo"])
 
     def test_registro_cr007(self):
         """CR-007: versao do esquema, controle de linha unica, indice unico da ocorrencia, colunas e tamanhos."""

@@ -234,7 +234,7 @@ health: ## Saude do SSS pela conta do processo NAME (scripts/health.py; saida Na
 probe-driver: ## Sonda o driver CANDIDATE (thin, thick ou cx_oracle) com o config de NAME (scripts/probe_driver.py; a senha vem pelo stdin)
 	$(PYTHON) scripts/probe_driver.py $(CANDIDATE) --config instance/$(NAME)/config.ini
 
-sql: ## Gera em docs/sql o 01/02/99 de OWNER e PREFIX (tbsdev_ ou tbsprd_; scripts/generate_sql.py)
+sql: ## Gera em docs/sql o 01/02/04/99 de OWNER e PREFIX (tbsdev_ ou tbsprd_; scripts/generate_sql.py)
 	$(PYTHON) scripts/generate_sql.py --owner $(OWNER) --prefix $(PREFIX) --out-dir docs/sql
 
 sql-all: ## Regera em docs/sql os scripts de todos os SQL_PREFIXES (os versionados)

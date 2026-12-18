@@ -39,6 +39,8 @@ FEATURE_CATALOG = (
     ("ADMIN", "MANAGE_UPLOAD_DIRS", "Diretórios de Upload", "Cadastrar e gerenciar diretórios físicos de Upload em disco"),
     ("ADMIN", "MANAGE_SETTINGS", "Gerenciar Configurações",
      "Ajustar os parâmetros do sistema guardados no banco (tbsss_settings); sem cadastro vale o padrão"),
+    ("ADMIN", "MANAGE_EXEC_GROUPS", "Grupos de Execução",
+     "Cadastrar grupos de scripts que rodam em sequência, com a regra de falha de cada passo"),
     ("ADMIN", "VIEW_AUDIT", "Auditoria", "Consultar a trilha de auditoria e os agentes"),
 )
 
@@ -65,7 +67,7 @@ DEFAULT_PROFILES = (
         "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT", "UPLOAD_ACCESS",
         "MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_AGENT_ENVS", "MANAGE_SCRIPTS",
         "MANAGE_SCRIPT_FILES", "MANAGE_PARAMETERS", "VIEW_PARAM_RECORDS", "MANAGE_PARAM_RECORDS",
-        "MANAGE_SCHEDULES", "MANAGE_UPLOAD_DIRS", "MANAGE_SETTINGS", "VIEW_AUDIT"
+        "MANAGE_SCHEDULES", "MANAGE_UPLOAD_DIRS", "MANAGE_SETTINGS", "MANAGE_EXEC_GROUPS", "VIEW_AUDIT"
     ), ("CLONE2", "CLONE1", "CLONE6", "CLONE7", "GFPREPROD")),
     ("OPERADOR", "Operador Geral de Ambientes", "N", (
         "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT"
@@ -229,6 +231,10 @@ TABLE_COMMENTS = {
     "param_records": "Registros de parametros globais sincronizados pelo agente em params.csv (SSS_PARAMS_CSV)",
     "agent_envs": "Vinculo que define quais agentes atendem cada ambiente (lido pelo agente a cada ciclo)",
     "settings": "Valores configurados das chaves do catalogo por escopo; sem linha vale o padrao do sistema (CR-040)",
+    "exec_groups": "Grupos de execucao: scripts que rodam em sequencia, cada passo como um ticket comum (CR-042)",
+    "exec_group_steps": "Passos ordenados de cada grupo de execucao: script, ambiente, regra de falha e respostas fixas",
+    "group_runs": "Execucoes de grupo; uma em andamento por grupo, avancada pelo ciclo do orquestrador (CR-042)",
+    "group_run_steps": "Passos de cada execucao de grupo, com o snapshot do disparo e o ticket atual do passo",
 }
 
 COLUMN_COMMENTS = {
@@ -440,6 +446,44 @@ COLUMN_COMMENTS = {
         "scope": "Escopo da chave: GLOBAL, um agente (agente*) ou uma instancia web (web*)",
         "setting_key": "Chave do catalogo sss_config.SCHEMA (nome tecnico em ingles)",
         "setting_value": "Valor configurado em texto, validado pelo catalogo antes de gravar",
+    },
+    "exec_groups": {
+        "id": "Identificador unico sequencial do grupo (chave primaria)",
+        "name": "Nome unico do grupo de execucao",
+        "description": "Finalidade do grupo, mostrada na tela",
+        "active": "Indicador de vigencia do grupo; inativo nao e disparado nem retomado (Y/N)",
+    },
+    "exec_group_steps": {
+        "id": "Identificador unico sequencial do passo (chave primaria)",
+        "group_id": "Grupo ao qual o passo pertence",
+        "step_order": "Posicao do passo no grupo, de 1 em diante, sem buracos",
+        "script_id": "Script executado no passo",
+        "environment": "Ambiente em que o passo roda",
+        "on_failure": "O que fazer quando o passo falha: STOP encerra a execucao, CONTINUE segue para o proximo",
+        "params_json": "Respostas fixas do passo, no formato do params_json dos agendamentos",
+    },
+    "group_runs": {
+        "id": "Identificador unico sequencial da execucao (chave primaria)",
+        "group_id": "Grupo executado",
+        "status": "Situacao da execucao (RUNNING, SUCCESS, FAILED, CANCELLED)",
+        "priority": "Prioridade dos tickets da execucao (1 a 4)",
+        "requested_by": "Login de quem disparou; solicitante dos tickets da execucao",
+        "source_ip": "IP de origem do disparo",
+        "current_step": "Passo em andamento ou o ultimo que rodou",
+        "step_count": "Numero de passos do snapshot da execucao",
+        "started_at": "Data e hora do disparo ou da ultima retomada",
+        "finished_at": "Data e hora do fim da execucao; limpa na retomada",
+    },
+    "group_run_steps": {
+        "id": "Identificador unico sequencial do passo da execucao (chave primaria)",
+        "run_id": "Execucao a qual o passo pertence",
+        "step_order": "Posicao do passo na execucao",
+        "script_id": "Script do passo, copiado do cadastro no disparo",
+        "environment": "Ambiente do passo, copiado do cadastro no disparo",
+        "on_failure": "Regra de falha do passo, copiada do cadastro no disparo (STOP ou CONTINUE)",
+        "submitted_params": "Snapshot do passo compilado no disparo, copiado para o ticket na criacao",
+        "ticket_id": "Ticket atual do passo; na retomada, o ticket novo",
+        "status": "Situacao do passo (WAITING = nao rodou, QUEUED, SUCCESS, FAILED, CANCELLED)",
     },
 }
 
@@ -717,7 +761,11 @@ def build_ddl_script(owner, prefix, include_comments=True):
     return "\n".join(rows)
 
 
-GRANT_ROLES = ("web", "agent")  # CR-030: sem o papel purge; CR-032 (D8): sem o monitor
+GRANT_ROLES = ("web", "agent")
+
+# Tabelas dos grupos de execucao (CR-042, D-G1): entram no 01_deploy e, nos bancos v1 de 20 tabelas, pelo
+# script aditivo 04_add_exec_groups (build_exec_groups_add_script).
+EXEC_GROUP_ENTITIES = ("exec_groups", "exec_group_steps", "group_runs", "group_run_steps")  # CR-030: sem o papel purge; CR-032 (D8): sem o monitor
 
 
 def build_grants_by_role(owner, prefix, user_roles):
@@ -783,6 +831,15 @@ def build_grants_by_role(owner, prefix, user_roles):
         commands.append("GRANT SELECT, INSERT, UPDATE, DELETE ON {}.{} TO {};".format(
             owner, schema["settings"]["tabela"], usr_web
         ))
+        # Grupos de execucao (CR-042): o cadastro regrava os passos (DELETE); as execucoes nunca sao apagadas.
+        for ent in ("exec_groups", "exec_group_steps"):
+            commands.append("GRANT SELECT, INSERT, UPDATE, DELETE ON {}.{} TO {};".format(
+                owner, schema[ent]["tabela"], usr_web
+            ))
+        for ent in ("group_runs", "group_run_steps"):
+            commands.append("GRANT SELECT, INSERT, UPDATE ON {}.{} TO {};".format(
+                owner, schema[ent]["tabela"], usr_web
+            ))
 
         commands.append("GRANT SELECT, INSERT, UPDATE ON {}.{} TO {};".format(
             owner, schema["tickets"]["tabela"], usr_web
@@ -832,6 +889,15 @@ def build_grants_by_role(owner, prefix, user_roles):
         commands.append("GRANT SELECT ON {}.{} TO {};".format(
             owner, schema["control"]["tabela"], usr_agt
         ))
+        # Grupos de execucao (CR-042, D-G2): o avanco le o cadastro e atualiza a execucao e os passos.
+        for ent in ("exec_groups", "exec_group_steps"):
+            commands.append("GRANT SELECT ON {}.{} TO {};".format(
+                owner, schema[ent]["tabela"], usr_agt
+            ))
+        for ent in ("group_runs", "group_run_steps"):
+            commands.append("GRANT SELECT, UPDATE ON {}.{} TO {};".format(
+                owner, schema[ent]["tabela"], usr_agt
+            ))
 
         # Sequences do agente: tickets, agentes e auditoria
         for ent in ("tickets", "agents", "audit"):
@@ -1358,6 +1424,10 @@ def build_seed_script(owner, prefix, admin_login=None, admin_name=None, admin_pa
 
 
 ROLLBACK_ENTITY_ORDER = (
+    "group_run_steps",
+    "group_runs",
+    "exec_group_steps",
+    "exec_groups",
     "settings",
     "agent_envs",
     "param_records",
@@ -1666,6 +1736,7 @@ SQL_FILE_BASES = {
     "deploy": "01_deploy_sss",
     "rollback": "02_rollback_sss",
     "grants": "03_grants_sss",
+    "add_exec_groups": "04_add_exec_groups",
     "validate": "99_validate_deploy",
 }
 
@@ -1727,6 +1798,95 @@ def build_full_deploy_script(owner, prefix,
     ])
 
     return "\n".join(parts)
+
+
+# Codigos Oracle de "o objeto ja existe" no script aditivo (CR-042, D-G1): nome em uso (ORA-00955), PK ja existe
+# (ORA-02260), UK ja existe (ORA-02261), nome de constraint em uso (ORA-02264), FK ja existe (ORA-02275) e lista de
+# colunas ja indexada (ORA-01408). Qualquer outro erro interrompe o script.
+ADD_SCRIPT_EXISTS_CODES = (-955, -2260, -2261, -2264, -2275, -1408)
+
+
+def _create_if_missing(sql):
+    """Bloco PL/SQL que executa o CREATE/ALTER e ignora so os codigos de "ja existe" (reexecucao segura)."""
+    return "\n".join([
+        "BEGIN",
+        "  EXECUTE IMMEDIATE '{}';".format(_escape_sql(sql)),
+        "EXCEPTION",
+        "  WHEN OTHERS THEN",
+        "    IF SQLCODE NOT IN ({}) THEN".format(", ".join(str(c) for c in ADD_SCRIPT_EXISTS_CODES)),
+        "      RAISE;",
+        "    END IF;",
+        "END;",
+        "/",
+    ])
+
+
+def build_exec_groups_add_script(owner, prefix, user_roles=None):
+    """Script aditivo do CR-042 (D-G1) para um banco v1 de 20 tabelas: so acrescenta, nada apaga nem altera.
+
+    Cria as sequences, tabelas, constraints, indices e triggers das tabelas 21 a 24 (EXEC_GROUP_ENTITIES), os
+    comentarios e os GRANTs dessas tabelas, e faz o MERGE da funcionalidade MANAGE_EXEC_GROUPS e do vinculo com
+    o ADMINISTRADOR. Cada CREATE/ALTER fica num bloco que ignora "ja existe"; as triggers sao CREATE OR REPLACE,
+    os GRANTs e os MERGE sao idempotentes: o script pode rodar de novo. O 99_validate confere o resultado.
+    """
+    sql_ident.validate_owner(owner)
+    sql_ident.validate_prefix(prefix)
+    schema = sql_ident.names(prefix)
+    entities = set(EXEC_GROUP_ENTITIES)
+    rows = [
+        "-- ==============================================================================",
+        "-- Script Scheduling Service (SSS) - Script aditivo do CR-042 (grupos de execucao)",
+        "-- Para um banco v1 de 20 tabelas: cria as tabelas 21 a 24 e a funcionalidade",
+        "-- MANAGE_EXEC_GROUPS. Nao apaga nem altera nada; pode rodar de novo.",
+        "-- Rode com autorizacao operacional e confira com o {}.".format(
+            sql_file_name("validate", owner, prefix)),
+        "-- Owner: {}".format(owner),
+        "-- Prefixo: {}".format(prefix),
+        "-- ==============================================================================",
+        "SET DEFINE OFF;",
+        "SET SERVEROUTPUT ON;",
+        "WHENEVER SQLERROR EXIT FAILURE ROLLBACK;",
+        "WHENEVER OSERROR EXIT FAILURE ROLLBACK;",
+        "",
+    ]
+    for item in build_ddl_statements(owner, prefix):
+        if item.entity not in entities:
+            continue
+        rows.append("-- {} {}".format(item.kind, item.name))
+        if item.kind == "TRIGGER":
+            rows.extend([item.sql, "/"])
+        else:
+            rows.append(_create_if_missing(item.sql))
+        rows.append("")
+
+    rows.append("-- Comentarios")
+    tables = set(schema[e]["tabela"] for e in entities)
+    for comment in build_comment_statements(owner, prefix):
+        target = comment.split(" IS ", 1)[0].split()[-1].split(".")
+        if target[1] in tables:
+            rows.append(comment)
+    rows.append("")
+
+    rows.append("-- Funcionalidade MANAGE_EXEC_GROUPS e vinculo com o ADMINISTRADOR")
+    for statement in build_seed_statements(owner, prefix):
+        if "'MANAGE_EXEC_GROUPS'" in statement:
+            rows.append(statement)
+    rows.extend(["COMMIT;", ""])
+
+    rows.append("-- GRANTs das tabelas novas por papel (README secao 11.1)")
+    names_new = set()
+    for e in entities:
+        names_new.update(("{}.{} ".format(owner, schema[e]["tabela"]), "{}.{} ".format(owner, schema[e]["sequence"])))
+    for grant in build_grants_by_role(owner, prefix, user_roles or {}):
+        if grant.startswith("--") or any(n in grant for n in names_new):
+            rows.append(grant)
+    rows.extend([
+        "",
+        "PROMPT Script aditivo do CR-042 concluido com sucesso!",
+        "EXIT;",
+        "",
+    ])
+    return "\n".join(rows)
 
 
 def build_phase2_cleanup_script(owner, prefix):

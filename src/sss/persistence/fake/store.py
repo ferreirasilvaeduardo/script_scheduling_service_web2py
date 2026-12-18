@@ -54,6 +54,11 @@ class FakeDataStore(object):
         self.agent_envs = collections.OrderedDict()
         # Configuracoes (tabela 20, CR-040 C1): comeca vazia, sem seed; o repositorio chega na C2.
         self.settings = collections.OrderedDict()
+        # Grupos de execucao (tabelas 21 a 24, CR-042 G1): comecam vazias; os repositorios chegam na G2.
+        self.exec_groups = collections.OrderedDict()
+        self.exec_group_steps = collections.OrderedDict()
+        self.group_runs = collections.OrderedDict()
+        self.group_run_steps = collections.OrderedDict()
         self.audit = collections.OrderedDict()
         # Linha unica de controle (tabela 16, CR-007 D4): versao do esquema.
         self.control = collections.OrderedDict()
@@ -166,6 +171,10 @@ class FakeDataStore(object):
                                     self.upload_dirs.clear()
                                     self.agent_envs.clear()
                                     self.settings.clear()
+                                    self.exec_groups.clear()
+                                    self.exec_group_steps.clear()
+                                    self.group_runs.clear()
+                                    self.group_run_steps.clear()
                                     self.audit.clear()
                                     self.control.clear()
                                     self.seqs.clear()

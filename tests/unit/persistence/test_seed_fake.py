@@ -9,6 +9,7 @@ from unittest import mock
 
 from sss.core import params_compiler
 from sss.core import recurrence
+from sss.persistence import ddl_builder
 from sss.persistence import repo_factory
 
 # README §4.3.D, texto exato.
@@ -26,6 +27,7 @@ CATALOG = {
     "UPLOAD_ACCESS": u"Upload de Arquivos",
     "MANAGE_UPLOAD_DIRS": u"Diretórios de Upload",
     "MANAGE_SETTINGS": u"Gerenciar Configurações",
+    "MANAGE_EXEC_GROUPS": u"Grupos de Execução",
 }
 _CREDENTIAL_WORDS = ("senha", "password", "token", "chave", "api", "secret", "credencial")
 
@@ -98,8 +100,9 @@ class TestSeedRecordColumns(unittest.TestCase):
         from sss.core import sql_ident
         for entity in sql_ident.TABLES:
             rows = list(getattr(self.store, entity).values())
-            # tbsss_settings comeca vazia: sem linha vale o padrao do catalogo (CR-040, README §10).
-            self.assertEqual(bool(rows), entity != "settings", entity)
+            # tbsss_settings comeca vazia: sem linha vale o padrao do catalogo (CR-040, README §10). As tabelas
+            # dos grupos de execucao (CR-042) tambem comecam vazias.
+            self.assertEqual(bool(rows), entity not in ("settings",) + ddl_builder.EXEC_GROUP_ENTITIES, entity)
             for r in rows:
                 if entity in sql_ident.TABLES_WITHOUT_RECORD:
                     self.assertNotIn("created_by", r)

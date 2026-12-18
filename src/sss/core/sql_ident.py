@@ -48,10 +48,15 @@ FBI_TCK_OCCUR_EXPR = (
     "(CASE WHEN schedule_id IS NOT NULL THEN scheduled_at END))"
 )
 
+# Uma execucao de grupo em andamento por grupo (CR-042, D-G3): indice unico funcional em group_runs; a varredura do
+# avanco (D-G2) filtra pela mesma expressao (FBI_GRN_RUN_GROUP_CASE IS NOT NULL) para usar o indice.
+FBI_GRN_RUN_EXPR = "((CASE WHEN status = 'RUNNING' THEN group_id END))"
+FBI_GRN_RUN_GROUP_CASE = "CASE WHEN status = 'RUNNING' THEN group_id END"
+
 # Versao do esquema que o codigo espera em tbsss_control (CR-007, D4). Toda mudanca de esquema a
 # incrementa e traz a migracao src/sss/cli/migrations/m<NNNN>_*.py no mesmo pacote (AGENTS §4.16).
 # Corte limpo de 18 tabelas (16/12/2026) + agent_envs (17/12/2026) + settings (CR-040, D-C2,
-# 18/12/2026), todas na versao 1 (AGENTS §4.16).
+# 18/12/2026) + os grupos de execucao (CR-042, D-G1, 18/12/2026), todas na versao 1 (AGENTS §4.16).
 SCHEMA_VERSION = 1
 
 # Prefixos oficiais fixos por ambiente (nao parametrizados pelo config; DEV = tbsdev_, PROD = tbsprd_).
@@ -854,6 +859,147 @@ def _build_table_registry():
             ('scope', {'sufixo': 'scope', 'expr': SETTINGS_SCOPE_EXPR}),
         ])),
         ('indices', OrderedDict()),
+        ('trigger_bu', None),
+    ])
+
+    # 21 a 24. Grupos de execucao (CR-042, D-G1 de 18/12/2026; docs/architecture/CR-042-exec-groups.md §3):
+    # entram na versao 1 por excecao, com o script aditivo 04_add_exec_groups para os bancos de 20 tabelas.
+    # 21. Grupos de Execucao: o cadastro (MANAGE_EXEC_GROUPS). Grupo com execucao nunca e apagado.
+    r['exec_groups'] = OrderedDict([
+        ('entity', 'exec_groups'),
+        ('fisico', 'exec_groups'),
+        ('abrev', 'egr'),
+        ('rotulo', 'Grupos de Execucao'),
+        ('colunas', OrderedDict([
+            ('id', {'name': 'id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
+            ('name', {'name': 'name', 'tipo': 'VARCHAR2(60 CHAR)', 'not_null': True, 'default': None}),
+            ('description', {'name': 'description', 'tipo': 'VARCHAR2(400 CHAR)', 'not_null': False, 'default': None}),
+            ('active', {'name': 'active', 'tipo': 'CHAR(1)', 'not_null': True, 'default': "'Y'"}),
+        ])),
+        ('pk', {'colunas': ('id',), 'sufixo': None}),
+        ('uks', OrderedDict([
+            ('name', {'sufixo': 'name', 'colunas': ('name',)}),
+        ])),
+        ('fks', OrderedDict()),
+        ('cks', OrderedDict([
+            ('active', {'sufixo': 'active', 'expr': "active IN ('Y', 'N')"}),
+        ])),
+        ('indices', OrderedDict()),
+        ('trigger_bu', None),
+    ])
+
+    # 22. Passos do Grupo: script, ambiente, regra de falha e respostas fixas (params_json dos agendamentos).
+    r['exec_group_steps'] = OrderedDict([
+        ('entity', 'exec_group_steps'),
+        ('fisico', 'exec_group_steps'),
+        ('abrev', 'egs'),
+        ('rotulo', 'Passos do Grupo'),
+        ('colunas', OrderedDict([
+            ('id', {'name': 'id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
+            ('group_id', {'name': 'group_id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
+            ('step_order', {'name': 'step_order', 'tipo': 'NUMBER(3)', 'not_null': True, 'default': None}),
+            ('script_id', {'name': 'script_id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
+            ('environment', {'name': 'environment', 'tipo': 'VARCHAR2(30 CHAR)', 'not_null': True, 'default': None}),
+            ('on_failure', {'name': 'on_failure', 'tipo': 'VARCHAR2(10 CHAR)', 'not_null': True, 'default': "'STOP'"}),
+            ('params_json', {'name': 'params_json', 'tipo': 'VARCHAR2(4000 CHAR)', 'not_null': False, 'default': None}),
+        ])),
+        ('pk', {'colunas': ('id',), 'sufixo': None}),
+        ('uks', OrderedDict([
+            ('grp_ord', {'sufixo': 'grp_ord', 'colunas': ('group_id', 'step_order')}),
+        ])),
+        ('fks', OrderedDict([
+            ('grp', {'sufixo': 'grp', 'colunas': ('group_id',), 'ref_tabela': 'exec_groups', 'ref_colunas': ('id',), 'on_delete': 'CASCADE'}),
+            ('scr', {'sufixo': 'scr', 'colunas': ('script_id',), 'ref_tabela': 'scripts', 'ref_colunas': ('id',), 'on_delete': None}),
+            ('env', {'sufixo': 'env', 'colunas': ('environment',), 'ref_tabela': 'environments', 'ref_colunas': ('name',), 'on_delete': None}),
+        ])),
+        ('cks', OrderedDict([
+            ('ord', {'sufixo': 'ord', 'expr': "step_order >= 1"}),
+            ('fail', {'sufixo': 'fail', 'expr': "on_failure IN ('STOP', 'CONTINUE')"}),
+        ])),
+        ('indices', OrderedDict([
+            ('scr', {'sufixo': 'scr', 'colunas': ('script_id',), 'expr': None, 'fbi': False}),
+            ('env', {'sufixo': 'env', 'colunas': ('environment',), 'expr': None, 'fbi': False}),
+        ])),
+        ('trigger_bu', None),
+    ])
+
+    # 23. Execucoes de Grupo: uma RUNNING por grupo (D-G3, indice unico funcional run), avancada pelo ciclo do
+    # orquestrador (D-G2). Sem cascata a partir do grupo.
+    r['group_runs'] = OrderedDict([
+        ('entity', 'group_runs'),
+        ('fisico', 'group_runs'),
+        ('abrev', 'grn'),
+        ('rotulo', 'Execucoes de Grupo'),
+        ('colunas', OrderedDict([
+            ('id', {'name': 'id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
+            ('group_id', {'name': 'group_id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
+            ('status', {'name': 'status', 'tipo': 'VARCHAR2(15 CHAR)', 'not_null': True, 'default': "'RUNNING'"}),
+            ('priority', {'name': 'priority', 'tipo': 'NUMBER(1)', 'not_null': True, 'default': '2'}),
+            ('requested_by', {'name': 'requested_by', 'tipo': 'VARCHAR2(30 CHAR)', 'not_null': True, 'default': None}),
+            ('source_ip', {'name': 'source_ip', 'tipo': 'VARCHAR2(45 CHAR)', 'not_null': False, 'default': None}),
+            ('current_step', {'name': 'current_step', 'tipo': 'NUMBER(3)', 'not_null': True, 'default': None}),
+            ('step_count', {'name': 'step_count', 'tipo': 'NUMBER(3)', 'not_null': True, 'default': None}),
+            ('started_at', {'name': 'started_at', 'tipo': 'DATE', 'not_null': True, 'default': 'SYSDATE'}),
+            ('finished_at', {'name': 'finished_at', 'tipo': 'DATE', 'not_null': False, 'default': None}),
+        ])),
+        ('pk', {'colunas': ('id',), 'sufixo': None}),
+        ('uks', OrderedDict()),
+        ('fks', OrderedDict([
+            ('grp', {'sufixo': 'grp', 'colunas': ('group_id',), 'ref_tabela': 'exec_groups', 'ref_colunas': ('id',), 'on_delete': None}),
+            ('usr', {'sufixo': 'usr', 'colunas': ('requested_by',), 'ref_tabela': 'users', 'ref_colunas': ('login',), 'on_delete': None}),
+        ])),
+        ('cks', OrderedDict([
+            ('stat', {'sufixo': 'stat', 'expr': "status IN ('RUNNING','SUCCESS','FAILED','CANCELLED')"}),
+            ('prio', {'sufixo': 'prio', 'expr': "priority BETWEEN 1 AND 4"}),
+            ('step', {'sufixo': 'step', 'expr': "current_step >= 1 AND current_step <= step_count"}),
+        ])),
+        ('indices', OrderedDict([
+            ('grp', {'sufixo': 'grp', 'colunas': ('group_id',), 'expr': None, 'fbi': False}),
+            ('usr', {'sufixo': 'usr', 'colunas': ('requested_by',), 'expr': None, 'fbi': False}),
+            ('crt', {'sufixo': 'crt', 'colunas': ('created_at', 'id'), 'expr': None, 'fbi': False}),
+            ('run', {'sufixo': 'run', 'colunas': (), 'expr': FBI_GRN_RUN_EXPR, 'fbi': True, 'unico': True}),
+        ])),
+        ('trigger_bu', None),
+    ])
+
+    # 24. Passos da Execucao: snapshot de cada passo no disparo e o ticket atual do passo (D-G6: a retomada
+    # aponta o ticket novo). Estados do passo pela D-G7 (WAITING = "Nao rodou").
+    r['group_run_steps'] = OrderedDict([
+        ('entity', 'group_run_steps'),
+        ('fisico', 'group_run_steps'),
+        ('abrev', 'grs'),
+        ('rotulo', 'Passos da Execucao'),
+        ('colunas', OrderedDict([
+            ('id', {'name': 'id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
+            ('run_id', {'name': 'run_id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
+            ('step_order', {'name': 'step_order', 'tipo': 'NUMBER(3)', 'not_null': True, 'default': None}),
+            ('script_id', {'name': 'script_id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
+            ('environment', {'name': 'environment', 'tipo': 'VARCHAR2(30 CHAR)', 'not_null': True, 'default': None}),
+            ('on_failure', {'name': 'on_failure', 'tipo': 'VARCHAR2(10 CHAR)', 'not_null': True, 'default': None}),
+            ('submitted_params', {'name': 'submitted_params', 'tipo': 'VARCHAR2(4000 CHAR)', 'not_null': True, 'default': None}),
+            ('ticket_id', {'name': 'ticket_id', 'tipo': 'NUMBER(10)', 'not_null': False, 'default': None}),
+            ('status', {'name': 'status', 'tipo': 'VARCHAR2(15 CHAR)', 'not_null': True, 'default': "'WAITING'"}),
+        ])),
+        ('pk', {'colunas': ('id',), 'sufixo': None}),
+        ('uks', OrderedDict([
+            ('run_ord', {'sufixo': 'run_ord', 'colunas': ('run_id', 'step_order')}),
+        ])),
+        ('fks', OrderedDict([
+            ('run', {'sufixo': 'run', 'colunas': ('run_id',), 'ref_tabela': 'group_runs', 'ref_colunas': ('id',), 'on_delete': 'CASCADE'}),
+            ('scr', {'sufixo': 'scr', 'colunas': ('script_id',), 'ref_tabela': 'scripts', 'ref_colunas': ('id',), 'on_delete': None}),
+            ('env', {'sufixo': 'env', 'colunas': ('environment',), 'ref_tabela': 'environments', 'ref_colunas': ('name',), 'on_delete': None}),
+            ('tck', {'sufixo': 'tck', 'colunas': ('ticket_id',), 'ref_tabela': 'tickets', 'ref_colunas': ('id',), 'on_delete': 'SET NULL'}),
+        ])),
+        ('cks', OrderedDict([
+            ('ord', {'sufixo': 'ord', 'expr': "step_order >= 1"}),
+            ('fail', {'sufixo': 'fail', 'expr': "on_failure IN ('STOP', 'CONTINUE')"}),
+            ('stat', {'sufixo': 'stat', 'expr': "status IN ('WAITING','QUEUED','SUCCESS','FAILED','CANCELLED')"}),
+        ])),
+        ('indices', OrderedDict([
+            ('scr', {'sufixo': 'scr', 'colunas': ('script_id',), 'expr': None, 'fbi': False}),
+            ('env', {'sufixo': 'env', 'colunas': ('environment',), 'expr': None, 'fbi': False}),
+            ('tck', {'sufixo': 'tck', 'colunas': ('ticket_id',), 'expr': None, 'fbi': False}),
+        ])),
         ('trigger_bu', None),
     ])
 
