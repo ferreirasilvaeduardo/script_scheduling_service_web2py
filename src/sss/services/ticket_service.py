@@ -554,6 +554,25 @@ class TicketService(object):
         (ex.: resposta da ultima execucao que mudou). Valores e padroes sensiveis nunca sao devolvidos.
         """
         script, env = self._authorize(ctx, script_id, environment)
+        fields = self.questionnaire_fields(script, values, errors, warnings)
+        priorities = [(p, PRIORITY_LABELS[p]) for p in rbac.PRIORITIES if rbac.allowed_priority(ctx, p)]
+        return {
+            "script": {"id": script["id"], "name": script["name"], "description": script.get("description") or "",
+                       "param_type": script["param_type"],
+                       "interpreter_label": interpreter_label(script["interpreter"])},
+            "environment": {"id": env["id"], "name": env["name"], "description": env.get("description") or "",
+                         "production": env.get("is_production") == "Y"},
+            "fields": fields,
+            "priorities": priorities,
+        }
+
+    def questionnaire_fields(self, script, values=None, errors=None, warnings=None):
+        """Campos do questionário dos vínculos ativos do script, sem autorização de disparo.
+
+        Usado pelo disparo (depois de can_execute) e pelo cadastro de grupos (CR-042 G3), que
+        guarda respostas fixas sem exigir can_execute de quem cadastra (D-G4). Valores e padrões
+        sensíveis nunca são devolvidos.
+        """
         values = values or {}
         errors = errors or {}
         warnings = warnings or {}
@@ -595,16 +614,7 @@ class TicketService(object):
                 "example": self._example(v),
                 "warning": warnings.get(code),
             })
-        priorities = [(p, PRIORITY_LABELS[p]) for p in rbac.PRIORITIES if rbac.allowed_priority(ctx, p)]
-        return {
-            "script": {"id": script["id"], "name": script["name"], "description": script.get("description") or "",
-                       "param_type": script["param_type"],
-                       "interpreter_label": interpreter_label(script["interpreter"])},
-            "environment": {"id": env["id"], "name": env["name"], "description": env.get("description") or "",
-                         "production": env.get("is_production") == "Y"},
-            "fields": fields,
-            "priorities": priorities,
-        }
+        return fields
 
     # ------------------------------------------------------------- validacao
 
