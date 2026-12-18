@@ -21,6 +21,7 @@ import time
 
 from sss.persistence import db_conn
 from sss.scheduler import schedule_expansion
+from sss.scheduler import group_advance
 from sss.scheduler import env_builder
 from sss.scheduler import executor
 from sss.scheduler import params_csv_sync
@@ -32,6 +33,7 @@ from sss.platform import path_guard
 from sss.core import rbac
 from sss.config import settings_catalog, settings_runtime, sss_config, sss_logging
 from sss.persistence.oracle.scheduler_schedules import RepoSchedulerSchedules
+from sss.persistence.oracle.scheduler_group_runs import RepoSchedulerGroupRuns
 from sss.persistence.oracle.scheduler_queue import DuplicateAgent, RegistrationLost, RepoSchedulerQueue
 
 _log = logging.getLogger("sss_scheduler")
@@ -111,7 +113,7 @@ class Agent(object):
 
     def __init__(self, cfg=None, secrets=None, plat=None, connection=None, repo=None,
                  clock=None, wall_clock=None, hostname=None, pid=None, load_config=None,
-                 load_secrets=None, repo_schedules=None):
+                 load_secrets=None, repo_schedules=None, repo_group_runs=None):
         self.cfg = cfg
         self.secrets = secrets
         self.plat = plat or os_platform
@@ -119,6 +121,8 @@ class Agent(object):
         self.repo = repo
         self.repo_schedules = repo_schedules
         self.expansion = None
+        self.repo_group_runs = repo_group_runs
+        self.group_advance = None
         self.clock = clock or time.monotonic
         self.wall_clock = wall_clock or time.time
         self.hostname = hostname or socket.gethostname()
@@ -362,6 +366,8 @@ class Agent(object):
                 self.repo = RepoSchedulerQueue.from_config(self.cfg)
             if self.repo_schedules is None:
                 self.repo_schedules = RepoSchedulerSchedules.from_config(self.cfg)
+            if self.repo_group_runs is None:
+                self.repo_group_runs = RepoSchedulerGroupRuns.from_config(self.cfg)
             now_db = db_conn.db_now(conn)
             local = self.wall_clock()
             divergence = abs((datetime.datetime.fromtimestamp(local) - now_db).total_seconds())
@@ -1361,6 +1367,7 @@ class Agent(object):
                            extra={"action": "CONFIG"})
         self._node_offline()
         self._expansion()
+        self._group_advance()
         self._claims()
         self._purge_expired_work_dirs()
         self._purge_expired_output_dirs()
@@ -1397,6 +1404,20 @@ class Agent(object):
         if stats["regras"]:
             self.log.info("desdobro: %(regras)d regra(s), %(tickets)d ticket(s), %(pausas)d pausa(s), "
                           "%(puladas)d com outro agente", stats, extra={"action": "DESDOBRO"})
+
+    def _group_advance(self):
+        """Avanco das execucoes de grupo (CR-042 G6, D-G2): uma transacao por execucao, com orcamento de tempo.
+        Suspenso na parada e em modo cercado, como o desdobro; qualquer agente avanca qualquer execucao."""
+        if self._stopping or self.fenced:
+            return
+        if self.group_advance is None:
+            self.group_advance = group_advance.GroupAdvance(self.repo_group_runs, self.agent_id, self.cfg.agent,
+                                                            self.clock)
+        stats = self.group_advance.run(self._conn(), keep_going=self._can_continue)
+        if stats["avancos"] or stats["encerradas"] or stats["erros"]:
+            self.log.info("grupos: %(execucoes)d execucao(oes), %(avancos)d avanco(s), %(encerradas)d "
+                          "encerrada(s), %(puladas)d com outro agente, %(erros)d erro(s)", stats,
+                          extra={"action": group_advance.ACTION})
 
     def _can_continue(self):
         """Entre chamadas ao banco do desdobro e do claim: para se o fence venceu (e cerca) ou se ha parada."""

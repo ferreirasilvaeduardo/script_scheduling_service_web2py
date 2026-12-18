@@ -5,14 +5,15 @@ Paridade estrita entre RepoGroupRunsOracle e RepoGroupRunsFake. O web grava o di
 cancelamento e a retomada (CR-042 §5 e §7), cada um numa transação só, junto com o ticket do passo
 e as auditorias (TICKET_CREATE ou TICKET_RERUN e TICKET_CANCEL, pelo repositório de tickets, e
 GROUP_RUN_CREATE, GROUP_RUN_CANCEL ou GROUP_RUN_RESUME, na entidade tbsss_group_runs). O avanço
-pelo agente (D-G2) fica num repositório interno da fase G6. As permissões (EXEC_SCRIPT,
+pelo agente (D-G2) fica no repositório interno oracle/scheduler_group_runs.py (G6), que usa a
+decisão advance_decision e o detalhe finish_detail daqui. As permissões (EXEC_SCRIPT,
 can_execute, CANCEL_TICKET) e a compilação dos snapshots são do serviço (G5).
 
 Nenhuma leitura devolve o submitted_params dos passos (snapshot com valores sigilosos,
 AGENTS §4.13).
 """
 import json
-from typing import Any, Dict, Iterable, List, Optional, cast
+from typing import Any, Dict, Iterable, List, Optional, Tuple, cast
 
 from sss.persistence.repo_errors import RepoViolation
 
@@ -20,6 +21,8 @@ AUDIT_ENTITY = "tbsss_group_runs"
 RUN_STATUS = ("RUNNING", "SUCCESS", "FAILED", "CANCELLED")
 STEP_STATUS = ("WAITING", "QUEUED", "SUCCESS", "FAILED", "CANCELLED")
 RESUMABLE = ("FAILED", "CANCELLED")
+# Estados terminais do ticket que o avanço copia para o passo (CR-042 §4).
+TERMINAL = ("SUCCESS", "FAILED", "CANCELLED")
 IX_RUNNING = "ix_tbsss_grn_run"
 CK_PRIORITY = "ck_tbsss_grn_prio"
 CK_STEP = "ck_tbsss_grn_step"
@@ -129,6 +132,36 @@ def resume_detail(group_name: str, run_id: int, step: int, step_count: int, stat
     return _detail("grupo %s execucao #%d: retomada do passo %d de %d "
                    "(%s -> RUNNING; ticket %s -> #%d)"
                    % (group_name, run_id, step, step_count, status, old, new_ticket))
+
+
+def advance_decision(steps: Iterable[Dict[str, Any]], current: int,
+                     ticket_status: str) -> Tuple[str, Any]:
+    """Decisão do avanço pela tabela do CR-042 §4 (D-G7), quando o ticket do passo atual terminou.
+
+    steps: passos da execução com step_order, on_failure e status, o atual já com o estado do
+    ticket. Devolve ('NEXT', ordem do passo seguinte) ou ('FINISH', estado final da execução).
+    Ticket CANCELLED encerra CANCELLED qualquer que seja o on_failure; FAILED com STOP encerra
+    FAILED; com passo seguinte, avança; no último, SUCCESS só se todos os passos deram certo.
+    """
+    if ticket_status not in TERMINAL:
+        raise ValueError("ticket do passo %d nao terminou (%s)" % (current, ticket_status))
+    ordered = sorted(steps, key=lambda s: int(s["step_order"]))
+    step = [s for s in ordered if int(s["step_order"]) == current][0]
+    if ticket_status == "CANCELLED":
+        return "FINISH", "CANCELLED"
+    if ticket_status == "FAILED" and step["on_failure"] != "CONTINUE":
+        return "FINISH", "FAILED"
+    if current < len(ordered):
+        return "NEXT", current + 1
+    if all(s["status"] == "SUCCESS" for s in ordered):
+        return "FINISH", "SUCCESS"
+    return "FINISH", "FAILED"
+
+
+def finish_detail(group_name: str, run_id: int, step: int, step_count: int, ticket_status: str,
+                  result: str) -> str:
+    return _detail("grupo %s execucao #%d: passo %d de %d %s -> %s"
+                   % (group_name, run_id, step, step_count, ticket_status, result))
 
 
 class RepoGroupRuns(object):

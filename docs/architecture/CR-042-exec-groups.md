@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **Em andamento** desde 2026-12-18: fases G0 (este documento, decisões D-G6 a D-G8, `3dcbdbe`), G1 (tabelas 21 a 24, `MANAGE_EXEC_GROUPS` e script aditivo, `38eee35`), P4 (script aditivo no DEV do GFPR), G2 (repositórios, decisão D-G10, `48792ae`), G3 (serviço do cadastro, decisão D-G11, `be42e24`), G4 (tela do cadastro, decisão D-G12, `aab8ff8`) e G5 (telas da operação) concluídas. Faltam as fases G6 e G7 (§12) |
+| Status | **Em andamento** desde 2026-12-18: fases G0 (este documento, decisões D-G6 a D-G8, `3dcbdbe`), G1 (tabelas 21 a 24, `MANAGE_EXEC_GROUPS` e script aditivo, `38eee35`), P4 (script aditivo no DEV do GFPR), G2 (repositórios, decisão D-G10, `48792ae`), G3 (serviço do cadastro, decisão D-G11, `be42e24`), G4 (tela do cadastro, decisão D-G12, `aab8ff8`), G5 (telas da operação, `db629c4`) e G6 (avanço no orquestrador) concluídas. Falta a fase G7 (§12) |
 | Origem | Pedido do responsável pelo produto (18/12/2026): cadastrar grupos de scripts que rodam em sequência (A, depois B, depois C), cada passo no seu ambiente, com a regra do que fazer quando um passo falha, acompanhamento, cancelamento e retomada pela tela web |
 | Decisões | D-G1 = A, D-G2 = B, D-G3 = A, D-G4 = A, D-G5 = A, D-G6 = A, D-G7 = A, D-G8 = A, D-G10 = A, D-G11 = A e D-G12 = B (18/12/2026, §1); D-G9 na G7 |
 | Precedência | Enquanto o CR-042 estiver em andamento, o README e o AGENTS descrevem o **código atual**. Cada fase leva a sua parte deste documento para o README e o AGENTS no mesmo commit do código (§12). Ao fim da G7, este documento vira histórico |
@@ -211,7 +211,7 @@ Um ticket `FAILED` por qualquer motivo (`EXIT_ERROR`, `TIMEOUT`, `NODE_OFFLINE`,
 | G3 (feita) | `admin_exec_groups_service`, passos editados um por vez (D-G11) | README §2.5, §4.4 e §10 |
 | G4 (feita) | Tela do cadastro, menu, rotas no CT-37; decisão D-G12 | README §2.4.3 e §4.3.D |
 | G5 (feita) | Disparo, lista, detalhe, cancelar, retomar e a linha no detalhe do ticket (`exec_groups_service`, controller `exec_groups`) | README §2.4.3, §4.4 e §5.14 |
-| G6 | Avanço no orquestrador e testes de ponta a ponta | README §8.1 |
+| G6 (feita) | Avanço no orquestrador (`scheduler/group_advance.py`, repositório interno `oracle/scheduler_group_runs.py`, `advance_decision` e `finish_detail` no contrato) e testes de ponta a ponta | README §2.5, §4.4, §5.14 e §8.1 |
 | G7 | Caso de homologação (D-G9), manuais pelos geradores, runbook, ensaio; commit só depois do ensaio | runbook e manual de casos; AGENTS §4.20 (fim do CR-042) |
 
 Toda fase fecha com `make check-all`, `make test-architecture`, `make test-all`, `make test-matrix`, `git diff --check` e o relatório §9 do AGENTS. Commit e push só com autorização, uma fase por vez. A bateria Oracle real (`SSS_TEST_ORACLE=1`) continua sem autorização: o caminho Oracle das fases G2 e G6 é conferido no ensaio do DEV, e o veredito da parte de banco registra "NÃO TESTADO" até a liberação.

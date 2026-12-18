@@ -550,12 +550,57 @@ class TestSettings(_Base):
         ag = self.agent().initialize()
         self.repo.settings_rows = [self._row("GLOBAL", "misfire_policy", "SKIP")]
         with mock.patch.object(ag, "_refresh_environments"), mock.patch.object(ag, "_node_offline"), \
-                mock.patch.object(ag, "_expansion"), mock.patch.object(ag, "_claims"), \
+                mock.patch.object(ag, "_expansion"), mock.patch.object(ag, "_group_advance"), \
+                mock.patch.object(ag, "_claims"), \
                 mock.patch.object(ag, "_purge_expired_work_dirs"), \
                 mock.patch.object(ag, "_purge_expired_output_dirs"), \
                 mock.patch.object(ag, "_purge_expired_log_dirs"):
             ag._orchestrator_cycle()
         self.assertEqual(ag.cfg.agent.misfire_policy, "SKIP")
+
+
+class TestGroupAdvanceInCycle(_Base):
+    """CR-042 G6 (§6): o avanço dos grupos roda depois do desdobro e antes do claim, suspenso na
+    parada e em modo cercado, com o repositório interno criado na subida."""
+
+    def test_ordem_no_ciclo(self):
+        ag = self.agent().initialize()
+        self.assertEqual(type(ag.repo_group_runs).__name__, "RepoSchedulerGroupRuns")
+        calls = mock.Mock()
+        with mock.patch.object(ag, "_refresh_environments"), \
+                mock.patch.object(ag, "_node_offline"), \
+                mock.patch.object(ag, "_expansion", calls.expansion), \
+                mock.patch.object(ag, "_group_advance", calls.group_advance), \
+                mock.patch.object(ag, "_claims", calls.claims), \
+                mock.patch.object(ag, "_purge_expired_work_dirs"), \
+                mock.patch.object(ag, "_purge_expired_output_dirs"), \
+                mock.patch.object(ag, "_purge_expired_log_dirs"):
+            ag._orchestrator_cycle()
+        self.assertEqual([c[0] for c in calls.mock_calls], ["expansion", "group_advance", "claims"])
+
+    def test_suspenso_na_parada_e_cercado_e_contadores_no_log(self):
+        repo = mock.Mock()
+        repo.due_runs.return_value = []
+        ag = self.agent(repo_group_runs=repo).initialize()
+        self.assertIs(ag.repo_group_runs, repo)
+        for attr in ("_stopping", "fenced"):
+            setattr(ag, attr, True)
+            ag._group_advance()
+            setattr(ag, attr, False)
+        self.assertIsNone(ag.group_advance, "nada criado nem lido na parada ou cercado")
+        repo.due_runs.assert_not_called()
+        ag.cfg = ag.cfg._replace(agent=collections.namedtuple(
+            "_AgentBatch", ag.cfg.agent._fields + ("schedule_batch_size",))(*ag.cfg.agent, 50))
+        ag._group_advance()
+        repo.due_runs.assert_called_once()
+        self.assertEqual(repo.due_runs.call_args[0][1:], (50, 0))
+        self.assertIs(ag.group_advance.cfg, ag.cfg.agent)
+        stats = {"execucoes": 2, "avancos": 1, "encerradas": 1, "puladas": 0, "erros": 0}
+        with mock.patch.object(ag.group_advance, "run", return_value=stats), \
+                self.assertLogs("sss_scheduler", "INFO") as logs:
+            ag._group_advance()
+        self.assertTrue(any("grupos: 2 execucao(oes), 1 avanco(s), 1 encerrada(s)" in x
+                            for x in logs.output))
 
 
 class TestStartupCheck(_Base):

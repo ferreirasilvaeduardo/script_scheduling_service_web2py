@@ -305,6 +305,13 @@ class _EmptyAgenda(object):
         return []
 
 
+class _EmptyRuns(object):
+    """Sem execucoes de grupo a avancar: o avanco (CR-042 G6) e testado no test_group_advance."""
+
+    def due_runs(self, conn, batch, last_id=0):
+        return []
+
+
 class _Conn(object):
     def cursor(self):
         return _Cursor()
@@ -415,7 +422,8 @@ class _Base(unittest.TestCase):
         with mock.patch.object(sl.os, "geteuid", return_value=FAKE_AGENT):
             self.ag = sl.Agent(cfg=cfg, secrets=secrets_value, plat=plat, connection=self.connection,
                                 repo=self.db, hostname="host-t", pid=os.getpid(),
-                                clock=clock, repo_schedules=_EmptyAgenda())
+                                clock=clock, repo_schedules=_EmptyAgenda(),
+                                repo_group_runs=_EmptyRuns())
             self.ag.initialize()
         self.ag.prepare_loop(lambda s: self._wait_s.wait(min(s, 0.02)))
         return self.ag
