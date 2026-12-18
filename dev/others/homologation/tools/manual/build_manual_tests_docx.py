@@ -217,7 +217,7 @@ def main():
     ps = doc.add_paragraph()
     ps.paragraph_format.space_after = Pt(18)
     rs = ps.add_run(
-        "Roteiro completo e autocontido de homologação manual (PREPARO, CT-01 a CT-36, MASSA e "
+        "Roteiro completo e autocontido de homologação manual (PREPARO, CT-01 a CT-37, MASSA e "
         "ENCERRAMENTO) "
         "atualizado para a Arquitetura Fases 1 a 5 + Arquivos de Scripts (MANAGE_SCRIPT_FILES) e "
         "Etapa 2 "

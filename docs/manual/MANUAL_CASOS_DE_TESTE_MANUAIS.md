@@ -11,7 +11,9 @@
 
 **Agentes por Ambiente (Etapa 2):** o caso `CT-36` verifica a tela do vínculo agente ↔ ambiente (`MANAGE_AGENT_ENVS`), a releitura pelo agente sem reiniciar, a auditoria `AGENT_ENVS_UPDATE` e o `403` sem a funcionalidade; o caso devolve o vínculo do seed ao final.
 
-**Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. As evidências históricas de 15/12 não cobrem esse módulo; gere uma nova rodada antes de considerá-lo homologado.
+**Segurança transversal (H1):** o caso `CT-37` confere, rota a rota, o `403` sem permissão (GET e POST), o `405` por método errado, a recusa de POST sem token CSRF, com token errado, com Origin externo ou sem Origin, e os cabeçalhos de segurança. Ele entrou depois da rodada de 17/12/2026: o ensaio passou (21/21), e a figura dele recebe número na próxima rodada oficial.
+
+**Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. O módulo foi homologado na rodada de 17/12/2026 (Figuras 125 a 128).
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
 1. Confirme com a equipe que a **Perna 1** está ativa no bastion **Clone 7 (`10.238.10.109`)**, encaminhando a porta `18000` para `127.0.0.1:18000` no servidor destino `10.129.164.55`.
@@ -34,7 +36,7 @@
   * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
 * **Convenção de carimbo:** substitua `<AAAAMMDD>` pela data da execução (ex.: `20261207`) e `<HHMM>` pela hora de início (ex.: `1436`).
 
-> **ATENÇÃO — Ordem de Execução:** Execute os **39 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-36` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
+> **ATENÇÃO — Ordem de Execução:** Execute os **40 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-37` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
 
 ---
 
@@ -1724,14 +1726,14 @@ Validar a tela **ADMINISTRAÇÃO → Agentes por Ambiente** (`MANAGE_AGENT_ENVS`
 * O caso devolve o vínculo do seed ao final, mesmo se um passo falhar.
 
 ### 4. Procedimento Passo a Passo
-1. Como `admin`, abra **ADMINISTRAÇÃO → Agentes por Ambiente**. Confira os 5 ambientes com os agentes do seed e a situação `Ativo` de cada um (Figura 126).
-2. Abra **Editar** do `CLONE6`: o `agente0002` aparece marcado (Figura 127).
-3. Em **Incluir agentes**, informe `Agente X!` e salve: o campo é recusado com "Código de agente inválido" (Figura 128).
+1. Como `admin`, abra **ADMINISTRAÇÃO → Agentes por Ambiente**. Confira os 5 ambientes com os agentes do seed e a situação `Ativo` de cada um (Figura 129).
+2. Abra **Editar** do `CLONE6`: o `agente0002` aparece marcado (Figura 130).
+3. Em **Incluir agentes**, informe `Agente X!` e salve: o campo é recusado com "Código de agente inválido" (Figura 131).
 4. Salve sem mudar nada: aparece "Nenhuma alteração: a lista de agentes do ambiente já era esta.".
 5. Informe `agente0001` em **Incluir agentes** e salve: "Agentes do ambiente salvos com sucesso."; na lista, o `CLONE6` mostra `agente0001` e `agente0002`.
-6. Abra **Agentes** e aguarde até 90 s: o cartão do `agente0001` passa a publicar `CLONE6` em **Ambientes**, com o mesmo **Iniciado em** de antes (Figura 129).
+6. Abra **Agentes** e aguarde até 90 s: o cartão do `agente0001` passa a publicar `CLONE6` em **Ambientes**, com o mesmo **Iniciado em** de antes (Figura 132).
 7. No `CLONE6`, desmarque o `agente0001` e salve: o painel volta a mostrar só `GFPREPROD` no `agente0001`, e a lista do `CLONE6` só o `agente0002`.
-8. Em **Auditoria**, filtre a ação `AGENT_ENVS_UPDATE`: as duas alterações aparecem como "Agentes do ambiente" (Figura 130).
+8. Em **Auditoria**, filtre a ação `AGENT_ENVS_UPDATE`: as duas alterações aparecem como "Agentes do ambiente" (Figura 133).
 9. Como `op.prod`, `consulta` e `homolog.restrito`, abra `/admin_agent_envs/index` pela URL: `403`; o `op.prod` não vê o item no menu.
 
 ### 5. Resultado Esperado
@@ -1751,7 +1753,48 @@ Validar a tela **ADMINISTRAÇÃO → Agentes por Ambiente** (`MANAGE_AGENT_ENVS`
 
 ---
 
-## Caso 39 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
+## Caso 39 — `CT-37` — Segurança Transversal (403 por rota e perfil, 405, CSRF, Origin e cabeçalhos)
+
+### 1. Identificador e Título
+`CT-37 — Segurança transversal: 403 por rota e perfil, 405, CSRF, Origin e cabeçalhos`
+
+### 2. Objetivo
+Conferir as guardas da aplicação em **todas** as rotas, e não só nas telas visitadas pelos outros casos (README §4.2 e §4.3; AGENTS §2.3). A referência é uma tabela das 85 rotas da aplicação, com o método aceito e a funcionalidade exigida em cada uma, tirada dos controllers. O caso confere:
+* `403` por GET e por POST (com token CSRF válido) em toda rota cuja funcionalidade o perfil não tem;
+* `405` para método errado;
+* recusa de POST sem token, com token errado, com Origin de outro site e sem Origin nem Referer;
+* os cabeçalhos de segurança e a ausência de código e estilo inline no HTML.
+
+Nenhum POST grava: a guarda recusa antes da ação.
+
+### 3. Pré-requisitos e Ambiente
+* Usuários `admin`, `op.prod`, `consulta` e `homolog.restrito` (do `PREPARO`) ativos, com os perfis do seed (`OPERADOR`, `CONSULTA`) e o `HOMOLOG_RESTRITO`.
+* Ferramenta para enviar POST com cabeçalhos escolhidos (o roteiro usa o próprio navegador e, para o Origin, uma requisição fora dele com o cookie da sessão).
+
+### 4. Procedimento Passo a Passo
+1. Como `op.prod`, `consulta` e `homolog.restrito`, abra pela URL cada rota GET sem a funcionalidade do perfil: todas respondem `403` com "Você não tem permissão para abrir esta página." (Figura da rodada: `CT-37_1.png`, `/admin_users/index` com o `op.prod`).
+2. Com os mesmos usuários, envie POST com o token CSRF da página a cada rota de escrita sem a funcionalidade: todas respondem `403`.
+3. Como `admin`, tire temporariamente `VIEW_LOGS` e `EXEC_SCRIPT` do `HOMOLOG_RESTRITO`. Como `homolog.restrito`, abra as rotas de consulta (`/tickets/index`, `/tickets/detail`, `/tickets/output`, `/tickets/output_file`, `/logs/chunk`, `/logs/download`): `403`. Devolva a matriz do perfil.
+4. Como `admin`, abra por GET cada rota de escrita: `405`. Envie POST com token válido a `/admin_users/index`: `405`.
+5. Envie POST sem token e com token errado a `/tickets/cancel`, `/admin_users/save`, `/admin_profiles/save_matrix`, `/upload/send`, `/audit/export` e `/default/logout`: todos `403`, e a sessão continua aberta (o logout sem token não saiu).
+6. Envie POST a `/admin_users/save` com token válido e Origin `http://site-externo.invalid`: `403`. Repita sem Origin e sem Referer: `403`. Como controle, o mesmo POST com o Origin do próprio site a `/admin_users/index` passa da guarda e recebe `405`.
+7. Confira os cabeçalhos da página inicial logada: `Content-Security-Policy` com `script-src 'self'`, `style-src 'self'` e `frame-ancestors 'none'`, sem `unsafe-inline`; `X-Content-Type-Options: nosniff`; `X-Frame-Options: DENY`; `Referrer-Policy: same-origin`; `Cache-Control: no-store`.
+8. Confira o HTML enviado pelo servidor em 8 telas (início, tickets, usuários, agentes por ambiente, auditoria, upload, arquivos de scripts e agendamentos): nenhum `<script>` inline, `style=` ou atributo de evento.
+
+### 5. Resultado Esperado
+* Toda rota sem a funcionalidade do perfil responde `403`, por GET e por POST; método errado responde `405`.
+* POST sem token, com token errado, com Origin externo ou sem Origin é recusado com `403`, sem gravar e sem derrubar a sessão.
+* Cabeçalhos de segurança presentes e HTML sem código ou estilo inline.
+
+### 6. Ações de Limpeza / Rollback
+* Obrigatório: a matriz do `HOMOLOG_RESTRITO` de volta, com `VIEW_LOGS` e `EXEC_SCRIPT` (o roteiro faz isso no `finally` e confere).
+
+### 7. Evidências
+* `CT-37_1.png` — Acesso direto a uma tela de administração sem permissão: `403`. O número da figura é atribuído na próxima rodada oficial (a rodada de 17/12/2026 termina na Figura 134, do `ENCERRAMENTO`).
+
+---
+
+## Caso 40 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
 
 ### 1. Identificador e Título
 `ENCERRAMENTO — Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado`

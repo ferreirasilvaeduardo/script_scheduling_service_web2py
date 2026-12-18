@@ -7,7 +7,7 @@
  * e rodada 3 (CR-019 pasta de trabalho e CR-020 telas de Saidas e de Entrada: CT-28 a CT-30).
  *
  * Uso (servidor web do DEV no ar, agente real no ar):
- *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-35, ENCERRAMENTO)
+ *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-37, ENCERRAMENTO)
  *   node capture_evidence.js CT-01 CT-05 -> so os CTs pedidos (o estado fica em <saida>/state.json)
  *
  * Massa propria (depois do 11966d7, seed com ADMINISTRADOR/OPERADOR/CONSULTA e admin/op.prod/consulta): o caso
@@ -3323,6 +3323,247 @@ CTS['CT-36'] = async () => {
     note(`O vínculo fica em tbsss_agent_envs; o agente o relê a cada ciclo do orquestrador (10 s). O caso incluiu ${extraAgent} no ${ENV} e o devolveu ao seed (${seedAgent}).`);
 };
 
+// CT-37 (H1): seguranca transversal. ROUTE_GUARDS e a tabela de todas as rotas da aplicacao (gerada dos
+// controllers: metodo e funcionalidade exigida; QUERY = VIEW_LOGS ou EXEC_SCRIPT; LOGIN = so sessao). O caso
+// confere, para cada perfil de teste, o 403 em GET e em POST (com CSRF valido) de toda rota sem a permissao,
+// o 405 por metodo errado, a recusa de POST sem token, com token errado, sem Origin e com Origin externo, e os
+// cabecalhos de seguranca. Nenhum POST chega a gravar: a guarda recusa antes da acao.
+const ROUTE_GUARDS = [
+    ['/admin_agent_envs/index', 'GET', ['MANAGE_AGENT_ENVS'], 'FEAT'],
+    ['/admin_agent_envs/form', 'GET', ['MANAGE_AGENT_ENVS'], 'FEAT'],
+    ['/admin_agent_envs/save', 'POST', ['MANAGE_AGENT_ENVS'], 'FEAT'],
+    ['/admin_environments/index', 'GET', ['MANAGE_ENVIRONMENTS'], 'FEAT'],
+    ['/admin_environments/form', 'GET', ['MANAGE_ENVIRONMENTS'], 'FEAT'],
+    ['/admin_environments/save', 'POST', ['MANAGE_ENVIRONMENTS'], 'FEAT'],
+    ['/admin_environments/toggle_active', 'POST', ['MANAGE_ENVIRONMENTS'], 'FEAT'],
+    ['/admin_param_records/index', 'GET', ['VIEW_PARAM_RECORDS', 'MANAGE_PARAM_RECORDS'], 'FEAT'],
+    ['/admin_param_records/form', 'GET', ['MANAGE_PARAM_RECORDS'], 'FEAT'],
+    ['/admin_param_records/save', 'POST', ['MANAGE_PARAM_RECORDS'], 'FEAT'],
+    ['/admin_param_records/toggle', 'POST', ['MANAGE_PARAM_RECORDS'], 'FEAT'],
+    ['/admin_param_records/delete', 'POST', ['MANAGE_PARAM_RECORDS'], 'FEAT'],
+    ['/admin_parameters/index', 'GET', ['MANAGE_PARAMETERS'], 'FEAT'],
+    ['/admin_parameters/form', 'GET', ['MANAGE_PARAMETERS'], 'FEAT'],
+    ['/admin_parameters/save', 'POST', ['MANAGE_PARAMETERS'], 'FEAT'],
+    ['/admin_parameters/toggle_active', 'POST', ['MANAGE_PARAMETERS'], 'FEAT'],
+    ['/admin_parameters/test_regex', 'POST', ['MANAGE_PARAMETERS'], 'FEAT'],
+    ['/admin_profiles/index', 'GET', ['MANAGE_PROFILES'], 'FEAT'],
+    ['/admin_profiles/form', 'GET', ['MANAGE_PROFILES'], 'FEAT'],
+    ['/admin_profiles/save', 'POST', ['MANAGE_PROFILES'], 'FEAT'],
+    ['/admin_profiles/toggle_active', 'POST', ['MANAGE_PROFILES'], 'FEAT'],
+    ['/admin_profiles/who_can', 'GET', ['MANAGE_PROFILES'], 'FEAT'],
+    ['/admin_profiles/matrix', 'GET', ['MANAGE_PROFILES'], 'FEAT'],
+    ['/admin_profiles/save_matrix', 'POST', ['MANAGE_PROFILES'], 'FEAT'],
+    ['/admin_scripts/index', 'GET', ['MANAGE_SCRIPTS'], 'FEAT'],
+    ['/admin_scripts/form', 'GET', ['MANAGE_SCRIPTS'], 'FEAT'],
+    ['/admin_scripts/save', 'POST', ['MANAGE_SCRIPTS'], 'FEAT'],
+    ['/admin_scripts/toggle_active', 'POST', ['MANAGE_SCRIPTS'], 'FEAT'],
+    ['/admin_scripts/homologation', 'GET', ['MANAGE_SCRIPTS'], 'FEAT'],
+    ['/admin_scripts/save_homologation', 'POST', ['MANAGE_SCRIPTS'], 'FEAT'],
+    ['/admin_scripts/parameters', 'GET', ['MANAGE_SCRIPTS'], 'FEAT'],
+    ['/admin_scripts/save_parameters', 'POST', ['MANAGE_SCRIPTS'], 'FEAT'],
+    ['/admin_scripts/preview', 'POST', ['MANAGE_SCRIPTS'], 'FEAT'],
+    ['/admin_upload_dirs/index', 'GET', ['MANAGE_UPLOAD_DIRS'], 'FEAT'],
+    ['/admin_upload_dirs/form', 'GET', ['MANAGE_UPLOAD_DIRS'], 'FEAT'],
+    ['/admin_upload_dirs/save', 'POST', ['MANAGE_UPLOAD_DIRS'], 'FEAT'],
+    ['/admin_users/index', 'GET', ['MANAGE_USERS'], 'FEAT'],
+    ['/admin_users/form', 'GET', ['MANAGE_USERS'], 'FEAT'],
+    ['/admin_users/save', 'POST', ['MANAGE_USERS'], 'FEAT'],
+    ['/admin_users/toggle_active', 'POST', ['MANAGE_USERS'], 'FEAT'],
+    ['/admin_users/reset_password', 'POST', ['MANAGE_USERS'], 'FEAT'],
+    ['/admin_users/unlock', 'POST', ['MANAGE_USERS'], 'FEAT'],
+    ['/audit/index', 'GET', ['VIEW_AUDIT'], 'FEAT'],
+    ['/audit/export', 'POST', ['VIEW_AUDIT'], 'FEAT'],
+    ['/audit/agents', 'GET', ['VIEW_AUDIT'], 'FEAT'],
+    ['/logs/chunk', 'GET', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
+    ['/logs/download', 'GET', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
+    ['/outputs/index', 'GET', ['DOWNLOAD_OUTPUT'], 'FEAT'],
+    ['/outputs/files', 'GET', ['DOWNLOAD_OUTPUT'], 'FEAT'],
+    ['/outputs/download_zip', 'GET', ['DOWNLOAD_OUTPUT'], 'FEAT'],
+    ['/outputs/download_file', 'GET', ['DOWNLOAD_OUTPUT'], 'FEAT'],
+    ['/schedules/index', 'GET', ['MANAGE_SCHEDULES'], 'FEAT'],
+    ['/schedules/agenda', 'GET', ['MANAGE_SCHEDULES'], 'FEAT'],
+    ['/schedules/form', 'GET', ['MANAGE_SCHEDULES'], 'FEAT'],
+    ['/schedules/save', 'POST', ['MANAGE_SCHEDULES'], 'FEAT'],
+    ['/schedules/pause', 'POST', ['MANAGE_SCHEDULES'], 'FEAT'],
+    ['/schedules/resume', 'POST', ['MANAGE_SCHEDULES'], 'FEAT'],
+    ['/schedules/preview', 'POST', ['MANAGE_SCHEDULES'], 'FEAT'],
+    ['/script_files/index', 'GET', ['MANAGE_SCRIPT_FILES'], 'FEAT'],
+    ['/script_files/mkdir', 'POST', ['MANAGE_SCRIPT_FILES'], 'FEAT'],
+    ['/script_files/send', 'POST', ['MANAGE_SCRIPT_FILES'], 'FEAT'],
+    ['/script_files/view', 'GET', ['MANAGE_SCRIPT_FILES'], 'FEAT'],
+    ['/script_files/backups', 'GET', ['MANAGE_SCRIPT_FILES'], 'FEAT'],
+    ['/script_files/download', 'GET', ['MANAGE_SCRIPT_FILES'], 'FEAT'],
+    ['/script_files/download_backup', 'GET', ['MANAGE_SCRIPT_FILES'], 'FEAT'],
+    ['/script_files/download_zip', 'GET', ['MANAGE_SCRIPT_FILES'], 'FEAT'],
+    ['/script_files/restore', 'POST', ['MANAGE_SCRIPT_FILES'], 'FEAT'],
+    ['/script_files/delete', 'POST', ['MANAGE_SCRIPT_FILES'], 'FEAT'],
+    ['/tickets/new', 'GET', ['EXEC_SCRIPT'], 'FEAT'],
+    ['/tickets/catalog', 'GET', ['EXEC_SCRIPT'], 'FEAT'],
+    ['/tickets/history', 'GET', ['EXEC_SCRIPT'], 'FEAT'],
+    ['/tickets/create', 'POST', ['EXEC_SCRIPT'], 'FEAT'],
+    ['/tickets/preview', 'POST', ['EXEC_SCRIPT'], 'FEAT'],
+    ['/tickets/index', 'GET', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
+    ['/tickets/detail', 'GET', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
+    ['/tickets/output', 'GET', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
+    ['/tickets/output_file', 'GET', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
+    ['/tickets/cancel', 'POST', [], 'LOGIN'],
+    ['/tickets/rerun', 'POST', ['EXEC_SCRIPT'], 'FEAT'],
+    ['/upload/index', 'GET', ['UPLOAD_ACCESS'], 'FEAT'],
+    ['/upload/mkdir', 'POST', ['UPLOAD_ACCESS'], 'FEAT'],
+    ['/upload/send', 'POST', ['UPLOAD_ACCESS'], 'FEAT'],
+    ['/upload/download', 'GET', ['UPLOAD_ACCESS'], 'FEAT'],
+    ['/upload/download_zip', 'GET', ['UPLOAD_ACCESS'], 'FEAT'],
+    ['/upload/delete', 'POST', ['UPLOAD_ACCESS'], 'FEAT'],
+];
+
+const APP_PATH = new URL(BASE_URL).pathname.replace(/\/$/, '');
+
+// Funcionalidades de um perfil do seed (DEFAULT_PROFILES de ddl_builder.py, lido da instalacao).
+function seedProfileFeatures(name) {
+    const ddl = dfs.readFileSync(path.join(APP, 'src', 'sss', 'persistence', 'ddl_builder.py'), 'utf8');
+    const block = (ddl.match(/^DEFAULT_PROFILES = \(([\s\S]*?)^\)/m) || [])[1] || '';
+    const m = block.match(new RegExp('\\("' + name + '",\\s*"[^"]*",\\s*"[YN]",\\s*\\(([^)]*)\\)'));
+    return m ? m[1].split(',').map((x) => x.trim().replace(/"/g, '')).filter(Boolean) : null;
+}
+
+// POST pelo navegador, com a sessao do usuario logado. token: 'valid' (o da pagina), 'none' ou 'wrong'.
+async function browserPost(route, token, fields) {
+    return page.evaluate(async (url, mode, extra) => {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        const valid = meta ? meta.content : '';
+        const body = new URLSearchParams(extra || {});
+        const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+        if (mode === 'valid') { body.set('_csrf', valid); headers['X-CSRF-Token'] = valid; }
+        if (mode === 'wrong') { body.set('_csrf', 'token-invalido-' + valid); }
+        const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers, body: body.toString(), redirect: 'manual' });
+        return { status: r.status, text: (await r.text()).slice(0, 2000) };
+    }, APP_PATH + route, token, fields);
+}
+
+// POST fora do navegador (Node), com o cookie da sessao e o Origin escolhido (o navegador nao deixa forjar).
+async function nodePost(route, origin, withToken) {
+    const http = require(BASE_URL.startsWith('https') ? 'https' : 'http');
+    const cookies = (await page.cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
+    const token = await page.evaluate(() => { const m = document.querySelector('meta[name="csrf-token"]'); return m ? m.content : ''; });
+    const body = withToken ? `_csrf=${encodeURIComponent(token)}` : '';
+    const headers = { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(body), Cookie: cookies };
+    if (origin) headers.Origin = origin;
+    return new Promise((resolve) => {
+        const req = http.request(BASE_URL + route, { method: 'POST', headers }, (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode));
+        });
+        req.on('error', (e) => resolve('erro ' + e.message));
+        req.end(body);
+    });
+}
+
+async function deniedSweep(user, funcs, kinds) {
+    const lacks = (r) => r[2].length > 0 && !r[2].some((f) => funcs.includes(f));
+    const targets = ROUTE_GUARDS.filter((r) => kinds.includes(r[3]) && lacks(r));
+    const failGet = [];
+    const failPost = [];
+    for (const [route, method] of targets) {
+        if (method === 'GET') {
+            const st = await go(route);
+            if (st !== 403 || !(await has('Você não tem permissão'))) failGet.push(`${route} → ${st}`);
+        }
+    }
+    await go('/default/index');
+    for (const [route, method] of targets) {
+        if (method === 'POST') {
+            const r = await browserPost(route, 'valid', {});
+            if (r.status !== 403) failPost.push(`${route} → ${r.status}`);
+        }
+    }
+    const nGet = targets.filter((r) => r[1] === 'GET').length;
+    const nPost = targets.length - nGet;
+    check(`${user}: 403 por GET nas ${nGet} rotas sem permissão`, nGet > 0 && failGet.length === 0, failGet.join('; ') || targets.filter((r) => r[1] === 'GET').map((r) => r[0]).join(' '));
+    // As rotas de consulta (QUERY) sao todas GET: sem rota de escrita no grupo, nao ha o que conferir por POST.
+    if (nPost > 0) check(`${user}: 403 por POST com CSRF válido nas ${nPost} rotas de escrita sem permissão`, failPost.length === 0, failPost.join('; ') || targets.filter((r) => r[1] === 'POST').map((r) => r[0]).join(' '));
+}
+
+CTS['CT-37'] = async () => {
+    begin('CT-37', 'Segurança transversal: 403 por rota e perfil, 405, CSRF, Origin e cabeçalhos');
+    const operador = seedProfileFeatures('OPERADOR');
+    const consulta = seedProfileFeatures('CONSULTA');
+    check('Perfis do seed lidos da instalação (OPERADOR e CONSULTA)', !!operador && !!consulta, `${operador} | ${consulta}`);
+    if (!operador || !consulta) return;
+    note(`Tabela de ${ROUTE_GUARDS.length} rotas (método e funcionalidade de cada uma, tirada dos controllers).`);
+    // (1) 403 em GET e POST para cada perfil de teste, conforme a matriz de cada um
+    for (const [user, funcs] of [['op.prod', operador], ['consulta', consulta], [USR_RESTRITO, RESTRITO_FUNCS]]) {
+        await login(user);
+        await deniedSweep(user, funcs, ['FEAT']);
+    }
+    await login('op.prod');
+    await go('/admin_users/index');
+    await snap('Acesso direto a uma tela de administração sem permissão: 403');
+    // (2) Rotas de consulta (VIEW_LOGS ou EXEC_SCRIPT): perfil restrito sem as duas, temporariamente
+    await login('admin');
+    const prf = await restritoProfileId();
+    try {
+        await setMatrix(prf, { funcs: RESTRITO_FUNCS.filter((f) => f !== 'VIEW_LOGS' && f !== 'EXEC_SCRIPT') });
+        await login(USR_RESTRITO);
+        await deniedSweep(`${USR_RESTRITO} sem VIEW_LOGS e EXEC_SCRIPT`, RESTRITO_FUNCS.filter((f) => f !== 'VIEW_LOGS' && f !== 'EXEC_SCRIPT'), ['QUERY']);
+    } finally {
+        await login('admin');
+        await setMatrix(prf, { funcs: RESTRITO_FUNCS });
+    }
+    check(`Matriz do ${PRF_RESTRITO} restaurada`, sameSet(await matrixChecked(prf, 'funcs'), RESTRITO_FUNCS));
+    // (3) 405: rota de escrita aberta por GET (admin, que tem todas as permissões)
+    const fail405 = [];
+    const postRoutes = ROUTE_GUARDS.filter((r) => r[1] === 'POST');
+    for (const [route] of postRoutes) {
+        const st = await go(route);
+        if (st !== 405) fail405.push(`${route} → ${st}`);
+    }
+    check(`405 por GET nas ${postRoutes.length} rotas de escrita`, fail405.length === 0, fail405.join('; '));
+    await go('/default/index');
+    const r405 = await browserPost('/admin_users/index', 'valid', {});
+    check('405 por POST com CSRF válido numa tela de consulta (/admin_users/index)', r405.status === 405, 'HTTP ' + r405.status);
+    // (4) CSRF: sem token e com token errado, em rotas representativas, sem gravar nada
+    const csrfRoutes = ['/tickets/cancel', '/admin_users/save', '/admin_profiles/save_matrix', '/upload/send', '/audit/export', '/default/logout'];
+    for (const mode of ['none', 'wrong']) {
+        const fails = [];
+        for (const route of csrfRoutes) {
+            const r = await browserPost(route, mode, {});
+            if (r.status !== 403) fails.push(`${route} → ${r.status}`);
+        }
+        check(`POST ${mode === 'none' ? 'sem token CSRF' : 'com token CSRF errado'} recusado (403) em ${csrfRoutes.length} rotas`, fails.length === 0, fails.join('; '));
+    }
+    check('A sessão continua válida depois das recusas (o logout sem token não saiu)', (await go('/default/index')) === 200 && !page.url().includes('/default/login'));
+    // (5) Origin: externo e ausente (sem Referer), com o token valido
+    const extOrigin = await nodePost('/admin_users/save', 'http://site-externo.invalid', true);
+    check('POST com Origin externo e token válido: 403', extOrigin === 403, 'HTTP ' + extOrigin);
+    const noOrigin = await nodePost('/admin_users/save', null, true);
+    check('POST sem Origin e sem Referer, com token válido: 403', noOrigin === 403, 'HTTP ' + noOrigin);
+    const ownOrigin = await nodePost('/admin_users/index', new URL(BASE_URL).origin, true);
+    check('Controle: mesmo POST com o Origin do próprio site passa da guarda (405 da rota de consulta)', ownOrigin === 405, 'HTTP ' + ownOrigin);
+    // (6) Cabecalhos de seguranca na pagina logada
+    const headers = await page.evaluate(async (u) => {
+        const r = await fetch(u, { credentials: 'same-origin' });
+        const h = {};
+        for (const k of ['content-security-policy', 'x-content-type-options', 'x-frame-options', 'referrer-policy', 'cache-control']) h[k] = r.headers.get(k) || '';
+        return h;
+    }, APP_PATH + '/default/index');
+    const csp = headers['content-security-policy'];
+    check('CSP sem inline: script-src e style-src só do próprio site, frame-ancestors none',
+        csp.includes("script-src 'self'") && csp.includes("style-src 'self'") && csp.includes("frame-ancestors 'none'") && !csp.includes('unsafe-inline'), csp);
+    check('X-Content-Type-Options nosniff, X-Frame-Options DENY e Referrer-Policy same-origin',
+        headers['x-content-type-options'] === 'nosniff' && headers['x-frame-options'] === 'DENY' && headers['referrer-policy'] === 'same-origin', JSON.stringify(headers));
+    check('Página logada com Cache-Control no-store', headers['cache-control'].includes('no-store'), headers['cache-control']);
+    // HTML como o servidor envia (o DOM conta estilos postos por JS, que a CSP permite pelo CSSOM).
+    const inlineFails = [];
+    for (const route of ['/default/index', '/tickets/index', '/admin_users/index', '/admin_agent_envs/index', '/audit/index', '/upload/index', '/script_files/index', '/schedules/index']) {
+        const html = await page.evaluate(async (u) => (await fetch(u, { credentials: 'same-origin' })).text(), APP_PATH + route);
+        const scripts = (html.match(/<script(?![^>]*\bsrc=)[^>]*>\s*\S/gi) || []).length;
+        const styles = (html.match(/<[a-z][^>]*\sstyle\s*=/gi) || []).length;
+        const events = (html.match(/<[a-z][^>]*\son[a-z]+\s*=/gi) || []).length;
+        if (scripts || styles || events) inlineFails.push(`${route}: script=${scripts} style=${styles} evento=${events}`);
+    }
+    check('HTML de 8 telas sem script inline, sem style= e sem evento inline (CSP)', inlineFails.length === 0, inlineFails.join('; '));
+};
+
 CTS['ENCERRAMENTO'] = async () => {
     begin('ENCERRAMENTO', 'Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado');
     await login('admin');
@@ -3374,7 +3615,7 @@ CTS['ENCERRAMENTO'] = async () => {
 const ORDER = ['PREPARO', 'CT-01', 'CT-02', 'CT-03', 'MASSA', 'CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-08', 'CT-09', 'CT-10',
     'CT-11', 'CT-12', 'CT-13', 'CT-14', 'CT-15', 'CT-16', 'CT-17', 'CT-18', 'CT-19', 'CT-20', 'CT-21', 'CT-22',
     'CT-23', 'CT-24', 'CT-25', 'CT-26', 'CT-27', 'CT-28', 'CT-29', 'CT-30', 'CT-31', 'CT-32', 'CT-33',
-    'CT-34', 'CT-35', 'CT-36', 'ENCERRAMENTO'];
+    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'ENCERRAMENTO'];
 
 module.exports = { CTS };
 
