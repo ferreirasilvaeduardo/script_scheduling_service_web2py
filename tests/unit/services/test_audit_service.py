@@ -232,11 +232,12 @@ class TestList(_Base):
         self.assertIsNone(link(prod, "tbsss_tickets", 11, False))
         self.assertIsNone(link(admin, "tbsss_agents", 1, True))
         self.assertIsNone(link(admin, "tbsss_tickets", None, True))
-        # CR-042 G4: o grupo leva ao cadastro; a execucao ganha link com a tela dela (G5).
+        # CR-042 G4: o grupo leva ao cadastro; G5: a execucao, ao detalhe (regra de Tickets).
         self.assertEqual(link(admin, "tbsss_exec_groups", 3, True),
                          ("admin_exec_groups", "form", [3]))
         self.assertIsNone(link(prod, "tbsss_exec_groups", 3, True))
-        self.assertIsNone(link(admin, "tbsss_group_runs", 3, True))
+        self.assertEqual(link(prod, "tbsss_group_runs", 3, True), ("exec_groups", "view", [3]))
+        self.assertIsNone(link(prod, "tbsss_group_runs", 3, False))
 
 
 class TestExport(_Base):

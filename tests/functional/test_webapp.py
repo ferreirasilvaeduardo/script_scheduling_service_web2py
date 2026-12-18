@@ -1621,5 +1621,206 @@ class ExecGroupsControllerTest(unittest.TestCase):
         self.assertEqual(self.groups.get(gid)["active"], "Y")
 
 
+class GroupRunsControllerTest(unittest.TestCase):
+    """Execuções de Grupos (CR-042 G5): lista, disparo, detalhe, cancelar, retomar e o ticket."""
+
+    CLEANUP = 3
+
+    def setUp(self):
+        from sss.core import security as core_sec  # pylint: disable=import-outside-toplevel
+        from sss.persistence import repo_factory  # pylint: disable=import-outside-toplevel
+        from sss.services import admin_exec_groups_service  # pylint: disable=import-outside-toplevel
+        from sss.services import auth_service  # pylint: disable=import-outside-toplevel
+        from sss.services import exec_groups_service  # pylint: disable=import-outside-toplevel
+        from sss.services import ticket_service  # pylint: disable=import-outside-toplevel
+        from sss.web.controllers import exec_groups  # pylint: disable=import-outside-toplevel
+
+        p_iter = mock.patch.object(core_sec, "ITERATIONS", 1000)
+        p_iter.start()
+        self.addCleanup(p_iter.stop)
+        p_pwd = mock.patch.dict(os.environ, {repo_factory.ENV_DEV_PASSWORD: "senha-dev-teste-123"})
+        p_pwd.start()
+        self.addCleanup(p_pwd.stop)
+        p_log = mock.patch.object(security, "log", return_value=LOG)
+        p_log.start()
+        self.addCleanup(p_log.stop)
+        repo_factory.configure({"app": {"data_backend": "FAKE"}})
+        repo_factory.reset_singletons()
+        self.addCleanup(repo_factory.reset_singletons)
+        self.addCleanup(repo_factory.configure, None)
+        catalog, tickets = repo_factory.get("catalog"), repo_factory.get("tickets")
+        self.runs = repo_factory.get("group_runs")
+        self.tickets = tickets
+        self.store = repo_factory._fake_store  # pylint: disable=protected-access
+        auth = auth_service.AuthService(repo_factory.get("users"), repo_factory.get("rbac"),
+                                        catalog, repo_factory.get("audit"), 5, 900, LOG)
+        self.admin = auth.revalidate({"user_id": 1, "login": "admin", "profile_id": 1,
+                                      "perm_version": 1, "session_epoch": 0})
+        self.trigger = ticket_service.TicketService(catalog, tickets, LOG,
+                                                    group_runs=self.runs)
+        admin_svc = admin_exec_groups_service.AdminExecGroupsService(
+            repo_factory.get("exec_groups"), self.runs, catalog, self.trigger, tickets.now, LOG)
+        self.gid, _errors = admin_svc.save(self.admin, "10.0.0.1", None, {"name": u"Fechamento"})
+        admin_svc.save_step(self.admin, "10.0.0.1", self.gid, None, {
+            "version": admin_svc.form(self.admin, self.gid)["version"],
+            "script_id": str(self.CLEANUP), "environment": "PRODUCAO", "on_failure": "STOP"})
+        self.svc = exec_groups_service.ExecGroupsService(
+            repo_factory.get("exec_groups"), self.runs, catalog, tickets, LOG)
+        self.controller = exec_groups
+        for name in ("_require_func", "_require_any_func"):
+            patcher = mock.patch.object(exec_groups, name, return_value=self.admin)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        p_svc = mock.patch.object(exec_groups.service, "_service", return_value=self.svc)
+        p_svc.start()
+        self.addCleanup(p_svc.stop)
+        previous = app_context.get_config()
+        self.addCleanup(app_context.set_config, previous)
+        app_context.set_config(types.SimpleNamespace(
+            app=types.SimpleNamespace(name="web0001"),
+            web=types.SimpleNamespace(trusted_proxies=(), log_poll_interval_s=5)))
+
+    @staticmethod
+    def _bind(function, method="GET", args=(), post=None, get=None, controller="exec_groups"):
+        ctx = _context(controller=controller, function=function, method=method)
+        ctx.request.args = Args(list(args))
+        ctx.session.csrf_token = "token"
+        ctx.response.env_label = "DEV"
+        ctx.response.sss_menu = []
+        ctx.response.sss_version = "test"
+        ctx.response.sss_scripts = []
+        ctx.response.flash = None
+        if post:
+            ctx.request.post_vars.update(post)
+        if get:
+            ctx.request.get_vars.update(get)
+        context.bind(ctx)
+        return ctx
+
+    def _render(self, ctx, view, data):
+        html = bootstrap.render_view(ctx, view, data)
+        lowered = html.lower()
+        self.assertNotIn("style=", lowered)
+        self.assertIsNone(re.search(r"<script(?![^>]*\bsrc=)", lowered), "só script externo")
+        for event in (" onclick=", " onchange=", " onsubmit=", " onload="):
+            self.assertNotIn(event, lowered)
+        return html
+
+    def _post(self, function, post, args=()):
+        ctx = self._bind(function, method="POST", post=post, args=args)
+        with self.assertRaises(HTTP) as raised:
+            getattr(self.controller, function)()
+        self.assertEqual(raised.exception.status, 303, function)
+        return ctx, raised.exception.headers["Location"]
+
+    def _dispatch(self):
+        ctx, location = self._post("run", {"id": str(self.gid), "priority": "2"},
+                                   args=[str(self.gid)])
+        self.assertEqual(ctx.session.flash["kind"], "success")
+        return int(location.rsplit("/", 1)[1])
+
+    def test_actions_registered(self):
+        registry = bootstrap.controllers(types.SimpleNamespace(
+            app=types.SimpleNamespace(name="web0001")))
+        self.assertEqual(set(bootstrap.actions(registry["exec_groups"])),
+                         {"index", "run", "view", "cancel", "resume"})
+
+    def test_lista_disparo_e_detalhe(self):
+        ctx = self._bind("index")
+        html = self._render(ctx, "exec_groups/index.html", self.controller.index())
+        self.assertIn("/exec_groups/run/%d" % self.gid, html)
+        self.assertIn(u"Nenhuma execução de grupo", html)
+        ctx = self._bind("run", args=[str(self.gid)])
+        html = self._render(ctx, "exec_groups/run.html", self.controller.run())
+        self.assertIn('name="priority"', html)
+        self.assertIn('name="_csrf"', html)
+        run_id = self._dispatch()
+        ctx = self._bind("index")
+        html = self._render(ctx, "exec_groups/index.html", self.controller.index())
+        self.assertIn("/exec_groups/view/%d" % run_id, html)
+        ctx = self._bind("view", args=[str(run_id)])
+        html = self._render(ctx, "exec_groups/view.html", self.controller.view())
+        self.assertIn(u"Cancelar execução", html)
+        self.assertNotIn(u"Retomar execução", html)
+        ctx = self._bind("run", args=[str(self.gid)])
+        html = self._render(ctx, "exec_groups/run.html", self.controller.run())
+        self.assertIn(u"já está em andamento", html)
+        ctx, location = self._post("run", {"id": str(self.gid), "priority": "2"},
+                                   args=[str(self.gid)])
+        self.assertEqual(ctx.session.flash["kind"], "warning", "D-G3")
+        self.assertTrue(location.endswith("/exec_groups/index"))
+
+    def test_prioridade_invalida_volta_ao_formulario(self):
+        ctx = self._bind("run", method="POST", args=[str(self.gid)],
+                         post={"id": str(self.gid), "priority": "9"})
+        page = self.controller.run()
+        self.assertIn("priority", page["errors"])
+        html = self._render(ctx, "exec_groups/run.html", page)
+        self.assertIn('aria-invalid="true"', html)
+        self.assertIsNone(self.runs.running_for_group(self.gid))
+
+    def test_cancelar_retomar_e_linha_no_ticket(self):
+        run_id = self._dispatch()
+        ticket_id = self.runs.get(run_id)["steps"][0]["ticket_id"]
+        ctx, _location = self._post("cancel", {"id": str(run_id)})
+        self.assertIn(u"cancelado", ctx.session.flash["message"])
+        run = self.store.group_runs[run_id]
+        run["status"], run["finished_at"] = "CANCELLED", self.store.now()
+        for row in self.store.group_run_steps.values():
+            if row["run_id"] == run_id:
+                row["status"] = "CANCELLED"
+        ctx = self._bind("view", args=[str(run_id)])
+        html = self._render(ctx, "exec_groups/view.html", self.controller.view())
+        self.assertIn(u"Retomar execução", html)
+        ctx, _location = self._post("resume", {"id": str(run_id)})
+        self.assertIn(u"Execução retomada no passo 1", ctx.session.flash["message"])
+        new_ticket = self.runs.get(run_id)["steps"][0]["ticket_id"]
+        self.assertNotEqual(new_ticket, ticket_id)
+        ctx = self._bind("detail", args=[str(new_ticket)], controller="tickets")
+        data = {"ticket": self.trigger.detail(self.admin, new_ticket),
+                "log_viewer": {"url_chunk": "/c", "download_url": "/d", "interval_s": 5,
+                               "max_chars": 1000}}
+        html = bootstrap.render_view(ctx, "tickets/detail.html", data)
+        self.assertIn(u"Passo 1 de 1 do grupo Fechamento", html)
+        self.assertIn("/exec_groups/view/%d" % run_id, html)
+
+    def test_inexistente_e_404(self):
+        for function, args in (("view", ["999"]), ("view", ["abc"]), ("run", ["999"])):
+            self._bind(function, args=args)
+            with self.assertRaises(HTTP) as raised:
+                getattr(self.controller, function)()
+            self.assertEqual(raised.exception.status, 404, (function, args))
+
+    def test_escrita_so_por_post(self):
+        for function in ("cancel", "resume"):
+            self._bind(function, method="GET")
+            with self.assertRaises(HTTP) as raised:
+                getattr(self.controller, function)()
+            self.assertEqual(raised.exception.status, 405, function)
+
+    def test_sem_funcionalidade_e_403(self):
+        from sss.core import rbac  # pylint: disable=import-outside-toplevel
+        run_id = self._dispatch()
+        nobody = rbac.user_context({
+            "user_id": 2, "login": "op", "profile_id": 2, "active_user": "Y",
+            "active_profile": "Y", "is_admin": "N", "perm_version": 1,
+            "features": ["VIEW_AUDIT"], "environments": [], "scripts": []})
+        with mock.patch.object(self.controller.service, "_service", return_value=self.svc):
+            for function, method, args in (("index", "GET", ()),
+                                           ("run", "GET", [str(self.gid)]),
+                                           ("run", "POST", [str(self.gid)]),
+                                           ("view", "GET", [str(run_id)]),
+                                           ("cancel", "POST", ()), ("resume", "POST", ())):
+                self._bind(function, method=method, args=args,
+                           post={"id": str(run_id), "priority": "2"})
+                with mock.patch.object(self.controller, "_require_func", return_value=nobody), \
+                        mock.patch.object(self.controller, "_require_any_func",
+                                          return_value=nobody):
+                    with self.assertRaises(HTTP) as raised:
+                        getattr(self.controller, function)()
+                self.assertEqual(raised.exception.status, 403, (function, method))
+        self.assertEqual(self.runs.get(run_id)["status"], "RUNNING")
+
+
 if __name__ == "__main__":
     unittest.main()

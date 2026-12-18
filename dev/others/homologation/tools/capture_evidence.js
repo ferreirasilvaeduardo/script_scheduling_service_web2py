@@ -3469,6 +3469,11 @@ const ROUTE_GUARDS = [
     ['/docs/manual', 'GET', [], 'LOGIN'],
     ['/docs/readme', 'GET', ['VIEW_TECH_DOCS'], 'FEAT'],
     ['/docs/agents', 'GET', ['VIEW_TECH_DOCS'], 'FEAT'],
+    ['/exec_groups/index', 'GET', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
+    ['/exec_groups/run', 'GET', ['EXEC_SCRIPT'], 'FEAT'],
+    ['/exec_groups/view', 'GET', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
+    ['/exec_groups/cancel', 'POST', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
+    ['/exec_groups/resume', 'POST', ['EXEC_SCRIPT'], 'FEAT'],
     ['/logs/chunk', 'GET', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
     ['/logs/download', 'GET', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
     ['/outputs/index', 'GET', ['DOWNLOAD_OUTPUT'], 'FEAT'],
@@ -3574,7 +3579,7 @@ async function deniedSweep(user, funcs, kinds) {
     const nGet = targets.filter((r) => r[1] === 'GET').length;
     const nPost = targets.length - nGet;
     check(`${user}: 403 por GET nas ${nGet} rotas sem permissão`, nGet > 0 && failGet.length === 0, failGet.join('; ') || targets.filter((r) => r[1] === 'GET').map((r) => r[0]).join(' '));
-    // As rotas de consulta (QUERY) sao todas GET: sem rota de escrita no grupo, nao ha o que conferir por POST.
+    // QUERY tem uma rota de escrita (exec_groups/cancel, CR-042 G5); o POST so e conferido quando ha alguma.
     if (nPost > 0) check(`${user}: 403 por POST com CSRF válido nas ${nPost} rotas de escrita sem permissão`, failPost.length === 0, failPost.join('; ') || targets.filter((r) => r[1] === 'POST').map((r) => r[0]).join(' '));
 }
 

@@ -1,0 +1,104 @@
+{{extend 'layout.html'}}
+{{
+# Execuções de Grupos (CR-042 G5, §8.2): grupos que o usuário pode disparar (todos os passos com
+# can_execute) e as execuções no escopo da lista de tickets, em páginas.
+from sss.ui import ui_helpers
+icons = URL('static', 'img/icons.svg')
+_opt_status = [('', 'Todas')] + [(s, ui_helpers.status_info(s)['label']) for s in status_options]
+filters = {
+    'id': 'filter-group-runs',
+    'url_base': ('exec_groups', 'index'),
+    'keep': {'size': size},
+    'fields': [
+        {'name': 'status', 'label': u'Situação', 'kind': 'select', 'value': active_filters.get('status'), 'options': _opt_status},
+    ],
+}
+_items = result['items']
+page = result['page']
+total = result['total']
+total_capped = result.get('total_capped', False)
+page_count = len(_items)
+url_base = ('exec_groups', 'index')
+}}
+<div class="sss-page-header">
+  <div>
+    <h1 class="sss-page-title">Execuções de Grupos</h1>
+    <p class="sss-page-sub">Grupos rodam os passos em sequência, um ticket por passo. Acompanhe cada execução, cancele o passo atual ou retome depois de uma falha.</p>
+  </div>
+</div>
+
+{{if groups:}}
+<section class="sss-card" aria-labelledby="title-available-groups">
+  <h2 class="sss-card-title" id="title-available-groups">Grupos que você pode disparar</h2>
+  <div class="sss-card-body">
+    <ul class="sss-list-choice">
+      {{for _g in groups:}}
+      <li>
+        <a class="sss-choice" href="{{=URL(c='exec_groups', f='run', args=[_g['id']])}}">
+          <span class="sss-choice-name">{{=_g['name']}} <span class="sss-text-muted">({{=_g['step_count']}} passo{{='s' if _g['step_count'] != 1 else ''}})</span></span>
+          <span class="sss-choice-desc">{{=_g['description']}}</span>
+        </a>
+      </li>
+      {{pass}}
+    </ul>
+  </div>
+</section>
+{{pass}}
+
+<section class="sss-card" aria-label="Filtros">
+  {{include 'components/filters.html'}}
+</section>
+
+<section class="sss-card" aria-label="Execuções de grupos">
+  <div class="table-responsive">
+    <table class="table table-sm sss-table mb-0">
+      <caption class="visually-hidden">Execuções de grupos, da mais recente para a mais antiga</caption>
+      <thead>
+        <tr>
+          <th scope="col">Execução</th>
+          <th scope="col">Grupo</th>
+          <th scope="col">Situação</th>
+          <th scope="col">Passo</th>
+          <th scope="col">Solicitante</th>
+          <th scope="col">Início</th>
+          <th scope="col">Fim</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{if error:}}
+        <tr>
+          <td colspan="7" class="sss-table-state">
+            <div class="alert alert-danger mb-0" role="alert">
+              <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=icons}}#icon-alert"></use></svg>
+              <span>{{=error}}</span>
+            </div>
+          </td>
+        </tr>
+        {{elif not _items:}}
+        <tr>
+          <td colspan="7" class="sss-table-state sss-table-empty">Nenhuma execução de grupo para mostrar.</td>
+        </tr>
+        {{else:}}
+        {{for _r in _items:}}
+        {{_st = ui_helpers.status_info(_r['status'])}}
+        <tr>
+          <td><a class="sss-mono" href="{{=URL(c='exec_groups', f='view', args=[_r['id']])}}">#{{=_r['id']}}</a></td>
+          <td>{{=_r['group_name']}}</td>
+          <td>
+            <span class="sss-status {{=_st['css_class']}}">
+              <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=icons}}#{{=_st['icon']}}"></use></svg>
+              <span>{{=_st['label']}}</span>
+            </span>
+          </td>
+          <td>{{=_r['current_step']}} de {{=_r['step_count']}}</td>
+          <td class="sss-mono">{{=ui_helpers.visible_actor(_r['requested_by'], ctx)}}</td>
+          <td>{{=ui_helpers.format_date(_r['started_at'])}}</td>
+          <td>{{=ui_helpers.format_date(_r['finished_at'])}}</td>
+        </tr>
+        {{pass}}
+        {{pass}}
+      </tbody>
+    </table>
+  </div>
+  {{include 'components/pagination.html'}}
+</section>

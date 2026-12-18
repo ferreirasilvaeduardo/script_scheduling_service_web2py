@@ -322,8 +322,8 @@ class TestBuildMenu(unittest.TestCase):
     def test_admin_ve_catalogo_completo_na_ordem(self):
         menu = ui_menu.build_menu([], True)
         self.assertEqual(self._codes(menu), [
-            ("OPERATION", ["EXEC_SCRIPT", "VIEW_LOGS", "DOWNLOAD_OUTPUT", "UPLOAD_ACCESS",
-                           "MANAGE_SCHEDULES", "VIEW_AUDIT"]),
+            ("OPERATION", ["EXEC_SCRIPT", "VIEW_LOGS", "EXEC_SCRIPT", "DOWNLOAD_OUTPUT",
+                           "UPLOAD_ACCESS", "MANAGE_SCHEDULES", "VIEW_AUDIT"]),
             ("ADMIN", ["MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_AGENT_ENVS",
                        "MANAGE_SCRIPTS", "MANAGE_SCRIPT_FILES", "MANAGE_PARAMETERS", "VIEW_PARAM_RECORDS", "MANAGE_SCHEDULES",
                        "MANAGE_EXEC_GROUPS", "MANAGE_UPLOAD_DIRS", "MANAGE_SETTINGS", "VIEW_AUDIT"]),
@@ -340,12 +340,14 @@ class TestBuildMenu(unittest.TestCase):
     def test_filtra_por_funcionalidade_e_omite_secao_vazia(self):
         menu = ui_menu.build_menu(["VIEW_LOGS", "MANAGE_SCHEDULES"], False)
         self.assertEqual(self._codes(menu), [
-            ("OPERATION", ["VIEW_LOGS", "MANAGE_SCHEDULES"]),
+            # Execuções de Grupos (CR-042 G5) aparece com VIEW_LOGS ou EXEC_SCRIPT, como Tickets.
+            ("OPERATION", ["VIEW_LOGS", "EXEC_SCRIPT", "MANAGE_SCHEDULES"]),
             ("ADMIN", ["MANAGE_SCHEDULES"]),
             ("HELP", [None]),
         ])
         self.assertEqual(self._codes(ui_menu.build_menu(["EXEC_SCRIPT"], False)),
-                         [("OPERATION", ["EXEC_SCRIPT", "VIEW_LOGS"]), ("HELP", [None])])
+                         [("OPERATION", ["EXEC_SCRIPT", "VIEW_LOGS", "EXEC_SCRIPT"]),
+                          ("HELP", [None])])
 
     def test_tickets_aparece_com_exec_script_ou_view_logs(self):
         # CR-017: a lista de tickets aceita EXEC_SCRIPT (proprios), entao o menu tambem.

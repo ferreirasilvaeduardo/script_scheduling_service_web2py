@@ -380,9 +380,11 @@ class TicketService(object):
     """Servico de disparo com dependencias injetadas (repositorios, arvore de scripts e log)."""
 
     def __init__(self, catalog, tickets, log, audit=None, output_base_dir=None,
-                 log_base_dir=None, masker=None):
+                 log_base_dir=None, masker=None, group_runs=None):
         self._catalog = catalog
         self._tickets = tickets
+        # CR-042 G5: o detalhe do ticket mostra o passo do grupo (repo_group_runs.by_ticket).
+        self._group_runs = group_runs
         self._log = log
         # CR-020a: o download da saida pelo detalhe do ticket grava OUTPUT_DOWNLOAD, como a tela de Saidas.
         self._audit = audit
@@ -1211,6 +1213,8 @@ class TicketService(object):
             ),
             "can_cancel": can_cancel,
             "can_rerun": can_rerun,
+            # CR-042 G5: "Passo X do grupo Y (execucao #N)"; None fora de grupo ou ja substituido.
+            "group_step": self._group_runs.by_ticket(ticket["id"]) if self._group_runs else None,
         }
 
     # ------------------------------------------------------------------ log
@@ -1528,6 +1532,7 @@ def _service():
                 output_base_dir=cfg.storage.output_base_dir,
                 log_base_dir=cfg.logging.log_dir,
                 masker=masking.MASKER,
+                group_runs=factory.get("group_runs"),
             )
         return _default
 

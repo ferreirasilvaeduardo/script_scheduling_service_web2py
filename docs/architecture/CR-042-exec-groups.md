@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **Em andamento** desde 2026-12-18: fases G0 (este documento, decisões D-G6 a D-G8, `3dcbdbe`), G1 (tabelas 21 a 24, `MANAGE_EXEC_GROUPS` e script aditivo, `38eee35`), P4 (script aditivo no DEV do GFPR), G2 (repositórios, decisão D-G10, `48792ae`), G3 (serviço do cadastro, decisão D-G11, `be42e24`) e G4 (tela do cadastro, decisão D-G12) concluídas. Faltam as fases G5 a G7 (§12) |
+| Status | **Em andamento** desde 2026-12-18: fases G0 (este documento, decisões D-G6 a D-G8, `3dcbdbe`), G1 (tabelas 21 a 24, `MANAGE_EXEC_GROUPS` e script aditivo, `38eee35`), P4 (script aditivo no DEV do GFPR), G2 (repositórios, decisão D-G10, `48792ae`), G3 (serviço do cadastro, decisão D-G11, `be42e24`), G4 (tela do cadastro, decisão D-G12, `aab8ff8`) e G5 (telas da operação) concluídas. Faltam as fases G6 e G7 (§12) |
 | Origem | Pedido do responsável pelo produto (18/12/2026): cadastrar grupos de scripts que rodam em sequência (A, depois B, depois C), cada passo no seu ambiente, com a regra do que fazer quando um passo falha, acompanhamento, cancelamento e retomada pela tela web |
 | Decisões | D-G1 = A, D-G2 = B, D-G3 = A, D-G4 = A, D-G5 = A, D-G6 = A, D-G7 = A, D-G8 = A, D-G10 = A, D-G11 = A e D-G12 = B (18/12/2026, §1); D-G9 na G7 |
 | Precedência | Enquanto o CR-042 estiver em andamento, o README e o AGENTS descrevem o **código atual**. Cada fase leva a sua parte deste documento para o README e o AGENTS no mesmo commit do código (§12). Ao fim da G7, este documento vira histórico |
@@ -155,7 +155,7 @@ Um ticket `FAILED` por qualquer motivo (`EXIT_ERROR`, `TIMEOUT`, `NODE_OFFLINE`,
 
 ### 7.2 Retomar (D-G6)
 
-* **Rota:** `exec_groups/resume` (POST), para execução `FAILED` ou `CANCELLED` de grupo ativo, com as validações do disparo (§5) sobre os passos que vão rodar.
+* **Rota:** `exec_groups/resume` (POST), para execução `FAILED` ou `CANCELLED` de grupo ativo, com as validações do disparo (§5) sobre os passos que vão rodar. A regra da prioridade vale para a prioridade guardada na execução: execução com prioridade 1 só é retomada por administrador (G5).
 * **O que refaz:** do primeiro passo que não está `SUCCESS` em diante, inclusive os seguintes que já estavam `SUCCESS` (um passo pode depender do anterior). Esses passos voltam a `WAITING` e guardam o ticket anterior (D-G10); o primeiro deles ganha ticket novo, com o mesmo snapshot e `parent_ticket_id` igual ao ticket anterior do passo (ligação de reexecução, README §5.5), e os seguintes ganham o deles no avanço, ligados do mesmo jeito.
 * **Ticket novo:** `requested_by` e prioridade da execução, `source_ip` de quem retomou e `created_by` igual a quem retomou; a auditoria `TICKET_RERUN` do ticket, como em toda reexecução, leva o solicitante, e a `GROUP_RUN_RESUME`, quem retomou.
 * **Mesma linha:** a execução volta a `RUNNING`, com `started_at` novo e `finished_at` limpo; a D-G3 vale na retomada também.
@@ -210,7 +210,7 @@ Um ticket `FAILED` por qualquer motivo (`EXIT_ERROR`, `TIMEOUT`, `NODE_OFFLINE`,
 | G2 (feita) | `RepoExecGroups` e `RepoGroupRuns` no FAKE e no Oracle, auditoria na transação, testes comuns; ações `GROUP_RUN_*` no catálogo da auditoria; decisão D-G10 | README §2.5, §4.4 e §10 |
 | G3 (feita) | `admin_exec_groups_service`, passos editados um por vez (D-G11) | README §2.5, §4.4 e §10 |
 | G4 (feita) | Tela do cadastro, menu, rotas no CT-37; decisão D-G12 | README §2.4.3 e §4.3.D |
-| G5 | Disparo, lista, detalhe, cancelar, retomar e a linha no detalhe do ticket | README §2.4.3, §4.4 e §5 |
+| G5 (feita) | Disparo, lista, detalhe, cancelar, retomar e a linha no detalhe do ticket (`exec_groups_service`, controller `exec_groups`) | README §2.4.3, §4.4 e §5.14 |
 | G6 | Avanço no orquestrador e testes de ponta a ponta | README §8.1 |
 | G7 | Caso de homologação (D-G9), manuais pelos geradores, runbook, ensaio; commit só depois do ensaio | runbook e manual de casos; AGENTS §4.20 (fim do CR-042) |
 

@@ -1,0 +1,102 @@
+{{extend 'layout.html'}}
+{{
+# Detalhe de uma execução de grupo (CR-042 G5, §8.2): cada passo com o estado, o ticket e o log,
+# e os botões Cancelar (ticket do passo atual) e Retomar (do primeiro passo sem sucesso, D-G6).
+from sss.ui import ui_helpers
+icons = URL('static', 'img/icons.svg')
+_r = run
+_st = ui_helpers.status_info(_r['status'])
+_labels = {'STOP': u'Parar o grupo', 'CONTINUE': u'Continuar'}
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">Execução #{{=_r['id']}} do grupo {{=_r['group_name']}}
+      <span class="sss-status {{=_st['css_class']}}">
+        <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=icons}}#{{=_st['icon']}}"></use></svg>
+        <span>{{=_st['label']}}</span>
+      </span>
+    </h1>
+    <p class="sss-page-sub">Passo {{=_r['current_step']}} de {{=_r['step_count']}} · solicitante <span class="sss-mono">{{=ui_helpers.visible_actor(_r['requested_by'], ctx)}}</span> · prioridade {{=_r['priority']}}</p>
+  </div>
+  <div class="sss-actions">
+    {{if _r['can_cancel']:}}
+    {{modal = {
+        'id': 'run-cancel',
+        'title': u'Cancelar a execução?',
+        'text': u'O ticket do passo %s é cancelado e os passos seguintes não rodam. Depois, a execução pode ser retomada.' % _r['current_step'],
+        'trigger_label': 'Cancelar execução',
+        'confirm_label': 'Cancelar o passo atual',
+        'variant': 'danger',
+        'action': URL(c='exec_groups', f='cancel'),
+        'hidden_fields': {'id': _r['id']},
+    }
+    }}
+    {{include 'components/confirm_modal.html'}}
+    {{pass}}
+    {{if _r['can_resume']:}}
+    {{modal = {
+        'id': 'run-resume',
+        'title': u'Retomar a execução?',
+        'text': u'A execução roda de novo do primeiro passo que não deu certo em diante, inclusive os seguintes, com as mesmas respostas do disparo.',
+        'trigger_label': 'Retomar',
+        'confirm_label': 'Retomar execução',
+        'variant': 'normal',
+        'action': URL(c='exec_groups', f='resume'),
+        'hidden_fields': {'id': _r['id']},
+    }
+    }}
+    {{include 'components/confirm_modal.html'}}
+    {{pass}}
+    <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='exec_groups', f='index')}}">Voltar à lista</a>
+  </div>
+</div>
+
+{{if _r['status'] in ('FAILED', 'CANCELLED') and not _r['group_active']:}}
+<div class="alert alert-warning sss-alert" role="note">
+  <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=icons}}#icon-alert"></use></svg>
+  <span>O grupo está desativado: esta execução não pode ser retomada.</span>
+</div>
+{{pass}}
+
+<section class="sss-card" aria-labelledby="title-run-steps">
+  <h2 class="sss-card-title" id="title-run-steps">Passos</h2>
+  <div class="table-responsive">
+    <table class="table table-sm sss-table mb-0">
+      <caption class="visually-hidden">Passos da execução, com a situação e o ticket de cada um</caption>
+      <thead>
+        <tr><th scope="col">Ordem</th><th scope="col">Script</th><th scope="col">Ambiente</th><th scope="col">Se falhar</th><th scope="col">Situação</th><th scope="col">Ticket</th></tr>
+      </thead>
+      <tbody>
+        {{for _s in _r['steps']:}}
+        <tr>
+          <td class="sss-mono">{{=_s['step_order']}}{{if _s['current'] and _r['status'] == 'RUNNING':}} <span class="visually-hidden">(passo atual)</span><span aria-hidden="true">◀</span>{{pass}}</td>
+          <td class="sss-mono">{{=_s['script_name']}}</td>
+          <td>{{=_s['environment']}}</td>
+          <td>{{=_labels.get(_s['on_failure'], _s['on_failure'])}}</td>
+          <td>{{=_s['label']}}</td>
+          <td>
+            {{if _s['ticket_id'] is not None and _s['status'] != 'WAITING':}}
+            <a class="sss-mono" href="{{=URL(c='tickets', f='detail', args=[_s['ticket_id']])}}">#{{=_s['ticket_id']}}</a>
+            · <a href="{{=URL(c='logs', f='download', vars={'ticket_id': _s['ticket_id']})}}">log</a>
+            {{else:}}-{{pass}}
+          </td>
+        </tr>
+        {{pass}}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="sss-card" aria-labelledby="title-run-summary">
+  <h2 class="sss-card-title" id="title-run-summary">Resumo</h2>
+  <dl class="sss-card-body sss-summary">
+    <dt>Início</dt>
+    <dd>{{=ui_helpers.format_date(_r['started_at'])}}</dd>
+    <dt>Fim</dt>
+    <dd>{{=ui_helpers.format_date(_r['finished_at'])}}</dd>
+    <dt>Duração</dt>
+    <dd>{{=ui_helpers.format_duration(_r['started_at'], _r['finished_at']) if _r['finished_at'] else '-'}}</dd>
+    <dt>Como avança</dt>
+    <dd>Cada passo é um ticket comum. Quando o ticket do passo termina, o agente cria o do passo seguinte em até um ciclo (10 s no padrão) ou encerra a execução.</dd>
+  </dl>
+</section>

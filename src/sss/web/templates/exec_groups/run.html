@@ -1,0 +1,61 @@
+{{extend 'layout.html'}}
+{{
+# Disparo de um grupo (CR-042 G5, §5): os passos com o ambiente e a regra de falha, e a prioridade.
+# O servidor confere de novo, no POST, o grupo, a permissão em cada passo e as respostas fixas.
+icons = URL('static', 'img/icons.svg')
+_g = data['group']
+_labels = {'STOP': u'Parar o grupo', 'CONTINUE': u'Continuar no passo seguinte'}
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">Disparar o grupo {{=_g['name']}}</h1>
+    <p class="sss-page-sub">{{=_g['description'] or u'Os passos rodam na ordem abaixo, um de cada vez.'}}</p>
+  </div>
+  <div class="sss-actions">
+    <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='exec_groups', f='index')}}">Voltar</a>
+  </div>
+</div>
+
+{{if data['running']:}}
+<div class="alert alert-warning sss-alert" role="note">
+  <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=icons}}#icon-alert"></use></svg>
+  <span>Este grupo já está em andamento (<a href="{{=URL(c='exec_groups', f='view', args=[data['running']])}}">execução #{{=data['running']}}</a>). Acompanhe ou cancele a execução antes de disparar de novo.</span>
+</div>
+{{pass}}
+
+<section class="sss-card" aria-labelledby="title-run-steps">
+  <h2 class="sss-card-title" id="title-run-steps">Passos</h2>
+  <div class="table-responsive">
+    <table class="table table-sm sss-table mb-0">
+      <caption class="visually-hidden">Passos do grupo, na ordem em que rodam</caption>
+      <thead>
+        <tr><th scope="col">Ordem</th><th scope="col">Script</th><th scope="col">Ambiente</th><th scope="col">Se o passo falhar</th></tr>
+      </thead>
+      <tbody>
+        {{for _s in data['steps']:}}
+        <tr>
+          <td class="sss-mono">{{=_s['step_order']}}</td>
+          <td class="sss-mono">{{=_s['script_name']}}</td>
+          <td>{{=_s['environment']}}{{if _s['production']:}} <span class="badge text-bg-danger">Produção</span>{{pass}}</td>
+          <td>{{=_labels.get(_s['on_failure'], _s['on_failure'])}}</td>
+        </tr>
+        {{pass}}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="sss-card" aria-labelledby="title-run-priority">
+  <h2 class="sss-card-title" id="title-run-priority">Prioridade</h2>
+  <form class="sss-card-body" method="post" action="{{=URL(c='exec_groups', f='run', args=[_g['id']])}}" autocomplete="off">
+    {{=csrf_field()}}
+    <input type="hidden" name="id" value="{{=_g['id']}}">
+    {{field = {'name': 'priority', 'label': u'Prioridade dos tickets da execução', 'kind': 'select', 'value': priority, 'error': errors.get('priority'), 'required': True, 'options': data['priorities'], 'help': u'Vale para os tickets de todos os passos; 1 é a mais alta.'} }}
+    {{include 'components/form_field.html'}}
+    <p class="form-text">Ao disparar, o ticket do passo 1 entra na fila agora; cada passo seguinte é criado quando o anterior termina, em até um ciclo do agente.</p>
+    <div class="sss-form-actions">
+      <button type="submit" class="btn btn-primary">Disparar grupo</button>
+      <a class="btn btn-outline-secondary" href="{{=URL(c='exec_groups', f='index')}}">Cancelar</a>
+    </div>
+  </form>
+</section>

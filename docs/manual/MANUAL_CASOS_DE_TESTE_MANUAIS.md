@@ -1776,7 +1776,7 @@ Validar a tela **ADMINISTRAÇÃO → Agentes por Ambiente** (`MANAGE_AGENT_ENVS`
 `CT-37 — Segurança transversal: 403 por rota e perfil, 405, CSRF, Origin e cabeçalhos`
 
 ### 2. Objetivo
-Conferir as guardas da aplicação em **todas** as rotas, e não só nas telas visitadas pelos outros casos (README §4.2 e §4.3; AGENTS §2.3). A referência é uma tabela das 101 rotas da aplicação (inclusive as três do CR-043: `docs/manual`, `docs/readme` e `docs/agents`; e as nove do cadastro de grupos do CR-042: `admin_exec_groups/*`), com o método aceito e a funcionalidade exigida em cada uma, tirada dos controllers. O caso confere:
+Conferir as guardas da aplicação em **todas** as rotas, e não só nas telas visitadas pelos outros casos (README §4.2 e §4.3; AGENTS §2.3). A referência é uma tabela das 106 rotas da aplicação (inclusive as três do CR-043: `docs/manual`, `docs/readme` e `docs/agents`; as nove do cadastro de grupos do CR-042: `admin_exec_groups/*`; e as cinco da operação dos grupos: `exec_groups/*`), com o método aceito e a funcionalidade exigida em cada uma, tirada dos controllers. O caso confere:
 * `403` por GET e por POST (com token CSRF válido) em toda rota cuja funcionalidade o perfil não tem;
 * `405` para método errado;
 * recusa de POST sem token, com token errado, com Origin de outro site e sem Origin nem Referer;

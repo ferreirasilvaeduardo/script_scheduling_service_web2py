@@ -154,6 +154,11 @@ _viewer_status = dict((_s, {'label': _i['label'], 'css_class': _i['css_class']})
     <dd>{{=_t['priority']}}</dd>
     <dt>Origem</dt>
     <dd>{{if _t['source'] == 'agendamento':}}Agendamento #{{=_t['schedule_id']}}{{else:}}Manual{{pass}}</dd>
+    {{if _t.get('group_step'):}}
+    {{_gs = _t['group_step']}}
+    <dt>Grupo de execução</dt>
+    <dd>Passo {{=_gs['step_order']}} de {{=_gs['step_count']}} do grupo {{=_gs['group_name']}} (<a href="{{=URL(c='exec_groups', f='view', args=[_gs['run_id']])}}">execução #{{=_gs['run_id']}}</a>)</dd>
+    {{pass}}
     <dt>Agente</dt>
     <dd class="sss-mono">{{=_t['agent_id'] or '-'}}</dd>
     <dt>PID</dt>

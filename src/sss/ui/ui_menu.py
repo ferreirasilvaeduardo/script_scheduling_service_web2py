@@ -12,6 +12,8 @@ _CATALOG = (
         # Um so caminho para rodar: os cartoes levam ao disparo ja com script e ambiente (CR-017b).
         ("EXEC_SCRIPT", u"Rodar um script", "tickets", "catalog", "icon-play"),
         (("VIEW_LOGS", "EXEC_SCRIPT"), u"Tickets", "tickets", "index", "icon-list"),
+        # Disparo e acompanhamento dos grupos de execucao (CR-042 G5), no escopo da lista de tickets.
+        (("EXEC_SCRIPT", "VIEW_LOGS"), u"Execuções de Grupos", "exec_groups", "index", "icon-play"),
         # Navegacao pelas saidas guardadas no banco, com download do zip ou de um arquivo (CR-020a).
         ("DOWNLOAD_OUTPUT", u"Saídas", "outputs", "index", "icon-download"),
         # Modulo Upload 100% em disco (Fase 2): File Explorer sobre diretorios ativos cadastrados.
