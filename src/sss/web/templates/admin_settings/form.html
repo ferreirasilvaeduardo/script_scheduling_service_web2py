@@ -1,0 +1,83 @@
+{{extend 'layout.html'}}
+{{
+# Formulário de uma chave (CR-040, MANAGE_SETTINGS): o padrão do sistema fica ao lado do campo;
+# "Voltar ao padrão" é um POST separado e só aparece quando a chave está configurada.
+from sss.ui import ui_helpers
+_icons = URL('static', 'img/icons.svg')
+_s = setting
+_error = errors.get('value')
+_desc = 'field-value-ajuda' + (' field-value-erro' if _error else '')
+_current = _s['submitted_value'] if 'submitted_value' in _s else (_s['value'] or '')
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">{{=_s['label']}}</h1>
+    <p class="sss-page-sub">{{=_s['title']}} · <span class="sss-mono">{{=_s['key']}}</span></p>
+  </div>
+  <div class="sss-actions">
+    <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_settings', f='index')}}">Voltar à lista</a>
+  </div>
+</div>
+
+<section class="sss-card" aria-labelledby="title-settings-form">
+  <h2 class="sss-card-title" id="title-settings-form">Valor do parâmetro</h2>
+  <form class="sss-card-body" method="post" action="{{=URL(c='admin_settings', f='save')}}" autocomplete="off">
+    {{=csrf_field()}}
+    <input type="hidden" name="scope" value="{{=_s['scope']}}">
+    <input type="hidden" name="key" value="{{=_s['key']}}">
+    <input type="hidden" name="version" value="{{=_s['version']}}">
+    {{if general_error:}}
+    <div class="alert alert-danger sss-alert" role="alert">
+      <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=_icons}}#icon-alert"></use></svg>
+      <span>{{=general_error}}</span>
+    </div>
+    {{pass}}
+
+    <p>{{=_s['description']}}</p>
+    <dl class="sss-summary">
+      <dt>Padrão do sistema</dt>
+      <dd class="sss-mono">{{=_s['default_text']}}</dd>
+      <dt>Situação</dt>
+      <dd>{{=_s['status_text']}}{{if _s['configured']:}} (por {{=ui_helpers.actor_name(_s['changed_by'])}} em {{=ui_helpers.format_date(_s['changed_at'])}}){{pass}}</dd>
+      <dt>Vale a partir de</dt>
+      <dd>{{=_s['applies_from']}}</dd>
+    </dl>
+
+    <div class="sss-form-field mb-3">
+      <label class="form-label" for="field-value">Valor</label>
+      {{if _s['allowed']:}}
+      <select class="form-select{{=' is-invalid' if _error else ''}}" id="field-value" name="value" aria-describedby="{{=_desc}}"{{if _error:}} aria-invalid="true"{{pass}}{{if _error and focus_field == 'value':}} autofocus{{pass}}>
+        {{if not _current:}}<option value="" selected>Escolha um valor</option>{{pass}}
+        {{for _opt in _s['allowed']:}}
+        <option value="{{=_opt}}"{{if _opt == _current:}} selected{{pass}}>{{=_opt}}{{if _opt == _s['default_text']:}} (padrão){{pass}}</option>
+        {{pass}}
+      </select>
+      {{else:}}
+      <input type="text" class="form-control sss-mono{{=' is-invalid' if _error else ''}}" id="field-value" name="value" value="{{=_current}}" maxlength="1000" placeholder="{{=_s['default_text']}}" aria-describedby="{{=_desc}}"{{if _error:}} aria-invalid="true"{{pass}}{{if _error and focus_field == 'value':}} autofocus{{pass}}>
+      {{pass}}
+      <div class="form-text" id="field-value-ajuda">Faixa aceita: {{=_s['range_text']}}. Padrão do sistema: {{=_s['default_text']}}.{{if _s['is_list']:}} Deixe em branco para voltar ao padrão.{{pass}}</div>
+      {{if _error:}}<div class="invalid-feedback" id="field-value-erro">{{=_error}}</div>{{pass}}
+    </div>
+
+    <div class="sss-form-actions">
+      <button type="submit" class="btn btn-primary">Salvar</button>
+      <a class="btn btn-outline-secondary" href="{{=URL(c='admin_settings', f='index')}}">Cancelar</a>
+    </div>
+  </form>
+</section>
+
+{{if _s['configured']:}}
+<section class="sss-card" aria-labelledby="title-settings-reset">
+  <h2 class="sss-card-title" id="title-settings-reset">Voltar ao padrão</h2>
+  <form class="sss-card-body" method="post" action="{{=URL(c='admin_settings', f='reset')}}">
+    {{=csrf_field()}}
+    <input type="hidden" name="scope" value="{{=_s['scope']}}">
+    <input type="hidden" name="key" value="{{=_s['key']}}">
+    <input type="hidden" name="version" value="{{=_s['version']}}">
+    <p>Apaga o valor configurado. O parâmetro passa a seguir o padrão do sistema: <span class="sss-mono">{{=_s['default_text']}}</span>.</p>
+    <div class="sss-form-actions">
+      <button type="submit" class="btn btn-outline-danger">Voltar ao padrão ({{=_s['default_text']}})</button>
+    </div>
+  </form>
+</section>
+{{pass}}

@@ -33,6 +33,8 @@ _CATALOG = (
          "index", "icon-sliders"),
         ("MANAGE_SCHEDULES", u"Regras de Agendamento", "schedules", "index", "icon-calendar"),
         ("MANAGE_UPLOAD_DIRS", u"Diretórios de Upload", "admin_upload_dirs", "index", "icon-folder"),
+        # Parametros do sistema guardados no banco; sem cadastro vale o padrao (CR-040, C4).
+        ("MANAGE_SETTINGS", u"Configurações", "admin_settings", "index", "icon-sliders"),
         ("VIEW_AUDIT", u"Auditoria", "audit", "index", "icon-audit"),
     )),
 )

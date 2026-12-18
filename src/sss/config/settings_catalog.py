@@ -39,6 +39,8 @@ TYPE_CONNECTION_MAP = "connection_map"
 LIST_TYPES = (TYPE_CSV, TYPE_ENV_LIST, TYPE_PATH_LIST, TYPE_CONNECTION_MAP)
 
 EMPTY_TEXT = u"(vazio)"
+# Tamanho da coluna tbsss_settings.setting_value (VARCHAR2(1000 CHAR), CR-040 §4).
+VALUE_MAX_LENGTH = 1000
 
 SettingDef = NamedTuple("SettingDef", [
     ("key", str),
@@ -393,7 +395,10 @@ def validate(key: Any, raw: Any) -> Tuple[Any, str]:
         value = _parse_connection_map(item, text)
     else:
         value = tuple(_csv(text))
-    return value, to_text(item.key, value)
+    canonical = to_text(item.key, value)
+    if len(canonical) > VALUE_MAX_LENGTH:
+        raise SettingError(item.key, u"o valor passa de %d caracteres" % VALUE_MAX_LENGTH)
+    return value, canonical
 
 
 def defaults() -> Dict[str, Any]:

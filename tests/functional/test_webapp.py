@@ -510,6 +510,232 @@ class AgentEnvsControllerTest(unittest.TestCase):
         self.assertIn('aria-invalid="true"', html)
 
 
+class SettingsControllerTest(unittest.TestCase):
+    """Tela Configurações (CR-040, C4): rotas, views sem inline, gravar e voltar ao padrão."""
+
+    def setUp(self):
+        from sss.core import rbac  # pylint: disable=import-outside-toplevel
+        from sss.core import security as core_sec  # pylint: disable=import-outside-toplevel
+        from sss.persistence import repo_factory  # pylint: disable=import-outside-toplevel
+        from sss.services import admin_settings_service  # pylint: disable=import-outside-toplevel
+        from sss.web.controllers import admin_settings  # pylint: disable=import-outside-toplevel
+
+        p_iter = mock.patch.object(core_sec, "ITERATIONS", 1000)
+        p_iter.start()
+        self.addCleanup(p_iter.stop)
+        p_pwd = mock.patch.dict(os.environ, {repo_factory.ENV_DEV_PASSWORD: "senha-dev-teste-123"})
+        p_pwd.start()
+        self.addCleanup(p_pwd.stop)
+        p_log = mock.patch.object(security, "log", return_value=LOG)
+        p_log.start()
+        self.addCleanup(p_log.stop)
+        repo_factory.configure({"app": {"data_backend": "FAKE"}})
+        repo_factory.reset_singletons()
+        self.addCleanup(repo_factory.reset_singletons)
+        self.addCleanup(repo_factory.configure, None)
+        self.repo = repo_factory.get("settings")
+        self.store = repo_factory._fake_store  # pylint: disable=protected-access
+        self.controller = admin_settings
+        self.svc = admin_settings_service.AdminSettingsService(
+            self.repo, repo_factory.get("agents"), repo_factory.get("agent_envs"), LOG)
+        self.ctx = rbac.user_context({
+            "user_id": 1, "login": "admin", "profile_id": 1, "active_user": "Y",
+            "active_profile": "Y", "is_admin": "N", "perm_version": 1,
+            "features": ["MANAGE_SETTINGS"], "environments": [], "scripts": []})
+        p_func = mock.patch.object(admin_settings, "_require_func", return_value=self.ctx)
+        p_func.start()
+        self.addCleanup(p_func.stop)
+        p_svc = mock.patch.object(admin_settings.service, "_service", return_value=self.svc)
+        p_svc.start()
+        self.addCleanup(p_svc.stop)
+        previous = app_context.get_config()
+        self.addCleanup(app_context.set_config, previous)
+        app_context.set_config(types.SimpleNamespace(
+            app=types.SimpleNamespace(name="web0001"),
+            storage=types.SimpleNamespace(shared_base_dir="/srv/shared", output_base_dir="/srv/out",
+                                          log_base_dir="/srv/logs", script_base_dir="/srv/scr"),
+            oracle=types.SimpleNamespace(user="sss_web", dsn="db:1521/svc", owner="openrisow",
+                                         table_prefix="tbsdev_", driver_mode="auto"),
+            web=types.SimpleNamespace(trusted_proxies=(), allowed_origins=("https://sss:8443",))))
+
+    @staticmethod
+    def _bind(function, method="GET", args=(), post=None, get=None):
+        ctx = _context(controller="admin_settings", function=function, method=method)
+        ctx.request.args = Args(list(args))
+        ctx.session.csrf_token = "token"
+        ctx.response.env_label = "DEV"
+        ctx.response.sss_menu = []
+        ctx.response.sss_version = "test"
+        ctx.response.sss_scripts = []
+        ctx.response.flash = None
+        if post:
+            ctx.request.post_vars.update(post)
+        if get:
+            ctx.request.get_vars.update(get)
+        context.bind(ctx)
+        return ctx
+
+    def _assert_no_inline(self, html):
+        lowered = html.lower()
+        self.assertNotIn("style=", lowered)
+        self.assertIsNone(re.search(r"<script(?![^>]*\bsrc=)", lowered), "só script externo")
+        for event in (" onclick=", " onchange=", " onsubmit=", " onload="):
+            self.assertNotIn(event, lowered)
+
+    def _version(self, scope, key):
+        return self.svc.form(self.ctx, scope, key)["version"]
+
+    def _audits(self):
+        return [a for a in self.store.audit.values() if a["action"] == "SETTINGS_UPDATE"]
+
+    def test_actions_registered(self):
+        registry = bootstrap.controllers(types.SimpleNamespace(
+            app=types.SimpleNamespace(name="web0001")))
+        self.assertEqual(set(bootstrap.actions(registry["admin_settings"])),
+                         {"index", "form", "save", "reset"})
+
+    def test_index_mostra_todos_os_parametros_com_o_padrao(self):
+        ctx = self._bind("index")
+        data = self.controller.index()
+        html = bootstrap.render_view(ctx, "admin_settings/index.html", data)
+        self.assertIn(u"Um parâmetro que não for configurado segue o valor padrão do sistema", html)
+        self.assertIn(u"Global (todos os processos)", html)
+        self.assertIn(u"Nó web web0001", html)
+        self.assertIn(u"Não configurado: segue o padrão do sistema (RUN_ONCE)", html)
+        for key in ("misfire_policy", "login_lockout_s", "trusted_proxies"):
+            self.assertIn("/admin_settings/form/GLOBAL/%s" % key if key != "trusted_proxies"
+                          else "/admin_settings/form/web0001/trusted_proxies", html)
+        # Quadro "Arquivos": caminhos, banco sem senha e origens do nó atual.
+        self.assertIn("/srv/shared", html)
+        self.assertIn("openrisow", html)
+        self.assertIn("https://sss:8443", html)
+        self.assertNotIn("password", html.lower())
+        self._assert_no_inline(html)
+
+    def test_index_com_outro_codigo(self):
+        ctx = self._bind("index", get={"scope": "agente0777"})
+        data = self.controller.index()
+        html = bootstrap.render_view(ctx, "admin_settings/index.html", data)
+        self.assertIn("Agente agente0777", html)
+        self.assertIn("/admin_settings/form/agente0777/max_parallel_jobs", html)
+        ctx = self._bind("index", get={"scope": "Outro!"})
+        data = self.controller.index()
+        self.assertTrue(data["scope_error"])
+        html = bootstrap.render_view(ctx, "admin_settings/index.html", data)
+        self.assertIn('aria-invalid="true"', html)
+        self.assertNotIn("Outro!</h2>", html)
+
+    def test_form_renderiza_sem_inline(self):
+        ctx = self._bind("form", args=["GLOBAL", "log_level"])
+        data = self.controller.form()
+        html = bootstrap.render_view(ctx, ctx.response.view, data)
+        self.assertIn('<option value="INFO">INFO (padrão)</option>', html)
+        self.assertIn('name="_csrf"', html)
+        self.assertNotIn("/admin_settings/reset", html, "sem linha, sem Voltar ao padrão")
+        self._assert_no_inline(html)
+        ctx = self._bind("form", args=["agente0001", "python_isolated"])
+        data = self.controller.form()
+        html = bootstrap.render_view(ctx, ctx.response.view, data)
+        self.assertIn('<option value="false">false (padrão)</option>', html)
+
+    def test_form_de_parametro_inexistente_e_404(self):
+        for args in (["GLOBAL", "nao_existe"], ["GLOBAL", "max_parallel_jobs"], ["x", "log_level"],
+                     ["GLOBAL"], []):
+            self._bind("form", args=args)
+            with self.assertRaises(HTTP) as raised:
+                self.controller.form()
+            self.assertEqual(raised.exception.status, 404, args)
+
+    def test_sem_funcionalidade_e_403(self):
+        from sss.core import rbac  # pylint: disable=import-outside-toplevel
+        no_feature = rbac.user_context({
+            "user_id": 2, "login": "op", "profile_id": 2, "active_user": "Y",
+            "active_profile": "Y", "is_admin": "N", "perm_version": 1,
+            "features": ["VIEW_AUDIT"], "environments": [], "scripts": []})
+        with mock.patch.object(self.controller, "_require_func", return_value=no_feature):
+            for function, method, args in (("index", "GET", ()),
+                                           ("form", "GET", ("GLOBAL", "log_level")),
+                                           ("save", "POST", ()), ("reset", "POST", ())):
+                self._bind(function, method=method, args=args,
+                           post={"scope": "GLOBAL", "key": "log_level", "value": "DEBUG"})
+                with self.assertRaises(HTTP) as raised:
+                    getattr(self.controller, function)()
+                self.assertEqual(raised.exception.status, 403, function)
+        self.assertEqual(self.repo.list(), [])
+
+    def test_save_e_reset_so_por_post(self):
+        for function in ("save", "reset"):
+            self._bind(function, method="GET")
+            with self.assertRaises(HTTP) as raised:
+                getattr(self.controller, function)()
+            self.assertEqual(raised.exception.status, 405)
+
+    def test_save_grava_audita_e_reset_volta_ao_padrao(self):
+        ctx = self._bind("save", method="POST", post={
+            "scope": "agente0001", "key": "max_parallel_jobs", "value": " 4 ",
+            "version": self._version("agente0001", "max_parallel_jobs")})
+        with self.assertRaises(HTTP) as raised:
+            self.controller.save()
+        self.assertEqual(raised.exception.status, 303)
+        self.assertEqual(ctx.session.flash["kind"], "success")
+        self.assertEqual([(r["scope"], r["setting_key"], r["setting_value"])
+                          for r in self.repo.list()], [("agente0001", "max_parallel_jobs", "4")])
+        ctx = self._bind("form", args=["agente0001", "max_parallel_jobs"])
+        data = self.controller.form()
+        html = bootstrap.render_view(ctx, ctx.response.view, data)
+        self.assertIn("/admin_settings/reset", html)
+        self.assertIn(u"Voltar ao padrão (8)", html)
+        self._assert_no_inline(html)
+        ctx = self._bind("reset", method="POST", post={
+            "scope": "agente0001", "key": "max_parallel_jobs",
+            "version": self._version("agente0001", "max_parallel_jobs")})
+        with self.assertRaises(HTTP) as raised:
+            self.controller.reset()
+        self.assertEqual(raised.exception.status, 303)
+        self.assertEqual(self.repo.list(), [])
+        self.assertEqual([a["detail"] for a in self._audits()],
+                         ["agente0001 max_parallel_jobs: padrao (8) -> 4",
+                          "agente0001 max_parallel_jobs: 4 -> padrao (8)"])
+
+    def test_save_mesmo_valor_avisa_sem_gravar(self):
+        self._bind("save", method="POST", post={
+            "scope": "GLOBAL", "key": "log_level", "value": "DEBUG",
+            "version": self._version("GLOBAL", "log_level")})
+        with self.assertRaises(HTTP):
+            self.controller.save()
+        ctx = self._bind("save", method="POST", post={
+            "scope": "GLOBAL", "key": "log_level", "value": "DEBUG",
+            "version": self._version("GLOBAL", "log_level")})
+        with self.assertRaises(HTTP):
+            self.controller.save()
+        self.assertEqual(ctx.session.flash["kind"], "warning")
+        self.assertEqual(len(self._audits()), 1)
+
+    def test_save_fora_da_faixa_mantem_o_digitado(self):
+        ctx = self._bind("save", method="POST", post={
+            "scope": "GLOBAL", "key": "script_timeout_s", "value": "0",
+            "version": self._version("GLOBAL", "script_timeout_s")})
+        page = self.controller.save()
+        self.assertIn("value", page["errors"])
+        self.assertEqual(page["setting"]["submitted_value"], "0")
+        html = bootstrap.render_view(ctx, ctx.response.view, page)
+        self.assertIn('aria-invalid="true"', html)
+        self.assertIn('value="0"', html)
+        self.assertEqual(self.repo.list(), [])
+        self.assertEqual(self._audits(), [])
+
+    def test_save_com_versao_antiga_e_conflito(self):
+        old = self._version("GLOBAL", "login_lockout_s")
+        self.svc.save(self.ctx, "10.0.0.1", "GLOBAL", "login_lockout_s",
+                      {"value": "600", "version": old})
+        ctx = self._bind("save", method="POST", post={
+            "scope": "GLOBAL", "key": "login_lockout_s", "value": "300", "version": old})
+        page = self.controller.save()
+        self.assertTrue(page["general_error"])
+        self.assertEqual(ctx.response.flash["kind"], "error")
+        self.assertEqual([r["setting_value"] for r in self.repo.list()], ["600"])
+
+
 class ScriptFilesControllerTest(unittest.TestCase):
     """Fluxo HTTP dos controllers script_files/* e pre-preenchimento em admin_scripts/form."""
 

@@ -176,6 +176,14 @@ class TestValidate(unittest.TestCase):
                  "/opt/bin:/usr/local/bin")
         self.assertIn("absoluto", self._bad("extra_path", "/opt/bin:bin"))
 
+    def test_tamanho_maximo_da_coluna(self):
+        """O texto canônico cabe em setting_value (VARCHAR2(1000 CHAR), CR-040 §4)."""
+        path = "/" + "a" * 999
+        self._ok("extra_path", path, (path,), path)
+        self.assertEqual(len(path), 1000)
+        self.assertIn("1000", self._bad("extra_path", path + "b"))
+        self.assertIn("1000", self._bad("trusted_proxies", ", ".join(["10.0.0.1"] * 200)))
+
     def test_connection_map(self):
         self._ok("connection_map", " db1:1521 = localhost:15211 ,db2:1522=localhost:15212",
                  (("db1:1521", "localhost:15211"), ("db2:1522", "localhost:15212")),

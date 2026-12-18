@@ -148,6 +148,48 @@ class TestAdminSettingsService(unittest.TestCase):
         self.assertTrue(self.svc.form(self.ctx, "agente0123", "extra_path")["is_list"])
         self.assertEqual(self.svc.form(self.ctx, "GLOBAL", "log_level")["allowed"],
                          ["DEBUG", "INFO", "WARN", "ERROR"])
+        # bool vira escolha com o texto canônico (C4); as demais chaves, campo livre.
+        self.assertEqual(self.svc.form(self.ctx, "agente0123", "python_isolated")["allowed"],
+                         ["true", "false"])
+        self.assertEqual(self.svc.form(self.ctx, "agente0123", "child_umask")["allowed"], [])
+
+    def test_escopo_pedido_na_tela(self) -> None:
+        """C4: o campo "outro agente ou nó web" acrescenta o grupo, mesmo sem linha."""
+        for asked, kind in (("agente0777", catalog.KIND_AGENT), ("web0009", catalog.KIND_WEB)):
+            groups = self.svc.overview(self.ctx, "web0001", asked)["groups"]
+            group = [g for g in groups if g["scope"] == asked][0]
+            self.assertEqual(group["kind"], kind)
+            self.assertFalse(any(i["configured"] for i in group["items"]))
+        for asked in ("GLOBAL", "Agente1", "outro", "", None):
+            scopes = [g["scope"] for g in self.svc.overview(self.ctx, "web0001", asked)["groups"]]
+            self.assertEqual(scopes.count("GLOBAL"), 1, asked)
+            self.assertNotIn(asked, scopes[1:])
+        self.assertTrue(svc_mod.valid_scope("agente0777"))
+        for bad in ("GLOBAL", "Agente1", "web 1", "", None, 7):
+            self.assertFalse(svc_mod.valid_scope(bad), bad)
+
+    def test_quadro_arquivos_sem_senha(self) -> None:
+        from types import SimpleNamespace  # pylint: disable=import-outside-toplevel
+        cfg = SimpleNamespace(
+            storage=SimpleNamespace(shared_base_dir="/srv/shared", output_base_dir="/srv/out",
+                                    log_base_dir="/srv/logs", script_base_dir="/srv/scripts"),
+            oracle=SimpleNamespace(user="sss_web", dsn="db:1521/svc", owner="openrisow",
+                                   table_prefix="tbsdev_", driver_mode="auto",
+                                   password="segredo-nao-mostrar"),
+            secrets=SimpleNamespace(secrets_file="/srv/instance/secrets.cfg"),
+            web=SimpleNamespace(allowed_origins=("https://a:1", "https://b:2")))
+        panel = self.svc.files_panel(self.ctx, cfg)
+        self.assertEqual([f["value"] for f in panel["storage"]],
+                         ["/srv/shared", "/srv/out", "/srv/logs", "/srv/scripts"])
+        self.assertEqual(dict((f["key"], f["value"]) for f in panel["oracle"])["owner"],
+                         "openrisow")
+        self.assertEqual(panel["allowed_origins"], "https://a:1, https://b:2")
+        self.assertTrue(all(a["code"] for a in panel["agents"]))
+        text = repr(panel)
+        self.assertNotIn("segredo-nao-mostrar", text)
+        self.assertNotIn("secrets.cfg", text)
+        with self.assertRaises(admin_crud.AccessDenied):
+            self.svc.files_panel(_ctx(features=()), cfg)
 
     # --- Gravar, mesmo valor e voltar ao padrão ---
 

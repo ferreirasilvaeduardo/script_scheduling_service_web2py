@@ -61,8 +61,7 @@ class TestPermissions(unittest.TestCase):
         self.assertEqual(routes["MANAGE_SCRIPT_FILES"], ("script_files", "index"))
         self.assertEqual(routes["MANAGE_PROFILES"], ("admin_profiles", "index"))
         self.assertIsNone(routes["CANCEL_TICKET"])  # acao, nao tela
-        # CR-040: a tela Configuracoes (rota e menu) chega na C4; ate la, sem link.
-        self.assertIsNone(routes["MANAGE_SETTINGS"])
+        self.assertEqual(routes["MANAGE_SETTINGS"], ("admin_settings", "index"), "CR-040, C4")
         # CR-017b: Rodar Scripts leva aos cartoes de Rodar um script; Consultar Tickets, a lista de tickets.
         self.assertEqual(routes["EXEC_SCRIPT"], ("tickets", "catalog"))
         self.assertEqual(routes["VIEW_LOGS"], ("tickets", "index"))

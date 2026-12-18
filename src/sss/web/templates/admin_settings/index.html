@@ -1,0 +1,117 @@
+{{extend 'layout.html'}}
+{{
+# Configurações (CR-040, MANAGE_SETTINGS): todos os parâmetros do catálogo por escopo, inclusive os
+# não configurados, que seguem o padrão do sistema; e o quadro "Arquivos", só de leitura.
+from sss.ui import ui_helpers
+_icons = URL('static', 'img/icons.svg')
+_scope_desc = 'field-scope-ajuda' + (' field-scope-erro' if scope_error else '')
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">Configurações</h1>
+    <p class="sss-page-sub">{{=result['intro']}}</p>
+  </div>
+</div>
+
+{{if error:}}
+<div class="alert alert-danger sss-alert" role="alert">
+  <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=_icons}}#icon-alert"></use></svg>
+  <span>{{=error}}</span>
+</div>
+{{pass}}
+
+<section class="sss-card" aria-labelledby="title-settings-scope">
+  <h2 class="sss-card-title" id="title-settings-scope">Outro agente ou nó web</h2>
+  <form class="sss-card-body" method="get" action="{{=URL(c='admin_settings', f='index')}}" autocomplete="off">
+    <div class="sss-form-field mb-3">
+      <label class="form-label" for="field-scope">Código do agente ou do nó web</label>
+      <input type="text" class="form-control{{=' is-invalid' if scope_error else ''}}" id="field-scope" name="scope" value="{{=scope_asked or ''}}" maxlength="30" aria-describedby="{{=_scope_desc}}"{{if scope_error:}} aria-invalid="true" autofocus{{pass}}>
+      <div class="form-text" id="field-scope-ajuda">Para configurar um agente ou nó web que ainda não aparece abaixo (por exemplo, antes da primeira subida), informe o código, como agente0003 ou web0002.</div>
+      {{if scope_error:}}<div class="invalid-feedback" id="field-scope-erro">{{=scope_error}}</div>{{pass}}
+    </div>
+    <div class="sss-form-actions">
+      <button type="submit" class="btn btn-outline-secondary">Mostrar parâmetros</button>
+    </div>
+  </form>
+</section>
+
+{{for _g in result['groups']:}}
+<section class="sss-card" aria-labelledby="title-settings-{{=_g['scope']}}">
+  <h2 class="sss-card-title" id="title-settings-{{=_g['scope']}}">{{=_g['title']}}</h2>
+  <div class="table-responsive">
+    <table class="table table-sm sss-table mb-0">
+      <caption class="visually-hidden">Parâmetros: {{=_g['title']}}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Parâmetro</th>
+          <th scope="col">Padrão do sistema</th>
+          <th scope="col">Em vigor</th>
+          <th scope="col">Situação</th>
+          <th scope="col">Faixa aceita</th>
+          <th scope="col">Vale a partir de</th>
+          <th scope="col">Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{for _i in _g['items']:}}
+        <tr>
+          <td>
+            <div>{{=_i['label']}}</div>
+            <div class="sss-mono sss-text-muted">{{=_i['key']}}</div>
+            <div class="sss-text-muted">{{=_i['description']}}</div>
+          </td>
+          <td class="sss-mono">{{=_i['default_text']}}</td>
+          <td class="sss-mono">{{=_i['effective_text']}}</td>
+          <td>
+            {{if _i['configured']:}}
+            <span class="sss-status sss-status-success"><span>{{=_i['status_text']}}</span></span>
+            <div class="sss-text-muted">por {{=ui_helpers.actor_name(_i['changed_by'])}} em {{=ui_helpers.format_date(_i['changed_at'])}}</div>
+            {{else:}}
+            <span class="sss-status sss-status-none"><span>{{=_i['status_text']}}</span></span>
+            {{pass}}
+          </td>
+          <td>{{=_i['range_text']}}</td>
+          <td>{{=_i['applies_from']}}</td>
+          <td class="sss-table-actions"><a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_settings', f='form', args=[_g['scope'], _i['key']])}}" aria-label="Editar {{=_i['label']}} ({{=_g['title']}})">Editar</a></td>
+        </tr>
+        {{pass}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{pass}}
+
+{{if files:}}
+<section class="sss-card" aria-labelledby="title-settings-files">
+  <h2 class="sss-card-title" id="title-settings-files">Arquivos (só leitura)</h2>
+  <div class="sss-card-body">
+    <p>{{=files['intro']}}</p>
+    <h3 class="h6">Pastas ([storage])</h3>
+    <dl class="row mb-3">
+      {{for _f in files['storage']:}}
+      <dt class="col-sm-4">{{=_f['label']}} <span class="sss-mono sss-text-muted">{{=_f['key']}}</span></dt>
+      <dd class="col-sm-8 sss-mono">{{=_f['value'] or '-'}}</dd>
+      {{pass}}
+    </dl>
+    <h3 class="h6">Banco ([oracle], sem a senha)</h3>
+    <dl class="row mb-3">
+      {{for _f in files['oracle']:}}
+      <dt class="col-sm-4">{{=_f['label']}} <span class="sss-mono sss-text-muted">{{=_f['key']}}</span></dt>
+      <dd class="col-sm-8 sss-mono">{{=_f['value'] or '-'}}</dd>
+      {{pass}}
+    </dl>
+    <h3 class="h6">Origens aceitas deste nó web ([web] allowed_origins)</h3>
+    <p class="sss-mono">{{=files['allowed_origins'] or '-'}}</p>
+    <h3 class="h6">Pasta base dos scripts publicada por cada agente</h3>
+    {{if files['agents']:}}
+    <ul class="list-unstyled mb-0">
+      {{for _a in files['agents']:}}
+      <li><span class="sss-mono">{{=_a['code']}}</span>: <span class="sss-mono">{{=_a['script_base_dir'] or '-'}}</span></li>
+      {{pass}}
+    </ul>
+    {{else:}}
+    <p class="mb-0">Nenhum agente subiu ainda.</p>
+    {{pass}}
+  </div>
+</section>
+{{pass}}
