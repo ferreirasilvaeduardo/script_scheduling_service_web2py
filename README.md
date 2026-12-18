@@ -366,7 +366,7 @@ bin/
       static/                 # bootstrap/, js/app/ (dom.js primeiro), css/, img/, fonts/; servidos em /script_scheduling_service/static/
     cli/                      # [CR-022b8] código das ferramentas de operação; topo das camadas (pode usar todas)
       init_db.py              # [F7.1] bootstrap idempotente de DDL e seed, versão do esquema e migrações (§11)
-      migrations/             # vazia: o corte limpo de 19 tabelas não tem migração (AGENTS §4.16)
+      migrations/             # vazia: o corte limpo de 20 tabelas não tem migração (AGENTS §4.16)
       health.py               # [F9.1] verificação de saúde no padrão Nagios (§13, CR-007); consultas em src/sss/persistence/oracle/health.py
       probe_driver.py         # [F7.0] sondagem isolada de um candidato de driver (Thin, Thick, cx_Oracle) (§2.3, CR-002)
       run_scheduler.py        # [F8.3] daemon do agente
@@ -2247,12 +2247,13 @@ UK/FK/CK/IX = {uk|fk|ck|ix}_{prefixo}{abrev}_{sufixo}   ix_tbsss_tck_queue
 | Diretórios de Upload (Fase 2) | `tbsss_upload_dirs` | `upl` | `sq_tbsss_upload_dirs` | `tr_tbsss_upl_bi` | `pk_tbsss_upload_dirs` |
 | Parâmetros Compartilhados | `tbsss_param_records` | `prc` | `sq_tbsss_param_records` | `tr_tbsss_prc_bi` | `pk_tbsss_param_records` |
 | Agentes por Ambiente (Etapa 2) | `tbsss_agent_envs` | `aenv` | `sq_tbsss_agent_envs` | `tr_tbsss_aenv_bi` | `pk_tbsss_agent_envs` |
+| Configurações (CR-040) | `tbsss_settings` | `stg` | `sq_tbsss_settings` | `tr_tbsss_stg_bi` | `pk_tbsss_settings` |
 
 ---
 
-## 10. Modelo de Dados Completo (19 tabelas)
+## 10. Modelo de Dados Completo (20 tabelas)
 
-> **CR-040 em andamento (configuração no banco, 18/12/2026):** a especificação está em `docs/architecture/CR-040-settings-in-database.md`. Ela leva para a tabela `tbsss_settings` e para a tela Administração > Configurações os ajustes hoje feitos no `config.ini`; sem cadastro, vale o padrão do sistema. Até a fase indicada no §9 do CR-040, esta seção (19 tabelas) descreve o código atual e continua valendo; cada fase traz para cá a sua parte, junto com o código. A tabela 20, `tbsss_settings`, entra na fase C1, como nova exceção na versão 1 do esquema (decisão D-C2).
+> **CR-040 em andamento (configuração no banco, 18/12/2026):** a especificação está em `docs/architecture/CR-040-settings-in-database.md`. Ela leva para a tabela `tbsss_settings` e para a tela Administração > Configurações os ajustes hoje feitos no `config.ini`; sem cadastro, vale o padrão do sistema. A tabela 20, `tbsss_settings`, já está no registro e no SQL gerado (fase C1, nova exceção na versão 1 do esquema, decisão D-C2), mas nenhum processo a lê ainda: até a fase indicada no §9 do CR-040, a configuração continua vindo do `config.ini` (§12.1). Os bancos instalados antes da C1 têm 19 tabelas e só recebem a tabela 20 por recriação limpa autorizada (§11.1).
 
 **Padrões globais:**
 
@@ -2727,6 +2728,18 @@ END;
 * **Seed (`ddl_builder.DEFAULT_AGENT_ENVS`, só inclui o que falta):** `agente0001` → `GFPREPROD`; `agente0002` → `CLONE1`, `CLONE2`, `CLONE6` e `CLONE7`.
 * **Privilégios:** web com `SELECT`, `INSERT`, `DELETE` e `SELECT` na sequence; agente com `SELECT`.
 
+### 20. `tbsss_settings` (CR-040)
+* Valor configurado de cada chave do catálogo de configuração (`sss_config.SCHEMA`), por escopo (decisões D-C1 e D-C2 de 18/12/2026; especificação em `docs/architecture/CR-040-settings-in-database.md`). **Sem linha, vale o padrão do sistema** definido no catálogo: a tabela pode estar vazia.
+* O escopo é `GLOBAL`, o código de um agente (`agente*`) ou o nome de uma instância web (`web*`); cada chave tem um escopo fixo no catálogo, sem herança do `GLOBAL`. O escopo entra pelo nome, sem FK para `tbsss_agents`: a linha pode existir antes da primeira subida do processo.
+* PK `pk_tbsss_settings` · UK `uk_tbsss_stg_scope_key (scope, setting_key)`
+* CK `ck_tbsss_stg_scope (scope = 'GLOBAL' OR REGEXP_LIKE(scope, '^(agente[a-z0-9_-]{0,24}|web[a-z0-9_-]{0,27})$'))`, as mesmas regras de nome do agente e da instância web na subida (`sql_ident.SETTINGS_SCOPE_EXPR`), e `ck_tbsss_stg_upd` (colunas de registro, CR-006)
+* Sem FK e sem índice além da PK e da UK.
+* **Colunas:** `id`, `scope VARCHAR2(30 CHAR) NOT NULL`, `setting_key VARCHAR2(64 CHAR) NOT NULL`, `setting_value VARCHAR2(1000 CHAR) NOT NULL`, `created_at DATE DEFAULT SYSDATE NOT NULL`, `created_by VARCHAR2(40 CHAR) NOT NULL`, `updated_at DATE`, `updated_by VARCHAR2(40 CHAR)` (colunas de registro, CR-006)
+* O valor é gravado em texto, já validado pelo catálogo. Valor vazio não é gravado: voltar ao padrão apaga a linha.
+* **Seed:** nenhuma linha.
+* **Privilégios:** web com `SELECT`, `INSERT`, `UPDATE`, `DELETE` e `SELECT` na sequence; agente com `SELECT`.
+* **Uso:** nesta fase (C1) a tabela só existe no esquema; o repositório, a tela e a leitura pelos processos chegam nas fases C2 a C5 do CR-040.
+
 ---
 
 ## 11. Bootstrap, Seed e Limpeza
@@ -2751,12 +2764,13 @@ END;
   * base com versão maior que a do código: aborta (aplicação mais antiga que o banco);
   * **Corte limpo autorizado (16/12/2026):** a inclusão de `tbsss_param_records` é uma exceção explícita: o esquema consolidado tem 18 tabelas e permanece na versão 1, sem migração. Os seis scripts oficiais representam a recriação limpa; não execute rollback ou recriação de banco compartilhado sem autorização operacional. Mudanças posteriores exigem incremento e migração conforme AGENTS §4.16; o mecanismo de aplicação ainda precisa ser implementado;
   * **Exceção de Agentes por Ambiente (17/12/2026, Etapa 2, D2):** a tabela `tbsss_agent_envs` (§10, tabela 19) entra na instalação limpa consolidada, que passa a ter 19 tabelas, mantendo `SCHEMA_VERSION = 1`, sem migração. Um v1 sem a tabela é incompatível e só é atualizado por recriação limpa autorizada, sem apagar banco compartilhado por este procedimento.
+  * **Exceção de Configurações (18/12/2026, CR-040, D-C2):** a tabela `tbsss_settings` (§10, tabela 20) entra na instalação limpa consolidada, que passa a ter 20 tabelas, mantendo `SCHEMA_VERSION = 1`, sem migração. Um v1 sem a tabela é incompatível e só é atualizado por recriação limpa autorizada, sem apagar banco compartilhado por este procedimento.
   * **Exceção de credenciais de ambiente (17/12/2026):** as colunas opcionais `environment_user` e `environment_password_enc` e a CK `ck_tbsss_env_cred` entram na instalação limpa consolidada, mantendo `SCHEMA_VERSION = 1`, sem `m0002` nem executor novo. Isso só é compatível com esquema v1 que contenha essas colunas e a CK. A validação real do esquema detecta a estrutura antiga; não altera tabelas existentes. Atualização de um v1 anterior exige recriação limpa autorizada, sem apagar banco compartilhado por este procedimento.
   * **Nomes em inglês (CR-016a):** entraram direto na versão 1, pela regra acima. O esquema anterior (nomes em português) não convive com o novo: com `<prefixo>controle` no owner (o prefixo do ambiente; `sql_ident.LEGACY_CONTROL_TABLE`), o `init_db` aborta (código 3) e pede o `02_rollback_sss.sql` **da versão anterior** antes. Um esquema antigo com outro prefixo (ex.: `tbsss_controle`) não é detectado. Web e agente do código novo não acham `tbsss_control` num banco antigo e recusam subir (código 15);
   * depois das fases, **conferência do esquema real contra o registro**: colunas (`ALL_TAB_COLUMNS`: presença, `NULLABLE`, `DATA_DEFAULT` e coluna sobrando; tipo e tamanho não são comparados), CKs (`SEARCH_CONDITION`), índices (`ALL_INDEXES`: só existência e unicidade; colunas e expressões não são comparadas) e objetos inválidos (`ALL_OBJECTS.STATUS = 'INVALID'` e `ALL_ERRORS`, inclusive triggers compiladas com erro, que o modo Thin só reporta como aviso). Divergência aborta com a lista; o `init_db` nunca corrige sozinho um objeto existente.
   * **Normalização antes de comparar (CR-008, R-14):** o Oracle devolve os textos reescritos, então a comparação literal acusaria divergência sempre. Os dois lados (o do dicionário e o do registro `sql_ident`) passam pela mesma função `sql_ident.normalize_expression`: remove aspas duplas, converte para maiúsculas fora de literais entre aspas simples, colapsa espaços, tabulações e quebras de linha num espaço, remove espaços junto de `(`, `)`, `,`, `=`, `<>`, `<=`, `>=`, `<` e `>`, tira espaços nas pontas (o `DATA_DEFAULT` costuma vir com espaço ou quebra final) e tira os parênteses mais externos quando envolvem a expressão inteira. CKs de sistema `SYS_C%` cuja condição é só `"<COLUNA>" IS NOT NULL` são ignoradas (repetem o `NULLABLE`). O F7.1 testa a normalização com textos reais do 11gR2.
 * **Recriação do esquema:** não há opção `--recreate` nesta versão. O CR-007 R-32 define pré-condições, mas não especifica quais objetos ou dados seriam removidos; a opção só poderá ser implementada após essa semântica ser definida nesta seção.
-* **Estatísticas (CR-007, R-29):** não são coletadas em tabela vazia (gerariam planos com 0 linhas). O `init_db` (padrão `--stats`) só coleta as tabelas com linhas. O SQL gerado coleta sempre as 12 tabelas que o seed preenche. O `DEPLOYMENT.md` exige o job automático de estatísticas do banco ativo, ou um job próprio, para o esquema.
+* **Estatísticas (CR-007, R-29):** não são coletadas em tabela vazia (gerariam planos com 0 linhas). O `init_db` (padrão `--stats`) só coleta as tabelas com linhas. O SQL gerado coleta sempre as 13 tabelas que o seed preenche (`tbsss_settings` começa vazia e fica de fora). O `DEPLOYMENT.md` exige o job automático de estatísticas do banco ativo, ou um job próprio, para o esquema.
 * **Códigos de saída:** 0 sucesso (inclusive tudo `SKIP`); 1 falha de fase, de conexão ou esquema não descartável sem `--real-schema`; 2 configuração inválida, argumento desconhecido, `--grants-to` inválido, `--admin-login` inválido, senha cancelada no `getpass`, senhas que não coincidem ou fora da política; 3 divergência de esquema ou versão, ou esquema anterior ao CR-016a.
 * **Opções:**
   * `--name <processo>` ou `--config <arquivo>` (obrigatório, CR-029): owner e DSN do `[oracle]`; o prefixo é o do ambiente (§9.1);
@@ -2807,8 +2821,8 @@ END;
 
   | Papel | Privilégios no esquema |
   |---|---|
-  | web | `SELECT, INSERT, UPDATE` nos cadastros, agendamentos e `tbsss_upload_dirs`; `DELETE` nas associações (`profile_feature`, `profile_env`, `profile_script`, `script_env`, `script_param`) e `SELECT, INSERT, UPDATE, DELETE` em `tbsss_param_records`; `SELECT, INSERT, DELETE` em `tbsss_agent_envs`; `SELECT, INSERT, UPDATE` em `tbsss_tickets`; `SELECT, INSERT` em `tbsss_audit`; `SELECT` em `tbsss_agents` e `tbsss_control`; `SELECT` nas sequences que usa, inclusive `sq_tbsss_param_records` |
-  | agente | `SELECT` nos cadastros, associações, `tbsss_upload_dirs`, `tbsss_param_records` e `tbsss_agent_envs`; `SELECT, UPDATE` em `tbsss_schedules`; `SELECT, INSERT, UPDATE` em `tbsss_tickets` e `tbsss_agents`; `INSERT` em `tbsss_audit`; `SELECT` em `tbsss_control`; `SELECT` nas sequences de tickets, agentes e auditoria |
+  | web | `SELECT, INSERT, UPDATE` nos cadastros, agendamentos e `tbsss_upload_dirs`; `DELETE` nas associações (`profile_feature`, `profile_env`, `profile_script`, `script_env`, `script_param`) e `SELECT, INSERT, UPDATE, DELETE` em `tbsss_param_records`; `SELECT, INSERT, DELETE` em `tbsss_agent_envs`; `SELECT, INSERT, UPDATE, DELETE` em `tbsss_settings`; `SELECT, INSERT, UPDATE` em `tbsss_tickets`; `SELECT, INSERT` em `tbsss_audit`; `SELECT` em `tbsss_agents` e `tbsss_control`; `SELECT` nas sequences que usa, inclusive `sq_tbsss_param_records` e `sq_tbsss_settings` |
+  | agente | `SELECT` nos cadastros, associações, `tbsss_upload_dirs`, `tbsss_param_records`, `tbsss_agent_envs` e `tbsss_settings`; `SELECT, UPDATE` em `tbsss_schedules`; `SELECT, INSERT, UPDATE` em `tbsss_tickets` e `tbsss_agents`; `INSERT` em `tbsss_audit`; `SELECT` em `tbsss_control`; `SELECT` nas sequences de tickets, agentes e auditoria |
 
   O papel agente lê `tbsss_users` inteira, inclusive `password_hash` (o Oracle 11g não tem `GRANT SELECT` por coluna). O risco é aceito no §14 (hash PBKDF2 com 200.000 iterações); restringir por view fica como melhoria (CR-008, R-30).
 

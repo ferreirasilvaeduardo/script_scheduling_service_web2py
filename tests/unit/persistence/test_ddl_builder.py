@@ -68,10 +68,10 @@ class TestDdlBuilder(unittest.TestCase):
     def test_triggers_bi_e_bu_literais(self):
         """Valida que toda trigger _bi segue o template do AGENTS §4.2 e _bu aplica imutabilidade."""
         triggers = [item for item in self.statements if item.kind == "TRIGGER"]
-        self.assertEqual(len(triggers), 21, "Devem existir 19 triggers _bi e 2 _bu")
+        self.assertEqual(len(triggers), 22, "Devem existir 20 triggers _bi e 2 _bu")
 
         bi_triggers = [t for t in triggers if t.name.endswith("_bi")]
-        self.assertEqual(len(bi_triggers), 19)
+        self.assertEqual(len(bi_triggers), 20)
 
         template_expected = (
             "BEGIN\n"
@@ -253,6 +253,16 @@ class TestGrantsByRole(unittest.TestCase):
         self.assertEqual(len(on_table), 2)
         self.assertFalse(any("UPDATE" in g for g in on_table))
         self.assertNotIn("openrisow.sq_tbsss_agent_envs TO sss_agente", self.grants_text)
+
+    def test_settings_grants(self):
+        """CR-040 (C1): a tela inclui, altera e apaga (voltar ao padrao); o agente so le."""
+        self.assertIn("GRANT SELECT, INSERT, UPDATE, DELETE ON openrisow.tbsss_settings TO sss_web;",
+                      self.grants)
+        self.assertIn("GRANT SELECT ON openrisow.sq_tbsss_settings TO sss_web;", self.grants)
+        self.assertIn("GRANT SELECT ON openrisow.tbsss_settings TO sss_agente;", self.grants)
+        on_table = [g for g in self.grants if "ON openrisow.tbsss_settings TO" in g]
+        self.assertEqual(len(on_table), 2)
+        self.assertNotIn("openrisow.sq_tbsss_settings TO sss_agente", self.grants_text)
 
     def test_auditoria_protegida_contra_update_e_delete(self):
         """Web e agente nunca tem UPDATE ou DELETE em tbsss_audit (CR-007, D1b)."""
@@ -626,8 +636,11 @@ class TestDdlSeedAndRollback(unittest.TestCase):
         for env in ("CLONE2", "CLONE1", "CLONE6", "CLONE7", "GFPREPROD"):
             self.assertIn("'%s'" % env, sql_seed)
 
-        # Estatisticas e commit
-        self.assertIn("DBMS_STATS.GATHER_TABLE_STATS", sql_seed)
+        # Estatisticas e commit: as 13 tabelas que o seed preenche (README §11.1); tbsss_settings
+        # comeca vazia (CR-040) e fica de fora.
+        self.assertEqual(sql_seed.count("DBMS_STATS.GATHER_TABLE_STATS"), 13)
+        self.assertNotIn("SETTINGS", sql_seed.upper().split("FASE 8")[-1])
+        self.assertNotIn("INTO openrisow.tbsss_settings", sql_seed)
         self.assertIn("COMMIT;", sql_seed)
 
     def test_seed_do_vinculo_agente_ambiente(self):
@@ -654,17 +667,17 @@ class TestDdlSeedAndRollback(unittest.TestCase):
                         seed.index("MERGE INTO openrisow.tbsss_agent_envs"))
 
     def test_gerar_script_rollback(self):
-        """Script de rollback contem drop de 21 triggers, 19 tabelas CASCADE PURGE e 19 sequences."""
+        """Script de rollback contem drop de 22 triggers, 20 tabelas CASCADE PURGE e 20 sequences."""
         sql_rb = ddl_builder.build_rollback_script(self.owner, self.prefixo)
 
-        # 21 triggers (19 _bi e 2 _bu)
-        self.assertEqual(sql_rb.count("DROP TRIGGER openrisow.tr_"), 21)
+        # 22 triggers (20 _bi e 2 _bu)
+        self.assertEqual(sql_rb.count("DROP TRIGGER openrisow.tr_"), 22)
 
-        # 19 tabelas
-        self.assertEqual(sql_rb.count("CASCADE CONSTRAINTS PURGE;"), 19)
+        # 20 tabelas
+        self.assertEqual(sql_rb.count("CASCADE CONSTRAINTS PURGE;"), 20)
 
-        # 19 sequences
-        self.assertEqual(sql_rb.count("DROP SEQUENCE openrisow.sq_"), 19)
+        # 20 sequences
+        self.assertEqual(sql_rb.count("DROP SEQUENCE openrisow.sq_"), 20)
         # O vinculo sai antes dos ambientes
         self.assertLess(sql_rb.index("DROP TABLE openrisow.tbsss_agent_envs"),
                         sql_rb.index("DROP TABLE openrisow.tbsss_environments"))

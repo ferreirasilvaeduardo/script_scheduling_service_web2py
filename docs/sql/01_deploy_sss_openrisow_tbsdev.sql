@@ -54,6 +54,8 @@ CREATE SEQUENCE openrisow.sq_tbsdev_param_records START WITH 1 INCREMENT BY 1 CA
 
 CREATE SEQUENCE openrisow.sq_tbsdev_agent_envs START WITH 1 INCREMENT BY 1 CACHE 20 NOCYCLE;
 
+CREATE SEQUENCE openrisow.sq_tbsdev_settings START WITH 1 INCREMENT BY 1 CACHE 20 NOCYCLE;
+
 -- ------------------------------------------------------------------------------
 -- FASE 2: TABELAS
 -- ------------------------------------------------------------------------------
@@ -347,6 +349,17 @@ CREATE TABLE openrisow.tbsdev_agent_envs (
     updated_by VARCHAR2(40 CHAR)
 );
 
+CREATE TABLE openrisow.tbsdev_settings (
+    id NUMBER(10) NOT NULL,
+    scope VARCHAR2(30 CHAR) NOT NULL,
+    setting_key VARCHAR2(64 CHAR) NOT NULL,
+    setting_value VARCHAR2(1000 CHAR) NOT NULL,
+    created_at DATE DEFAULT SYSDATE NOT NULL,
+    created_by VARCHAR2(40 CHAR) NOT NULL,
+    updated_at DATE,
+    updated_by VARCHAR2(40 CHAR)
+);
+
 -- ------------------------------------------------------------------------------
 -- FASE 3: CONSTRAINTS (PK, UK, CK)
 -- ------------------------------------------------------------------------------
@@ -560,6 +573,14 @@ ALTER TABLE openrisow.tbsdev_agent_envs ADD CONSTRAINT uk_tbsdev_aenv_code_env U
 ALTER TABLE openrisow.tbsdev_agent_envs ADD CONSTRAINT ck_tbsdev_aenv_code CHECK (REGEXP_LIKE(agent_code, '^agente[a-z0-9_-]{0,24}$'));
 
 ALTER TABLE openrisow.tbsdev_agent_envs ADD CONSTRAINT ck_tbsdev_aenv_upd CHECK ((updated_at IS NULL AND updated_by IS NULL) OR (updated_at IS NOT NULL AND updated_by IS NOT NULL));
+
+ALTER TABLE openrisow.tbsdev_settings ADD CONSTRAINT pk_tbsdev_settings PRIMARY KEY (id);
+
+ALTER TABLE openrisow.tbsdev_settings ADD CONSTRAINT uk_tbsdev_stg_scope_key UNIQUE (scope, setting_key);
+
+ALTER TABLE openrisow.tbsdev_settings ADD CONSTRAINT ck_tbsdev_stg_scope CHECK (scope = 'GLOBAL' OR REGEXP_LIKE(scope, '^(agente[a-z0-9_-]{0,24}|web[a-z0-9_-]{0,27})$'));
+
+ALTER TABLE openrisow.tbsdev_settings ADD CONSTRAINT ck_tbsdev_stg_upd CHECK ((updated_at IS NULL AND updated_by IS NULL) OR (updated_at IS NOT NULL AND updated_by IS NOT NULL));
 
 -- ------------------------------------------------------------------------------
 -- FASE 4: CONSTRAINTS (FK)
@@ -1043,6 +1064,24 @@ BEGIN
 END;
 /
 
+-- ==============================================================================
+-- TRIGGER: openrisow.tr_tbsdev_stg_bi
+-- TABELA ALVO: openrisow.tbsdev_settings
+-- EVENTO: BEFORE INSERT ON openrisow.tbsdev_settings FOR EACH ROW
+-- FINALIDADE DE GOVERNANCA: Atribuicao automatica condicional de PK via sequence
+-- openrisow.sq_tbsdev_settings. Preserva ID explicitamente informado (migracoes/carga).
+-- REGRA: AGENTS.md secao 4.2 e README secao 10.
+-- ==============================================================================
+CREATE OR REPLACE TRIGGER openrisow.tr_tbsdev_stg_bi
+BEFORE INSERT ON openrisow.tbsdev_settings
+FOR EACH ROW
+BEGIN
+    IF :NEW.id IS NULL THEN
+        SELECT openrisow.sq_tbsdev_settings.NEXTVAL INTO :NEW.id FROM DUAL;
+    END IF;
+END;
+/
+
 -- ------------------------------------------------------------------------------
 -- FASE 7: DICIONARIO E GOVERNANCA DE DADOS (COMMENTS)
 -- ------------------------------------------------------------------------------
@@ -1298,6 +1337,15 @@ COMMENT ON COLUMN openrisow.tbsdev_agent_envs.created_at IS 'Data e hora da cria
 COMMENT ON COLUMN openrisow.tbsdev_agent_envs.created_by IS 'Identificador do usuario ou servico responsavel pela criacao (imutavel)';
 COMMENT ON COLUMN openrisow.tbsdev_agent_envs.updated_at IS 'Data e hora da ultima alteracao de negocio (nulo ate a primeira alteracao)';
 COMMENT ON COLUMN openrisow.tbsdev_agent_envs.updated_by IS 'Identificador do usuario ou servico responsavel pela ultima alteracao';
+COMMENT ON TABLE openrisow.tbsdev_settings IS 'Valores configurados das chaves do catalogo por escopo; sem linha vale o padrao do sistema (CR-040)';
+COMMENT ON COLUMN openrisow.tbsdev_settings.id IS 'Identificador unico sequencial da configuracao (chave primaria)';
+COMMENT ON COLUMN openrisow.tbsdev_settings.scope IS 'Escopo da chave: GLOBAL, um agente (agente*) ou uma instancia web (web*)';
+COMMENT ON COLUMN openrisow.tbsdev_settings.setting_key IS 'Chave do catalogo sss_config.SCHEMA (nome tecnico em ingles)';
+COMMENT ON COLUMN openrisow.tbsdev_settings.setting_value IS 'Valor configurado em texto, validado pelo catalogo antes de gravar';
+COMMENT ON COLUMN openrisow.tbsdev_settings.created_at IS 'Data e hora da criacao do registro no banco de dados (imutavel)';
+COMMENT ON COLUMN openrisow.tbsdev_settings.created_by IS 'Identificador do usuario ou servico responsavel pela criacao (imutavel)';
+COMMENT ON COLUMN openrisow.tbsdev_settings.updated_at IS 'Data e hora da ultima alteracao de negocio (nulo ate a primeira alteracao)';
+COMMENT ON COLUMN openrisow.tbsdev_settings.updated_by IS 'Identificador do usuario ou servico responsavel pela ultima alteracao';
 
 
 -- ------------------------------------------------------------------------------

@@ -226,6 +226,7 @@ TABLE_COMMENTS = {
     "upload_dirs": "Diretorios fisicos de Upload em disco gerenciados pela interface Web e injetados no sss_context.env (Fase 2)",
     "param_records": "Registros de parametros globais sincronizados pelo agente em params.csv (SSS_PARAMS_CSV)",
     "agent_envs": "Vinculo que define quais agentes atendem cada ambiente (lido pelo agente a cada ciclo)",
+    "settings": "Valores configurados das chaves do catalogo por escopo; sem linha vale o padrao do sistema (CR-040)",
 }
 
 COLUMN_COMMENTS = {
@@ -430,6 +431,12 @@ COLUMN_COMMENTS = {
         "id": "Identificador unico sequencial do vinculo (chave primaria)",
         "agent_code": "Codigo do agente (agente*) que atende o ambiente, mesmo de tbsss_agents.code",
         "environment_id": "Identificador do ambiente atendido (FK para tbsss_environments)",
+    },
+    "settings": {
+        "id": "Identificador unico sequencial da configuracao (chave primaria)",
+        "scope": "Escopo da chave: GLOBAL, um agente (agente*) ou uma instancia web (web*)",
+        "setting_key": "Chave do catalogo sss_config.SCHEMA (nome tecnico em ingles)",
+        "setting_value": "Valor configurado em texto, validado pelo catalogo antes de gravar",
     },
 }
 
@@ -769,6 +776,10 @@ def build_grants_by_role(owner, prefix, user_roles):
         commands.append("GRANT SELECT, INSERT, DELETE ON {}.{} TO {};".format(
             owner, schema["agent_envs"]["tabela"], usr_web
         ))
+        # Configuracoes (CR-040): a tela inclui, altera e volta ao padrao apagando a linha.
+        commands.append("GRANT SELECT, INSERT, UPDATE, DELETE ON {}.{} TO {};".format(
+            owner, schema["settings"]["tabela"], usr_web
+        ))
 
         commands.append("GRANT SELECT, INSERT, UPDATE ON {}.{} TO {};".format(
             owner, schema["tickets"]["tabela"], usr_web
@@ -796,7 +807,7 @@ def build_grants_by_role(owner, prefix, user_roles):
         registries_and_assoc = (
             "environments", "profiles", "features", "profile_feature", "profile_env",
             "scripts", "profile_script", "script_env", "users", "parameters", "script_param",
-            "upload_dirs", "param_records", "agent_envs",
+            "upload_dirs", "param_records", "agent_envs", "settings",
         )
         for ent in registries_and_assoc:
             commands.append("GRANT SELECT ON {}.{} TO {};".format(
@@ -1344,6 +1355,7 @@ def build_seed_script(owner, prefix, admin_login=None, admin_name=None, admin_pa
 
 
 ROLLBACK_ENTITY_ORDER = (
+    "settings",
     "agent_envs",
     "param_records",
     "upload_dirs",

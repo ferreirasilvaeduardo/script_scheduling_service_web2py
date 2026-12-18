@@ -158,7 +158,7 @@ O porquê completo de cada decisão está em `docs/architecture/CR-*.md` (CR-001
   - Python 3.6: nada de recurso 3.7+; testar nas 4 versões (3.6.0, 3.6.8, 3.6.15 e 3.13.2) antes de commitar código.
   - **Nunca rodar `init_db` num banco em uso**; nele, só os MERGE do seed. Refazer um esquema é o ciclo `02_rollback` → `01_deploy` → `99_validate`, com autorização, porque apaga os dados.
   - SQL ao DBA em duas chamadas do sqlplus (o `01` termina com `EXIT`).
-  - O corte limpo autorizado em 16/12/2026 inclui `tbsss_param_records` na versão 1, com 18 tabelas, e a exceção de Agentes por Ambiente (17/12/2026, Etapa 2) acrescenta `tbsss_agent_envs`, chegando a 19; a exceção de 17/12/2026 acrescenta, ainda na versão 1, as colunas de credencial e a CK `ck_tbsss_env_cred` em `tbsss_environments` (esquema v1 sem elas é incompatível; o `init_db` detecta e não corrige, e a recriação só com autorização). Alterações posteriores exigem incremento e migração (AGENTS §4.16, README §11). O número de versão, sozinho, não distingue o esquema anterior.
+  - O corte limpo autorizado em 16/12/2026 inclui `tbsss_param_records` na versão 1, com 18 tabelas, e a exceção de Agentes por Ambiente (17/12/2026, Etapa 2) acrescenta `tbsss_agent_envs`, chegando a 19, e a exceção D-C2 do CR-040 (18/12/2026) acrescenta `tbsss_settings`, chegando a 20; a exceção de 17/12/2026 acrescenta, ainda na versão 1, as colunas de credencial e a CK `ck_tbsss_env_cred` em `tbsss_environments` (esquema v1 sem elas é incompatível; o `init_db` detecta e não corrige, e a recriação só com autorização). Alterações posteriores exigem incremento e migração (AGENTS §4.16, README §11). O número de versão, sozinho, não distingue o esquema anterior.
   - Nunca commitar o `LEIA-ME.TXT` nem `instance/secrets.cfg`: usar `git add -A -- . ':!LEIA-ME.TXT'`.
   - Processo de trabalho:
     - plano → aprovação → implementação → testes → documentação → commit e push → pacote;
@@ -257,9 +257,9 @@ A ordem das camadas é verificada estaticamente por AST em `tests/architecture/t
 
 ### 6.2 Esquema do Banco de Dados Oracle (19 Tabelas, 17 Funcionalidades e Vínculo Agente ↔ Ambiente)
 
-* **Dimensões do DDL (`SCHEMA_VERSION = 1`):** 19 tabelas, 19 sequences, 21 triggers, índices explícitos e constraints em 100% ASCII (`docs/sql/01_deploy_sss_openrisow_tbsdev.sql`, `02_rollback_sss_openrisow_tbsdev.sql`, `99_validate_deploy_openrisow_tbsdev.sql` e os equivalentes `tbsprd`), com **zero LOBs**.
+* **Dimensões do DDL (`SCHEMA_VERSION = 1`):** 20 tabelas, 20 sequences, 22 triggers, índices explícitos e constraints em 100% ASCII (`docs/sql/01_deploy_sss_openrisow_tbsdev.sql`, `02_rollback_sss_openrisow_tbsdev.sql`, `99_validate_deploy_openrisow_tbsdev.sql` e os equivalentes `tbsprd`), com **zero LOBs**.
 * **Perfis e usuários do seed:** perfis `ADMINISTRADOR`, `OPERADOR` e `CONSULTA`; usuários `admin`, `op.prod` e `consulta` (`ddl_builder.seed_users`).
-* **As 19 Tabelas** (registro em `src/sss/core/sql_ident.py`, `TABLES`; nome físico `{prefixo}<nome>`, nome lógico `tbsss_<nome>`). Colunas próprias abaixo; 17 tabelas têm também as colunas de registro `created_at`, `created_by`, `updated_at` e `updated_by`, a `audit` só `created_at` e a `control` nenhuma:
+* **As 20 Tabelas** (registro em `src/sss/core/sql_ident.py`, `TABLES`; nome físico `{prefixo}<nome>`, nome lógico `tbsss_<nome>`). Colunas próprias abaixo; 18 tabelas têm também as colunas de registro `created_at`, `created_by`, `updated_at` e `updated_by`, a `audit` só `created_at` e a `control` nenhuma:
   1. `environments` — `id`, `name`, `description`, `connection` (só o DSN), `environment_user`, `environment_password_enc` (token `enc1:`; os dois preenchidos ou nulos juntos, `ck_tbsss_env_cred`), `active`, `is_production`.
   2. `profiles` — `id`, `name`, `description`, `is_admin`, `perm_version`, `active`.
   3. `features` — `id`, `code`, `name`, `module`, `description`, `active`.
@@ -279,6 +279,7 @@ A ordem das camadas é verificada estaticamente por AST em `tests/architecture/t
   17. `upload_dirs` — `id`, `code`, `name`, `path`, `allow_upload`, `allow_download`, `allow_delete`, `active`.
   18. `param_records` — `id`, `group_code`, `active`, `sort_order`, `description`, `val_01` a `val_10`.
   19. `agent_envs` — `id`, `agent_code`, `environment_id` (UK `agent_code` + `environment_id`; FK para `environments` com `ON DELETE CASCADE`).
+  20. `settings` — `id`, `scope`, `setting_key`, `setting_value` (UK `scope` + `setting_key`; CK do escopo `GLOBAL`, `agente*` ou `web*`; sem FK e sem seed; CR-040, ainda não lida pelos processos).
 * **As 17 Funcionalidades (`features`, seed):**
   * Operação (`OPERATION`): `EXEC_SCRIPT`, `VIEW_LOGS`, `CANCEL_TICKET`, `DOWNLOAD_OUTPUT`, `UPLOAD_ACCESS`.
   * Administração e Governança (`ADMIN`): `MANAGE_USERS`, `MANAGE_PROFILES`, `MANAGE_ENVIRONMENTS`, `MANAGE_AGENT_ENVS`, `MANAGE_SCRIPTS`, `MANAGE_SCRIPT_FILES`, `MANAGE_PARAMETERS`, `VIEW_PARAM_RECORDS`, `MANAGE_PARAM_RECORDS`, `MANAGE_SCHEDULES`, `MANAGE_UPLOAD_DIRS`, `VIEW_AUDIT` (`ddl_builder.FEATURE_CATALOG`).

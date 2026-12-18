@@ -97,7 +97,8 @@ class TestSeedRecordColumns(unittest.TestCase):
         from sss.core import sql_ident
         for entity in sql_ident.TABLES:
             rows = list(getattr(self.store, entity).values())
-            self.assertTrue(rows, entity)
+            # tbsss_settings comeca vazia: sem linha vale o padrao do catalogo (CR-040, README §10).
+            self.assertEqual(bool(rows), entity != "settings", entity)
             for r in rows:
                 if entity in sql_ident.TABLES_WITHOUT_RECORD:
                     self.assertNotIn("created_by", r)

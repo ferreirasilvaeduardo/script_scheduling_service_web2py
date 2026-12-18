@@ -8,7 +8,8 @@ Cobertura obrigatoria (AGENTS.md §7.4):
 - Toda tabela com sequence, trigger _bi e id NUMBER(10) NOT NULL;
 - Toda coluna VARCHAR2 com CHAR explicito;
 - Toda flag CHAR(1) com CK IN ('S','N');
-- 19 tabelas exatas (CR-007: controle; Fase 2: upload_dirs; Fase 3: sem tabela de saida; Etapa 2: agent_envs);
+- 20 tabelas exatas (CR-007: controle; Fase 2: upload_dirs; Fase 3: sem tabela de saida; Etapa 2: agent_envs;
+  CR-040: settings);
 - Teste negativo de identificador com 31 caracteres;
 - Colunas de registro do CR-006 e README §10 igual ao registro.
 """
@@ -48,8 +49,42 @@ class TestDbSchema(unittest.TestCase):
         self.assertIn("environment_password_enc LIKE 'enc1:%'", environment["cks"]["cred"]["expr"])
         self.assertIn("INSTR(connection, '@') = 0", environment["cks"]["connection"]["expr"])
 
+    def test_settings_schema(self):
+        """CR-040 (C1): chave-valor por escopo, UK escopo+chave, CK do escopo, sem FK, indice ou LOB."""
+        settings = TABLES["settings"]
+        self.assertEqual(settings["abrev"], "stg")
+        self.assertEqual(list(settings["colunas"].keys()), [
+            "id", "scope", "setting_key", "setting_value",
+            "created_at", "created_by", "updated_at", "updated_by",
+        ])
+        columns = settings["colunas"]
+        self.assertEqual(columns["scope"]["tipo"], "VARCHAR2(30 CHAR)")
+        self.assertEqual(columns["setting_key"]["tipo"], "VARCHAR2(64 CHAR)")
+        self.assertEqual(columns["setting_value"]["tipo"], "VARCHAR2(1000 CHAR)")
+        for name in ("id", "scope", "setting_key", "setting_value"):
+            self.assertTrue(columns[name]["not_null"], name)
+        self.assertEqual(settings["uks"]["scope_key"]["colunas"], ("scope", "setting_key"))
+        self.assertEqual(list(settings["cks"].keys()), ["scope", "upd"])
+        self.assertFalse(settings["fks"], "o escopo entra pelo nome, sem FK")
+        self.assertFalse(settings["indices"], "so a PK e a UK")
+        self.assertIsNone(settings["trigger_bu"])
+
+    def test_settings_scope_rule_matches_boot_names(self):
+        """A CK do escopo usa as mesmas regras de nome do boot (agente* e web*) e aceita GLOBAL."""
+        from sss.config import sss_config
+        self.assertEqual(sql_ident.WEB_NAME_PATTERN, sss_config._RE_WEB_NAME.pattern)
+        expr = TABLES["settings"]["cks"]["scope"]["expr"]
+        self.assertEqual(expr, sql_ident.SETTINGS_SCOPE_EXPR)
+        self.assertTrue(expr.startswith("scope = 'GLOBAL' OR REGEXP_LIKE(scope, '"))
+        regex = re.compile(re.search(r"REGEXP_LIKE\(scope, '([^']+)'\)", expr).group(1))
+        for ok in ("agente0001", "agente-x_9", "web0001", "web", "agente"):
+            self.assertTrue(regex.match(ok), ok)
+        for bad in ("GLOBAL", "global", "Agente0001", "web 1", "agente" + "x" * 25, "web" + "x" * 28,
+                    "worker01", ""):
+            self.assertFalse(regex.match(bad), bad)
+
     def test_dezessete_tabelas_exatas(self):
-        """Verifica presenca e contagem exata das 19 tabelas do README §10 (Fase 5)."""
+        """Verifica presenca e contagem exata das 20 tabelas do README §10 (Fase 5; CR-040)."""
         entities_expected = [
             "environments",
             "profiles",
@@ -70,8 +105,9 @@ class TestDbSchema(unittest.TestCase):
             "upload_dirs",
             "param_records",
             "agent_envs",
+            "settings",
         ]
-        self.assertEqual(len(TABLES), 19, "Devem existir exatamente 19 tabelas")
+        self.assertEqual(len(TABLES), 20, "Devem existir exatamente 20 tabelas")
         self.assertEqual(list(TABLES.keys()), entities_expected)
 
     def test_reproducao_exata_readme_9_2(self):
@@ -97,6 +133,7 @@ class TestDbSchema(unittest.TestCase):
             ("upload_dirs", "upl", "sq_tbsss_upload_dirs", "tr_tbsss_upl_bi", "pk_tbsss_upload_dirs"),
             ("param_records", "prc", "sq_tbsss_param_records", "tr_tbsss_prc_bi", "pk_tbsss_param_records"),
             ("agent_envs", "aenv", "sq_tbsss_agent_envs", "tr_tbsss_aenv_bi", "pk_tbsss_agent_envs"),
+            ("settings", "stg", "sq_tbsss_settings", "tr_tbsss_stg_bi", "pk_tbsss_settings"),
         ]
 
         schema = names("tbsss_")
@@ -243,7 +280,7 @@ class TestDbSchema(unittest.TestCase):
                 )
 
     def test_colunas_registro_cr006(self):
-        """CR-006 (README §10): 17 tabelas com created/updated at/by no fim e CK _upd; auditoria sem."""
+        """CR-006 (README §10): 18 tabelas com created/updated at/by no fim e CK _upd; auditoria sem."""
         expected = [
             ("created_at", "DATE", True, "SYSDATE"),
             ("created_by", "VARCHAR2(40 CHAR)", True, None),
@@ -266,7 +303,7 @@ class TestDbSchema(unittest.TestCase):
             self.assertIn("ck_tbsss_{}_upd".format(abbr), schema[entity]["cks"])
         self.assertEqual(sql_ident.TABLES_WITHOUT_RECORD, ("audit", "control"))
         self.assertEqual(
-            sum(1 for e in TABLES if "upd" in TABLES[e]["cks"]), 17)
+            sum(1 for e in TABLES if "upd" in TABLES[e]["cks"]), 18)
 
     def test_registro_cr007(self):
         """CR-007: versao do esquema, controle de linha unica, indice unico da ocorrencia, colunas e tamanhos."""

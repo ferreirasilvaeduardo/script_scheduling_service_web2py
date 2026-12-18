@@ -17,6 +17,14 @@ IDENTIFIER_PATTERN = r"^[a-zA-Z][a-zA-Z0-9_]{0,29}$"
 IDENT_ASCII_LOWER_PATTERN = r"^[a-z][a-z0-9_]*$"
 # Codigo de agente (Fase 2: agente*), o mesmo do boot (sss_config) e da CK de tbsss_agent_envs.
 AGENT_CODE_PATTERN = "^agente[a-z0-9_-]{0,24}$"
+# Nome da instancia web (Fase 2: web*), o mesmo do boot (sss_config._RE_WEB_NAME).
+WEB_NAME_PATTERN = "^web[a-z0-9_-]{0,27}$"
+# Escopo de tbsss_settings (CR-040, C1): GLOBAL, um agente (agente*) ou uma instancia web (web*).
+SETTINGS_SCOPE_GLOBAL = "GLOBAL"
+SETTINGS_SCOPE_EXPR = (
+    "scope = '" + SETTINGS_SCOPE_GLOBAL + "' OR REGEXP_LIKE(scope, '^("
+    + AGENT_CODE_PATTERN[1:-1] + "|" + WEB_NAME_PATTERN[1:-1] + ")$')"
+)
 
 _RE_OWNER = re.compile(OWNER_PATTERN)
 _RE_PREFIXO = re.compile(PREFIX_PATTERN)
@@ -42,7 +50,9 @@ FBI_TCK_OCCUR_EXPR = (
 
 # Versao do esquema que o codigo espera em tbsss_control (CR-007, D4). Toda mudanca de esquema a
 # incrementa e traz a migracao src/sss/cli/migrations/m<NNNN>_*.py no mesmo pacote (AGENTS §4.16).
-SCHEMA_VERSION = 1  # corte limpo de 18 tabelas (16/12/2026) + agent_envs (17/12/2026; AGENTS §4.16)
+# Corte limpo de 18 tabelas (16/12/2026) + agent_envs (17/12/2026) + settings (CR-040, D-C2,
+# 18/12/2026), todas na versao 1 (AGENTS §4.16).
+SCHEMA_VERSION = 1
 
 # Prefixos oficiais fixos por ambiente (nao parametrizados pelo config; DEV = tbsdev_, PROD = tbsprd_).
 PREFIX_DEV = "tbsdev_"
@@ -815,6 +825,32 @@ def _build_table_registry():
         ('indices', OrderedDict([
             ('env', {'sufixo': 'env', 'colunas': ('environment_id',), 'expr': None, 'fbi': False}),
         ])),
+        ('trigger_bu', None),
+    ])
+
+    # 20. Configuracoes (CR-040, D-C1/D-C2 de 18/12/2026): valores das chaves do catalogo
+    # sss_config.SCHEMA por escopo. Sem linha, vale o padrao do catalogo; o escopo entra pelo nome,
+    # sem FK para tbsss_agents (a linha pode existir antes da 1a subida do processo).
+    r['settings'] = OrderedDict([
+        ('entity', 'settings'),
+        ('fisico', 'settings'),
+        ('abrev', 'stg'),
+        ('rotulo', 'Configuracoes'),
+        ('colunas', OrderedDict([
+            ('id', {'name': 'id', 'tipo': 'NUMBER(10)', 'not_null': True, 'default': None}),
+            ('scope', {'name': 'scope', 'tipo': 'VARCHAR2(30 CHAR)', 'not_null': True, 'default': None}),
+            ('setting_key', {'name': 'setting_key', 'tipo': 'VARCHAR2(64 CHAR)', 'not_null': True, 'default': None}),
+            ('setting_value', {'name': 'setting_value', 'tipo': 'VARCHAR2(1000 CHAR)', 'not_null': True, 'default': None}),
+        ])),
+        ('pk', {'colunas': ('id',), 'sufixo': None}),
+        ('uks', OrderedDict([
+            ('scope_key', {'sufixo': 'scope_key', 'colunas': ('scope', 'setting_key')}),
+        ])),
+        ('fks', OrderedDict()),
+        ('cks', OrderedDict([
+            ('scope', {'sufixo': 'scope', 'expr': SETTINGS_SCOPE_EXPR}),
+        ])),
+        ('indices', OrderedDict()),
         ('trigger_bu', None),
     ])
 
