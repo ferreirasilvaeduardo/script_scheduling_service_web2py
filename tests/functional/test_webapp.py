@@ -11,6 +11,7 @@ import re
 import sys
 import types
 import unittest
+from html.parser import HTMLParser
 from unittest import mock
 
 from tests.support import _testenv  # noqa: F401 - ajusta sys.path (src/ e a raiz da aplicacao)
@@ -1184,6 +1185,170 @@ class CatalogTreeAndTicketsSortViewsTest(unittest.TestCase):
             error=None, page=1, size=20, query_params={"size": 20},
         )
         self.assertIn('data-multi-page="0"', html_single)
+
+
+class _HtmlAudit(HTMLParser):
+    """Tags e atributos do HTML renderizado (para conferir que nada sai inline)."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.scripts_inline = 0
+        self.attributes = []
+
+    def handle_starttag(self, tag, attrs):
+        names = [name for name, _value in attrs]
+        if tag == "script" and "src" not in names:
+            self.scripts_inline += 1
+        self.attributes.extend((tag, name, value) for name, value in attrs)
+
+
+class DocsControllerTest(unittest.TestCase):
+    """Documentos em HTML (CR-043): rotas, RBAC, 404/405, HTML sem inline, cabeçalhos e menu."""
+
+    def setUp(self):
+        from sss.core import rbac  # pylint: disable=import-outside-toplevel
+        from sss.services import docs_service  # pylint: disable=import-outside-toplevel
+        from sss.web.controllers import docs  # pylint: disable=import-outside-toplevel
+
+        self.rbac = rbac
+        self.docs = docs
+        self.docs_service = docs_service
+        previous = app_context.get_config()
+        self.addCleanup(app_context.set_config, previous)
+        app_context.set_config(types.SimpleNamespace(
+            app=types.SimpleNamespace(name="web0001"),
+            web=types.SimpleNamespace(trusted_proxies=(), allowed_origins=("https://sss",))))
+        p_log = mock.patch.object(security, "log", return_value=LOG)
+        p_log.start()
+        self.addCleanup(p_log.stop)
+        p_wlog = mock.patch.object(docs, "_log", LOG)
+        p_wlog.start()
+        self.addCleanup(p_wlog.stop)
+        self.svc = docs_service.DocsService(APP_DIR, LOG)
+        p_svc = mock.patch.object(docs_service, "_service", side_effect=lambda: self.svc)
+        p_svc.start()
+        self.addCleanup(p_svc.stop)
+        self.user = self._user([])
+        p_login = mock.patch.object(docs, "_require_login", side_effect=lambda: self.user)
+        p_login.start()
+        self.addCleanup(p_login.stop)
+
+    def _user(self, features, is_admin="N"):
+        return self.rbac.user_context({
+            "user_id": 3, "login": "consulta", "profile_id": 3, "active_user": "Y",
+            "active_profile": "Y", "is_admin": is_admin, "perm_version": 1,
+            "features": features, "environments": [], "scripts": []})
+
+    def _bind(self, function, method="GET"):
+        from sss.ui import ui_menu  # pylint: disable=import-outside-toplevel
+        ctx = _context(controller="docs", function=function, method=method)
+        ctx.session.csrf_token = "token"
+        ctx.response.env_label = "DEV"
+        ctx.response.sss_version = "test"
+        ctx.response.sss_scripts = []
+        ctx.response.flash = None
+        context.bind(ctx)
+        context.set_user(self.user)
+        ctx.response.sss_menu = ui_menu.build_menu(self.user["features"], self.user["is_admin"],
+                                                   ("docs", function))
+        return ctx
+
+    def _render(self, function):
+        ctx = self._bind(function)
+        data = getattr(self.docs, function)()
+        self.assertIsInstance(data["body"], Markup)
+        return ctx, bootstrap.render_view(ctx, "docs/view.html", data)
+
+    def _assert_no_inline(self, html):
+        audit = _HtmlAudit()
+        audit.feed(html)
+        self.assertEqual(audit.scripts_inline, 0)
+        for tag, name, value in audit.attributes:
+            self.assertNotEqual(name, "style", tag)
+            self.assertFalse(name.startswith("on"), "%s %s" % (tag, name))
+            if name == "href":
+                self.assertFalse(value.lower().startswith(("javascript:", "data:", "http:", "https:")),
+                                 value)
+
+    def test_actions_registered(self):
+        registry = bootstrap.controllers(types.SimpleNamespace(app=types.SimpleNamespace(name="web0001")))
+        self.assertEqual(set(bootstrap.actions(registry["docs"])), {"manual", "readme", "agents"})
+
+    def test_manual_para_todo_autenticado_sem_inline(self):
+        _ctx, html = self._render("manual")
+        self._assert_no_inline(html)
+        self.assertIn(u"<h1 class=\"sss-page-title\">Manual do usuário</h1>", html)
+        self.assertIn(u"Última alteração do arquivo:", html)
+        self.assertIn('<nav class="sss-card sss-doc-toc"', html)
+        self.assertIn('<article class="sss-card sss-doc">', html)
+        self.assertNotIn('class="sss-doc-bar"', html, "só o manual: sem barra")
+        self.assertIn('href="/script_scheduling_service/docs/manual" aria-current="page"', html,
+                      "menu AJUDA com o manual ativo")
+        self.assertNotIn("/script_scheduling_service/docs/readme", html)
+
+    def test_tecnicos_sem_view_tech_docs_dao_403(self):
+        for function in ("readme", "agents"):
+            with self.subTest(function=function):
+                self._bind(function)
+                with mock.patch.object(self.docs, "_log") as log, self.assertRaises(HTTP) as raised:
+                    getattr(self.docs, function)()
+                self.assertEqual(raised.exception.status, 403)
+                self.assertIn("VIEW_TECH_DOCS", log.warning.call_args[0])
+
+    def test_tecnicos_com_view_tech_docs(self):
+        self.user = self._user(["VIEW_TECH_DOCS"])
+        for function in ("readme", "agents"):
+            with self.subTest(function=function):
+                _ctx, html = self._render(function)
+                self._assert_no_inline(html)
+                self.assertIn('class="sss-doc-bar"', html)
+                self.assertIn('class="btn btn-sm btn-primary" href="/script_scheduling_service/docs/%s" '
+                              'aria-current="page"' % function, html)
+                for key in ("manual", "readme", "agents"):
+                    self.assertIn('href="/script_scheduling_service/docs/%s"' % key, html)
+                self.assertIn("Documentação técnica", html, "item do menu AJUDA")
+
+    def test_administrador_le_tudo(self):
+        self.user = self._user([], is_admin="Y")
+        for function in ("manual", "readme", "agents"):
+            with self.subTest(function=function):
+                self._render(function)
+
+    def test_metodo_diferente_de_get_e_head_da_405(self):
+        for method in ("POST", "PUT", "DELETE"):
+            with self.subTest(method=method):
+                self._bind("manual", method=method)
+                with self.assertRaises(HTTP) as raised:
+                    self.docs.manual()
+                self.assertEqual(raised.exception.status, 405)
+        self._bind("manual", method="HEAD")
+        self.assertIn("body", self.docs.manual())
+
+    def test_arquivo_recusado_da_404(self):
+        import tempfile  # pylint: disable=import-outside-toplevel
+        with tempfile.TemporaryDirectory() as empty:
+            self.svc = self.docs_service.DocsService(empty, LOG)
+            self._bind("manual")
+            with self.assertRaises(HTTP) as raised:
+                self.docs.manual()
+        self.assertEqual(raised.exception.status, 404)
+
+    def test_cabecalhos_de_seguranca_e_no_store(self):
+        ctx, _html = self._render("manual")
+        security.after_request(ctx)
+        for name, value in security.SECURITY_HEADERS.items():
+            self.assertEqual(ctx.response.headers[name], value)
+        self.assertEqual(ctx.response.headers["Cache-Control"], "no-store")
+        self.assertIn("script-src 'self'", ctx.response.headers["Content-Security-Policy"])
+
+    def test_resolver_publica_as_tres_rotas(self):
+        with mock.patch.object(bootstrap, "DEV_CONTROLLER", os.path.join(APP_DIR, "nao_existe.py")):
+            resolve = bootstrap.make_resolver(bootstrap.controllers(
+                types.SimpleNamespace(app=types.SimpleNamespace(name="web0001"))))
+        for function in ("manual", "readme", "agents"):
+            self.assertTrue(callable(resolve(Route("docs", function, "html", []))))
+        for function in ("project_context", "_page", "index", "view"):
+            self.assertIsNone(resolve(Route("docs", function, "html", [])), function)
 
 
 if __name__ == "__main__":

@@ -50,7 +50,7 @@ def main(argv=None):
     parser.add_argument("--admin-login", dest="admin_login", default=None, help="Login do administrador inicial no seed")
     parser.add_argument("--admin-name", dest="admin_nome", default=None, help="Nome do administrador inicial")
     parser.add_argument("--admin-password-hash", dest="admin_senha_hash", default=None, help="Hash PBKDF2 da senha admin")
-    parser.add_argument("--stdout", dest="stdout", choices=["deploy", "rollback", "validate", "grants", "add_exec_groups"], default=None, help="Imprime no stdout")
+    parser.add_argument("--stdout", dest="stdout", choices=["deploy", "rollback", "validate", "grants", "add_exec_groups", "add_view_tech_docs"], default=None, help="Imprime no stdout")
 
     args = parser.parse_args(argv)
     try:
@@ -143,6 +143,8 @@ def main(argv=None):
     script_validate = ddl_builder.build_validation_script(owner=owner, prefix=prefix)
     # CR-042 (D-G1): script aditivo dos grupos de execucao para os bancos v1 de 20 tabelas.
     script_add_groups = ddl_builder.build_exec_groups_add_script(owner, prefix, user_roles=roles_grants)
+    # CR-043 (D-M1): script aditivo da funcionalidade VIEW_TECH_DOCS para os bancos ja criados.
+    script_add_docs = ddl_builder.build_view_tech_docs_add_script(owner, prefix)
 
     script_grants = ""
     if args.grants_para:
@@ -159,9 +161,11 @@ def main(argv=None):
 
     # Decisao 16 A: so ASCII (literais com acento em UNISTR), para o sqlplus gravar o mesmo texto com qualquer
     # NLS_LANG do cliente e qualquer conjunto de caracteres do banco.
-    script_deploy, script_rollback, script_validate, script_grants, script_add_groups = (
+    (script_deploy, script_rollback, script_validate, script_grants, script_add_groups,
+     script_add_docs) = (
         ddl_builder.ascii_sql(s)
-        for s in (script_deploy, script_rollback, script_validate, script_grants, script_add_groups))
+        for s in (script_deploy, script_rollback, script_validate, script_grants, script_add_groups,
+                  script_add_docs))
 
     # 3. Saida stdout se solicitada
     if args.stdout == "deploy":
@@ -179,6 +183,9 @@ def main(argv=None):
     elif args.stdout == "add_exec_groups":
         print(script_add_groups)
         return 0
+    elif args.stdout == "add_view_tech_docs":
+        print(script_add_docs)
+        return 0
 
     # 4. Gravacao dos arquivos
     out_dir = os.path.abspath(args.out_dir)
@@ -191,6 +198,7 @@ def main(argv=None):
     file_rollback = _file("rollback")
     file_validate = _file("validate")
     file_add_groups = _file("add_exec_groups")
+    file_add_docs = _file("add_view_tech_docs")
 
     with open(file_deploy, "w", encoding="utf-8") as f:
         f.write(script_deploy)
@@ -204,11 +212,15 @@ def main(argv=None):
     with open(file_add_groups, "w", encoding="utf-8") as f:
         f.write(script_add_groups)
 
+    with open(file_add_docs, "w", encoding="utf-8") as f:
+        f.write(script_add_docs)
+
     print("Scripts SQL gerados com sucesso:")
     print("  - Implantacao : {}".format(file_deploy))
     print("  - Rollback    : {}".format(file_rollback))
     print("  - Validacao   : {}".format(file_validate))
     print("  - Aditivo     : {}".format(file_add_groups))
+    print("  - Aditivo     : {}".format(file_add_docs))
 
     if script_grants:
         file_grants = _file("grants")

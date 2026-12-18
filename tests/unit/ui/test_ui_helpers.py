@@ -327,22 +327,25 @@ class TestBuildMenu(unittest.TestCase):
             ("ADMIN", ["MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_AGENT_ENVS",
                        "MANAGE_SCRIPTS", "MANAGE_SCRIPT_FILES", "MANAGE_PARAMETERS", "VIEW_PARAM_RECORDS", "MANAGE_SCHEDULES",
                        "MANAGE_UPLOAD_DIRS", "MANAGE_SETTINGS", "VIEW_AUDIT"]),
+            ("HELP", [None, "VIEW_TECH_DOCS"]),
         ])
         self.assertEqual(self._codes(ui_menu.build_menu(None, "Y")), self._codes(menu))
 
     def test_admin_somente_true_ou_s(self):
         for flag in (False, "N", "s", "", None, 1, "True"):
             with self.subTest(flag=flag):
-                self.assertEqual(ui_menu.build_menu([], flag), [])
+                # Sem funcionalidade, so o manual do usuario (CR-043), que vale para todo autenticado.
+                self.assertEqual(self._codes(ui_menu.build_menu([], flag)), [("HELP", [None])])
 
     def test_filtra_por_funcionalidade_e_omite_secao_vazia(self):
         menu = ui_menu.build_menu(["VIEW_LOGS", "MANAGE_SCHEDULES"], False)
         self.assertEqual(self._codes(menu), [
             ("OPERATION", ["VIEW_LOGS", "MANAGE_SCHEDULES"]),
             ("ADMIN", ["MANAGE_SCHEDULES"]),
+            ("HELP", [None]),
         ])
         self.assertEqual(self._codes(ui_menu.build_menu(["EXEC_SCRIPT"], False)),
-                         [("OPERATION", ["EXEC_SCRIPT", "VIEW_LOGS"])])
+                         [("OPERATION", ["EXEC_SCRIPT", "VIEW_LOGS"]), ("HELP", [None])])
 
     def test_tickets_aparece_com_exec_script_ou_view_logs(self):
         # CR-017: a lista de tickets aceita EXEC_SCRIPT (proprios), entao o menu tambem.
@@ -365,7 +368,20 @@ class TestBuildMenu(unittest.TestCase):
         self.assertFalse(any(i["active"] for i in admin))
 
     def test_codigo_desconhecido_ou_caixa_diferente_ignorado(self):
-        self.assertEqual(ui_menu.build_menu(["exec_script", "CANCEL_TICKET", "XYZ"], False), [])
+        self.assertEqual(self._codes(ui_menu.build_menu(["exec_script", "CANCEL_TICKET", "XYZ"], False)),
+                         [("HELP", [None])])
+
+    def test_secao_ajuda_cr043(self):
+        """Manual para todo autenticado; Documentação técnica só com VIEW_TECH_DOCS (ou administrador)."""
+        menu = ui_menu.build_menu(["VIEW_LOGS"], False, ("docs", "manual"))
+        help_section = menu[-1]
+        self.assertEqual((help_section["section"], help_section["title"]), ("HELP", u"Ajuda"))
+        self.assertEqual([(i["label"], i["route"], i["active"]) for i in help_section["items"]],
+                         [(u"Manual do usuário", ("docs", "manual"), True)])
+        tech = ui_menu.build_menu(["VIEW_TECH_DOCS"], False)[-1]["items"]
+        self.assertEqual([(i["code"], i["route"]) for i in tech],
+                         [(None, ("docs", "manual")), ("VIEW_TECH_DOCS", ("docs", "readme"))])
+        self.assertEqual([s["section"] for s in ui_menu.build_menu([], True)], ["OPERATION", "ADMIN", "HELP"])
 
     def test_item_completo_e_rota_ativa(self):
         menu = ui_menu.build_menu(["EXEC_SCRIPT", "VIEW_LOGS"], False, ("tickets", "index"))

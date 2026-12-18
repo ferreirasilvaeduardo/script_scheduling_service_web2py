@@ -1,0 +1,39 @@
+{{extend 'layout.html'}}
+{{
+# Documento Markdown em HTML (CR-043): manual do usuário, README ou AGENTS, conforme a rota.
+# body é o HTML seguro do conversor (sss.core.markdown_html); todo o resto sai escapado.
+}}
+<div class="sss-page-header sss-detail-header">
+  <div>
+    <h1 class="sss-page-title">{{=title}}</h1>
+    <p class="sss-page-sub">Última alteração do arquivo: {{=modified_label}}</p>
+  </div>
+</div>
+
+{{if len(documents) > 1:}}
+<nav class="sss-doc-bar" aria-label="Documentos">
+  {{for _d in documents:}}
+  {{if _d['key'] == key:}}
+  <a class="btn btn-sm btn-primary" href="{{=URL(c='docs', f=_d['key'])}}" aria-current="page">{{=_d['title']}}</a>
+  {{else:}}
+  <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='docs', f=_d['key'])}}">{{=_d['title']}}</a>
+  {{pass}}
+  {{pass}}
+</nav>
+{{pass}}
+
+<div class="sss-doc-layout">
+  {{if toc:}}
+  <nav class="sss-card sss-doc-toc" aria-labelledby="sss_doc_toc">
+    <h2 class="sss-card-title" id="sss_doc_toc">Sumário</h2>
+    <ul class="sss-doc-toc-list">
+      {{for _e in toc:}}
+      <li class="sss-doc-toc-{{=_e['level']}}"><a href="#{{=_e['id']}}">{{=_e['text']}}</a></li>
+      {{pass}}
+    </ul>
+  </nav>
+  {{pass}}
+  <article class="sss-card sss-doc">
+    {{=body}}
+  </article>
+</div>

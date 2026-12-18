@@ -10,7 +10,7 @@ REQUIRED_PACKAGES := isort autopep8 flake8 pylint mypy
 # CR-033 (D4): sairam o zip-deploy, o zip-deploy-zip e o freeze-req, que empacotavam a arvore inteira (com o
 # instance/secrets.cfg real, o LEIA-ME.TXT e o var/). O unico pacote e o do make package (DEPLOYMENT §3).
 .PHONY: check-sqlplus check-runtime check-dev-deps check-deps list-deploy clean-cache package package-local format lint lint-pylint type-check check-all test-unit test-integration test-functional test-architecture test-all
-.PHONY: help dev-start dev-stop ctl check-env health probe-driver sql sql-all sql-env-seed init-db-dry test-matrix test-oracle homolog-massa homolog homolog-docx tunel-3067 crypto
+.PHONY: help dev-start dev-stop ctl check-env health probe-driver sql sql-all sql-env-seed init-db-dry test-matrix test-mutation-docs test-oracle homolog-massa homolog homolog-docx tunel-3067 crypto
 
 # Parametros dos alvos de operacao (2026-10-30): troque na linha do make (ex.: make health NAME=agente0002)
 NAME := agente0001
@@ -251,6 +251,9 @@ crypto: ## Cifra ou decifra um token enc1 em prompt oculto (CRYPTO_MODE=encrypt|
 
 test-matrix: ## Bateria completa em cada Python de PYTHONS (3.6.0, 3.6.8, 3.6.15 e 3.13.2)
 	@rc=0; for py in $(PYTHONS); do out=$$($$py -W ignore -m unittest discover -s tests -t . 2>&1) || rc=1; echo "== $$py: $$(printf '%s\n' "$$out" | grep -E '^(Ran|OK|FAILED)' | tr '\n' ' ')"; done; exit $$rc
+
+test-mutation-docs: ## Teste de mutacao dos documentos em HTML (CR-043, D-M3; dev/tools/mutation_docs.py; fora dos portoes)
+	$(PYTHON) dev/tools/mutation_docs.py
 
 test-oracle: ## Bateria com o Oracle real (SSS_TEST_ORACLE=1); recusa com o DEV desta raiz no ar (R-23)
 	@if bin/sss-ctl.sh status 2>/dev/null | grep -q 'no ar'; then echo "Erro: pare o DEV antes (make ctl CMD=stop): a bateria Oracle disputa o banco com ele (R-23)." >&2; exit 2; fi

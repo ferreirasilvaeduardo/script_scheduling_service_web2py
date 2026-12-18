@@ -28,6 +28,7 @@ CATALOG = {
     "MANAGE_UPLOAD_DIRS": u"Diretórios de Upload",
     "MANAGE_SETTINGS": u"Gerenciar Configurações",
     "MANAGE_EXEC_GROUPS": u"Grupos de Execução",
+    "VIEW_TECH_DOCS": u"Documentação Técnica",
 }
 _CREDENTIAL_WORDS = ("senha", "password", "token", "chave", "api", "secret", "credencial")
 

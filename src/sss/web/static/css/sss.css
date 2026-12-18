@@ -1799,3 +1799,184 @@ th[aria-sort="descending"] .sss-sort-indicator {
 .sss-sort-page-notice {
   font-size: var(--sss-fs-xs);
 }
+
+/* Documentos em HTML (CR-043): barra, sumário e corpo convertido do Markdown. Tabela e bloco de
+   código largos rolam dentro da própria caixa; a página não rola na horizontal (README §2.4.1). */
+.sss-doc-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sss-space-2);
+  margin-bottom: var(--sss-space-3);
+}
+
+.sss-doc-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
+  gap: var(--sss-space-3);
+  align-items: start;
+}
+
+.sss-doc-toc {
+  position: sticky;
+  top: var(--sss-space-3);
+  max-height: calc(100vh - 2 * var(--sss-space-3));
+  overflow-y: auto;
+}
+
+.sss-doc-toc-list {
+  margin: 0;
+  padding: var(--sss-space-2) var(--sss-space-3);
+  list-style: none;
+  font-size: var(--sss-fs-sm);
+}
+
+.sss-doc-toc-list li {
+  margin: var(--sss-space-1) 0;
+  overflow-wrap: anywhere;
+}
+
+.sss-doc-toc-3 {
+  padding-left: var(--sss-space-3);
+}
+
+.sss-doc {
+  min-width: 0;
+  padding: var(--sss-space-3) var(--sss-space-4);
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.sss-doc h1,
+.sss-doc h2,
+.sss-doc h3,
+.sss-doc h4,
+.sss-doc h5,
+.sss-doc h6 {
+  margin: var(--sss-space-5) 0 var(--sss-space-2);
+  font-weight: 600;
+  line-height: 1.3;
+  scroll-margin-top: var(--sss-space-3);
+}
+
+.sss-doc h1 {
+  font-size: 1.5rem;
+}
+
+.sss-doc h2 {
+  padding-bottom: var(--sss-space-1);
+  border-bottom: 1px solid var(--sss-border);
+  font-size: 1.25rem;
+}
+
+.sss-doc h3 {
+  font-size: 1.1rem;
+}
+
+.sss-doc h4,
+.sss-doc h5,
+.sss-doc h6 {
+  font-size: 1rem;
+}
+
+.sss-doc > :first-child {
+  margin-top: 0;
+}
+
+.sss-doc p,
+.sss-doc ul,
+.sss-doc ol,
+.sss-doc blockquote,
+.sss-doc pre,
+.sss-doc table {
+  margin: 0 0 var(--sss-space-3);
+}
+
+.sss-doc li > ul,
+.sss-doc li > ol {
+  margin-bottom: 0;
+}
+
+.sss-doc code {
+  padding: 0 0.2em;
+  border-radius: 4px;
+  background-color: var(--sss-surface-alt);
+  font-family: var(--sss-font-mono);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+
+.sss-doc pre {
+  max-width: 100%;
+  padding: var(--sss-space-3);
+  overflow-x: auto;
+  border: 1px solid var(--sss-border);
+  border-radius: var(--sss-radius);
+  background-color: var(--sss-surface-alt);
+}
+
+.sss-doc pre code {
+  padding: 0;
+  background: transparent;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.sss-doc blockquote {
+  padding: var(--sss-space-1) var(--sss-space-3);
+  border-left: 4px solid var(--sss-border);
+  color: var(--sss-text-muted);
+}
+
+.sss-doc table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.sss-doc th,
+.sss-doc td {
+  padding: var(--sss-space-1) var(--sss-space-2);
+  border: 1px solid var(--sss-border);
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+
+.sss-doc th {
+  background-color: var(--sss-surface-alt);
+  font-weight: 600;
+}
+
+.sss-doc hr {
+  margin: var(--sss-space-4) 0;
+  border: 0;
+  border-top: 1px solid var(--sss-border);
+}
+
+.sss-doc-left {
+  text-align: left;
+}
+
+.sss-doc-center {
+  text-align: center;
+}
+
+.sss-doc-right {
+  text-align: right;
+}
+
+.sss-doc-external {
+  color: var(--sss-text-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767.98px) {
+  .sss-doc-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sss-doc-toc {
+    position: static;
+    max-height: 16rem;
+  }
+}

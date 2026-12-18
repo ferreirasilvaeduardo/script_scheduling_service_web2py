@@ -41,6 +41,9 @@ FEATURE_CATALOG = (
      "Ajustar os parâmetros do sistema guardados no banco (tbsss_settings); sem cadastro vale o padrão"),
     ("ADMIN", "MANAGE_EXEC_GROUPS", "Grupos de Execução",
      "Cadastrar grupos de scripts que rodam em sequência, com a regra de falha de cada passo"),
+    # CR-043 (D-M1): leitura do README e do AGENTS na tela; o manual do usuario nao exige funcionalidade.
+    ("ADMIN", "VIEW_TECH_DOCS", "Documentação Técnica",
+     "Ler a documentação técnica (README e AGENTS) na tela"),
     ("ADMIN", "VIEW_AUDIT", "Auditoria", "Consultar a trilha de auditoria e os agentes"),
 )
 
@@ -67,7 +70,8 @@ DEFAULT_PROFILES = (
         "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT", "UPLOAD_ACCESS",
         "MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_AGENT_ENVS", "MANAGE_SCRIPTS",
         "MANAGE_SCRIPT_FILES", "MANAGE_PARAMETERS", "VIEW_PARAM_RECORDS", "MANAGE_PARAM_RECORDS",
-        "MANAGE_SCHEDULES", "MANAGE_UPLOAD_DIRS", "MANAGE_SETTINGS", "MANAGE_EXEC_GROUPS", "VIEW_AUDIT"
+        "MANAGE_SCHEDULES", "MANAGE_UPLOAD_DIRS", "MANAGE_SETTINGS", "MANAGE_EXEC_GROUPS", "VIEW_TECH_DOCS",
+        "VIEW_AUDIT"
     ), ("CLONE2", "CLONE1", "CLONE6", "CLONE7", "GFPREPROD")),
     ("OPERADOR", "Operador Geral de Ambientes", "N", (
         "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT"
@@ -1737,6 +1741,7 @@ SQL_FILE_BASES = {
     "rollback": "02_rollback_sss",
     "grants": "03_grants_sss",
     "add_exec_groups": "04_add_exec_groups",
+    "add_view_tech_docs": "05_add_view_tech_docs",
     "validate": "99_validate_deploy",
 }
 
@@ -1883,6 +1888,45 @@ def build_exec_groups_add_script(owner, prefix, user_roles=None):
     rows.extend([
         "",
         "PROMPT Script aditivo do CR-042 concluido com sucesso!",
+        "EXIT;",
+        "",
+    ])
+    return "\n".join(rows)
+
+
+def build_view_tech_docs_add_script(owner, prefix):
+    """Script aditivo do CR-043 (D-M1) para um banco v1 ja criado: so a funcionalidade VIEW_TECH_DOCS.
+
+    Faz o MERGE da funcionalidade e do vinculo com o ADMINISTRADOR, os mesmos do seed; nenhuma tabela,
+    coluna ou GRANT muda. Os MERGE sao idempotentes: o script pode rodar de novo. O 99_validate confere
+    a contagem de funcionalidades e de vinculos.
+    """
+    sql_ident.validate_owner(owner)
+    sql_ident.validate_prefix(prefix)
+    rows = [
+        "-- ==============================================================================",
+        "-- Script Scheduling Service (SSS) - Script aditivo do CR-043 (documentos em HTML)",
+        "-- Para um banco v1 ja criado: inclui a funcionalidade VIEW_TECH_DOCS e o vinculo",
+        "-- com o ADMINISTRADOR. Nao apaga nem altera nada; pode rodar de novo.",
+        "-- Rode com autorizacao operacional e confira com o {}.".format(
+            sql_file_name("validate", owner, prefix)),
+        "-- Owner: {}".format(owner),
+        "-- Prefixo: {}".format(prefix),
+        "-- ==============================================================================",
+        "SET DEFINE OFF;",
+        "SET SERVEROUTPUT ON;",
+        "WHENEVER SQLERROR EXIT FAILURE ROLLBACK;",
+        "WHENEVER OSERROR EXIT FAILURE ROLLBACK;",
+        "",
+        "-- Funcionalidade VIEW_TECH_DOCS e vinculo com o ADMINISTRADOR",
+    ]
+    for statement in build_seed_statements(owner, prefix):
+        if "'VIEW_TECH_DOCS'" in statement:
+            rows.append(statement)
+    rows.extend([
+        "COMMIT;",
+        "",
+        "PROMPT Script aditivo do CR-043 concluido com sucesso!",
         "EXIT;",
         "",
     ])

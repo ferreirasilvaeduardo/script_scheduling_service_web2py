@@ -37,17 +37,24 @@ _CATALOG = (
         ("MANAGE_SETTINGS", u"Configurações", "admin_settings", "index", "icon-sliders"),
         ("VIEW_AUDIT", u"Auditoria", "audit", "index", "icon-audit"),
     )),
+    # Documentos em HTML (CR-043): o manual vale para todo usuario autenticado (codigo None, sem
+    # funcionalidade exigida); a documentacao tecnica abre o README, e a barra da pagina, o AGENTS.
+    ("HELP", u"Ajuda", (
+        (None, u"Manual do usuário", "docs", "manual", "icon-eye"),
+        ("VIEW_TECH_DOCS", u"Documentação técnica", "docs", "readme", "icon-file-code"),
+    )),
 )
 
 
 def build_menu(features, is_admin, current_route=None):
-    """Monta as secoes OPERACAO e ADMIN visiveis ao perfil.
+    """Monta as secoes OPERACAO, ADMIN e AJUDA visiveis ao perfil.
 
     features: iteravel de codigos concedidos ao perfil.
     is_admin: perfil administrativo (True ou 'Y') ve todo o catalogo.
     current_route: tupla (controller, function) para marcar o item ativo.
     Retorna lista de {section, title, items: [{code, label, route, icon, active}]},
-    omitindo secoes sem itens.
+    omitindo secoes sem itens. Item de codigo None (manual do usuario, CR-043) aparece para todo
+    usuario ativo; quem chama so monta o menu de sessao revalidada.
     """
     admin = is_admin is True or is_admin == "Y"
     granted = frozenset(features or ())
@@ -58,7 +65,7 @@ def build_menu(features, is_admin, current_route=None):
         visible = []
         for code, label, controller, function, icon in items:
             codes = code if isinstance(code, tuple) else (code,)
-            if not (admin or granted.intersection(codes)):
+            if code is not None and not (admin or granted.intersection(codes)):
                 continue
             visible.append({
                 "code": codes[0],

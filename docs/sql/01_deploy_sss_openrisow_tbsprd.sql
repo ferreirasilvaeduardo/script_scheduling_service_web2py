@@ -1945,6 +1945,24 @@ WHEN NOT MATCHED THEN
   VALUES (openrisow.sq_tbsprd_features.NEXTVAL, 'MANAGE_EXEC_GROUPS', 'ADMIN', UNISTR('Grupos de Execu\00E7\00E3o'), UNISTR('Cadastrar grupos de scripts que rodam em sequ\00EAncia, com a regra de falha de cada passo'), 'Y', SYSDATE, 'SYSTEM:init_db');
 
 MERGE INTO openrisow.tbsprd_features dst
+USING (SELECT 'VIEW_TECH_DOCS' AS code FROM DUAL) src
+ON (dst.code = src.code)
+WHEN MATCHED THEN
+  UPDATE SET dst.name = UNISTR('Documenta\00E7\00E3o T\00E9cnica'),
+             dst.module = 'ADMIN',
+             dst.description = UNISTR('Ler a documenta\00E7\00E3o t\00E9cnica (README e AGENTS) na tela'),
+             dst.active = 'Y',
+             dst.updated_at = SYSDATE,
+             dst.updated_by = 'SYSTEM:init_db'
+  WHERE dst.active <> 'Y'
+     OR dst.name <> UNISTR('Documenta\00E7\00E3o T\00E9cnica')
+     OR dst.module <> 'ADMIN'
+     OR dst.description <> UNISTR('Ler a documenta\00E7\00E3o t\00E9cnica (README e AGENTS) na tela')
+WHEN NOT MATCHED THEN
+  INSERT (id, code, module, name, description, active, created_at, created_by)
+  VALUES (openrisow.sq_tbsprd_features.NEXTVAL, 'VIEW_TECH_DOCS', 'ADMIN', UNISTR('Documenta\00E7\00E3o T\00E9cnica'), UNISTR('Ler a documenta\00E7\00E3o t\00E9cnica (README e AGENTS) na tela'), 'Y', SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsprd_features dst
 USING (SELECT 'VIEW_AUDIT' AS code FROM DUAL) src
 ON (dst.code = src.code)
 WHEN MATCHED THEN
@@ -2250,6 +2268,17 @@ USING (
   SELECT p.id AS profile_id, f.id AS feature_id
     FROM openrisow.tbsprd_profiles p, openrisow.tbsprd_features f
    WHERE p.name = 'ADMINISTRADOR' AND f.code = 'MANAGE_EXEC_GROUPS'
+) src
+ON (dst.profile_id = src.profile_id AND dst.feature_id = src.feature_id)
+WHEN NOT MATCHED THEN
+  INSERT (id, profile_id, feature_id, created_at, created_by)
+  VALUES (openrisow.sq_tbsprd_profile_feature.NEXTVAL, src.profile_id, src.feature_id, SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsprd_profile_feature dst
+USING (
+  SELECT p.id AS profile_id, f.id AS feature_id
+    FROM openrisow.tbsprd_profiles p, openrisow.tbsprd_features f
+   WHERE p.name = 'ADMINISTRADOR' AND f.code = 'VIEW_TECH_DOCS'
 ) src
 ON (dst.profile_id = src.profile_id AND dst.feature_id = src.feature_id)
 WHEN NOT MATCHED THEN
