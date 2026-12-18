@@ -36,6 +36,8 @@ from sss.persistence.contracts.repo_schedules import RepoSchedules
 from sss.persistence.contracts.repo_agents import RepoAgents
 from sss.persistence.contracts.repo_audit import RepoAudit
 from sss.persistence.contracts.repo_catalog import RepoCatalog
+from sss.persistence.contracts.repo_exec_groups import RepoExecGroups
+from sss.persistence.contracts.repo_group_runs import RepoGroupRuns
 from sss.persistence.repo_errors import RepoConflict, RepoViolation
 from sss.persistence.contracts.repo_rbac import RepoRbac
 from sss.persistence.contracts.repo_tickets import RepoTickets
@@ -1085,6 +1087,8 @@ class TestRepoFactoryAndIntegrity(unittest.TestCase):
             (RepoSchedules, repo_factory.get("schedules")),
             (RepoAudit, repo_factory.get("audit")),
             (RepoAgents, repo_factory.get("agents")),
+            (RepoExecGroups, repo_factory.get("exec_groups")),
+            (RepoGroupRuns, repo_factory.get("group_runs")),
         ]
 
         for contract_cls, fake_inst in pairs:

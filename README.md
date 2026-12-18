@@ -205,6 +205,11 @@ As telas novas do CR-004 são **somente de consulta**: não gravam nada, não au
   * `RepoTickets.list` nunca devolve `submitted_params`.
   * `RepoTickets.get` devolve o `submitted_params` (`VARCHAR2(4000 CHAR)`, o snapshot que o detalhe mostra). Os logs de execução são lidos diretamente do disco compartilhado via `log_area.py` e `TicketService.read_log`/`log_chunks` (AGENTS §4.13, §8.10).
 * **Exceção documentada (F7.3, AGENDAMENTOS):** `RepoSchedules.list` traz o `params_json` (`VARCHAR2(4000 CHAR)` com as respostas da regra), porque o service avalia cada regra com ele (tela de regras e Agenda). Ler por `get` faria uma consulta por regra ativa. Nenhuma listagem traz `submitted_params` de ticket.
+* **Grupos de execução (CR-042, fase G2):** dois agregados novos, `exec_groups` (`contracts/repo_exec_groups.py`: `list`, `get`, `insert`, `update`) e `group_runs` (`contracts/repo_group_runs.py`: `create`, `get`, `list`, `running_for_group`, `last_by_group`, `by_ticket`, `request_cancel`, `resume`), com as regras das colunas validadas no contrato e usadas pelos dois backends.
+  * **Cadastro:** os passos são numerados de 1 em diante, na ordem da lista recebida, e gravados por diferença na ordem: o passo igual fica como está (com o `created_*` original), o diferente é alterado, o novo é incluído e o que sobra é excluído. A versão otimista compara o `expected` campo a campo e a lista de passos inteira, com a linha do grupo travada (`FOR UPDATE WAIT 5`). Ativar e desativar são um `update` de `active`; não há exclusão.
+  * **Disparo, cancelamento e retomada:** cada um numa transação só, que trava o grupo ou a execução e grava o ticket do passo pelo repositório de tickets **na mesma conexão** (auxiliares internos `_insert_ticket` e `_cancel_ticket` do `RepoTicketsOracle`, sem `COMMIT` próprio), com as auditorias do ticket (`TICKET_CREATE`, `TICKET_RERUN`, `TICKET_CANCEL`) e do grupo (`GROUP_RUN_*`, §4.4). A segunda execução `RUNNING` do grupo esbarra no índice único `ix_tbsss_grn_run` (D-G3) e vira `RepoViolation` com esse nome, sem gravar nada. No FAKE, que não tem `ROLLBACK`, tudo é conferido antes da primeira gravação.
+  * **Leituras:** nenhuma devolve o `submitted_params` dos passos (snapshot com valores sigilosos, AGENTS §4.13). A lista de execuções aplica a visibilidade do CR-042 §9 como um **OU**: as que o usuário disparou, ou aquelas em que **todos** os passos estão no escopo de ambientes dele (`environment_scope` `None` vê todas). É diferente da lista de tickets, em que o escopo e o solicitante se somam.
+  * O avanço pelo agente (D-G2) fica num repositório interno da fase G6, fora do contrato da UI.
 * **Concorrência das transições no FAKE:** as transições web de ticket rodam sob o lock do agregado, então o FAKE nunca chega a perder uma corrida. O tratamento de `rowcount = 0` (`RepoConflict`) nessas transições só é exercitado pela parte Oracle do `test_repo_contract.py` (`tests/integration/oracle/test_repo_contract_oracle.py`, F7.3).
 * **Exceções de contrato** (`src/sss/persistence/repo_errors.py`): `RepoError`, `RepoNotFound`, `RepoConflict`, `RepoViolation` e `RepoUnavailable`.
   * `RepoViolation.constraint` traz o **nome lógico**, sempre com `tbsss_` (`sql_ident.LOGICAL_PREFIX`), qualquer que seja o prefixo físico: o Oracle devolve no `ORA-` o nome físico (`uk_tbsdev_env_name`), e `translate_oracle_error` o leva a `uk_tbsss_env_name` (`sql_ident.logical_object_name`); `constraint_name`/`trigger_name` dos repositórios já montam o nome lógico. Regras de aplicação (`sss_*`) passam iguais. É o nome que os serviços de cadastro traduzem para o campo, no FAKE e no Oracle (batimento de 30/10/2026: antes, com `ssdev_` ou `s3dev_`, o nome repetido caía na mensagem genérica).
@@ -730,6 +735,7 @@ Toda ação sensível grava uma linha em `tbsss_audit` **na mesma transação** 
 * inserção, alteração e desativação em qualquer cadastro (inclusive `tbsss_upload_dirs`);
 * alteração dos agentes de um ambiente (`AGENT_ENVS_UPDATE`, Etapa 2, tela Agentes por Ambiente);
 * alteração de uma configuração e a volta ao padrão (`SETTINGS_UPDATE`, CR-040, tela Configurações); gravar o mesmo valor ou voltar ao padrão uma chave sem cadastro não audita;
+* disparo, cancelamento e retomada de uma execução de grupo (`GROUP_RUN_CREATE`, `GROUP_RUN_CANCEL`, `GROUP_RUN_RESUME`, CR-042), gravados pelo repositório na transação da ação, além da auditoria do ticket do passo; o fim da execução (`GROUP_RUN_FINISH`) é gravado pelo agente no avanço (fase G6);
 * alteração de matriz de permissão;
 * pausa automática de agendamento;
 * início e fim de agente.
@@ -747,6 +753,8 @@ O campo `detail` nunca contém segredos nem valores de parâmetros sensíveis.
 | `PERM_UPDATE` | `tbsss_profiles` | id do perfil |
 | `AGENT_ENVS_UPDATE` (Etapa 2) | `tbsss_environments` | id do ambiente; o `detail` é `agents: <antes> -> <depois>`, com `(nenhum)` para a lista vazia |
 | `SETTINGS_UPDATE` (CR-040) | `tbsss_settings` | nulo; o `detail` é `<escopo> <chave>: <antes> -> <depois>`, com `padrao (<valor>)` quando não há linha (ex.: `agente0001 max_parallel_jobs: padrao (8) -> 4` e, na volta, `agente0001 max_parallel_jobs: 4 -> padrao (8)`; lista vazia: `padrao (vazio)`), tudo em ASCII (decisão D-H2a) |
+| `GROUP_RUN_CREATE`, `GROUP_RUN_CANCEL`, `GROUP_RUN_RESUME`, `GROUP_RUN_FINISH` (CR-042) | `tbsss_group_runs` | id da execução; o `detail` começa por `grupo <nome> execucao #<id>:` e diz o disparo (passos e prioridade), o passo cancelado com o ticket e o resultado, ou o passo retomado com o estado anterior e os tickets (`ticket #<antigo> -> #<novo>`), sem respostas de parâmetros e em ASCII (D-H2a) |
+| `CREATE`, `UPDATE`, `DEACTIVATE`, `ACTIVATE` dos grupos (CR-042) | `tbsss_exec_groups` | id do grupo |
 | `SCHEDULE_PAUSE` | `tbsss_schedules` | id da regra |
 | `AGENT_START`, `AGENT_STOP` | `tbsss_agents` | id do agente |
 | `PURGE` | só nas linhas antigas: o purge foi retirado no CR-030 (a limpeza manual do §11.3 não audita) | nulo |
@@ -2675,7 +2683,7 @@ END;
   * `entity_id NUMBER(10)`
   * `detail VARCHAR2(1000 CHAR)`
   * `created_at DATE DEFAULT SYSDATE NOT NULL`
-* **Ações:** `LOGIN_OK`, `LOGIN_FAILED`, `LOGIN_LOCKED`, `LOGOUT`, `TICKET_CREATE`, `TICKET_CANCEL`, `TICKET_RERUN`, `CREATE`, `UPDATE`, `DEACTIVATE`, `ACTIVATE` e `DELETE` (só nos Parâmetros Compartilhados, §4.4), `PERM_UPDATE`, `SCHEDULE_PAUSE`, `AGENT_START`, `AGENT_STOP`, `PURGE` (só linhas antigas, CR-030), `AUDIT_EXPORT` (exportação CSV da trilha, F6.1), `SCHEMA_MIGRATE` (migração de versão do esquema, CR-007), `OUTPUT_DOWNLOAD` (download de saída, CR-020a), `UPLOAD_FILE`, `UPLOAD_MKDIR`, `UPLOAD_DOWNLOAD` e `UPLOAD_DELETE` (módulo Upload em disco, Fase 2), `AGENT_ENVS_UPDATE` (agentes do ambiente, Etapa 2), `SETTINGS_UPDATE` (configurações, CR-040). O catálogo é mantido em código (`audit_service.ACTIONS`) e não usa CK, para permitir extensão.
+* **Ações:** `LOGIN_OK`, `LOGIN_FAILED`, `LOGIN_LOCKED`, `LOGOUT`, `TICKET_CREATE`, `TICKET_CANCEL`, `TICKET_RERUN`, `CREATE`, `UPDATE`, `DEACTIVATE`, `ACTIVATE` e `DELETE` (só nos Parâmetros Compartilhados, §4.4), `PERM_UPDATE`, `SCHEDULE_PAUSE`, `AGENT_START`, `AGENT_STOP`, `PURGE` (só linhas antigas, CR-030), `AUDIT_EXPORT` (exportação CSV da trilha, F6.1), `SCHEMA_MIGRATE` (migração de versão do esquema, CR-007), `OUTPUT_DOWNLOAD` (download de saída, CR-020a), `UPLOAD_FILE`, `UPLOAD_MKDIR`, `UPLOAD_DOWNLOAD` e `UPLOAD_DELETE` (módulo Upload em disco, Fase 2), `AGENT_ENVS_UPDATE` (agentes do ambiente, Etapa 2), `SETTINGS_UPDATE` (configurações, CR-040), `GROUP_RUN_CREATE`, `GROUP_RUN_CANCEL`, `GROUP_RUN_RESUME` e `GROUP_RUN_FINISH` (execuções de grupo, CR-042). O catálogo é mantido em código (`audit_service.ACTIONS`) e não usa CK, para permitir extensão.
 * A tabela não tem FKs intencionalmente: a trilha sobrevive a exclusões.
 * **Privilégios (CR-007, D1b):** web com `SELECT` e `INSERT`; agente só com `INSERT`. Nenhuma conta de aplicação tem `UPDATE` nem `DELETE` (a limpeza manual do §11.3 é feita pelo DBA ou pela conta dona do esquema).
 
@@ -2770,7 +2778,7 @@ END;
 * **Colunas:** `id`, `name VARCHAR2(60 CHAR) NOT NULL`, `description VARCHAR2(400 CHAR)`, `active CHAR(1) DEFAULT 'Y' NOT NULL`, `created_at DATE DEFAULT SYSDATE NOT NULL`, `created_by VARCHAR2(40 CHAR) NOT NULL`, `updated_at DATE`, `updated_by VARCHAR2(40 CHAR)` (colunas de registro, CR-006)
 * **Seed:** nenhuma linha.
 * **Privilégios:** web com `SELECT`, `INSERT`, `UPDATE`, `DELETE` e `SELECT` na sequence; agente com `SELECT`.
-* **Uso:** só o esquema, por enquanto (fase G1); o cadastro chega nas fases G2 a G4 do CR-042.
+* **Uso:** repositórios `exec_groups` e `group_runs` desde a fase G2 (§2.5); o serviço e as telas chegam nas fases G3 a G5 do CR-042.
 
 ### 22. `tbsss_exec_group_steps` (CR-042)
 * Passos ordenados de cada grupo, numerados de 1 em diante sem buracos: script, ambiente, regra de falha (`STOP` encerra a execução, `CONTINUE` segue para o próximo passo) e respostas fixas, no formato do `params_json` dos agendamentos (§7.6), com o mesmo tratamento dos sigilosos. O mesmo script pode aparecer em mais de um passo.
@@ -2793,7 +2801,7 @@ END;
 * **Privilégios:** web com `SELECT`, `INSERT`, `UPDATE` e `SELECT` na sequence (execução nunca é apagada); agente com `SELECT` e `UPDATE` (avanço).
 
 ### 24. `tbsss_group_run_steps` (CR-042)
-* Passos de cada execução, copiados do cadastro no disparo: script, ambiente, regra de falha e o snapshot compilado (`submitted_params`, no formato de `tbsss_tickets.submitted_params`, com os valores sigilosos; nunca mostrado na tela). A execução nunca relê o cadastro (D-G8). `ticket_id` aponta o ticket atual do passo; na retomada, o ticket novo, ligado ao anterior por `parent_ticket_id`. Estados (D-G7): `WAITING` ("Não rodou"), `QUEUED` (ticket criado e não terminado), `SUCCESS`, `FAILED` e `CANCELLED` (copiados do ticket).
+* Passos de cada execução, copiados do cadastro no disparo: script, ambiente, regra de falha e o snapshot compilado (`submitted_params`, no formato de `tbsss_tickets.submitted_params`, com os valores sigilosos; nunca mostrado na tela). A execução nunca relê o cadastro (D-G8). `ticket_id` aponta o ticket atual do passo; na retomada, o ticket novo, ligado ao anterior por `parent_ticket_id`. Os passos seguintes ao retomado voltam a `WAITING` e guardam o ticket anterior até o avanço criar o novo, que também nasce com `parent_ticket_id` igual a ele (D-G10, 18/12/2026). Estados (D-G7): `WAITING` ("Não rodou"), `QUEUED` (ticket criado e não terminado), `SUCCESS`, `FAILED` e `CANCELLED` (copiados do ticket).
 * PK `pk_tbsss_group_run_steps` · UK `uk_tbsss_grs_run_ord (run_id, step_order)`
 * FK `fk_tbsss_grs_run → tbsss_group_runs(id) ON DELETE CASCADE` (coberta pela UK) · `fk_tbsss_grs_scr → tbsss_scripts(id)` · `fk_tbsss_grs_env → tbsss_environments(name)` · `fk_tbsss_grs_tck → tbsss_tickets(id) ON DELETE SET NULL`
 * IX `ix_tbsss_grs_scr (script_id)` · `ix_tbsss_grs_env (environment)` · `ix_tbsss_grs_tck (ticket_id)` (o detalhe do ticket acha o grupo)

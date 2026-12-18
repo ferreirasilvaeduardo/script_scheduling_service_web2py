@@ -310,6 +310,20 @@ class RepoTicketsOracle(BaseRepoOracle, RepoTickets):
 
     def create(self, ticket, actor=None, conn=None):
         """Ticket e auditoria numa transacao, sem gravacao parcial; retorna o ID criado."""
+        checked = self._check_ticket(ticket, actor)
+        with self.write_transaction(conn=conn) as c:
+            return self._write_ticket(c, ticket, checked)
+
+    def _insert_ticket(self, c, ticket, actor=None):
+        """Ticket e auditoria TICKET_CREATE ou TICKET_RERUN na conexao recebida, sem COMMIT.
+
+        Uso interno do disparo e da retomada dos grupos de execucao (CR-042), que gravam o ticket na
+        mesma transacao da execucao; mesmas validacoes e mesmo SQL do create.
+        """
+        return self._write_ticket(c, ticket, self._check_ticket(ticket, actor))
+
+    def _check_ticket(self, ticket, actor):
+        """Validacoes do ticket antes de qualquer SQL; devolve os valores normalizados."""
         script_id = int(ticket.get("script_id", 0))
         environment = ticket.get("environment")
         requester = ticket.get("requested_by")
@@ -329,89 +343,104 @@ class RepoTicketsOracle(BaseRepoOracle, RepoTickets):
             raise repo_errors.RepoViolation("Status invalido", constraint=self.constraint_name("ck", "tickets", "stat"))
         parent_id = ticket.get("parent_ticket_id")
         sch_id = ticket.get("schedule_id")
+        return {"script_id": script_id, "environment": environment, "requester": requester,
+                "actor": actor_clean, "priority": prio, "status": status, "parent_id": parent_id,
+                "schedule_id": sch_id}
 
-        with self.write_transaction(conn=conn) as c:
-            # FKs conferidas antes de gravar qualquer linha, na ordem do FAKE (README §2.5).
-            if parent_id is not None:
-                self._fk(self._existe(c, self._sql["TCK_EXISTS"], {"id": int(parent_id)}), "parent")
-            self._fk(self._existe(c, self._sql["SCR_EXISTS"], {"id": script_id}), "scr")
-            self._fk(self._existe(c, self._sql["ENV_EXISTS"], {"name": environment}), "env")
-            self._fk(self._existe(c, self._sql["USR_EXISTS"], {"login": requester}), "usr")
+    def _write_ticket(self, c, ticket, checked):
+        """FKs, INSERT e auditoria do ticket na conexao recebida (sem COMMIT); retorna o ID."""
+        script_id, environment = checked["script_id"], checked["environment"]
+        requester, actor_clean = checked["requester"], checked["actor"]
+        prio, status = checked["priority"], checked["status"]
+        parent_id, sch_id = checked["parent_id"], checked["schedule_id"]
+        # FKs conferidas antes de gravar qualquer linha, na ordem do FAKE (README §2.5).
+        if parent_id is not None:
+            self._fk(self._existe(c, self._sql["TCK_EXISTS"], {"id": int(parent_id)}), "parent")
+        self._fk(self._existe(c, self._sql["SCR_EXISTS"], {"id": script_id}), "scr")
+        self._fk(self._existe(c, self._sql["ENV_EXISTS"], {"name": environment}), "env")
+        self._fk(self._existe(c, self._sql["USR_EXISTS"], {"login": requester}), "usr")
 
-            tid = db_conn.next_id(c, self._seq_tck)
-            binds = {
-                "id": tid, "script_id": script_id, "environment": environment, "requested_by": requester,
-                "source_ip": ticket.get("source_ip"), "agent_id": ticket.get("agent_id"),
-                "process_id": ticket.get("process_id"), "process_start": ticket.get("process_start"),
-                "script_path": ticket.get("script_path"), "interpreter_path": ticket.get("interpreter_path"),
-                "status": status, "priority": prio, "cancel_requested": ticket.get("cancel_requested", "N"),
-                "status_reason": ticket.get("status_reason"),
-                "parent_ticket_id": int(parent_id) if parent_id is not None else None,
-                "schedule_id": int(sch_id) if sch_id is not None else None,
-                "submitted_params": ticket.get("submitted_params", "{}"),
-                "return_code": ticket.get("return_code"),
-                "actor": actor_clean,
-            }
-            for field in _DATES_TCK:
-                binds[field] = ticket.get(field)
-            kinds = dict((field, db_conn.TIPO_DATE) for field in _DATES_TCK)
-            cur = c.cursor()
-            try:
-                db_conn.set_input_types(cur, **kinds)
-                # Ocorrencia repetida do agendamento: ORA-00001 em ix_<prefixo>tck_occur (RepoViolation).
-                cur.execute(self._sql["INSERT"], binds)
-            finally:
-                cur.close()
+        tid = db_conn.next_id(c, self._seq_tck)
+        binds = {
+            "id": tid, "script_id": script_id, "environment": environment, "requested_by": requester,
+            "source_ip": ticket.get("source_ip"), "agent_id": ticket.get("agent_id"),
+            "process_id": ticket.get("process_id"), "process_start": ticket.get("process_start"),
+            "script_path": ticket.get("script_path"), "interpreter_path": ticket.get("interpreter_path"),
+            "status": status, "priority": prio, "cancel_requested": ticket.get("cancel_requested", "N"),
+            "status_reason": ticket.get("status_reason"),
+            "parent_ticket_id": int(parent_id) if parent_id is not None else None,
+            "schedule_id": int(sch_id) if sch_id is not None else None,
+            "submitted_params": ticket.get("submitted_params", "{}"),
+            "return_code": ticket.get("return_code"),
+            "actor": actor_clean,
+        }
+        for field in _DATES_TCK:
+            binds[field] = ticket.get(field)
+        kinds = dict((field, db_conn.TIPO_DATE) for field in _DATES_TCK)
+        cur = c.cursor()
+        try:
+            db_conn.set_input_types(cur, **kinds)
+            # Ocorrencia repetida do agendamento: ORA-00001 em ix_<prefixo>tck_occur (RepoViolation).
+            cur.execute(self._sql["INSERT"], binds)
+        finally:
+            cur.close()
 
-            if parent_id is None:
-                action, detail = "TICKET_CREATE", "Ticket criado para script %s em %s" % (script_id, environment)
-            else:
-                action = "TICKET_RERUN"
-                detail = "Reexecucao do ticket %s para script %s em %s" % (parent_id, script_id, environment)
-            if ticket.get("interpreter_override"):
-                # CR-025: o interpretador digitado no disparo fica na trilha.
-                detail += "; interpretador informado: %s" % ticket["interpreter_override"]
-            write_audit(c, self._tbl_aud, self._seq_aud,
-                             {"actor": requester, "ip": ticket.get("source_ip"), "action": action, "detail": detail},
-                             "tbsss_tickets", tid)
-            return tid
+        if parent_id is None:
+            action, detail = "TICKET_CREATE", "Ticket criado para script %s em %s" % (script_id, environment)
+        else:
+            action = "TICKET_RERUN"
+            detail = "Reexecucao do ticket %s para script %s em %s" % (parent_id, script_id, environment)
+        if ticket.get("interpreter_override"):
+            # CR-025: o interpretador digitado no disparo fica na trilha.
+            detail += "; interpretador informado: %s" % ticket["interpreter_override"]
+        write_audit(c, self._tbl_aud, self._seq_aud,
+                    {"actor": requester, "ip": ticket.get("source_ip"), "action": action, "detail": detail},
+                    "tbsss_tickets", tid)
+        return tid
 
     def request_cancel(self, id, actor, ip, conn=None):
         """Os dois UPDATEs do README §5.6 e a auditoria TICKET_CANCEL numa transacao."""
         actor_clean = validate_record_actor(actor=actor)
-        tid = int(id)
         with self.write_transaction(conn=conn) as c:
-            cur = c.cursor()
-            try:
-                cur.execute(self._sql["CANCEL_SIGNAL"], {"id": tid, "actor": actor_clean})
-                signaled = cur.rowcount == 1
-                if signaled:
+            return self._cancel_ticket(c, id, actor_clean, ip)
+
+    def _cancel_ticket(self, c, id, actor_clean, ip):
+        """Cancelamento do README §5.6 e auditoria TICKET_CANCEL na conexao recebida, sem COMMIT.
+
+        Uso interno: request_cancel e o cancelamento de uma execucao de grupo (CR-042, §7.1).
+        """
+        tid = int(id)
+        cur = c.cursor()
+        try:
+            cur.execute(self._sql["CANCEL_SIGNAL"], {"id": tid, "actor": actor_clean})
+            signaled = cur.rowcount == 1
+            if signaled:
+                cur.execute(self._sql["CANCEL_PENDING"], {"id": tid, "actor": actor_clean})
+                return_value = "CANCELADO" if cur.rowcount == 1 else "SINALIZADO"
+            else:
+                # Terminal, ja sinalizado ou PENDING residual com 'S' (CR-008, R-02): so a propria linha.
+                cur.execute(self._sql["CANCEL_READ"], {"id": tid})
+                row = cur.fetchone()
+                if not row:
+                    raise repo_errors.RepoNotFound("Ticket ID %s nao encontrado" % id)
+                status, request = (row[0] or "").strip(), (row[1] or "").strip()
+                if status == "PENDING":
                     cur.execute(self._sql["CANCEL_PENDING"], {"id": tid, "actor": actor_clean})
-                    return_value = "CANCELADO" if cur.rowcount == 1 else "SINALIZADO"
+                    if cur.rowcount != 1:
+                        raise repo_errors.RepoConflict("Ticket ID %s alterado por outra operacao" % id)
+                    return_value = "CANCELADO"
+                elif status == "RUNNING" and request == "Y":
+                    return_value = "JA_SINALIZADO"
                 else:
-                    # Terminal, ja sinalizado ou PENDING residual com 'S' (CR-008, R-02): so a propria linha.
-                    cur.execute(self._sql["CANCEL_READ"], {"id": tid})
-                    row = cur.fetchone()
-                    if not row:
-                        raise repo_errors.RepoNotFound("Ticket ID %s nao encontrado" % id)
-                    status, request = (row[0] or "").strip(), (row[1] or "").strip()
-                    if status == "PENDING":
-                        cur.execute(self._sql["CANCEL_PENDING"], {"id": tid, "actor": actor_clean})
-                        if cur.rowcount != 1:
-                            raise repo_errors.RepoConflict("Ticket ID %s alterado por outra operacao" % id)
-                        return_value = "CANCELADO"
-                    elif status == "RUNNING" and request == "Y":
-                        return_value = "JA_SINALIZADO"
-                    else:
-                        return_value = "TERMINAL"
-            finally:
-                cur.close()
-            result = {
-                "CANCELADO": u"cancelado", "SINALIZADO": u"sinalizado",
-                "JA_SINALIZADO": u"já sinalizado", "TERMINAL": u"sem efeito: ticket encerrado",
-            }[return_value]
-            write_audit(c, self._tbl_aud, self._seq_aud,
-                             {"actor": actor_clean, "ip": ip, "action": "TICKET_CANCEL",
-                              "detail": u"resultado: %s" % result},
-                             "tbsss_tickets", tid)
-            return return_value
+                    return_value = "TERMINAL"
+        finally:
+            cur.close()
+        result = {
+            "CANCELADO": u"cancelado", "SINALIZADO": u"sinalizado",
+            "JA_SINALIZADO": u"já sinalizado", "TERMINAL": u"sem efeito: ticket encerrado",
+        }[return_value]
+        write_audit(c, self._tbl_aud, self._seq_aud,
+                    {"actor": actor_clean, "ip": ip, "action": "TICKET_CANCEL",
+                     "detail": u"resultado: %s" % result},
+                    "tbsss_tickets", tid)
+        return return_value

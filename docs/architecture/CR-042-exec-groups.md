@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **Em andamento** desde 2026-12-18: fases G0 (este documento, decisões D-G6 a D-G8, `3dcbdbe`) e G1 (tabelas 21 a 24, `MANAGE_EXEC_GROUPS` e script aditivo) concluídas. Faltam a P4 e as fases G2 a G7 (§12) |
+| Status | **Em andamento** desde 2026-12-18: fases G0 (este documento, decisões D-G6 a D-G8, `3dcbdbe`), G1 (tabelas 21 a 24, `MANAGE_EXEC_GROUPS` e script aditivo, `38eee35`), P4 (script aditivo no DEV do GFPR) e G2 (repositórios, decisão D-G10) concluídas. Faltam as fases G3 a G7 (§12) |
 | Origem | Pedido do responsável pelo produto (18/12/2026): cadastrar grupos de scripts que rodam em sequência (A, depois B, depois C), cada passo no seu ambiente, com a regra do que fazer quando um passo falha, acompanhamento, cancelamento e retomada pela tela web |
-| Decisões | D-G1 = A, D-G2 = B, D-G3 = A, D-G4 = A, D-G5 = A, D-G6 = A, D-G7 = A e D-G8 = A (18/12/2026, §1); D-G9 na G7 |
+| Decisões | D-G1 = A, D-G2 = B, D-G3 = A, D-G4 = A, D-G5 = A, D-G6 = A, D-G7 = A, D-G8 = A e D-G10 = A (18/12/2026, §1); D-G9 na G7 |
 | Precedência | Enquanto o CR-042 estiver em andamento, o README e o AGENTS descrevem o **código atual**. Cada fase leva a sua parte deste documento para o README e o AGENTS no mesmo commit do código (§12). Ao fim da G7, este documento vira histórico |
 
 ## 1. Decisões
@@ -19,6 +19,7 @@
 | D-G6 | **A** | A retomada refaz do primeiro passo que não terminou com sucesso em diante, inclusive os seguintes que já tinham dado certo, na mesma ordem de um disparo novo, com o snapshot da execução e o `parent_ticket_id` apontando o ticket anterior do passo (§7.2). Escolher o passo na tela fica para depois, se aparecer a necessidade |
 | D-G7 | **A** | Passo que não rodou fica `WAITING` ("Não rodou" na tela), sem estado `SKIPPED`. A execução termina `SUCCESS` só com todos os passos em `SUCCESS`, e termina `FAILED` quando um passo `STOP` falha ou quando todos rodaram e algum `CONTINUE` falhou; não há estado de "concluída com falhas". O `CONTINUE` só decide se o encadeamento segue (§4) |
 | D-G8 | **A** | Editar e desativar um grupo com execução em andamento é permitido: a execução segue o snapshot do disparo até o fim (e na retomada), e a tela avisa que a mudança vale para a próxima execução. Grupo inativo não é disparado nem retomado (§8.1) |
+| D-G10 | **A** | Na retomada, os passos seguintes ao retomado voltam a `WAITING` e **guardam o ticket anterior** ("Não rodou (antes: ticket #N)" na tela). O avanço cria o ticket de um passo com `parent_ticket_id` igual ao `ticket_id` anterior dele, nulo na primeira vez (§6 e §7.2), e todos os passos refeitos ficam ligados ao ticket anterior pela ligação de reexecução (README §5.5) |
 | D-G9 | *na G7* | Número do caso de homologação. **Proposta:** CT-40, como na D-C7a; a homologação minuciosa H3 a H8 passa a CT-41 a CT-46 (renumeração só do plano) |
 
 Regras de desenho aprovadas com o plano G0 a G7:
@@ -135,7 +136,7 @@ Um ticket `FAILED` por qualquer motivo (`EXIT_ERROR`, `TIMEOUT`, `NODE_OFFLINE`,
   1. `SELECT ... FOR UPDATE SKIP LOCKED` na linha da execução; se outro agente está com ela, segue para a próxima;
   2. relê o passo atual e o ticket; se a execução não está mais `RUNNING`, ou o ticket não é terminal, ou o passo já não está `QUEUED`, não faz nada (idempotência);
   3. copia o estado do ticket para o passo;
-  4. decide pela tabela do §4: cria o ticket do passo seguinte (`PENDING`, snapshot do passo, `requested_by` e prioridade da execução, `parent_ticket_id` nulo), põe o passo em `QUEUED` e avança `current_step`; ou encerra a execução com `finished_at`;
+  4. decide pela tabela do §4: cria o ticket do passo seguinte (`PENDING`, snapshot do passo, `requested_by` e prioridade da execução, `parent_ticket_id` igual ao `ticket_id` que o passo já tinha, de uma execução anterior à retomada, ou nulo, D-G10), põe o passo em `QUEUED` e avança `current_step`; ou encerra a execução com `finished_at`;
   5. o ticket criado nasce com `created_by = 'SYSTEM:<agent_id>'` e sem auditoria própria, como os tickets do desdobro (CR-006); no encerramento, a auditoria `GROUP_RUN_FINISH` com o resultado, ator `SYSTEM:<agent_id>`;
   6. um `COMMIT`.
 * **Falha:** erro numa execução desfaz só a transação dela, com ERROR no log; o ciclo segue para a próxima e a execução é retomada no ciclo seguinte.
@@ -153,7 +154,8 @@ Um ticket `FAILED` por qualquer motivo (`EXIT_ERROR`, `TIMEOUT`, `NODE_OFFLINE`,
 ### 7.2 Retomar (D-G6)
 
 * **Rota:** `exec_groups/resume` (POST), para execução `FAILED` ou `CANCELLED` de grupo ativo, com as validações do disparo (§5) sobre os passos que vão rodar.
-* **O que refaz:** do primeiro passo que não está `SUCCESS` em diante, inclusive os seguintes que já estavam `SUCCESS` (um passo pode depender do anterior). Esses passos voltam a `WAITING`; o primeiro deles ganha ticket novo, com o mesmo snapshot e `parent_ticket_id` igual ao ticket anterior do passo (ligação de reexecução, README §5.5).
+* **O que refaz:** do primeiro passo que não está `SUCCESS` em diante, inclusive os seguintes que já estavam `SUCCESS` (um passo pode depender do anterior). Esses passos voltam a `WAITING` e guardam o ticket anterior (D-G10); o primeiro deles ganha ticket novo, com o mesmo snapshot e `parent_ticket_id` igual ao ticket anterior do passo (ligação de reexecução, README §5.5), e os seguintes ganham o deles no avanço, ligados do mesmo jeito.
+* **Ticket novo:** `requested_by` e prioridade da execução, `source_ip` de quem retomou e `created_by` igual a quem retomou; a auditoria `TICKET_RERUN` do ticket, como em toda reexecução, leva o solicitante, e a `GROUP_RUN_RESUME`, quem retomou.
 * **Mesma linha:** a execução volta a `RUNNING`, com `started_at` novo e `finished_at` limpo; a D-G3 vale na retomada também.
 * **Snapshot:** a retomada usa o snapshot da execução, nunca o cadastro atual (D-G8).
 * Auditoria `GROUP_RUN_RESUME`, na mesma transação.
@@ -187,7 +189,7 @@ Um ticket `FAILED` por qualquer motivo (`EXIT_ERROR`, `TIMEOUT`, `NODE_OFFLINE`,
 * **Arquivo:** `docs/sql/04_add_exec_groups_<owner>_<prefixo>.sql` (CR-024), gerado pelo `generate_sql` a partir do mesmo registro do `sql_ident`, para `tbsdev` e `tbsprd`.
 * **Conteúdo:** só `CREATE` das sequences, tabelas, constraints, índices e triggers das tabelas 21 a 24, `COMMENT`s, `GRANT`s como no deploy, e `MERGE` da funcionalidade `MANAGE_EXEC_GROUPS` e do vínculo com o `ADMINISTRADOR`. Nada é apagado nem alterado.
 * **Reexecução:** cada objeto é criado só se não existe (bloco PL/SQL que ignora `ORA-00955`), e o `MERGE` não duplica; o `99_validate` confere o resultado.
-* **P4 (autorização à parte):** aplicar o `04_add` no `tbsdev_` do GFPR, com o DEV no ar, e rodar o `99_validate` (0 FALHA). O 3067 e o PROD recebem as tabelas pelo `01_deploy` na próxima recriação autorizada, ou pelo `04_add` se pedido.
+* **P4 (autorização à parte):** aplicar o `04_add` no `tbsdev_` do GFPR e rodar o `99_validate` (0 FALHA). Feita em 18/12/2026 com o DEV parado durante a aplicação (decisão D-P4 = A, script aditivo em vez de recriar o banco): 20 para 24 tabelas, 18 para 19 funcionalidades, 0 FALHA. O 3067 e o PROD recebem as tabelas pelo `01_deploy` na próxima recriação autorizada, ou pelo `04_add` se pedido.
 
 ## 11. Fora do escopo
 
@@ -201,8 +203,8 @@ Um ticket `FAILED` por qualquer motivo (`EXIT_ERROR`, `TIMEOUT`, `NODE_OFFLINE`,
 |---|---|---|
 | G0 (feita) | Este documento e notas de "CR-042 em andamento"; decisões D-G6 a D-G8 | README §10 (nota); AGENTS §4.20; CLAUDE.md, GEMINI.md e PROJECT_CONTEXT.md |
 | G1 (feita) | Tabelas 21 a 24 no `sql_ident` e no `ddl_builder`, `MANAGE_EXEC_GROUPS` no seed, `docs/sql` refeito, script aditivo `04_add` | README §4.3 (19 funcionalidades), §9.2, §10 (24 tabelas) e §11.1; AGENTS §4.16 (exceção D-G1); CLAUDE.md e GEMINI.md (contagens) |
-| P4 | `04_add` no DEV do GFPR, com autorização | — |
-| G2 | `RepoExecGroups` e `RepoGroupRuns` no FAKE e no Oracle, auditoria na transação, testes comuns | README §2.5 |
+| P4 (feita) | `04_add` no DEV do GFPR, com autorização | — |
+| G2 (feita) | `RepoExecGroups` e `RepoGroupRuns` no FAKE e no Oracle, auditoria na transação, testes comuns; ações `GROUP_RUN_*` no catálogo da auditoria; decisão D-G10 | README §2.5, §4.4 e §10 |
 | G3 | `admin_exec_groups_service` | README §4.4 |
 | G4 | Tela do cadastro, menu, rotas no CT-37 | README §2.4.3 |
 | G5 | Disparo, lista, detalhe, cancelar, retomar e a linha no detalhe do ticket | README §2.4.3, §4.4 e §5 |

@@ -32,6 +32,8 @@ ACTIONS = (
     "UPLOAD_FILE", "UPLOAD_MKDIR", "UPLOAD_DOWNLOAD", "UPLOAD_DELETE",
     "SCRIPT_FILE_UPLOAD", "SCRIPT_FILE_MKDIR", "SCRIPT_FILE_DOWNLOAD",
     "SCRIPT_FILE_DELETE", "SCRIPT_FILE_RESTORE", "AGENT_ENVS_UPDATE", "SETTINGS_UPDATE",
+    # Grupos de execucao (CR-042 §9): o web grava as tres primeiras e o agente, o fim.
+    "GROUP_RUN_CREATE", "GROUP_RUN_CANCEL", "GROUP_RUN_RESUME", "GROUP_RUN_FINISH",
 )
 # Nomes simples das acoes e entidades na tela (CR-018b); o CSV e o banco continuam com os codigos.
 ACTION_LABELS = {
@@ -54,6 +56,10 @@ ACTION_LABELS = {
     "SCRIPT_FILE_RESTORE": u"Restauração de backup de script",
     "AGENT_ENVS_UPDATE": u"Agentes do ambiente",
     "SETTINGS_UPDATE": u"Configurações alteradas",
+    "GROUP_RUN_CREATE": u"Grupo disparado",
+    "GROUP_RUN_CANCEL": u"Cancelamento de grupo",
+    "GROUP_RUN_RESUME": u"Grupo retomado",
+    "GROUP_RUN_FINISH": u"Grupo encerrado",
 }
 ENTITY_LABELS = {
     "tbsss_schedules": u"Regras de agendamento", "tbsss_agents": u"Agentes", "tbsss_environments": u"Ambientes",
@@ -61,6 +67,7 @@ ENTITY_LABELS = {
     "tbsss_profiles": u"Perfis", "tbsss_scripts": u"Scripts", "tbsss_tickets": u"Tickets",
     "tbsss_users": u"Usuários", "tbsss_upload_dirs": u"Diretórios de Upload",
     "tbsss_param_records": u"Parâmetros Compartilhados", "tbsss_settings": u"Configurações",
+    "tbsss_exec_groups": u"Grupos de Execução", "tbsss_group_runs": u"Execuções de Grupos",
     "scripts_ambiente": u"Arquivos de Scripts",
 }
 
@@ -82,6 +89,8 @@ ENTITIES = (
     "tbsss_schedules", "tbsss_agents", "tbsss_environments", "tbsss_audit", "tbsss_control",
     "tbsss_parameters", "tbsss_profiles", "tbsss_scripts", "tbsss_tickets", "tbsss_users",
     "tbsss_upload_dirs", "tbsss_param_records", "tbsss_settings", "scripts_ambiente",
+    # CR-042: os links para as telas dos grupos entram com as telas (fases G4 e G5).
+    "tbsss_exec_groups", "tbsss_group_runs",
 )
 
 # Rota da tela de cada entidade e funcionalidade exigida para exibir o link (decisao D6 do F6.1).

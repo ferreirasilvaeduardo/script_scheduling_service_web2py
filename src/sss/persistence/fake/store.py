@@ -29,6 +29,9 @@ class FakeDataStore(object):
         self.lock_agents = threading.RLock()
         self.lock_upload_dirs = threading.RLock()
         self.lock_param_records = threading.RLock()
+        # Grupos de execucao (CR-042 G2). Ordem: lock_group_runs antes de lock_exec_groups.
+        self.lock_group_runs = threading.RLock()
+        self.lock_exec_groups = threading.RLock()
 
         self._clock_fn = clock or (lambda: datetime.datetime.now().replace(microsecond=0))
 
@@ -54,7 +57,7 @@ class FakeDataStore(object):
         self.agent_envs = collections.OrderedDict()
         # Configuracoes (tabela 20, CR-040 C1): comeca vazia, sem seed; o repositorio chega na C2.
         self.settings = collections.OrderedDict()
-        # Grupos de execucao (tabelas 21 a 24, CR-042 G1): comecam vazias; os repositorios chegam na G2.
+        # Grupos de execucao (tabelas 21 a 24, CR-042): comecam vazias, sem seed.
         self.exec_groups = collections.OrderedDict()
         self.exec_group_steps = collections.OrderedDict()
         self.group_runs = collections.OrderedDict()
@@ -153,7 +156,8 @@ class FakeDataStore(object):
                     with self.lock_tickets:
                         with self.lock_schedules:
                             with self.lock_audit:
-                                with self.lock_agents, self.lock_upload_dirs:
+                                with self.lock_agents, self.lock_upload_dirs, \
+                                        self.lock_group_runs, self.lock_exec_groups:
                                     self.environments.clear()
                                     self.profiles.clear()
                                     self.features.clear()

@@ -108,6 +108,12 @@ def _oracle_class(normalized_name):
     if normalized_name == "settings":
         from sss.persistence.oracle.settings import RepoSettingsOracle
         return RepoSettingsOracle
+    if normalized_name == "exec_groups":
+        from sss.persistence.oracle.exec_groups import RepoExecGroupsOracle
+        return RepoExecGroupsOracle
+    if normalized_name == "group_runs":
+        from sss.persistence.oracle.group_runs import RepoGroupRunsOracle
+        return RepoGroupRunsOracle
     return None
 
 
@@ -159,6 +165,8 @@ def get(name: str, config: Any = None) -> Any:
             from sss.persistence.fake.param_records import RepoParamRecordsFake
             from sss.persistence.fake.agent_envs import RepoAgentEnvsFake
             from sss.persistence.fake.settings import RepoSettingsFake
+            from sss.persistence.fake.exec_groups import RepoExecGroupsFake
+            from sss.persistence.fake.group_runs import RepoGroupRunsFake
             from sss.persistence.fake.users import RepoUsersFake
             _fake_store = FakeDataStore()
             load_seed(_fake_store, dev_password=_dev_seed_password())
@@ -174,6 +182,8 @@ def get(name: str, config: Any = None) -> Any:
             _singletons["param_records"] = RepoParamRecordsFake(_fake_store)
             _singletons["agent_envs"] = RepoAgentEnvsFake(_fake_store)
             _singletons["settings"] = RepoSettingsFake(_fake_store)
+            _singletons["exec_groups"] = RepoExecGroupsFake(_fake_store)
+            _singletons["group_runs"] = RepoGroupRunsFake(_fake_store)
 
         if name_norm not in _singletons:
             raise ValueError("Repositorio desconhecido: %s" % name)
