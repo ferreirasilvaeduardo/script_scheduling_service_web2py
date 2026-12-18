@@ -13,6 +13,8 @@
 
 **Segurança transversal (H1):** o caso `CT-37` confere, rota a rota, o `403` sem permissão (GET e POST), o `405` por método errado, a recusa de POST sem token CSRF, com token errado, com Origin externo ou sem Origin, e os cabeçalhos de segurança. Ele entrou depois da rodada de 17/12/2026: o ensaio passou (21/21), e a figura dele recebe número na próxima rodada oficial.
 
+**Auditoria minuciosa (H2):** o caso `CT-38` confere, linha a linha, a trilha de login (inclusive bloqueio e desbloqueio), do padrão dos cadastros, dos Parâmetros Compartilhados, das permissões e da subida dos agentes, e que consultas não auditam. Ele mudou a seta do `detail` para `->` em ASCII (decisão D-H2a, 18/12/2026). Entrou depois da rodada de 17/12/2026: o ensaio passou (33/33), e as figuras recebem número na próxima rodada oficial.
+
 **Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. O módulo foi homologado na rodada de 17/12/2026 (Figuras 125 a 128).
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
@@ -36,7 +38,7 @@
   * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
 * **Convenção de carimbo:** substitua `<AAAAMMDD>` pela data da execução (ex.: `20261207`) e `<HHMM>` pela hora de início (ex.: `1436`).
 
-> **ATENÇÃO — Ordem de Execução:** Execute os **40 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-37` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
+> **ATENÇÃO — Ordem de Execução:** Execute os **41 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-38` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
 
 ---
 
@@ -1794,7 +1796,52 @@ Nenhum POST grava: a guarda recusa antes da ação.
 
 ---
 
-## Caso 40 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
+## Caso 40 — `CT-38` — Auditoria Minuciosa (Login, Cadastros, Parâmetros Compartilhados, Permissões e Agentes)
+
+### 1. Identificador e Título
+`CT-38 — Auditoria minuciosa: login, cadastros, Parâmetros Compartilhados, permissões, agentes e consultas sem trilha`
+
+### 2. Objetivo
+Conferir, linha a linha na tela **ADMINISTRAÇÃO** → **Auditoria** (`/audit/index`), o que cada ação grava em `tbsss_audit` (README §4.4): ação, ator, entidade, ID com link e o texto do `detail`. O caso confere:
+* login certo, saída, senha errada, login inexistente, bloqueio após 5 falhas e desbloqueio pelo `admin`;
+* o padrão dos cadastros: `CREATE` só com os campos preenchidos, `UPDATE` com `campo: antigo -> novo` só do que mudou, gravação sem mudança sem linha nova, `DEACTIVATE` com `active: Y -> N` e reativação como `UPDATE` com `active: N -> Y`;
+* a exceção dos Parâmetros Compartilhados (`CREATE`, `DEACTIVATE`, `ACTIVATE`, `DELETE`, com o resumo do registro; decisão H-2);
+* `PERM_UPDATE` ao tirar e devolver uma funcionalidade de um perfil, e `AGENT_START` de cada agente;
+* telas de consulta que não gravam nada, e a trilha sem senha nem token `enc1:`.
+
+A seta do `detail` é `->`, em ASCII (decisão D-H2a, 18/12/2026, README §2.2): o banco do DEV (`GFPR`, `WE8ISO8859P15`) gravava `¿` no lugar de `→`.
+
+### 3. Pré-requisitos e Ambiente
+* Usuários `admin` e `homolog.restrito` (do `PREPARO`) ativos; perfil `HOMOLOG_RESTRITO` com `UPLOAD_ACCESS`.
+* Agentes do DEV no ar (o `AGENT_START` de cada um nos últimos 80 dias).
+* Funcionalidades `MANAGE_PARAMETERS`, `MANAGE_PARAM_RECORDS`, `MANAGE_USERS`, `MANAGE_PROFILES` e `VIEW_AUDIT` no `admin`.
+
+### 4. Procedimento Passo a Passo
+1. **Login.** Como `homolog.restrito`, entre e saia; depois tente uma senha errada. Tente também um login que não existe (até 30 caracteres, por exemplo `hml0810.inexistente`). Como `admin`, filtre a auditoria por ator `homolog.restrito`, entidade Usuários e data de hoje: confira `LOGIN_OK`, `LOGOUT` e `LOGIN_FAILED` nessa ordem, com o ID do usuário, e o `detail` "Falha de login: senha incorreta (tentativa n de 5)", sem a senha digitada. O login inexistente aparece com ID `-` e "usuario inexistente". Erre a senha do `homolog.restrito` mais 5 vezes: as falhas e um `LOGIN_LOCKED` ("Conta bloqueada por 5 falhas consecutivas"). Desbloqueie pelo `admin` em **Gestão de Usuários** (`UPDATE` com "desbloqueado") e entre de novo com a senha certa. (Figura da rodada: `CT-38_1.png`.)
+2. **Cadastro (Gestão de Parâmetros).** Crie um parâmetro `homolog_<rodada>_aud_<hhmm>` só com código, rótulo e tipo `TEXT`: o `CREATE` não traz `description`, `default_value`, `validation_regex` nem `options_json`. Altere só o rótulo: `UPDATE` exatamente `label: <antigo> -> <novo>`. Grave de novo sem mudar nada: nenhuma linha nova. Desative (`DEACTIVATE` com `active: Y -> N`) e reative (`UPDATE` com `active: N -> Y`). Filtre por entidade Parâmetros e pelo ID: só as linhas do parâmetro, com o ID levando a `/admin_parameters/form/<id>`, e nenhum `¿` no detalhe. (Figura da rodada: `CT-38_2.png`.)
+3. **Parâmetros Compartilhados.** Crie o registro `HOMOLOG_<rodada>_AUD_<hhmm>` e, pela lista, desative, reative e exclua. A auditoria mostra `CREATE`, `DEACTIVATE`, `ACTIVATE` e `DELETE` nessa ordem, com o resumo do registro ("… cadastrado", "… desativado", "… reativado", "… excluido"). (Figura da rodada: `CT-38_3.png`.)
+4. **Permissões.** Em **Gestão de Perfis**, tire `UPLOAD_ACCESS` do `HOMOLOG_RESTRITO` e devolva: dois `PERM_UPDATE`, com `-UPLOAD_ACCESS` e `+UPLOAD_ACCESS`.
+5. **Agentes.** Filtre por ação `AGENT_START` e ator `SYSTEM:<agente>` desde 80 dias atrás: ao menos uma linha de cada agente do DEV, na entidade Agentes, com "Agente iniciado em <host> (pid …, versao …)".
+6. **Consultas.** Conte as linhas do `admin` no dia, abra seis telas de consulta (Gestão de Usuários, Gestão de Parâmetros, Tickets, Agenda, Agentes e Parâmetros Compartilhados) e a própria Auditoria, e conte de novo: o número não muda.
+7. **Vazamento.** Exporte ou leia a trilha do dia: nenhuma senha usada no caso e nenhum token `enc1:`.
+
+### 5. Resultado Esperado
+* Cada ação grava a linha esperada, com ator, entidade, ID e `detail` corretos, e a seta em ASCII (`->`).
+* Gravar sem mudança e abrir telas de consulta não gravam auditoria.
+* Nenhuma senha nem token `enc1:` na trilha.
+
+### 6. Ações de Limpeza / Rollback
+* O parâmetro do caso fica desativado; o registro compartilhado é excluído; `UPLOAD_ACCESS` volta ao `HOMOLOG_RESTRITO`; o `homolog.restrito` termina desbloqueado (o roteiro faz isso no `finally`).
+
+### 7. Evidências
+* `CT-38_1.png` — Auditoria do `homolog.restrito`: entrada, saída e senha errada.
+* `CT-38_2.png` — Auditoria do parâmetro: inclusão, alteração, desativação e reativação, com a seta `->`.
+* `CT-38_3.png` — Auditoria dos Parâmetros Compartilhados: `ACTIVATE` e `DELETE` próprios.
+* Os números das figuras são atribuídos na próxima rodada oficial. Ensaio de 18/12/2026: 33/33 no caso.
+
+---
+
+## Caso 41 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
 
 ### 1. Identificador e Título
 `ENCERRAMENTO — Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado`

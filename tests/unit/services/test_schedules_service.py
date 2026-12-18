@@ -27,7 +27,7 @@ HORIZON = 1461
 SECRET = "tok-ultra-secreto-77"
 PERFIL_OP_PROD = 2
 FUNC_EXEC, FUNC_LOGS, FUNC_CANC, FUNC_CAD_AGD = 1, 2, 3, 9
-ARROW = u" → "
+ARROW = u" -> "
 
 
 class _Base(unittest.TestCase):

@@ -37,7 +37,7 @@ Os scripts do catálogo não pertencem a um único ambiente. Cada script declara
 
 * **Somente Oracle Database (CR-002).** O **11gR2** é o piso de compatibilidade, com suporte às versões superiores (12c, 18c, 19c, 21c, 23ai). Todo SQL e DDL deve rodar no 11gR2, mesmo que o servidor seja mais novo.
 * **SQL Oracle 11gR2 escrito diretamente** nos repositórios, sem camada de dialeto (§2.7).
-* **Charset:** AL32UTF8. Toda coluna textual usa `VARCHAR2(N CHAR)`.
+* **Charset:** AL32UTF8. Toda coluna textual usa `VARCHAR2(N CHAR)`. O `GFPR` do DEV roda em `WE8ISO8859P15` (Latin-9), que não guarda caracteres fora do Latin-9, como `→`: por isso o texto que o próprio código grava na auditoria usa só ASCII nos separadores (`->`, §4.4; decisão D-H2a, 18/12/2026). Texto livre digitado fora do Latin-9 continua sujeito ao conjunto do banco.
 * **Teto de 30 caracteres** para todo identificador, inclusive após a expansão do prefixo (§9).
 
 ### 2.3 Conectividade (dependências homologadas pré-instaladas)
@@ -156,7 +156,7 @@ Todas as telas, quem pode abrir cada uma e para que servem. Telas marcadas com *
 | Agendamentos | `schedules/index`, `form` | `MANAGE_SCHEDULES` | Criar e cuidar das regras que rodam sozinhas (§7.6) |
 | **Agenda** (CR-004) | `schedules/agenda` | `MANAGE_SCHEDULES` | Ver o que vai rodar hoje e nos próximos 7 dias (§7.7). Item próprio no menu Operação (CR-017c) |
 | Ambientes | `admin_environments/*` | `MANAGE_ENVIRONMENTS` | Cadastrar onde os scripts rodam |
-| **Agentes por Ambiente** (Etapa 2) | `admin_agent_envs/index`, `form/<id>`, `save` | `MANAGE_AGENT_ENVS` | Definir, por ambiente, quais agentes o atendem (`tbsss_agent_envs`, §10). A lista mostra a situação de cada agente lida de `tbsss_agents` (ativo, parado ou nunca subiu) e os agentes que subiram sem ambiente. O formulário marca os vinculados e aceita códigos `agente*` livres, com sugestões dos agentes conhecidos por `<datalist>`. Tem versão otimista própria (a lista lida), não altera os `updated_*` do ambiente e audita `AGENT_ENVS_UPDATE` no ambiente com `agents: antes → depois`; salvar sem mudança não audita |
+| **Agentes por Ambiente** (Etapa 2) | `admin_agent_envs/index`, `form/<id>`, `save` | `MANAGE_AGENT_ENVS` | Definir, por ambiente, quais agentes o atendem (`tbsss_agent_envs`, §10). A lista mostra a situação de cada agente lida de `tbsss_agents` (ativo, parado ou nunca subiu) e os agentes que subiram sem ambiente. O formulário marca os vinculados e aceita códigos `agente*` livres, com sugestões dos agentes conhecidos por `<datalist>`. Tem versão otimista própria (a lista lida), não altera os `updated_*` do ambiente e audita `AGENT_ENVS_UPDATE` no ambiente com `agents: antes -> depois`; salvar sem mudança não audita |
 | **Diretórios de Upload** (Fase 2) | `admin_upload_dirs/*` | `MANAGE_UPLOAD_DIRS` | Cadastrar e governar os diretórios físicos de Upload (`tbsss_upload_dirs`), validando `CODE`, existência física e permissões de SO (§5.11) |
 | Perfis e permissões | `admin_profiles/*` | `MANAGE_PROFILES` | Definir o que cada perfil pode fazer (§4.3.B.1) |
 | **Quem pode o quê** (CR-004) | `admin_profiles/who_can` | `MANAGE_PROFILES` | Descobrir quem pode rodar um script ou usar um ambiente (§4.3.B.2) |
@@ -740,7 +740,7 @@ O campo `detail` nunca contém segredos nem valores de parâmetros sensíveis.
 | `TICKET_*` | `tbsss_tickets` | id do ticket |
 | `CREATE`, `UPDATE`, `DEACTIVATE` (cadastros) | tabela do cadastro | id do registro |
 | `PERM_UPDATE` | `tbsss_profiles` | id do perfil |
-| `AGENT_ENVS_UPDATE` (Etapa 2) | `tbsss_environments` | id do ambiente; o `detail` é `agents: <antes> → <depois>`, com `(nenhum)` para a lista vazia |
+| `AGENT_ENVS_UPDATE` (Etapa 2) | `tbsss_environments` | id do ambiente; o `detail` é `agents: <antes> -> <depois>`, com `(nenhum)` para a lista vazia |
 | `SCHEDULE_PAUSE` | `tbsss_schedules` | id da regra |
 | `AGENT_START`, `AGENT_STOP` | `tbsss_agents` | id do agente |
 | `PURGE` | só nas linhas antigas: o purge foi retirado no CR-030 (a limpeza manual do §11.3 não audita) | nulo |
@@ -760,11 +760,11 @@ O campo `detail` nunca contém segredos nem valores de parâmetros sensíveis.
 | Situação | Ação | `detail` |
 |---|---|---|
 | Inclusão | `CREATE` | `campo: valor` **somente dos campos preenchidos**: campos vazios são omitidos. Todos os campos do formulário entram, inclusive `description` (parâmetros e scripts) e `stage` (scripts). Referências aparecem pelo nome, e o campo pelo nome técnico, em inglês: `profile: OPERADOR` |
-| Alteração | `UPDATE` | `campo: antigo → novo`, só dos campos que mudaram (salvar sem mudança não audita) |
-| Desativação | `DEACTIVATE` | `active: Y → N`, mais o impacto (ex.: `agendamentos ativos afetados: 2`) |
-| Reativação | `UPDATE` | `active: N → Y` (não existe ação de reativação própria, salvo a exceção abaixo) |
+| Alteração | `UPDATE` | `campo: antigo -> novo` (seta em ASCII, §2.2), só dos campos que mudaram (salvar sem mudança não audita) |
+| Desativação | `DEACTIVATE` | `active: Y -> N`, mais o impacto (ex.: `agendamentos ativos afetados: 2`) |
+| Reativação | `UPDATE` | `active: N -> Y` (não existe ação de reativação própria, salvo a exceção abaixo) |
 
-**Exceção: Parâmetros Compartilhados** (`tbsss_param_records`, §5.13; decisão H-2 de 17/12/2026). É o único cadastro com exclusão física, e as ações próprias deixam a trilha da tela mais clara: a reativação grava `ACTIVATE` e a exclusão grava `DELETE`; inclusão, alteração e desativação seguem `CREATE`, `UPDATE` e `DEACTIVATE`. O `detail` é um resumo do registro, e não a lista `campo: antigo → novo`: `Registro de parametro compartilhado cadastrado (group=…, order=…, active=…)` na inclusão, `… atualizado (group=…, order=…, active=…)` na gravação do formulário (que também usa `ACTIVATE` ou `DEACTIVATE` quando a situação muda), `… desativado` ou `… reativado (id=…, group=…)` e `… excluido (id=…, group=…, order=…)`. A entidade é `tbsss_param_records`, com o id do registro.
+**Exceção: Parâmetros Compartilhados** (`tbsss_param_records`, §5.13; decisão H-2 de 17/12/2026). É o único cadastro com exclusão física, e as ações próprias deixam a trilha da tela mais clara: a reativação grava `ACTIVATE` e a exclusão grava `DELETE`; inclusão, alteração e desativação seguem `CREATE`, `UPDATE` e `DEACTIVATE`. O `detail` é um resumo do registro, e não a lista `campo: antigo -> novo`: `Registro de parametro compartilhado cadastrado (group=…, order=…, active=…)` na inclusão, `… atualizado (group=…, order=…, active=…)` na gravação do formulário (que também usa `ACTIVATE` ou `DEACTIVATE` quando a situação muda), `… desativado` ou `… reativado (id=…, group=…)` e `… excluido (id=…, group=…, order=…)`. A entidade é `tbsss_param_records`, com o id do registro.
 
 Todo `detail` passa pelo `masking.py`, inclusive os de vínculos de parâmetros, homologação e matriz, e é limitado a 1.000 caracteres. Valores de parâmetros sensíveis aparecem sempre como `****`.
 
@@ -1629,7 +1629,7 @@ Implementação: `src/sss/web/controllers/schedules.py`, `src/sss/services/sched
   * editar uma regra pausada ou `COMPLETED` **não** a reativa: ela continua pausada até a retomada explícita.
 * **Auditoria:**
   * A inclusão grava `CREATE`.
-  * A edição grava `UPDATE` e **sempre** começa por `user_id: <anterior> (login) → <novo> (login)`, mesmo quando o editor não muda. Sem nenhuma mudança e com o mesmo editor, nada é gravado.
+  * A edição grava `UPDATE` e **sempre** começa por `user_id: <anterior> (login) -> <novo> (login)`, mesmo quando o editor não muda. Sem nenhuma mudança e com o mesmo editor, nada é gravado.
 * **Pausa manual:** grava `active = 'N'` e `pause_reason = 'MANUAL'`, de forma otimista sobre `next_run_at` e só sobre regra ativa (§7.5 passo 7), e audita `SCHEDULE_PAUSE` com o login e o IP de quem pausou. Se a regra foi pausada ou concluída entre a leitura e o clique, a operação vira conflito, sem gravar nem auditar (CR-007, R-19).
 * **Retomada:**
   * Revalida `can_execute` de **quem retoma**, recalcula `next_run_at` a partir de agora, limpa `pause_reason` e grava `active = 'Y'`. Audita `UPDATE`.
@@ -2354,7 +2354,7 @@ END;
     * alias TNS: `^[A-Za-z0-9._-]{1,128}$`.
   * Um `@` é recusado com "Informe apenas o DSN, sem usuário e senha."
   * `description` é opcional, com até 100 caracteres e sem caracteres de controle.
-  * `is_production` é uma caixa de marcar "Ambiente de produção": marcada grava `'Y'`; desmarcada, `'N'` (CR-017). Entra na versão do formulário e na auditoria (`CREATE` com `is_production: S|N`; `UPDATE` com `is_production: N → S`), e a lista de ambientes mostra a coluna "Produção".
+  * `is_production` é uma caixa de marcar "Ambiente de produção": marcada grava `'Y'`; desmarcada, `'N'` (CR-017). Entra na versão do formulário e na auditoria (`CREATE` com `is_production: S|N`; `UPDATE` com `is_production: N -> S`), e a lista de ambientes mostra a coluna "Produção".
 
 ### 2. `tbsss_profiles`
 * PK `pk_tbsss_profiles` · UK `uk_tbsss_prf_name (name)`

@@ -186,7 +186,7 @@ class AdminAgentEnvsService(object):
             return None, errors
         if wanted == current:
             return {"agents": current, "changed": False}, {}
-        detail = _crud.free_detail(u"agents: %s → %s" % (_detail(current), _detail(wanted)))
+        detail = _crud.free_detail(u"agents: %s -> %s" % (_detail(current), _detail(wanted)))
         audit = _crud.audit_entry(ctx, ip, AUDIT_ACTION, detail)
         try:
             saved = self._agent_envs.save(env["id"], wanted, audit=audit,

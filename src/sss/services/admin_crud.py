@@ -17,7 +17,7 @@ MSG_CONFLICT = ui_helpers.message("conflict")
 MSG_FAILURE = u"Não foi possível salvar. Tente novamente em instantes."
 DETAIL_LIMIT = 1000
 _EMPTY = u"(vazio)"
-_ARROW = u" → "
+_ARROW = u" -> "  # ASCII: o banco pode não ser AL32UTF8 (README §4.4, decisão D-H2a)
 
 
 class AccessDenied(Exception):
@@ -146,7 +146,7 @@ def free_detail(text: Any) -> Any:
 
 
 def changes_detail(before, after_value, fields):
-    """'campo: antigo → novo' por campo alterado, mascarado e limitado a 1000 caracteres; None se nada mudou."""
+    """'campo: antigo -> novo' por campo alterado, mascarado e limitado a 1000 caracteres; None se nada mudou."""
     parts = []
     for c in fields:
         a, d = normalize(before.get(c)), normalize(after_value.get(c))

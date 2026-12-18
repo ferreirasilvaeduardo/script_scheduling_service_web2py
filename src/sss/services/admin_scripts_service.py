@@ -758,7 +758,7 @@ class AdminScriptsService(object):
             self._save_environments_link(ctx, ip, created["id"], environment_ids)
             if final_links:
                 detail_p = admin_crud.free_detail(
-                    u"vínculos: %s → %s" % (u"(nenhum)", self._describe(final_links))
+                    u"vínculos: %s -> %s" % (u"(nenhum)", self._describe(final_links))
                 )
                 audit_p = admin_crud.audit_entry(ctx, ip, "CREATE", detail_p)
                 self._catalog.script_params_save(
@@ -806,7 +806,7 @@ class AdminScriptsService(object):
 
         if final_links is not None and _read_back(final_links) != _read_back(current_links):
             before, after = self._describe(current_links), self._describe(final_links)
-            detail_p = admin_crud.free_detail(u"vínculos: %s → %s" % (before, after))
+            detail_p = admin_crud.free_detail(u"vínculos: %s -> %s" % (before, after))
             try:
                 self._catalog.script_params_save(
                     current["id"],
@@ -1118,7 +1118,7 @@ class AdminScriptsService(object):
         if _read_back(final) == _read_back(current):
             return None, {}
         before, after = self._describe(current), self._describe(final)
-        detail = admin_crud.free_detail(u"vínculos: %s → %s" % (before, after))
+        detail = admin_crud.free_detail(u"vínculos: %s -> %s" % (before, after))
         try:
             self._catalog.script_params_save(
                 script["id"], [dict((k, v[k]) for k in ("parameter_id", "sort_order", "required", "default_value_override"))

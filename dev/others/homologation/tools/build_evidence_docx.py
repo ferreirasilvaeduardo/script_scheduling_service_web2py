@@ -47,7 +47,7 @@ AMBAR = RGBColor(0x8A, 0x5A, 0x00)
 ORDEM = ["PREPARO", "CT-01", "CT-02", "CT-03", "MASSA", "CT-04", "CT-05", "CT-06", "CT-07", "CT-08", "CT-09", "CT-10",
          "CT-11", "CT-12", "CT-13", "CT-14", "CT-15", "CT-16", "CT-17", "CT-18", "CT-19", "CT-20", "CT-21",
          "CT-22", "CT-23", "CT-24", "CT-25", "CT-26", "CT-27", "CT-28", "CT-29", "CT-30", "CT-31",
-         "CT-32", "CT-33", "CT-34", "CT-35", "CT-36", "CT-37", "ENCERRAMENTO"]
+         "CT-32", "CT-33", "CT-34", "CT-35", "CT-36", "CT-37", "CT-38", "ENCERRAMENTO"]
 
 # Adaptacao de cada caso ao DEV real (o manual de 18/10 foi escrito sobre a massa simulada do FAKE).
 # Historico: os textos abaixo e os das rodadas ate 20261030_r4 citam o seed antigo (OPERATOR_HML, op.hml,

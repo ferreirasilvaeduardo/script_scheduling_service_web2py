@@ -145,7 +145,7 @@ class TestAdminAgentEnvsService(unittest.TestCase):
         reg = audits[0]
         self.assertEqual((reg["actor"], reg["source_ip"], reg["entity"], reg["entity_id"]),
                          ("admin", "10.0.0.9", "tbsss_environments", 1))
-        self.assertEqual(reg["detail"], u"agents: agente-host01 → agente0001, agente0002")
+        self.assertEqual(reg["detail"], u"agents: agente-host01 -> agente0001, agente0002")
         self.assertEqual(self.store.environments[1], env_before,
                          "o vínculo não mexe no ambiente nem na versão do formulário de ambientes")
 
@@ -154,7 +154,7 @@ class TestAdminAgentEnvsService(unittest.TestCase):
         self.assertEqual(errors, {})
         self.assertEqual(saved["agents"], [])
         self.assertEqual(self.repo.get(2), [])
-        self.assertEqual(self._audits()[-1]["detail"], u"agents: agente-host02 → (nenhum)")
+        self.assertEqual(self._audits()[-1]["detail"], u"agents: agente-host02 -> (nenhum)")
 
     def test_sem_mudanca_nao_grava_nem_audita(self) -> None:
         saved, errors = self._save(1, agents=["agente-host01"], new="agente-host01")

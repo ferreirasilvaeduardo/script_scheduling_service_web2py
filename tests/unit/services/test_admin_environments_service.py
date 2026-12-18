@@ -25,7 +25,7 @@ SESSIONS = {
 }
 # Seed FAKE: PRODUCAO (id 1) com os agendamentos 1 e 3 ativos e o 5 inativo; HOMOLOGACAO (id 2).
 AMB_PRODUCAO, AMB_HOMOLOGACAO = 1, 2
-ARROW = u" → "
+ARROW = u" -> "
 
 
 class _Base(unittest.TestCase):

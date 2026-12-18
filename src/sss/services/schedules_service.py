@@ -93,7 +93,7 @@ _RE_ID = re.compile(r"[0-9]{1,10}")
 _RE_ENVIRONMENT = re.compile(r"[A-Z0-9_]{1,30}")
 # Precisao de minuto (README §7.2/§7.6): segundos ou fracoes sao recusados, nunca cortados.
 _DATE_FORMATS = ("%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M")
-_ARROW = u" → "
+_ARROW = u" -> "  # ASCII: o banco pode não ser AL32UTF8 (README §4.4, decisão D-H2a)
 
 
 def _id(value):

@@ -446,7 +446,7 @@ class TestProfileRegistration(_BaseProfiles):
         self.assertEqual(errors, {GENERAL_FIELD: admin_crud.MSG_CONFLICT})
         aud = self._audits("UPDATE")
         self.assertEqual(len(aud), 1)
-        self.assertIn(u"name: CONSULTA \u2192 CONSULTA_GERAL", aud[0]["detail"])
+        self.assertIn(u"name: CONSULTA -> CONSULTA_GERAL", aud[0]["detail"])
         self.assertEqual(self._version(PERFIL_CONSULTA), 2)
 
     def test_reativar(self):

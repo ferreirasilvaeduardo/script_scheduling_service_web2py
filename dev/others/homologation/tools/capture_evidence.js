@@ -7,7 +7,7 @@
  * e rodada 3 (CR-019 pasta de trabalho e CR-020 telas de Saidas e de Entrada: CT-28 a CT-30).
  *
  * Uso (servidor web do DEV no ar, agente real no ar):
- *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-37, ENCERRAMENTO)
+ *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-38, ENCERRAMENTO)
  *   node capture_evidence.js CT-01 CT-05 -> so os CTs pedidos (o estado fica em <saida>/state.json)
  *
  * Massa propria (depois do 11966d7, seed com ADMINISTRADOR/OPERADOR/CONSULTA e admin/op.prod/consulta): o caso
@@ -3564,6 +3564,226 @@ CTS['CT-37'] = async () => {
     check('HTML de 8 telas sem script inline, sem style= e sem evento inline (CSP)', inlineFails.length === 0, inlineFails.join('; '));
 };
 
+// CT-38 (H2): auditoria minuciosa. O caso faz as proprias acoes, em registros HOMOLOG_<data>_AUD, e confere
+// cada linha pela tela de Auditoria (mais nova primeiro): login e logout, bloqueio e desbloqueio, o padrao dos
+// cadastros (README §4.4: CREATE so com os campos preenchidos, UPDATE campo: antigo -> novo em ASCII (D-H2a), gravar sem mudanca
+// nao audita, DEACTIVATE e reativacao como UPDATE), a excecao dos Parametros Compartilhados (ACTIVATE e DELETE,
+// decisao H-2), PERM_UPDATE, AGENT_START dos agentes no ar e a ausencia de auditoria nas telas de consulta.
+async function auditRows(filters) {
+    const qs = new URLSearchParams(Object.assign({ size: '100' }, filters)).toString();
+    await go('/audit/index?' + qs);
+    return page.$$eval('table.sss-table tbody tr', (trs) => trs.filter((tr) => tr.querySelectorAll('td').length >= 7)
+        .map((tr) => {
+            const td = Array.from(tr.querySelectorAll('td'));
+            const code = td[2].querySelector('.sss-mono');
+            const link = td[4].querySelector('a');
+            return {
+                actor: td[1].innerText.trim(), action: code ? code.innerText.trim() : td[2].innerText.trim(),
+                entity: td[3].innerText.trim(), id: td[4].innerText.trim(), link: link ? link.getAttribute('href') : '',
+                detail: td[6].innerText.replace(/\s*ver mais\s*$/, '').trim(),
+            };
+        }));
+}
+
+// Linhas novas: a lista vem da mais nova para a mais antiga, e o mesmo filtro so ganha linhas no topo. Conta-se
+// pela quantidade (linhas iguais, como dois LOGIN_OK, nao se distinguem pelo texto); o filtro do caso fica abaixo
+// das 100 linhas da pagina.
+function newRows(after, before) {
+    return after.slice(0, Math.max(0, after.length - before.length));
+}
+
+const AUD_DAYS_AGO = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+
+CTS['CT-38'] = async () => {
+    begin('CT-38', 'Auditoria minuciosa: login, padrão dos cadastros, Parâmetros Compartilhados, permissões e agentes');
+    const usr = (state.restrito && state.restrito.user) ||
+        await (async () => { await login('admin'); return idFromList(`/admin_users/index?login=${USR_RESTRITO}`, USR_RESTRITO, '/admin_users/form/'); })();
+    check(`Usuário ${USR_RESTRITO} do PREPARO encontrado`, !!usr, usr ? '#' + usr : 'ausente');
+    if (!usr) return;
+    const loginFilter = { actor: USR_RESTRITO, entity: 'tbsss_users', date_from: AUD_DAYS_AGO(0) };  // so o dia: abaixo das 100 linhas
+
+    // (1) Login, logout, bloqueio e desbloqueio
+    await login('admin');
+    const loginBefore = await auditRows(loginFilter);
+    check(`${USR_RESTRITO} entra com a senha certa (zera as tentativas)`, await login(USR_RESTRITO));
+    await clickText('form[action*="/default/logout"] button', 'Sair', { navigate: true });
+    await login(USR_RESTRITO, 'senha-errada-ct38');
+    const ghost = `hml${RUN}.inexistente`;  // login valido tem de 3 a 30 caracteres [a-z0-9._-]; fora disso o ator e '?'
+    await login(ghost, 'senha-errada-ct38');
+    await login('admin');
+    let rows = newRows(await auditRows(loginFilter), loginBefore);
+    const acts = rows.map((r) => r.action).reverse();
+    check('LOGIN_OK, LOGOUT e LOGIN_FAILED do usuário, nesta ordem', JSON.stringify(acts) === JSON.stringify(['LOGIN_OK', 'LOGOUT', 'LOGIN_FAILED']),
+        acts.join(' → '));
+    check(`Linhas de login na entidade Usuários com o id do ${USR_RESTRITO}`, rows.length === 3 && rows.every((r) => r.id === String(usr)),
+        rows.map((r) => `${r.action}:${r.entity}#${r.id}`).join(' '));
+    const failed = rows.find((r) => r.action === 'LOGIN_FAILED');
+    check('Falha com o motivo e sem a senha digitada', !!failed && failed.detail.includes('senha incorreta') && !failed.detail.includes('senha-errada-ct38'),
+        failed ? failed.detail : 'sem linha');
+    const ghostRows = await auditRows({ actor: ghost, action: 'LOGIN_FAILED' });
+    check('Login inexistente: LOGIN_FAILED sem ID, "usuario inexistente"', ghostRows.length >= 1 && ghostRows[0].id === '-' &&
+        ghostRows[0].detail.includes('usuario inexistente'), ghostRows[0] ? `${ghostRows[0].id} ${ghostRows[0].detail}` : 'sem linha');
+    await auditRows({ actor: USR_RESTRITO });
+    await snap(`Auditoria: entrada, saída e senha errada do ${USR_RESTRITO}`, { full: true });
+
+    const lockBefore = await auditRows(loginFilter);
+    for (let i = 0; i < 5; i++) await login(USR_RESTRITO, 'senha-errada-ct38');
+    await expectText('Depois de 5 falhas a conta fica bloqueada', 'Houve muitas tentativas com a senha errada.');
+    await login('admin');
+    rows = newRows(await auditRows(loginFilter), lockBefore);
+    const nFail = rows.filter((r) => r.action === 'LOGIN_FAILED').length;
+    const lock = rows.find((r) => r.action === 'LOGIN_LOCKED');
+    // A falha que bloqueia pode ja vir recusada pela trava: conta-se de 4 a 5 LOGIN_FAILED e um LOGIN_LOCKED.
+    check('5 senhas erradas: LOGIN_FAILED de cada tentativa e um LOGIN_LOCKED', nFail >= 4 && !!lock &&
+        rows.filter((r) => r.action === 'LOGIN_LOCKED').length === 1, `${nFail} LOGIN_FAILED; ${lock ? lock.detail : 'sem LOGIN_LOCKED'}`);
+    await go(`/admin_users/form/${usr}`);
+    await clickText('button', 'Desbloquear');
+    await confirmModal();
+    await expectText('Desbloqueio pelo administrador', `Usuário ${USR_RESTRITO} desbloqueado.`);
+    const unlock = (await auditRows({ entity: 'tbsss_users', entity_id: String(usr), action: 'UPDATE', actor: 'admin' }))[0];
+    check('Desbloqueio auditado como UPDATE do admin, "desbloqueado (failed_attempts…)"', !!unlock && unlock.detail.includes('desbloqueado') &&
+        unlock.detail.includes('failed_attempts'), unlock ? unlock.detail : 'sem linha');
+    check(`${USR_RESTRITO} volta a entrar depois do desbloqueio`, await login(USR_RESTRITO));
+
+    // (2) Padrao dos cadastros, num parametro proprio
+    await login('admin');
+    const code = `${STAMP.toLowerCase()}_aud_${RUN}`;
+    let pid = await idFromList(`/admin_parameters/index?code=${code}`, code, '/admin_parameters/form/');
+    if (!pid) {
+        await go('/admin_parameters/form');
+        await fill('#field-code', code);
+        await fill('#field-label', 'Auditoria CT-38');
+        await fill('#field-component_type', 'TEXT');
+        await submit('/admin_parameters/save');
+        await expectText('Parâmetro do caso incluído', 'Parâmetro salvo com sucesso.');
+        pid = await idFromList(`/admin_parameters/index?code=${code}`, code, '/admin_parameters/form/');
+    } else {
+        note(`Parâmetro ${code} já existia (caso repetido): a inclusão não é conferida de novo.`);
+    }
+    check(`Parâmetro ${code} com id`, !!pid, pid ? '#' + pid : 'ausente');
+    if (!pid) return;
+    const prmFilter = { entity: 'tbsss_parameters', entity_id: String(pid) };
+    const created = (await auditRows(Object.assign({ action: 'CREATE' }, prmFilter)))[0];
+    check('CREATE só com os campos preenchidos (sem description, default_value, validation_regex nem options_json)',
+        !!created && created.detail.includes(`code: ${code}`) && created.detail.includes('label: Auditoria CT-38') &&
+        !/description:|default_value:|validation_regex:|options_json:/.test(created.detail), created ? created.detail : 'sem linha');
+    await go(`/admin_parameters/form/${pid}`);
+    const label0 = await page.$eval('#field-label', (e) => e.value);
+    const label1 = label0 === 'Auditoria CT-38' ? 'Auditoria CT-38 alterada' : 'Auditoria CT-38';
+    await fill('#field-label', label1);
+    await submit('/admin_parameters/save');
+    const upd = (await auditRows(Object.assign({ action: 'UPDATE' }, prmFilter)))[0];
+    check('UPDATE com "label: antigo -> novo" (seta ASCII) e só o campo alterado',
+        !!upd && upd.detail === `label: ${label0} -> ${label1}`, upd ? upd.detail : 'sem linha');
+    const beforeSame = await auditRows(prmFilter);
+    await go(`/admin_parameters/form/${pid}`);
+    await submit('/admin_parameters/save');
+    const afterSame = await auditRows(prmFilter);
+    check('Gravar sem mudança não audita', newRows(afterSame, beforeSame).length === 0, `${newRows(afterSame, beforeSame).length} linha(s) nova(s)`);
+    await go(`/admin_parameters/form/${pid}`);
+    if (await hasButton('Reativar')) { await clickText('button', 'Reativar'); await confirmModal(); await go(`/admin_parameters/form/${pid}`); }
+    await clickText('button', 'Desativar');
+    await confirmModal();
+    await expectText('Parâmetro desativado', `Parâmetro ${code} desativado.`);
+    const deact = (await auditRows(Object.assign({ action: 'DEACTIVATE' }, prmFilter)))[0];
+    check('DEACTIVATE com "active: Y -> N"', !!deact && deact.detail.includes('active: Y -> N'), deact ? deact.detail : 'sem linha');
+    await go(`/admin_parameters/form/${pid}`);
+    await clickText('button', 'Reativar');
+    await confirmModal();
+    await expectText('Parâmetro reativado', `Parâmetro ${code} reativado.`);
+    const react = (await auditRows(Object.assign({ action: 'UPDATE' }, prmFilter)))[0];
+    check('Reativação como UPDATE com "active: N -> Y" (sem ação própria nos cadastros)', !!react && react.detail.includes('active: N -> Y'),
+        react ? react.detail : 'sem linha');
+    rows = await auditRows(prmFilter);
+    check('Detalhes do parâmetro sem "¿" (separador em ASCII, decisão D-H2a)', rows.length > 0 && rows.every((r) => !r.detail.includes('¿')),
+        rows.map((r) => r.detail).join(' | ').slice(0, 300));
+    check('Filtro por entidade e ID mostra só o parâmetro, com o link para a tela dele',
+        rows.length >= 4 && rows.every((r) => r.id === String(pid) && r.link.includes(`/admin_parameters/form/${pid}`)), `${rows.length} linha(s)`);
+    await snap(`Auditoria do parâmetro ${code}: inclusão, alteração, desativação e reativação`, { full: true });
+    await go(`/admin_parameters/form/${pid}`);
+    await clickText('button', 'Desativar');
+    await confirmModal();
+    note(`O parâmetro ${code} fica inativo, sem vínculo com scripts, como evidência.`);
+
+    // (3) Excecao dos Parametros Compartilhados: ACTIVATE e DELETE
+    const group = `${STAMP}_AUD_${RUN}`;
+    const listPath = `/admin_param_records/index?group_code=${encodeURIComponent(group)}`;
+    let rid = await idFromList(listPath, group, '/admin_param_records/form/');
+    try {
+        if (!rid) {
+            await go('/admin_param_records/form');
+            await fill('#field-group_code', group);
+            await fill('#field-sort_order', '10');
+            await fill('#field-active', 'Y');
+            await fill('#field-val_01', 'CT38');
+            await submit('/admin_param_records/save');
+            await expectText('Registro compartilhado do caso incluído', 'Registro de parâmetro compartilhado salvo com sucesso.');
+            rid = await idFromList(listPath, group, '/admin_param_records/form/');
+        }
+        check(`Registro compartilhado ${group} com id`, !!rid, rid ? '#' + rid : 'ausente');
+        if (!rid) return;
+        await go(listPath);
+        await clickText('table tbody button', 'Desativar');
+        await confirmModal();
+        await go(listPath);
+        await clickText('table tbody button', 'Reativar');
+        await confirmModal();
+        await go(listPath);
+        await clickText('table tbody button', 'Excluir');
+        await confirmModal();
+        check('Registro excluído da lista', !(await idFromList(listPath, group, '/admin_param_records/form/')));
+        rows = await auditRows({ entity: 'tbsss_param_records', entity_id: String(rid) });
+        const seq = rows.map((r) => r.action).reverse();
+        check('CREATE, DEACTIVATE, ACTIVATE e DELETE, nesta ordem, na entidade do registro',
+            JSON.stringify(seq.slice(-4)) === JSON.stringify(['CREATE', 'DEACTIVATE', 'ACTIVATE', 'DELETE']), seq.join(' → '));
+        const by = (a) => (rows.find((r) => r.action === a) || {}).detail || '';
+        check('Detalhes resumidos: cadastrado, desativado, reativado e excluido',
+            by('CREATE').includes('Registro de parametro compartilhado cadastrado') && by('DEACTIVATE').includes('desativado') &&
+            by('ACTIVATE').includes('reativado') && by('DELETE').includes('excluido') && by('DELETE').includes(`id=${rid}`),
+            ['CREATE', 'DEACTIVATE', 'ACTIVATE', 'DELETE'].map((a) => `${a}: ${by(a)}`).join(' | '));
+        await snap('Auditoria dos Parâmetros Compartilhados: ACTIVATE e DELETE próprios (decisão H-2)', { full: true });
+        rid = null;
+    } finally {
+        if (rid) {
+            await login('admin');
+            await go(listPath);
+            if (await clickText('table tbody button', 'Excluir')) await confirmModal();
+        }
+    }
+
+    // (4) PERM_UPDATE: tira e devolve uma funcionalidade do perfil restrito
+    const prf = await restritoProfileId();
+    const permBefore = await auditRows({ entity: 'tbsss_profiles', entity_id: String(prf), action: 'PERM_UPDATE' });
+    try {
+        await setMatrix(prf, { funcs: RESTRITO_FUNCS.filter((f) => f !== 'UPLOAD_ACCESS') });
+    } finally {
+        await setMatrix(prf, { funcs: RESTRITO_FUNCS });
+    }
+    check(`Matriz do ${PRF_RESTRITO} restaurada`, sameSet(await matrixChecked(prf, 'funcs'), RESTRITO_FUNCS));
+    rows = newRows(await auditRows({ entity: 'tbsss_profiles', entity_id: String(prf), action: 'PERM_UPDATE' }), permBefore);
+    check('Duas linhas PERM_UPDATE do admin no perfil, uma por gravação da matriz',
+        rows.length === 2 && rows.every((r) => r.actor === 'admin' && r.id === String(prf) && r.detail.includes('UPLOAD_ACCESS')),
+        rows.map((r) => r.detail).join(' | '));
+
+    // (5) AGENT_START de cada agente no ar (ator SYSTEM:<agente>)
+    const agents = Array.from(new Set(Object.values(AGENT_BY_ENV).concat([AGENT_ID]))).sort();
+    for (const ag of agents) {
+        const st = await auditRows({ actor: `SYSTEM:${ag}`, action: 'AGENT_START', date_from: AUD_DAYS_AGO(80) });
+        check(`AGENT_START do ${ag} na entidade Agentes`, st.length >= 1 && st[0].entity === 'Agentes', st[0] ? `${st[0].detail}` : 'sem linha');
+    }
+
+    // (6) Telas de consulta nao gravam auditoria
+    const readBefore = await auditRows({ actor: 'admin' });
+    for (const p of ['/admin_users/index', '/admin_parameters/index', '/tickets/index', '/schedules/agenda', '/audit/agents', '/admin_param_records/index']) await go(p);
+    const readNew = newRows(await auditRows({ actor: 'admin' }), readBefore);
+    check('Abrir 6 telas de consulta (e a própria Auditoria) não grava linha', readNew.length === 0, readNew.map((r) => r.action).join(' '));
+
+    // (7) Nenhum detalhe com senha ou token cifrado na trilha do caso
+    const all = (await auditRows({ date_from: AUD_DAYS_AGO(0) })).map((r) => r.detail).join('\n');
+    const secrets = [SEED_PASS, NEW_PASS].filter(Boolean);
+    check('Trilha do dia sem senha nem token enc1:', !secrets.some((s) => all.includes(s)) && !/enc1:[A-Za-z0-9_-]{16,}/.test(all));
+};
+
 CTS['ENCERRAMENTO'] = async () => {
     begin('ENCERRAMENTO', 'Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado');
     await login('admin');
@@ -3615,7 +3835,7 @@ CTS['ENCERRAMENTO'] = async () => {
 const ORDER = ['PREPARO', 'CT-01', 'CT-02', 'CT-03', 'MASSA', 'CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-08', 'CT-09', 'CT-10',
     'CT-11', 'CT-12', 'CT-13', 'CT-14', 'CT-15', 'CT-16', 'CT-17', 'CT-18', 'CT-19', 'CT-20', 'CT-21', 'CT-22',
     'CT-23', 'CT-24', 'CT-25', 'CT-26', 'CT-27', 'CT-28', 'CT-29', 'CT-30', 'CT-31', 'CT-32', 'CT-33',
-    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'ENCERRAMENTO'];
+    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'ENCERRAMENTO'];
 
 module.exports = { CTS };
 
