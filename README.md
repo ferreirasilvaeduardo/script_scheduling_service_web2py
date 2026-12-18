@@ -2,7 +2,7 @@
 
 Serviço web corporativo para gestão, agendamento e execução distribuída de rotinas em Python e Shell em servidores Unix/Linux restritos, integrado ao Oracle Database >= 11gR2 e com arquitetura multi-ambiente e multi-nó.
 
-> **Change requests aplicados:** os CRs estão em `docs/architecture/`; o texto abaixo já os incorpora, salvo o CR-040 e o CR-042, em andamento (notas no §10 e no §12.1).
+> **Change requests aplicados:** os CRs estão em `docs/architecture/`; o texto abaixo já os incorpora, salvo o CR-040, o CR-042 e o CR-043, em andamento (notas no §2.4.3, no §10 e no §12.1).
 >
 > **Autoridade documental:** este README é a autoridade máxima de **negócio, dados e algoritmos**. O `AGENTS.md` é a autoridade sobre **como codificar**. Em conflito sobre regra de negócio ou modelo de dados, prevalece este documento. Em caso de lacuna, o desenvolvedor ou agente deve **parar e perguntar**, sem presumir.
 
@@ -136,6 +136,8 @@ Regras para todo texto de interface (rótulos, títulos, mensagens, modais e aju
 | Sessão no tempo máximo (CR-008, E2) | "A sua sessão chegou ao tempo máximo e foi encerrada por segurança." | "Entre de novo." |
 
 #### 2.4.3 Mapa de telas
+
+> **CR-043 em andamento (documentos em HTML, 18/12/2026):** a especificação está em `docs/architecture/CR-043-docs-html.md`. Ela acrescenta a seção AJUDA no menu, com o manual do usuário (`docs/manual/MANUAL_DO_USUARIO.md`) para todo usuário autenticado e o `README.md` e o `AGENTS.md` para quem tem a funcionalidade nova `VIEW_TECH_DOCS` (20ª, só no `ADMINISTRADOR` no seed), convertidos sob demanda por um conversor próprio só com stdlib, com lista fechada de arquivos, escape estrito e cache em memória. Os bancos já criados recebem a funcionalidade por um script aditivo (`05_add_view_tech_docs`, decisão D-M1). Até cada fase (M1 e M2) chegar, esta seção e as demais descrevem o código atual.
 
 Todas as telas, quem pode abrir cada uma e para que servem. Telas marcadas com **(CR-004)** são novas ou mudam no CR-004.
 

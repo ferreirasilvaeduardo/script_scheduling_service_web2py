@@ -347,6 +347,11 @@ O código deve compilar e rodar em **CPython 3.6.0 ou superior**. As versões va
     * não implemente parte do CR-042 fora da fase aprovada;
     * fases concluídas: G0 (especificação), G1 (tabelas 21 a 24 no registro, no `ddl_builder` e no SQL gerado, `MANAGE_EXEC_GROUPS` no seed, script aditivo `04_add_exec_groups`; README §4.3.D, §9.2, §10 e §11.1; exceção D-G1 no §4.16), P4 (aditivo no DEV do GFPR), G2 (repositórios `exec_groups` e `group_runs` no FAKE e no Oracle, ações `GROUP_RUN_*` no catálogo da auditoria; README §2.5, §4.4 e §10) e G3 (`admin_exec_groups_service`, passos editados um por vez pela decisão D-G11; README §2.5, §4.4 e §10);
     * gravação que junta o ticket e a execução usa os auxiliares sem `COMMIT` do `RepoTicketsOracle` (`_insert_ticket`, `_cancel_ticket`) na conexão da transação: `create(conn=...)` e `request_cancel(conn=...)` fazem `COMMIT` próprio e não servem para isso.
+21. **CR-043 em andamento (documentos em HTML, 18/12/2026):** a especificação aprovada está em `docs/architecture/CR-043-docs-html.md`: manual do usuário (`docs/manual/MANUAL_DO_USUARIO.md`) para todo usuário autenticado e `README.md`/`AGENTS.md` com a funcionalidade nova `VIEW_TECH_DOCS` (20ª, só no `ADMINISTRADOR` no seed), convertidos por um conversor próprio só com stdlib, com lista fechada de arquivos (nenhum caminho vem do pedido), `realpath` dentro da raiz, escape estrito com tags e atributos de lista fechada e cache em memória invalidado por `(mtime, size, inode)`. A funcionalidade chega aos bancos já criados pelo aditivo `05_add_view_tech_docs_<owner>_<prefixo>.sql` (D-M1); o CR-043 entra entre a G3 e a G4 do CR-042 (D-M2); a mutação usa um mutador próprio, `make test-mutation-docs`, fora dos portões (D-M3); link externo vira texto sem `href` (D-M4). Enquanto ele estiver em andamento:
+    * o README e este AGENTS descrevem o código atual;
+    * cada fase (M1 e M2, §10 do CR-043) atualiza a sua parte do README e do AGENTS no mesmo commit do código;
+    * não implemente parte do CR-043 fora da fase aprovada;
+    * fases concluídas: M0 (especificação).
 
 ---
 ## 5. Convenções da camada web (CR-021e)
