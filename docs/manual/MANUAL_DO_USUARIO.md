@@ -21,6 +21,7 @@
      * [6.1 Parâmetros Compartilhados](#61-parâmetros-compartilhados-paramscsv-para-todos-os-scripts)
      * [6.2 Agentes por Ambiente](#62-agentes-por-ambiente-quais-agentes-atendem-cada-ambiente)
      * [6.3 Configurações](#63-configurações-parâmetros-do-sistema-sem-editar-arquivos)
+     * [6.4 Manual e documentação na tela](#64-manual-e-documentação-na-tela-menu-ajuda)
 * **PARTE 3 — Guia Técnico para Desenvolvedores de Scripts**
   7. [Contexto em Arquivo (`SSS_CONTEXT_FILE`) e Parâmetros Sigilosos (`SSS_PARAM_*`)](#7-contexto-em-arquivo-sss_context_file-e-parâmetros-sigilosos-sss_param_)
 * [Glossário Rápido e Dicas do Dia a Dia](#glossário-rápido-e-dicas-do-dia-a-dia)
@@ -466,6 +467,18 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 4. **`Voltar ao padrão`** apaga o valor cadastrado, e o parâmetro volta a seguir o padrão do sistema. O botão só aparece quando o parâmetro está configurado.
 5. Toda gravação e toda volta ao padrão aparecem na **Auditoria** como **Configurações** (`SETTINGS_UPDATE`), com o valor antes e depois, por exemplo `GLOBAL upload_max_size_mb: padrao (15360) -> 7`. Valores recusados e gravações sem mudança não geram linha.
 6. O quadro **Arquivos (só leitura)** mostra as pastas (`[storage]`), a conexão com o banco (sem a senha) e a pasta base publicada por cada agente: esses valores mudam só nos arquivos do servidor.
+
+### 6.4 Manual e documentação na tela (menu Ajuda)
+
+**Objetivo:** ler este manual, e, para quem administra o sistema, a documentação técnica (`README.md` e `AGENTS.md`), direto na tela, sempre na versão que está no servidor.
+**Caminho no menu:** `AJUDA` → `Manual do usuário` (todo usuário autenticado) e `AJUDA` → `Documentação técnica` (requer `VIEW_TECH_DOCS`, só do `ADMINISTRADOR`; sem ela o item não aparece e a URL responde `403`).
+
+1. A página mostra o título do documento e a **Última alteração do arquivo**. À esquerda fica o **Sumário**, com os títulos principais; clique num título para ir à seção. Em telas estreitas, o sumário fica acima do texto.
+2. Tabelas largas e blocos de código rolam dentro do próprio quadro, sem empurrar a página.
+3. Quem pode abrir mais de um documento vê a barra de botões no topo (**Manual do usuário**, **README (especificação)** e **AGENTS (regras de código)**), com o atual destacado.
+4. O texto é sempre o do arquivo no servidor: quando o documento é atualizado, a próxima abertura já mostra a versão nova, sem reiniciar nada.
+5. Links para sites externos aparecem como texto, com o endereço entre parênteses, e não abrem: o SSS não sai da rede interna. Imagens aparecem pelo texto alternativo.
+6. A leitura não gera linha na **Auditoria**, como as demais consultas.
 
 ---
 

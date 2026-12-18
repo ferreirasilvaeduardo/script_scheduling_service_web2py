@@ -1387,6 +1387,40 @@ def main():
         border_hex="4DAF9A",
     )
 
+    # --- 2.10 Manual e documentação na tela (CR-043) ---
+    # Sem capturas até a rodada oficial com o CT-40 (como o CT-37 a CT-39).
+    doc.add_heading("2.10 Manual e documentação na tela (menu Ajuda)", level=2)
+    add_routine_header(
+        doc,
+        "Ler este manual e, para quem administra o sistema, a documentação técnica (README.md "
+        "e AGENTS.md) direto na tela, sempre na versão que está no servidor.",
+        "AJUDA → Manual do usuário  (todo usuário autenticado)  •  AJUDA → Documentação técnica "
+        "(requer permissão VIEW_TECH_DOCS, só do ADMINISTRADOR; sem ela a tela responde HTTP 403 "
+        "e o item não aparece no menu)",
+    )
+    add_steps(doc, [
+        ("Abra o documento: ",
+         "a página mostra o título e a Última alteração do arquivo; o Sumário, à esquerda (acima "
+         "do texto em telas estreitas), leva a cada seção com um clique."),
+        ("Leia tabelas e código: ",
+         "tabelas largas e blocos de código rolam dentro do próprio quadro, sem empurrar a "
+         "página."),
+        ("Troque de documento: ",
+         "quem pode abrir mais de um documento vê a barra de botões no topo (Manual do usuário, "
+         "README (especificação) e AGENTS (regras de código)), com o atual destacado."),
+    ])
+    add_callout(
+        doc,
+        "Sempre a versão do servidor",
+        "• Quando o arquivo é atualizado, a próxima abertura já mostra a versão nova, sem "
+        "reiniciar nada.\n"
+        "• Links para sites externos aparecem como texto, com o endereço entre parênteses, e não "
+        "abrem; imagens aparecem pelo texto alternativo.\n"
+        "• A leitura não gera linha na Auditoria, como as demais consultas.",
+        fill_hex="EEF8F6",
+        border_hex="4DAF9A",
+    )
+
     doc.add_page_break()
 
     # ========================== PARTE 3 — GUIA TECNICO DE SCRIPTS ==========================

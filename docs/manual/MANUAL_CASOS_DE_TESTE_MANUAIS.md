@@ -17,6 +17,8 @@
 
 **Configurações (CR-040):** o caso `CT-39` confere a tela **Configurações** (`MANAGE_SETTINGS`): todos os parâmetros do catálogo com o padrão do sistema, a recusa fora da faixa, a gravação que vale sem reiniciar (limite do Upload em até 30 s), a volta ao padrão, a auditoria `SETTINGS_UPDATE` e o `403` sem a funcionalidade. Ele roda depois da recriação do banco com a tabela `tbsss_settings` (P2); as figuras recebem número na próxima rodada oficial.
 
+**Documentos na tela (CR-043):** o caso `CT-40` confere o menu **Ajuda**, o manual do usuário para todo usuário autenticado, o `README.md` e o `AGENTS.md` só com `VIEW_TECH_DOCS`, o HTML seguro (só as marcas da lista fechada, sem script, `style=` nem evento), as âncoras do sumário, os métodos (`HEAD` aceito, `POST` `405`), o `404` fora da lista e o `403` sem a funcionalidade. Ele roda depois do aditivo `05_add_view_tech_docs` no banco (P5); o ensaio passou (40/40), e as figuras recebem número na próxima rodada oficial.
+
 **Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. O módulo foi homologado na rodada de 17/12/2026 (Figuras 125 a 128).
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
@@ -40,7 +42,7 @@
   * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
 * **Convenção de carimbo:** substitua `<AAAAMMDD>` pela data da execução (ex.: `20261207`) e `<HHMM>` pela hora de início (ex.: `1436`).
 
-> **ATENÇÃO — Ordem de Execução:** Execute os **42 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-39` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
+> **ATENÇÃO — Ordem de Execução:** Execute os **43 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-40` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
 
 ---
 
@@ -1904,7 +1906,49 @@ Conferir a tela **ADMINISTRAÇÃO** → **Configurações** (`/admin_settings/in
 
 ---
 
-## Caso 42 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
+## Caso 42 — `CT-40` — Documentos na Tela (CR-043: Manual do Usuário, README e AGENTS em HTML)
+
+### 1. Identificador e Título
+`CT-40 — Documentos na tela: manual para todos, README e AGENTS com VIEW_TECH_DOCS, HTML seguro e 403`
+
+### 2. Objetivo
+Conferir a seção **AJUDA** do menu (CR-043, README §2.4.3): o **Manual do usuário** (`/docs/manual`), que todo usuário autenticado abre, e a **Documentação técnica** (`/docs/readme` e `/docs/agents`), só com `VIEW_TECH_DOCS`. O caso confere:
+* o título, a data da última alteração do arquivo, a barra de troca e o sumário, com todas as âncoras apontando para uma seção que existe;
+* a conversão (tabelas e blocos de código, nenhum `**` solto fora de código);
+* o HTML do documento como o servidor envia: só as marcas e os atributos da lista fechada, links só internos, sem `<script>` inline, `style=` nem evento;
+* o `HEAD` aceito (`text/html`, `Cache-Control: no-store`), o `POST` recusado com `405` e o documento fora da lista com `404`;
+* o `403` no README e no AGENTS e o menu sem **Documentação técnica** para quem não tem `VIEW_TECH_DOCS`, que continua lendo o manual.
+
+### 3. Pré-requisitos e Ambiente
+* Banco com `VIEW_TECH_DOCS` (20 funcionalidades; num banco criado antes do CR-043, o aditivo `05_add_view_tech_docs`, README §11.1) e o web com o código do CR-043.
+* Usuários `op.prod`, `consulta` e `homolog.restrito` ativos (o `homolog.restrito` vem do `PREPARO`).
+
+### 4. Procedimento Passo a Passo
+1. **Menu.** Como `admin`, confira a seção **AJUDA** com **Manual do usuário** e **Documentação técnica**.
+2. **Manual.** Abra **AJUDA** → **Manual do usuário**: título **Manual do usuário**, **Última alteração do arquivo** com data e hora, a barra com os três documentos (o atual destacado) e o **Sumário**. Clique no primeiro título do sumário: a página vai à seção. (Figuras da rodada: `CT-40_1.png` e `CT-40_3.png`.)
+3. **README e AGENTS.** Pela barra, abra **README (especificação)** e **AGENTS (regras de código)**: tabelas e blocos de código formatados, nenhum `**` solto no texto, sumário sem link quebrado. (Figura da rodada: `CT-40_2.png`.)
+4. **HTML seguro.** No código-fonte da página (Ctrl+U), dentro de `<article class="sss-card sss-doc">`: só títulos, parágrafos, listas, tabelas, código, citações, ênfase, links internos (`#…` ou `/docs/…`) e `span`; nenhum `<script>`, `style=` nem `on…=`.
+5. **Métodos e rota.** `HEAD /docs/manual` responde `200` com `Cache-Control: no-store`; `POST /docs/manual` com CSRF válido responde `405`; `/docs/inexistente` responde `404`.
+6. **Sem permissão.** Como `op.prod`, `consulta` e `homolog.restrito`: o menu mostra **AJUDA** → **Manual do usuário** e não mostra **Documentação técnica**; o manual abre sem a barra de troca; `/docs/readme` e `/docs/agents` respondem `403` com "Você não tem permissão para abrir esta página." (Figura da rodada: `CT-40_4.png`, com o `consulta`.)
+
+### 5. Resultado Esperado
+* Todo usuário autenticado lê o manual; só quem tem `VIEW_TECH_DOCS` lê o README e o AGENTS.
+* O documento chega como HTML da lista fechada, sem nada executável, e o sumário leva a seções que existem.
+* Só `GET` e `HEAD`; documento fora da lista dá `404`.
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma: o caso só lê.
+
+### 7. Evidências
+* `CT-40_1.png` — Manual do usuário na tela, com o sumário.
+* `CT-40_2.png` — README na tela (`VIEW_TECH_DOCS`).
+* `CT-40_3.png` — Manual: seção aberta pelo sumário.
+* `CT-40_4.png` — README: `403` para o perfil CONSULTA.
+* Os números das figuras são atribuídos na próxima rodada oficial.
+
+---
+
+## Caso 43 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
 
 ### 1. Identificador e Título
 `ENCERRAMENTO — Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado`

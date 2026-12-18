@@ -7,7 +7,7 @@
  * e rodada 3 (CR-019 pasta de trabalho e CR-020 telas de Saidas e de Entrada: CT-28 a CT-30).
  *
  * Uso (servidor web do DEV no ar, agente real no ar):
- *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-39, ENCERRAMENTO)
+ *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-40, ENCERRAMENTO)
  *   node capture_evidence.js CT-01 CT-05 -> so os CTs pedidos (o estado fica em <saida>/state.json)
  *
  * Massa propria (depois do 11966d7, seed com ADMINISTRADOR/OPERADOR/CONSULTA e admin/op.prod/consulta): o caso
@@ -4122,10 +4122,148 @@ CTS['CT-39'] = async () => {
     note(`As configurações ficam em tbsss_settings; sem cadastro vale o padrão do catálogo. O web relê a cada 30 s e o agente a cada ciclo (CR-040, C5). O caso usou ${UP_KEY} (GLOBAL) e ${PJ_KEY} do ${agent}, devolvidos ao padrão.`);
 };
 
+// CT-40 (CR-043, fase M2): documentos em HTML na tela. O manual do usuário abre para todo usuário autenticado;
+// README e AGENTS só com VIEW_TECH_DOCS (no seed, só o ADMINISTRADOR). O caso confere o menu Ajuda, a leitura
+// (título, data do arquivo, sumário com âncoras que existem, tabelas e código), o HTML do documento como o
+// servidor envia (só as marcas e os atributos da lista fechada, sem script, style= nem evento, links só internos),
+// os métodos (HEAD aceito, POST 405), a rota inexistente (404), o Cache-Control no-store e o 403 sem a
+// funcionalidade. O caso só lê: nenhum arquivo nem registro é alterado.
+const DOC_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
+    'pre', 'code', 'blockquote', 'hr', 'strong', 'em', 'a', 'span'];
+const DOC_ATTRS = ['id', 'href', 'class'];
+
+async function docHtmlAudit(route) {
+    const html = await page.evaluate(async (u) => (await fetch(u, { credentials: 'same-origin' })).text(), APP_PATH + route);
+    const m = html.match(/<article class="sss-card sss-doc">([\s\S]*?)<\/article>/);
+    const body = m ? m[1] : '';
+    const bad = new Set();
+    for (const t of body.matchAll(/<\/?([a-zA-Z0-9]+)([^>]*)>/g)) {
+        const tag = t[1].toLowerCase();
+        if (!DOC_TAGS.includes(tag)) bad.add('<' + tag + '>');
+        for (const a of t[2].matchAll(/\s([a-zA-Z-]+)\s*=/g)) if (!DOC_ATTRS.includes(a[1].toLowerCase())) bad.add(a[1] + '=');
+    }
+    const hrefs = Array.from(body.matchAll(/href="([^"]*)"/g)).map((h) => h[1]);
+    const outside = hrefs.filter((h) => !h.startsWith('#') && !h.startsWith(APP_PATH + '/docs/'));
+    const inline = {
+        script: (html.match(/<script(?![^>]*\bsrc=)[^>]*>\s*\S/gi) || []).length,
+        style: (html.match(/<[a-z][^>]*\sstyle\s*=/gi) || []).length,
+        event: (html.match(/<[a-z][^>]*\son[a-z]+\s*=/gi) || []).length,
+    };
+    return { found: !!m, size: body.length, bad: Array.from(bad), outside, inline };
+}
+
+// Âncoras do sumário e do texto: cada href="#x" tem um elemento com id x na página.
+async function docAnchors() {
+    return page.evaluate(() => {
+        const links = Array.from(document.querySelectorAll('.sss-doc-toc a[href^="#"], article.sss-doc a[href^="#"]'));
+        const broken = links.map((a) => decodeURIComponent(a.getAttribute('href').slice(1)))
+            .filter((id) => !document.getElementById(id));
+        return { total: links.length, toc: document.querySelectorAll('.sss-doc-toc a').length, broken };
+    });
+}
+
+async function docShape() {
+    return page.evaluate(() => {
+        const art = document.querySelector('article.sss-doc');
+        const bar = Array.from(document.querySelectorAll('nav.sss-doc-bar a')).map((a) => a.innerText.trim());
+        const cur = document.querySelector('nav.sss-doc-bar a[aria-current="page"]');
+        return {
+            title: (document.querySelector('h1.sss-page-title') || {}).innerText || '',
+            sub: (document.querySelector('.sss-page-sub') || {}).innerText || '',
+            tables: art ? art.querySelectorAll('table').length : 0,
+            pres: art ? art.querySelectorAll('pre').length : 0,
+            // ** dentro de código (pre e code, como **kwargs e o glob **) é texto legítimo; fora dele seria ênfase não convertida.
+            stars: art ? (() => {
+                const c = art.cloneNode(true);
+                c.querySelectorAll('pre, code').forEach((e) => e.remove());
+                return (c.textContent.match(/\*\*/g) || []).length;
+            })() : -1,
+            bar, current: cur ? cur.innerText.trim() : '',
+        };
+    });
+}
+
+CTS['CT-40'] = async () => {
+    begin('CT-40', 'Documentos na tela (CR-043): manual para todos, README e AGENTS com VIEW_TECH_DOCS, HTML seguro e 403');
+    const DOCS = [
+        ['/docs/manual', 'Manual do usuário'],
+        ['/docs/readme', 'README (especificação)'],
+        ['/docs/agents', 'AGENTS (regras de código)'],
+    ];
+    // (1) admin: menu Ajuda com os dois itens e os três documentos, com a barra de troca
+    await login('admin');
+    await go('/default/index');
+    await expectTextCI('Menu Ajuda do admin com Manual do usuário e Documentação técnica', 'Ajuda', 'Manual do usuário', 'Documentação técnica');
+    for (const [route, title] of DOCS) {
+        const st = await go(route);
+        const s = await docShape();
+        check(`admin abre ${route}: 200, título "${title}" e data do arquivo`, st === 200 && s.title.trim() === title &&
+            /Última alteração do arquivo: \d{2}\/\d{2}\/\d{4}/.test(s.sub), `${st} | ${s.title} | ${s.sub}`);
+        check(`${route}: barra com os 3 documentos e o atual marcado`, s.bar.length === 3 && s.current === title, `${s.bar.join(', ')} | atual: ${s.current}`);
+        const an = await docAnchors();
+        check(`${route}: sumário com entradas e nenhuma âncora quebrada`, an.toc > 0 && an.broken.length === 0,
+            `${an.toc} no sumário, ${an.total} links internos` + (an.broken.length ? '; quebradas: ' + an.broken.slice(0, 5).join(', ') : ''));
+        check(`${route}: texto fora de código sem ** solto (ênfase convertida)`, s.stars === 0, `${s.stars} ocorrência(s)`);
+        const h = await docHtmlAudit(route);
+        check(`${route}: HTML do documento só com marcas e atributos da lista fechada`, h.found && h.size > 0 && h.bad.length === 0,
+            h.bad.length ? 'fora da lista: ' + h.bad.join(' ') : `${h.size} caracteres`);
+        check(`${route}: links só internos (âncora ou /docs/)`, h.outside.length === 0, h.outside.slice(0, 5).join(' '));
+        check(`${route}: sem script inline, style= nem evento inline`, !h.inline.script && !h.inline.style && !h.inline.event, JSON.stringify(h.inline));
+        if (route === '/docs/manual') await snap('Manual do usuário na tela, com o sumário');
+        if (route === '/docs/readme') {
+            check('README: tabelas e blocos de código convertidos', s.tables > 0 && s.pres > 0, `${s.tables} tabela(s), ${s.pres} bloco(s)`);
+            await snap('README na tela (VIEW_TECH_DOCS)');
+        }
+        if (route === '/docs/agents') check('AGENTS: tabelas convertidas', s.tables > 0, `${s.tables} tabela(s)`);
+    }
+    // (2) Âncora pela URL: o manual abre no ponto do link
+    await go('/docs/manual');
+    const firstToc = await page.evaluate(() => { const a = document.querySelector('.sss-doc-toc a'); return a ? a.getAttribute('href') : ''; });
+    if (firstToc) {
+        await Promise.all([page.waitForFunction((h) => location.hash === h, {}, firstToc), page.click('.sss-doc-toc a')]);
+        const ok = await page.evaluate((h) => !!document.getElementById(decodeURIComponent(h.slice(1))), firstToc);
+        check('Clique no sumário do manual leva à seção', ok, firstToc);
+        await snap('Manual: seção aberta pelo sumário');
+    } else {
+        check('Clique no sumário do manual leva à seção', false, 'sumário vazio');
+    }
+    // (3) Métodos, rota inexistente e cabeçalhos
+    const head = await page.evaluate(async (u) => {
+        const r = await fetch(u, { method: 'HEAD', credentials: 'same-origin' });
+        return { status: r.status, cache: r.headers.get('cache-control') || '', type: r.headers.get('content-type') || '' };
+    }, APP_PATH + '/docs/manual');
+    check('HEAD /docs/manual: 200, text/html e Cache-Control no-store', head.status === 200 && head.type.includes('text/html') &&
+        head.cache.includes('no-store'), JSON.stringify(head));
+    const post = await browserPost('/docs/manual', 'valid', {});
+    check('POST /docs/manual com CSRF válido: 405', post.status === 405, 'HTTP ' + post.status);
+    const nf = await go('/docs/inexistente');
+    check('Documento fora da lista (/docs/inexistente): 404', nf === 404, 'HTTP ' + nf);
+    // (4) Perfis sem VIEW_TECH_DOCS: o manual abre, sem barra; README e AGENTS dão 403
+    for (const user of ['op.prod', 'consulta', USR_RESTRITO]) {
+        await login(user);
+        await go('/default/index');
+        await expectTextCI(`${user}: menu Ajuda com Manual do usuário`, 'Ajuda', 'Manual do usuário');
+        await expectNoTextCI(`${user}: sem o item Documentação técnica`, 'Documentação técnica');
+        const st = await go('/docs/manual');
+        const s = await docShape();
+        check(`${user} abre o manual (200), sem a barra de troca`, st === 200 && s.title.trim() === 'Manual do usuário' && s.bar.length === 0,
+            `${st} | barra: ${s.bar.length}`);
+        const r = await go('/docs/readme');
+        const r403 = await has('Você não tem permissão');
+        const a = await go('/docs/agents');
+        check(`${user} sem VIEW_TECH_DOCS: 403 no README e no AGENTS`, r === 403 && r403 && a === 403, `README ${r} / AGENTS ${a}`);
+    }
+    await login('consulta');
+    await go('/docs/readme');
+    await snap('README: 403 para o perfil CONSULTA');
+    note('Os documentos são lidos do disco a cada pedido, com cache invalidado quando o arquivo muda (data, tamanho e inode): '
+        + 'uma atualização do arquivo aparece sem reiniciar o web. A leitura não é auditada, como as demais consultas.');
+};
+
 const ORDER = ['PREPARO', 'CT-01', 'CT-02', 'CT-03', 'MASSA', 'CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-08', 'CT-09', 'CT-10',
     'CT-11', 'CT-12', 'CT-13', 'CT-14', 'CT-15', 'CT-16', 'CT-17', 'CT-18', 'CT-19', 'CT-20', 'CT-21', 'CT-22',
     'CT-23', 'CT-24', 'CT-25', 'CT-26', 'CT-27', 'CT-28', 'CT-29', 'CT-30', 'CT-31', 'CT-32', 'CT-33',
-    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'ENCERRAMENTO'];
+    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'ENCERRAMENTO'];
 
 module.exports = { CTS };
 

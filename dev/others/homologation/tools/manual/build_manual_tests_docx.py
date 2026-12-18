@@ -217,14 +217,14 @@ def main():
     ps = doc.add_paragraph()
     ps.paragraph_format.space_after = Pt(18)
     rs = ps.add_run(
-        "Roteiro completo e autocontido de homologação manual (PREPARO, CT-01 a CT-39, MASSA e "
+        "Roteiro completo e autocontido de homologação manual (PREPARO, CT-01 a CT-40, MASSA e "
         "ENCERRAMENTO) "
         "atualizado para a Arquitetura Fases 1 a 5 + Arquivos de Scripts (MANAGE_SCRIPT_FILES) e "
         "Etapa 2 "
         "(sss_context.env, retenção de SSS_WORK_DIR por 365 dias, Upload, Saídas, Logs e Scripts "
         "100% em disco "
         "compartilhado com retenção 730 dias, zero LOBs, Parâmetros Compartilhados, Agentes por "
-        "Ambiente e Configurações), "
+        "Ambiente, Configurações e documentos na tela), "
         "para execução no Google Chrome via túnel SSH na porta 18000."
     )
     rs.font.size = Pt(11)

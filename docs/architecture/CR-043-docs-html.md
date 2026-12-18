@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **Em andamento** desde 2026-12-18: fases M0 (este documento) e M1 (código) concluídas. Faltam P5 e M2 (§10) |
+| Status | **Encerrado** em 2026-12-18: fases M0 (este documento), M1 (código), P5 (aditivo no DEV do GFPR) e M2 (caso `CT-40` e manual) concluídas (§10). Este documento é histórico; o README e o AGENTS descrevem o código |
 | Origem | Pedido do responsável pelo produto (18/12/2026): ler na tela web, em HTML gerado sob demanda, o manual do usuário (`docs/manual/MANUAL_DO_USUARIO.md`), para todo usuário autenticado, e o `README.md` e o `AGENTS.md`, restritos a uma funcionalidade nova, concedida no seed só ao `ADMINISTRADOR` |
 | Decisões | D-M1 = A, D-M2 = A, D-M3 = A e D-M4 = A (18/12/2026, §1) |
 | Precedência | Enquanto o CR-043 estiver em andamento, o README e o AGENTS descrevem o **código atual**. Cada fase leva a sua parte deste documento para o README e o AGENTS no mesmo commit do código (§10). Ao fim da M2, este documento vira histórico |
@@ -102,7 +102,7 @@ Função pura, sem estado, mypy estrito: texto Markdown em UTF-8 → (HTML segur
 |---|---|---|
 | M0 (feita) | Este documento e notas de "CR-043 em andamento"; decisões D-M1 a D-M4 | README (notas no topo e no §2.4.3); AGENTS §4.21; `CLAUDE.md`, `GEMINI.md` e `PROJECT_CONTEXT.md` |
 | M1 (feita) | Conversor, serviço, controller `docs`, template e CSS, seção AJUDA no menu, `VIEW_TECH_DOCS` no catálogo, nos seeds e no SQL gerado, aditivo `05_add`, testes e mutador `make test-mutation-docs` | README §2.4.3, §4.3, §9.2, §10 e §11.1; AGENTS (contagens e tabela de testes); `CLAUDE.md` e `GEMINI.md` (contagens) |
-| P5 | `05_add` no `tbsdev_` do GFPR e `99_validate` (0 FALHA), com autorização à parte | — |
-| M2 | Caso de homologação, seção "Manual na tela" no manual do usuário pelos geradores, ensaio no DEV; commit só depois do ensaio | runbook e manual de casos; AGENTS §4.21 (fim do CR-043) |
+| P5 (feita) | `05_add` no `tbsdev_` do GFPR e `99_validate` (0 FALHA), com autorização à parte: 2 linhas gravadas (a funcionalidade e o vínculo com o `ADMINISTRADOR`), 20 funcionalidades e 0 FALHA | — |
+| M2 (feita) | Caso de homologação `CT-40` (o número seguinte ao `CT-39`; a proposta da D-G9 do CR-042 passou a `CT-41`), seção 6.4 "Manual e documentação na tela" no manual do usuário e manuais pelos geradores, ensaio no DEV (`PREPARO`, `CT-40` e `ENCERRAMENTO`, 55/55, 40/40 no `CT-40`) | runbook e manual de casos; AGENTS §4.21 (fim do CR-043) |
 
 Commit e push só com autorização, uma fase por vez. Nenhuma escrita em banco compartilhado sem pedido explícito.

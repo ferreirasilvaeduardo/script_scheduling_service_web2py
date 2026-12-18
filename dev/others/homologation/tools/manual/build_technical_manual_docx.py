@@ -545,10 +545,12 @@ def main():
              "Saídas (streaming ZIP/arquivo) e Logs (leitura em bytes UTF-8) e proteção contra "
              "path traversal. Somente stdlib."),
             ("core",
-             "sql_ident, security, masking, rbac, params_compiler, cron_parser, recurrence",
+             "sql_ident, security, masking, rbac, params_compiler, cron_parser, recurrence, "
+             "markdown_html",
              "Regras puras sem I/O: registro das %d tabelas, %d funcionalidades RBAC, "
-             "PBKDF2-HMAC-SHA256 (200k), mascaramento, compilação de argv e "
-             "CRON." % (len(tables), N_FEATURES)),
+             "PBKDF2-HMAC-SHA256 (200k), mascaramento, compilação de argv, "
+             "CRON e conversão de Markdown em HTML seguro (CR-043)."
+             % (len(tables), N_FEATURES)),
             ("config", "sss_config, app_context, log_paths, sss_logging",
              "Leitura e validação de common.ini ([oracle], [storage] com script_base_dir e "
              "script_upload_max_size_mb=1024), config.ini (com sobrescrita por instância) e "
@@ -564,7 +566,7 @@ def main():
             ("services",
              "auth, permissions, ticket, schedules, agents, audit, output_browse, "
              "upload_explorer, admin_upload_dirs, admin_param_records, admin_agent_envs, "
-             "script_files, admin_*",
+             "script_files, docs, admin_*",
              "Regras de negócio das telas, autorização fina (403 no Upload e Arquivos de Scripts, "
              "404 fora de escopo), transações e escrita de auditoria."),
             ("web", "framework/, app/, controllers/, templates/, static/",

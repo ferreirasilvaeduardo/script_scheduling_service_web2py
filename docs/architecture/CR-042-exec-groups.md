@@ -21,7 +21,7 @@
 | D-G8 | **A** | Editar e desativar um grupo com execução em andamento é permitido: a execução segue o snapshot do disparo até o fim (e na retomada), e a tela avisa que a mudança vale para a próxima execução. Grupo inativo não é disparado nem retomado (§8.1) |
 | D-G10 | **A** | Na retomada, os passos seguintes ao retomado voltam a `WAITING` e **guardam o ticket anterior** ("Não rodou (antes: ticket #N)" na tela). O avanço cria o ticket de um passo com `parent_ticket_id` igual ao `ticket_id` anterior dele, nulo na primeira vez (§6 e §7.2), e todos os passos refeitos ficam ligados ao ticket anterior pela ligação de reexecução (README §5.5) |
 | D-G11 | **A** | Os passos do cadastro são editados **um por vez** (fase G3): o `save` grava o cabeçalho do grupo (nome e descrição) ou um único passo, novo ou existente, com script e ambiente escolhidos em etapas como nos agendamentos; toda gravação usa a versão do grupo inteiro (§8.1) |
-| D-G9 | *na G7* | Número do caso de homologação. **Proposta:** CT-40, como na D-C7a; a homologação minuciosa H3 a H8 passa a CT-41 a CT-46 (renumeração só do plano) |
+| D-G9 | *na G7* | Número do caso de homologação. **Proposta:** CT-41 (o CT-40 ficou com os documentos na tela, CR-043 M2), como na D-C7a; a homologação minuciosa H3 a H8 passa a CT-42 a CT-47 (renumeração só do plano) |
 
 Regras de desenho aprovadas com o plano G0 a G7:
 * **Cada passo é um ticket comum** do seu ambiente: o claim, a execução, o log, a saída, o cancelamento e a reexecução são os de hoje (README §5 e §8). O grupo só decide quando criar o próximo ticket.

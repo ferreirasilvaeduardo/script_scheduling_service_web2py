@@ -184,7 +184,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 
 ## 7. Ordem dos casos
 
-`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-39 → ENCERRAMENTO` (42 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
+`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-40 → ENCERRAMENTO` (43 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
 
 | Caso | O que confere |
 |---|---|
@@ -210,6 +210,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 | CT-37 | Segurança transversal (H1): tabela das 92 rotas (89 mais as três do CR-043, `docs/manual`, `docs/readme` e `docs/agents`) com método e funcionalidade de cada uma (tirada dos controllers); `403` por GET e por POST com CSRF válido em toda rota sem a permissão, para `op.prod`, `consulta` e `homolog.restrito` (este também sem `VIEW_LOGS` e `EXEC_SCRIPT`, nas rotas de consulta, com a matriz devolvida ao final); `405` por GET nas rotas de escrita e por POST numa tela de consulta; POST sem token e com token errado recusado (`403`) sem derrubar a sessão; Origin externo e POST sem Origin nem Referer recusados (`403`); CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` e `Cache-Control: no-store`; HTML de 8 telas sem `<script>` inline, `style=` ou evento inline. Nenhum POST grava |
 | CT-38 | Auditoria minuciosa (H2): `LOGIN_OK`, `LOGOUT`, `LOGIN_FAILED` (sem a senha; login inexistente com ID `-`), `LOGIN_LOCKED` após 5 falhas e desbloqueio como `UPDATE`; parâmetro com `CREATE` só dos campos preenchidos, `UPDATE` `label: antigo -> novo`, gravação sem mudança sem linha, `DEACTIVATE` `active: Y -> N` e reativação `UPDATE` `active: N -> Y` (seta em ASCII, decisão D-H2a); Parâmetros Compartilhados `CREATE`, `DEACTIVATE`, `ACTIVATE`, `DELETE`; `PERM_UPDATE` `-`/`+UPLOAD_ACCESS`; `AGENT_START` de cada agente; telas de consulta sem auditoria; trilha do dia sem senha nem `enc1:` |
 | CT-39 | Configurações (CR-040, `MANAGE_SETTINGS`): todas as chaves do catálogo no quadro Global e no do agente, com o padrão do sistema dos não configurados; valor fora da faixa recusado sem gravar; `upload_max_size_mb` gravado e lido pelo web sem reiniciar (a tela Upload mostra o limite novo em até 45 s; decisão D-C7c); gravação sem mudança só avisa; `max_parallel_jobs` do agente do `GFPREPROD`; Voltar ao padrão nas duas chaves (sempre, no `finally`); exatamente 4 `SETTINGS_UPDATE` com `padrao (<valor>)` e a seta `->`; `403` por GET e por POST para `op.prod`, `consulta` e `homolog.restrito`, sem o item no menu. Só mexe em chaves sem cadastro; usa o diretório `CARGA_FISCAL` do CT-29 |
+| CT-40 | Documentos na tela (CR-043): menu AJUDA; manual (`/docs/manual`) para `admin`, `op.prod`, `consulta` e `homolog.restrito`; README e AGENTS só para o `admin` (`VIEW_TECH_DOCS`), com a barra de troca; título, data do arquivo e sumário sem âncora quebrada; tabelas e código convertidos, sem `**` solto fora de código; HTML do documento só com marcas e atributos da lista fechada, links internos e nada inline; `HEAD` `200` com `no-store`, `POST` `405`, `/docs/inexistente` `404`; `403` no README e no AGENTS e menu sem Documentação técnica para os outros três. Só lê; exige o aditivo `05_add_view_tech_docs` num banco anterior ao CR-043 |
 | ENCERRAMENTO | Regras `HOMOLOG_*` pausadas (ficam como evidência); `homolog.restrito` desativado; com `SSS_ADMIN_RESET=seed`, admin de volta à senha inicial e login conferido |
 
 ---
@@ -221,7 +222,7 @@ cd /portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/dev/others/homologati
 E=../evidence_20261030_3067_dev_r4
 echo "OK=$(grep -c '\[OK\]' $E/execucao.log) NAO_OK=$(grep -c '\[NAO OK\]' $E/execucao.log)"
 awk '/^=== /{ct=$2} /\[NAO OK\]/{print ct": "substr($0,1,170)}' $E/execucao.log    # o que falhou, por caso
-grep -c '^=== ' $E/execucao.log                                                     # esperado: 42 casos
+grep -c '^=== ' $E/execucao.log                                                     # esperado: 43 casos
 tail -5 $E/execucao.log                                                             # ENCERRAMENTO no fim
 ```
 
