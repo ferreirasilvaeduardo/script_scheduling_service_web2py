@@ -19,6 +19,8 @@
 
 **Documentos na tela (CR-043):** o caso `CT-40` confere o menu **Ajuda**, o manual do usuário para todo usuário autenticado, o `README.md` e o `AGENTS.md` só com `VIEW_TECH_DOCS`, o HTML seguro (só as marcas da lista fechada, sem script, `style=` nem evento), as âncoras do sumário, os métodos (`HEAD` aceito, `POST` `405`), o `404` fora da lista e o `403` sem a funcionalidade. Ele roda depois do aditivo `05_add_view_tech_docs` no banco (P5); o ensaio passou (40/40), e as figuras recebem número na próxima rodada oficial.
 
+**Grupos de execução (CR-042):** o caso `CT-41` confere o cadastro dos grupos pela tela **Grupos de Execução** (`MANAGE_EXEC_GROUPS`), o disparo e o acompanhamento em **Execuções de Grupos**, o avanço de um passo para o seguinte pelo agente, a regra **Continuar** de um passo que falha, a retomada com os tickets novos ligados aos anteriores, o cancelamento de um passo em andamento, a trilha `GROUP_RUN_*` e a lista para quem só consulta. Ele roda com as tabelas 21 a 24 no banco e os agentes com o código da fase G6; o ensaio passou (26/26), e as figuras recebem número na próxima rodada oficial.
+
 **Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. O módulo foi homologado na rodada de 17/12/2026 (Figuras 125 a 128).
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
@@ -31,7 +33,7 @@
 
 ### 2. Pré-condições do Ambiente DEV (3067)
 * **Processos no ar:** `web0001`, `agente0001` e `agente0002` (`max_parallel_jobs` = 8, padrão da tela **Configurações**), com o vínculo do seed na tela **Agentes por Ambiente** (`agente0001` → `GFPREPROD`; `agente0002` → `CLONE1`, `CLONE2`, `CLONE6`, `CLONE7`), todos com status `OK` no painel **Agentes** e em `scripts/health.py --name agente0001` (`SSS OK - 0 problemas | healthy_agents=2`).
-* **Scripts em disco (`<RAIZ>/scripts_ambiente/`):** pasta `utilitarios/` (14 utilitários do seed, permissões `0444`/`0555`) e pasta `diagnostico/` (`gerar_saida.sh`, `pasta_trabalho.sh`, `nao_existe.sh`, `interp_py36.py`, `interp_info.py`, `interp_sem_shebang.sh`, `interp_env.py`, `interp_shebang_ausente.py`, `upload_dirs.sh`).
+* **Scripts em disco (`<RAIZ>/scripts_ambiente/`):** pasta `utilitarios/` (14 utilitários do seed, permissões `0444`/`0555`) e pasta `diagnostico/` (`gerar_saida.sh`, `pasta_trabalho.sh`, `esperar.sh`, `nao_existe.sh`, `interp_py36.py`, `interp_info.py`, `interp_sem_shebang.sh`, `interp_env.py`, `interp_shebang_ausente.py`, `upload_dirs.sh`).
 * **Massa de arquivos em disco (`var/shared/homolog_massa/`):**
   * `clientes_20261022.txt` (5.000 linhas)
   * `notas_20261022.txt` (3.000 linhas)
@@ -42,7 +44,7 @@
   * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
 * **Convenção de carimbo:** substitua `<AAAAMMDD>` pela data da execução (ex.: `20261207`) e `<HHMM>` pela hora de início (ex.: `1436`).
 
-> **ATENÇÃO — Ordem de Execução:** Execute os **43 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-40` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
+> **ATENÇÃO — Ordem de Execução:** Execute os **44 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-41` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
 
 ---
 
@@ -1948,7 +1950,60 @@ Conferir a seção **AJUDA** do menu (CR-043, README §2.4.3): o **Manual do usu
 
 ---
 
-## Caso 43 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
+## Caso 43 — `CT-41` — Grupos de Execução (CR-042: Cadastro, Disparo, Avanço pelo Agente, Retomada e Cancelamento)
+
+### 1. Identificador e Título
+`CT-41 — Grupos de execução (CR-042): disparo, avanço pelo agente, falha com Continuar, retomada e cancelamento`
+
+### 2. Objetivo
+Conferir os grupos de execução de ponta a ponta (CR-042, README §5.14 e §8.1): cada passo é um ticket comum, e o agente cria o ticket do passo seguinte quando o anterior termina, ou encerra a execução. O caso confere:
+* o cadastro pela tela **ADMINISTRAÇÃO** → **Grupos de Execução**, com a ordem dos passos e a regra **Se o passo falhar** (**Parar o grupo** ou **Continuar**);
+* o disparo e o acompanhamento em **OPERAÇÃO** → **Execuções de Grupos**, com o avanço pelo agente;
+* um passo que falha com **Continuar**: o passo seguinte roda e a execução termina com erro;
+* a linha **Grupo de execução** no detalhe do ticket;
+* a retomada do primeiro passo sem sucesso em diante, com os tickets novos ligados aos anteriores em **Reexecuções**;
+* o cancelamento de um passo em andamento: a execução termina cancelada, mesmo com **Continuar**, e o passo seguinte não roda;
+* a trilha `GROUP_RUN_CREATE`, `GROUP_RUN_CANCEL`, `GROUP_RUN_RESUME` e `GROUP_RUN_FINISH` (este gravado pelo agente, ator `SYSTEM:<agente>`);
+* a lista e o detalhe para quem só consulta, sem disparar, cancelar nem retomar.
+
+### 3. Pré-requisitos e Ambiente
+* Banco com as tabelas 21 a 24 (num banco de 20 tabelas, o aditivo `04_add_exec_groups`, README §11.1) e `MANAGE_EXEC_GROUPS` no perfil `ADMINISTRADOR`.
+* Web e agentes com o código da fase G6 do CR-042 (o avanço roda no agente; reinicie os agentes depois de atualizar).
+* Arquivos `scripts_ambiente/diagnostico/gerar_saida.sh` e `esperar.sh` (este fica rodando até ser cancelado, no máximo 300 s).
+
+### 4. Procedimento Passo a Passo
+1. **Scripts de diagnóstico.** Como `admin`, em **Gestão de Scripts**, cadastre e libere em `GFPREPROD`: `diag_grupo_ok` (`diagnostico/gerar_saida.sh`, `sh`), `diag_grupo_falha` (`diagnostico/nao_existe_grupo.sh`, arquivo que não existe) e `diag_grupo_espera` (`diagnostico/esperar.sh`).
+2. **Grupo A.** Em **Grupos de Execução**, clique em **Novo grupo**, informe `HOMOLOG_<AAAAMMDD>_GRUPO_A` e salve. Em **Incluir passo**, inclua, todos em `GFPREPROD`: `diag_grupo_ok` (**Parar o grupo**), `diag_grupo_falha` (**Continuar**) e `diag_grupo_ok` (**Parar o grupo**). (Figura da rodada: `CT-41_1.png`.)
+3. **Disparo.** Em **Execuções de Grupos**, dispare o grupo A com prioridade 2: o detalhe mostra **Passo 1 de 3** e o passo 1 com a situação do ticket dele (**Esperando** ou, se o agente já o pegou, **Rodando**). (Figura da rodada: `CT-41_2.png`.)
+4. **Avanço.** Acompanhe sem recarregar mais que o necessário: em cerca de um ciclo do agente (10 s) depois do fim de cada passo, o passo seguinte ganha ticket. Resultado: passo 1 **Deu certo**, passo 2 **Deu erro**, passo 3 **Deu certo** e a execução **Deu erro**. (Figura da rodada: `CT-41_3.png`.)
+5. **Ticket do passo.** Abra o ticket do passo 2: **Grupo de execução** mostra "Passo 2 de 3 do grupo HOMOLOG_<AAAAMMDD>_GRUPO_A (execução #N)" e a situação `FAILED / PRECHECK_FAILED`. (Figura da rodada: `CT-41_4.png`.)
+6. **Retomada.** Na execução do grupo A, clique em **Retomar** e confirme: a execução volta a **Rodando** no **Passo 2 de 3**, o passo 1 mantém o ticket, e os passos 2 e 3 rodam com tickets novos. No ticket novo de cada um, **Reexecuções** → **Ticket original** aponta o ticket anterior do passo. A execução termina de novo com erro (o arquivo do passo 2 continua ausente). (Figura da rodada: `CT-41_5.png`.)
+7. **Cancelamento.** Cadastre `HOMOLOG_<AAAAMMDD>_GRUPO_B` com `diag_grupo_espera` (**Continuar**) e `diag_grupo_ok` (**Parar o grupo**), em `GFPREPROD`, e dispare. Com o ticket do passo 1 **Rodando**, clique em **Cancelar execução** e confirme: aparece "Cancelamento pedido ao agente". Em seguida, a execução fica **Cancelado**, o passo 1 **Cancelado** e o passo 2 **Não rodou**. (Figura da rodada: `CT-41_6.png`.)
+8. **Trilha.** Em **Auditoria**, filtre por ação: `GROUP_RUN_CREATE`, `GROUP_RUN_CANCEL` e `GROUP_RUN_RESUME` com o ator `admin`; `GROUP_RUN_FINISH` com o ator `SYSTEM:<agente>` e os detalhes `... passo 3 de 3 SUCCESS -> FAILED` (grupo A) e `... passo 1 de 2 CANCELLED -> CANCELLED` (grupo B). (Figura da rodada: `CT-41_7.png`.)
+9. **Só consulta.** Como `consulta`: **Execuções de Grupos** lista as execuções; o detalhe abre sem **Retomar** nem **Cancelar execução**; `/exec_groups/run/<id do grupo A>` responde `403`.
+
+### 5. Resultado Esperado
+* O agente avança cada execução sozinho: cria o ticket do passo seguinte (solicitante e prioridade da execução, criado por `SYSTEM:<agente>`) ou encerra a execução.
+* Falha com **Parar o grupo** encerra com erro; com **Continuar**, segue e termina com erro; cancelado sempre encerra **Cancelado**.
+* A retomada refaz do primeiro passo sem sucesso em diante, com os tickets ligados aos anteriores.
+* Toda ação fica na trilha; o encerramento, com o ator do agente.
+
+### 6. Ações de Limpeza / Rollback
+* Desative os grupos `HOMOLOG_<AAAAMMDD>_GRUPO_A` e `_B` (**Desativar**) e os três scripts `diag_grupo_*`. As execuções e os tickets ficam como evidência.
+
+### 7. Evidências
+* `CT-41_1.png` — Cadastro do grupo A com três passos.
+* `CT-41_2.png` — Execução do grupo A logo após o disparo.
+* `CT-41_3.png` — Grupo A terminado: passo 2 com erro, passo 3 rodou por causa do Continuar.
+* `CT-41_4.png` — Ticket do passo 2 com a linha do grupo de execução.
+* `CT-41_5.png` — Passo 3 refeito com o ticket anterior em Reexecuções.
+* `CT-41_6.png` — Grupo B cancelado: o passo seguinte não rodou.
+* `CT-41_7.png` — Auditoria do encerramento pelo agente (`GROUP_RUN_FINISH`).
+* Os números das figuras são atribuídos na próxima rodada oficial.
+
+---
+
+## Caso 44 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
 
 ### 1. Identificador e Título
 `ENCERRAMENTO — Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado`

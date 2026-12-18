@@ -7,7 +7,7 @@
  * e rodada 3 (CR-019 pasta de trabalho e CR-020 telas de Saidas e de Entrada: CT-28 a CT-30).
  *
  * Uso (servidor web do DEV no ar, agente real no ar):
- *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-40, ENCERRAMENTO)
+ *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-41, ENCERRAMENTO)
  *   node capture_evidence.js CT-01 CT-05 -> so os CTs pedidos (o estado fica em <saida>/state.json)
  *
  * Massa propria (depois do 11966d7, seed com ADMINISTRADOR/OPERADOR/CONSULTA e admin/op.prod/consulta): o caso
@@ -4274,10 +4274,213 @@ CTS['CT-40'] = async () => {
         + 'uma atualização do arquivo aparece sem reiniciar o web. A leitura não é auditada, como as demais consultas.');
 };
 
+// CT-41 (CR-042, fase G7; D-G9): grupos de execução de ponta a ponta, com o avanço pelo ciclo do orquestrador
+// do agente (G6). Dois scripts de diagnóstico próprios (diag_grupo_ok, que grava a saída, e diag_grupo_falha, com
+// arquivo ausente: PRECHECK_FAILED, e diag_grupo_espera, que fica rodando) e dois grupos com o carimbo da rodada,
+// em GFPREPROD:
+//   A: ok (Parar) -> falha (Continuar) -> ok (Parar): os três passos rodam e a execução termina com erro; a
+//      retomada refaz do passo 2 em diante, com o ticket novo ligado ao anterior (Reexecuções, D-G10);
+//   B: espera (Continuar) -> ok (Parar): com o passo 1 rodando, Cancelar execução sinaliza o agente, que encerra o
+//      processo; o avanço termina a execução como cancelada, mesmo com Continuar, e o passo 2 não roda.
+// O caso confere ainda a trilha (GROUP_RUN_*), a linha do grupo no detalhe do ticket e a lista para quem só
+// consulta. Ao final, os grupos e os scripts de diagnóstico ficam desativados.
+const GRP_WAIT_S = parseInt(process.env.SSS_HOM_GROUP_WAIT_S || '300', 10);
+
+async function runShape(rid) {
+    const st = await go(`/exec_groups/view/${rid}`);
+    const shape = await page.evaluate(() => {
+        const badge = document.querySelector('.sss-page-title .sss-status span');
+        const rows = Array.from(document.querySelectorAll('section[aria-labelledby="title-run-steps"] tbody tr'));
+        return {
+            status: badge ? badge.textContent.trim() : '',
+            steps: rows.map((r) => {
+                const td = r.querySelectorAll('td');
+                const a = r.querySelector('a[href*="/tickets/detail/"]');
+                return { label: td[4] ? td[4].innerText.trim() : '',
+                    ticket: a ? parseInt(a.getAttribute('href').match(/detail\/(\d+)/)[1], 10) : null };
+            }),
+        };
+    });
+    shape.http = st;
+    return shape;
+}
+
+async function waitRun(rid, labels, timeoutS) {
+    const end = Date.now() + timeoutS * 1000;
+    let s = await runShape(rid);
+    while (!labels.includes(s.status) && Date.now() < end) {
+        await sleep(5000);
+        s = await runShape(rid);
+    }
+    return s;
+}
+
+const stepsText = (s) => s.steps.map((x, i) => `${i + 1}:${x.label}${x.ticket ? '#' + x.ticket : ''}`).join(' ');
+
+// Cria (ou reaproveita, na mesma rodada) o grupo com os passos [script, ambiente, regra de falha].
+async function groupWithSteps(name, steps) {
+    await go(`/admin_exec_groups/index?name=${encodeURIComponent(name)}`);
+    let gid = await page.$$eval('table tbody tr a', (as, n) => {
+        const a = as.find((x) => x.innerText.trim() === n && /\/admin_exec_groups\/form\/\d+/.test(x.getAttribute('href')));
+        return a ? parseInt(a.getAttribute('href').match(/form\/(\d+)/)[1], 10) : null;
+    }, name);
+    if (gid) return { gid, created: false };
+    await go('/admin_exec_groups/form');
+    await fill('#field-name', name);
+    await fill('#field-description', 'Grupo da homologacao do CR-042 (CT-41)');
+    await submit('/admin_exec_groups/save');
+    const m = page.url().match(/\/admin_exec_groups\/form\/(\d+)/);
+    gid = m ? parseInt(m[1], 10) : null;
+    for (const [sid, env, rule] of steps) {
+        if (!gid) break;
+        await go(`/admin_exec_groups/step_form/${gid}?script_id=${sid}&environment=${env}`);
+        await fill('#field-on_failure', rule);
+        await submit('/admin_exec_groups/save_step');
+    }
+    return { gid, created: true };
+}
+
+async function dispatchGroup(gid) {
+    await go(`/exec_groups/run/${gid}`);
+    await fill('#field-priority', '2');
+    await submit('/exec_groups/run');
+    const m = page.url().match(/\/exec_groups\/view\/(\d+)/);
+    return m ? parseInt(m[1], 10) : null;
+}
+
+CTS['CT-41'] = async () => {
+    begin('CT-41', 'Grupos de execução (CR-042): disparo, avanço pelo agente, falha com Continuar, retomada e cancelamento');
+    const ok = await diagScript('diag_grupo_ok', path.join(DIAG, 'gerar_saida.sh'),
+        'Diagnostico do CR-042: passo que da certo (grava a saida)');
+    const bad = await diagScript('diag_grupo_falha', path.join(DIAG, 'gerar_saida.sh'),
+        'Diagnostico do CR-042: passo que falha (arquivo ausente)');
+    await go(`/admin_scripts/form/${bad}`);
+    await fill('#field-path_file', path.join(DIAG, 'nao_existe_grupo.sh'));
+    await submit('/admin_scripts/save');
+    const wait = await diagScript('diag_grupo_espera', path.join(DIAG, 'esperar.sh'),
+        'Diagnostico do CR-042: passo que fica rodando ate ser cancelado');
+    state.ct41 = { ok, bad, wait };
+    saveState();
+
+    // (1) Cadastro pela tela: grupo A com três passos e a regra de falha de cada um
+    const nameA = `${STAMP}_GRUPO_A`;
+    const a = await groupWithSteps(nameA, [[ok, 'GFPREPROD', 'STOP'], [bad, 'GFPREPROD', 'CONTINUE'], [ok, 'GFPREPROD', 'STOP']]);
+    await go(`/admin_exec_groups/form/${a.gid}`);
+    await expectText(`Grupo ${nameA} com os três passos na ordem e a regra de falha`, 'diag_grupo_ok', 'diag_grupo_falha', 'Continuar', 'Parar');
+    await snap('Cadastro do grupo A com três passos', { full: true });
+
+    // (2) Disparo e avanço: o agente cria o ticket de cada passo quando o anterior termina
+    await go('/exec_groups/index');
+    await expectText('Operação > Execuções de Grupos lista o grupo para disparar', nameA);
+    const ra = await dispatchGroup(a.gid);
+    check(`Disparo do grupo A criou a execução #${ra}`, !!ra, page.url().replace(BASE_URL, ''));
+    // Passo na fila mostra o estado do ticket (Esperando ou Rodando, CR-042 §4).
+    const first = await text();
+    check('Detalhe da execução logo após o disparo: passo 1 com ticket esperando ou rodando',
+        first.includes('Passo 1 de 3') && (first.includes('Esperando') || first.includes('Rodando')));
+    await snap('Execução do grupo A logo após o disparo', { full: true });
+    const s1 = await waitRun(ra, ['Deu erro', 'Deu certo', 'Cancelado'], GRP_WAIT_S);
+    check('Grupo A: os três passos rodaram (o passo 2 falhou com Continuar) e a execução terminou com erro',
+        s1.status === 'Deu erro' && s1.steps.length === 3 && s1.steps[0].label === 'Deu certo' &&
+        s1.steps[1].label === 'Deu erro' && s1.steps[2].label === 'Deu certo' && s1.steps.every((x) => x.ticket),
+        `${s1.status} | ${stepsText(s1)}`);
+    await snap('Grupo A terminado: passo 2 com erro, passo 3 rodou por causa do Continuar', { full: true });
+    const t2 = s1.steps[1].ticket;
+    if (s1.steps[1].ticket) {
+        await go(`/tickets/detail/${s1.steps[1].ticket}`);
+        await expectText('Detalhe do ticket do passo 2: linha do grupo e falha na conferência do arquivo',
+            'Grupo de execução', `Passo 2 de 3 do grupo ${nameA}`, `execução #${ra}`, 'PRECHECK_FAILED');
+        await snap('Ticket do passo 2 com a linha do grupo de execução', { full: true });
+    }
+    if (s1.steps[2].ticket) {
+        await go(`/tickets/detail/${s1.steps[2].ticket}`);
+        await expectText('Ticket do passo 3 criado pelo agente (SYSTEM:<agente>), com o solicitante da execução',
+            `Passo 3 de 3 do grupo ${nameA}`, 'admin');
+    }
+
+    // (3) Retomada: refaz do primeiro passo sem sucesso (2) em diante, com o ticket novo ligado ao anterior
+    await go(`/exec_groups/view/${ra}`);
+    const canResume = await clickText('button', 'Retomar');
+    if (canResume) await confirmModal();
+    await expectText('Retomada aceita: execução de novo em andamento a partir do passo 2', 'Passo 2 de 3');
+    const s2 = await waitRun(ra, ['Deu erro', 'Deu certo', 'Cancelado'], GRP_WAIT_S);
+    check('Grupo A retomado: passo 1 mantido, passos 2 e 3 rodaram de novo com tickets novos, fim com erro',
+        canResume && s2.status === 'Deu erro' && s2.steps[0].ticket === s1.steps[0].ticket &&
+        s2.steps[1].ticket && s2.steps[1].ticket !== t2 && s2.steps[2].ticket && s2.steps[2].ticket !== s1.steps[2].ticket,
+        `${s2.status} | ${stepsText(s2)}`);
+    if (s2.steps[1].ticket) {
+        await go(`/tickets/detail/${s2.steps[1].ticket}`);
+        await expectText('Ticket refeito do passo 2 aponta o anterior em Reexecuções (TICKET_RERUN)', `#${t2}`);
+    }
+    if (s2.steps[2].ticket) {
+        await go(`/tickets/detail/${s2.steps[2].ticket}`);
+        await expectText('Ticket refeito do passo 3 (criado pelo agente) aponta o anterior (D-G10)', `#${s1.steps[2].ticket}`);
+        await snap('Passo 3 refeito com o ticket anterior em Reexecuções', { full: true });
+    }
+
+    // (4) Cancelamento: grupo B com o passo 1 rodando; o agente encerra o processo e o avanço, a execução
+    const nameB = `${STAMP}_GRUPO_B`;
+    const b = await groupWithSteps(nameB, [[wait, 'GFPREPROD', 'CONTINUE'], [ok, 'GFPREPROD', 'STOP']]);
+    const rb = await dispatchGroup(b.gid);
+    check(`Disparo do grupo B criou a execução #${rb}`, !!rb, page.url().replace(BASE_URL, ''));
+    const sb = rb ? await runShape(rb) : { steps: [] };
+    const tb = sb.steps.length ? sb.steps[0].ticket : null;
+    const running = tb ? await waitStatus(tb, ['Rodando', 'Deu certo', 'Deu erro', 'Cancelado'], 120) : '';
+    check(`Passo 1 do grupo B (ticket #${tb}) rodando antes do cancelamento`, running === 'Rodando', running);
+    await go(`/exec_groups/view/${rb}`);
+    const cancel = await clickText('button', 'Cancelar execução');
+    if (cancel) await confirmModal();
+    await expectText('Cancelamento do passo em andamento: pedido ao agente; a execução termina como cancelada em seguida',
+        'Cancelamento pedido ao agente');
+    const s3 = await waitRun(rb, ['Cancelado', 'Deu erro', 'Deu certo'], 180);
+    check('Grupo B cancelado pelo avanço (passo 1 com Continuar): passo 2 não rodou',
+        cancel && s3.status === 'Cancelado' && s3.steps[0].label === 'Cancelado' && s3.steps[1].label === 'Não rodou',
+        `${s3.status} | ${stepsText(s3)}`);
+    await snap('Grupo B cancelado: o passo seguinte não rodou', { full: true });
+
+    // (5) Trilha: disparo, cancelamento, retomada e encerramento pelo agente
+    for (const [action, who] of [['GROUP_RUN_CREATE', 'admin'], ['GROUP_RUN_CANCEL', 'admin'],
+        ['GROUP_RUN_RESUME', 'admin'], ['GROUP_RUN_FINISH', 'SYSTEM:']]) {
+        await go(`/audit/index?action=${action}`);
+        await expectText(`Auditoria ${action} com o ator ${who}`, action, who, 'execucao #');
+    }
+    await go('/audit/index?action=GROUP_RUN_FINISH');
+    // Detalhe longo fica recolhido ("ver mais"): confere o texto completo da linha, não só o visível.
+    const finish = await page.$eval('table tbody', (t) => t.textContent.replace(/\s+/g, ' '));
+    const wanted = [`${nameA} execucao #${ra}: passo 3 de 3 SUCCESS -> FAILED`,
+        `${nameB} execucao #${rb}: passo 1 de 2 CANCELLED -> CANCELLED`];
+    check('GROUP_RUN_FINISH dos dois grupos com o resultado', wanted.every((w) => finish.includes(w)),
+        wanted.filter((w) => !finish.includes(w)).join(' | '));
+    await snap('Auditoria do encerramento pelo agente (GROUP_RUN_FINISH)', { full: true });
+
+    // (6) Quem só consulta vê as execuções, sem disparar, cancelar nem retomar
+    await login('consulta');
+    const li = await go('/exec_groups/index');
+    check('consulta (VIEW_LOGS) abre a lista de execuções', li === 200 && await has(nameA), 'HTTP ' + li);
+    const vw = await go(`/exec_groups/view/${ra}`);
+    check('consulta vê o detalhe sem os botões Retomar e Cancelar execução',
+        vw === 200 && !(await has('Retomar')) && !(await has('Cancelar execução')), 'HTTP ' + vw);
+    const rn = await go(`/exec_groups/run/${a.gid}`);
+    check('consulta sem EXEC_SCRIPT: 403 no disparo', rn === 403, 'HTTP ' + rn);
+
+    // (7) Limpeza: grupos e scripts de diagnóstico desativados (ficam como evidência)
+    await login('admin');
+    for (const g of [a.gid, b.gid]) {
+        await go(`/admin_exec_groups/form/${g}`);
+        if (await clickText('button', 'Desativar')) await confirmModal();
+        await go(`/admin_exec_groups/form/${g}`);
+        check(`Grupo #${g} desativado ao final`, await hasButton('Reativar'));
+    }
+    check('Scripts de diagnóstico do grupo desativados ao final',
+        await deactivateScript(ok) && await deactivateScript(bad) && await deactivateScript(wait));
+    note('Atraso esperado entre um passo e o seguinte: até um ciclo do orquestrador (orchestrator_interval_s, 10 s no padrão), '
+        + 'mais o claim. Qualquer agente avança qualquer execução (D-G2); o avanço está nos testes automatizados de ponta a ponta.');
+};
+
 const ORDER = ['PREPARO', 'CT-01', 'CT-02', 'CT-03', 'MASSA', 'CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-08', 'CT-09', 'CT-10',
     'CT-11', 'CT-12', 'CT-13', 'CT-14', 'CT-15', 'CT-16', 'CT-17', 'CT-18', 'CT-19', 'CT-20', 'CT-21', 'CT-22',
     'CT-23', 'CT-24', 'CT-25', 'CT-26', 'CT-27', 'CT-28', 'CT-29', 'CT-30', 'CT-31', 'CT-32', 'CT-33',
-    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'ENCERRAMENTO'];
+    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'CT-41', 'ENCERRAMENTO'];
 
 module.exports = { CTS };
 

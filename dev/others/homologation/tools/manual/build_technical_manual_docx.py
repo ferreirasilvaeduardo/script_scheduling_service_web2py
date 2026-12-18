@@ -566,7 +566,7 @@ def main():
             ("services",
              "auth, permissions, ticket, schedules, agents, audit, output_browse, "
              "upload_explorer, admin_upload_dirs, admin_param_records, admin_agent_envs, "
-             "script_files, docs, admin_*",
+             "script_files, docs, exec_groups, admin_exec_groups, admin_*",
              "Regras de negócio das telas, autorização fina (403 no Upload e Arquivos de Scripts, "
              "404 fora de escopo), transações e escrita de auditoria."),
             ("web", "framework/, app/, controllers/, templates/, static/",
@@ -576,12 +576,13 @@ def main():
              "locais."),
             ("scheduler",
              "scheduler_loop, executor, env_builder, upload_dirs_sync, params_csv_sync, "
-             "schedule_expansion",
+             "schedule_expansion, group_advance",
              "Daemon single-thread do agente: releitura de tbsss_agent_envs a cada ciclo do "
              "orquestrador (ambientes atendidos, Etapa 2), exportação de var/<agente>/params.csv "
              "(SSS_PARAMS_CSV, 0600, backup em .bkp/), sincronização atômica de "
              "var/<agente>/upload_dirs.env (backup em .bkp/ com timestamp + PID e retenção padrão "
-             "100), desdobro, claim atômico, sss_context.env (0600) com SSS_UPLOAD_DIRS_FILE, "
+             "100), desdobro, avanço dos grupos de execução (CR-042), claim atômico, "
+             "sss_context.env (0600) com SSS_UPLOAD_DIRS_FILE, "
              "gravação direta de logs em disco, criação/preservação de SSS_OUTPUT_DIR e expurgo "
              "de works/ (365d), outputs/ (730d) e logs/ (730d)."),
             ("cli (topo)",

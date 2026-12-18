@@ -1421,6 +1421,51 @@ def main():
         border_hex="4DAF9A",
     )
 
+    # --- 2.11 Grupos de execução (CR-042) ---
+    # Sem capturas até a rodada oficial com o CT-41 (como o CT-37 a CT-40).
+    doc.add_heading("2.11 Grupos de execução (scripts em sequência)", level=2)
+    add_routine_header(
+        doc,
+        "Rodar vários scripts um depois do outro, cada um no seu ambiente, com um disparo só, e "
+        "acompanhar a sequência numa tela. Cada passo do grupo é um ticket comum, com log, saída, "
+        "cancelamento e reexecução.",
+        "ADMINISTRAÇÃO → Grupos de Execução  (cadastro; requer MANAGE_EXEC_GROUPS, só do "
+        "ADMINISTRADOR)  •  OPERAÇÃO → Execuções de Grupos  (disparo com EXEC_SCRIPT; "
+        "consulta com VIEW_LOGS)",
+    )
+    add_steps(doc, [
+        ("Cadastre o grupo: ",
+         "Novo grupo, nome e Salvar; depois Incluir passo, com script, ambiente, "
+         "respostas fixas e a regra Se o passo falhar (Parar o grupo ou Continuar). "
+         "Subir, Descer e Remover mudam a ordem; Desativar impede novos disparos."),
+        ("Dispare: ",
+         "em Execuções de Grupos, Disparar no grupo e a prioridade, que vale para todos "
+         "os passos. É preciso poder rodar todos os passos; um grupo tem no máximo uma "
+         "execução em andamento."),
+        ("Acompanhe: ",
+         "o detalhe mostra cada passo (Não rodou, Esperando, Rodando, Deu certo, "
+         "Deu erro, Cancelado) com o ticket e o log. Quando um passo termina, o agente "
+         "cria o ticket do seguinte em até um ciclo (cerca de 10 s) ou encerra a "
+         "execução."),
+        ("Cancele ou retome: ",
+         "Cancelar execução cancela o ticket do passo atual; Retomar (execução com erro "
+         "ou cancelada) roda de novo do primeiro passo que não deu certo em diante, com "
+         "as mesmas respostas do disparo e o ticket novo ligado ao anterior em "
+         "Reexecuções."),
+    ])
+    add_callout(
+        doc,
+        "Como termina uma execução",
+        "• Deu certo: todos os passos deram certo.\n"
+        "• Deu erro: um passo com Parar o grupo falhou, ou todos rodaram e algum com Continuar "
+        "falhou.\n"
+        "• Cancelado: o ticket do passo atual foi cancelado, qualquer que seja a regra.\n"
+        "• A execução segue os passos e as respostas do disparo; mudar o cadastro depois não a "
+        "altera. Tudo fica na Auditoria (GROUP_RUN_*).",
+        fill_hex="EEF8F6",
+        border_hex="4DAF9A",
+    )
+
     doc.add_page_break()
 
     # ========================== PARTE 3 — GUIA TECNICO DE SCRIPTS ==========================

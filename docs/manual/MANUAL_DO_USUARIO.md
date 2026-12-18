@@ -22,6 +22,7 @@
      * [6.2 Agentes por Ambiente](#62-agentes-por-ambiente-quais-agentes-atendem-cada-ambiente)
      * [6.3 Configurações](#63-configurações-parâmetros-do-sistema-sem-editar-arquivos)
      * [6.4 Manual e documentação na tela](#64-manual-e-documentação-na-tela-menu-ajuda)
+     * [6.5 Grupos de execução](#65-grupos-de-execução-scripts-em-sequência)
 * **PARTE 3 — Guia Técnico para Desenvolvedores de Scripts**
   7. [Contexto em Arquivo (`SSS_CONTEXT_FILE`) e Parâmetros Sigilosos (`SSS_PARAM_*`)](#7-contexto-em-arquivo-sss_context_file-e-parâmetros-sigilosos-sss_param_)
 * [Glossário Rápido e Dicas do Dia a Dia](#glossário-rápido-e-dicas-do-dia-a-dia)
@@ -479,6 +480,20 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 4. O texto é sempre o do arquivo no servidor: quando o documento é atualizado, a próxima abertura já mostra a versão nova, sem reiniciar nada.
 5. Links para sites externos aparecem como texto, com o endereço entre parênteses, e não abrem: o SSS não sai da rede interna. Imagens aparecem pelo texto alternativo.
 6. A leitura não gera linha na **Auditoria**, como as demais consultas.
+
+### 6.5 Grupos de execução (scripts em sequência)
+
+**Objetivo:** rodar vários scripts um depois do outro, cada um no seu ambiente, com um disparo só, e acompanhar a sequência numa tela. Cada passo do grupo é um **ticket comum**: tem log, saída, cancelamento e reexecução como qualquer outro.
+**Caminho no menu:** `ADMINISTRAÇÃO` → `Grupos de Execução` (cadastro; requer `MANAGE_EXEC_GROUPS`, só do `ADMINISTRADOR`) e `OPERAÇÃO` → `Execuções de Grupos` (disparo e acompanhamento; requer `EXEC_SCRIPT` para disparar ou `VIEW_LOGS` para consultar).
+
+1. **Cadastro.** Em **Grupos de Execução**, clique em **Novo grupo**, informe o nome e salve. Depois, em **Incluir passo**, escolha o script, o ambiente e as respostas fixas (como no disparo de um ticket) e a regra **Se o passo falhar**: **Parar o grupo** (os passos seguintes não rodam) ou **Continuar** (o passo seguinte roda, e o grupo termina com erro no fim). Os botões **Subir**, **Descer** e **Remover** mudam a ordem. **Desativar** impede novos disparos; nada é apagado.
+2. **Disparo.** Em **Execuções de Grupos**, clique em **Disparar** no grupo e escolha a prioridade (vale para os tickets de todos os passos). Para disparar, você precisa poder rodar **todos** os passos (script liberado no ambiente e no seu perfil). Um grupo tem no máximo uma execução em andamento.
+3. **Acompanhamento.** O detalhe da execução mostra cada passo com a situação (**Não rodou**; enquanto o ticket do passo existe e não terminou, a situação dele, **Esperando** ou **Rodando**; depois **Deu certo**, **Deu erro** ou **Cancelado**) e o link do ticket e do log. Quando o ticket de um passo termina, o agente cria o do passo seguinte em até um ciclo (cerca de 10 s) ou encerra a execução. No detalhe do ticket, a linha **Grupo de execução** mostra o passo e leva à execução.
+4. **Resultado.** A execução **Deu certo** só quando todos os passos deram certo; **Deu erro** quando um passo com **Parar o grupo** falha, ou quando todos rodaram e algum com **Continuar** falhou; **Cancelado** quando o ticket do passo atual é cancelado, qualquer que seja a regra.
+5. **Cancelar execução** cancela o ticket do passo atual (com a mesma regra do cancelamento de tickets); a execução fica **Cancelado** no ciclo seguinte do agente.
+6. **Retomar** (execução com erro ou cancelada, grupo ativo) roda de novo do primeiro passo que não deu certo em diante, com as mesmas respostas do disparo. O ticket novo de cada passo aponta o anterior em **Reexecuções**.
+7. A execução usa os passos e as respostas do momento do disparo: mudar o cadastro depois não altera uma execução em andamento.
+8. Disparo, cancelamento, retomada e encerramento ficam na **Auditoria** (`GROUP_RUN_*`; o encerramento com o ator do agente, `SYSTEM:<agente>`).
 
 ---
 
