@@ -1641,6 +1641,24 @@ WHEN NOT MATCHED THEN
   VALUES (openrisow.sq_tbsdev_features.NEXTVAL, 'MANAGE_UPLOAD_DIRS', 'ADMIN', UNISTR('Diret\00F3rios de Upload'), UNISTR('Cadastrar e gerenciar diret\00F3rios f\00EDsicos de Upload em disco'), 'Y', SYSDATE, 'SYSTEM:init_db');
 
 MERGE INTO openrisow.tbsdev_features dst
+USING (SELECT 'MANAGE_SETTINGS' AS code FROM DUAL) src
+ON (dst.code = src.code)
+WHEN MATCHED THEN
+  UPDATE SET dst.name = UNISTR('Gerenciar Configura\00E7\00F5es'),
+             dst.module = 'ADMIN',
+             dst.description = UNISTR('Ajustar os par\00E2metros do sistema guardados no banco (tbsss_settings); sem cadastro vale o padr\00E3o'),
+             dst.active = 'Y',
+             dst.updated_at = SYSDATE,
+             dst.updated_by = 'SYSTEM:init_db'
+  WHERE dst.active <> 'Y'
+     OR dst.name <> UNISTR('Gerenciar Configura\00E7\00F5es')
+     OR dst.module <> 'ADMIN'
+     OR dst.description <> UNISTR('Ajustar os par\00E2metros do sistema guardados no banco (tbsss_settings); sem cadastro vale o padr\00E3o')
+WHEN NOT MATCHED THEN
+  INSERT (id, code, module, name, description, active, created_at, created_by)
+  VALUES (openrisow.sq_tbsdev_features.NEXTVAL, 'MANAGE_SETTINGS', 'ADMIN', UNISTR('Gerenciar Configura\00E7\00F5es'), UNISTR('Ajustar os par\00E2metros do sistema guardados no banco (tbsss_settings); sem cadastro vale o padr\00E3o'), 'Y', SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsdev_features dst
 USING (SELECT 'VIEW_AUDIT' AS code FROM DUAL) src
 ON (dst.code = src.code)
 WHEN MATCHED THEN
@@ -1924,6 +1942,17 @@ USING (
   SELECT p.id AS profile_id, f.id AS feature_id
     FROM openrisow.tbsdev_profiles p, openrisow.tbsdev_features f
    WHERE p.name = 'ADMINISTRADOR' AND f.code = 'MANAGE_UPLOAD_DIRS'
+) src
+ON (dst.profile_id = src.profile_id AND dst.feature_id = src.feature_id)
+WHEN NOT MATCHED THEN
+  INSERT (id, profile_id, feature_id, created_at, created_by)
+  VALUES (openrisow.sq_tbsdev_profile_feature.NEXTVAL, src.profile_id, src.feature_id, SYSDATE, 'SYSTEM:init_db');
+
+MERGE INTO openrisow.tbsdev_profile_feature dst
+USING (
+  SELECT p.id AS profile_id, f.id AS feature_id
+    FROM openrisow.tbsdev_profiles p, openrisow.tbsdev_features f
+   WHERE p.name = 'ADMINISTRADOR' AND f.code = 'MANAGE_SETTINGS'
 ) src
 ON (dst.profile_id = src.profile_id AND dst.feature_id = src.feature_id)
 WHEN NOT MATCHED THEN

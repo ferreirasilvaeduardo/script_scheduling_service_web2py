@@ -50,7 +50,8 @@ class TestPermissions(unittest.TestCase):
     def test_admin_ve_frase_e_todas_as_telas(self):
         d = self.svc.build(self.ctx["admin"])
         self.assertEqual(d["admin_phrase"], svc_mod.ADMIN_PHRASE)
-        self.assertEqual(len(d["screens"]), 17, "Inclui parâmetros compartilhados e agentes por ambiente")
+        self.assertEqual(len(d["screens"]), 18,
+                         "Inclui parâmetros compartilhados, agentes por ambiente e configurações")
         self.assertEqual(d["absent"], [])
         routes = dict((t["code"], t["route"]) for t in d["screens"])
         self.assertEqual(routes["DOWNLOAD_OUTPUT"], ("outputs", "index"), "Saidas no menu (CR-020a)")
@@ -60,6 +61,8 @@ class TestPermissions(unittest.TestCase):
         self.assertEqual(routes["MANAGE_SCRIPT_FILES"], ("script_files", "index"))
         self.assertEqual(routes["MANAGE_PROFILES"], ("admin_profiles", "index"))
         self.assertIsNone(routes["CANCEL_TICKET"])  # acao, nao tela
+        # CR-040: a tela Configuracoes (rota e menu) chega na C4; ate la, sem link.
+        self.assertIsNone(routes["MANAGE_SETTINGS"])
         # CR-017b: Rodar Scripts leva aos cartoes de Rodar um script; Consultar Tickets, a lista de tickets.
         self.assertEqual(routes["EXEC_SCRIPT"], ("tickets", "catalog"))
         self.assertEqual(routes["VIEW_LOGS"], ("tickets", "index"))

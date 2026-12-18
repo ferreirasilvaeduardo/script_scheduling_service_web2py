@@ -25,6 +25,7 @@ CATALOG = {
     "DOWNLOAD_OUTPUT": u"Baixar Saídas",
     "UPLOAD_ACCESS": u"Upload de Arquivos",
     "MANAGE_UPLOAD_DIRS": u"Diretórios de Upload",
+    "MANAGE_SETTINGS": u"Gerenciar Configurações",
 }
 _CREDENTIAL_WORDS = ("senha", "password", "token", "chave", "api", "secret", "credencial")
 

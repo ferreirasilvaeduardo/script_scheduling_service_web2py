@@ -651,7 +651,7 @@ Responde às duas perguntas mais comuns do administrador, sem abrir perfil por p
 | `MANAGE_SCRIPT_FILES` | Gerenciar arquivos, pastas, links simbólicos e backups (`.bkp/`) em `scripts_ambiente/` (`ADMINISTRAÇÃO → Arquivos de Scripts`, §5.12) |
 | `MANAGE_SCHEDULES` | Criar e editar regras. O `user_id` da regra é o criador, e cada desdobro roda sob os privilégios vigentes desse usuário |
 
-#### D. Catálogo canônico de funcionalidades (seed — 17 funcionalidades)
+#### D. Catálogo canônico de funcionalidades (seed — 18 funcionalidades)
 
 | Módulo | Código | Nome de exibição | Finalidade |
 | :--- | :--- | :--- | :--- |
@@ -671,6 +671,7 @@ Responde às duas perguntas mais comuns do administrador, sem abrir perfil por p
 | `ADMIN` | `MANAGE_PARAM_RECORDS` | Gerenciar Parâmetros Compartilhados | Criar, editar, ativar, desativar e excluir parâmetros compartilhados entregues em params.csv |
 | `ADMIN` | `MANAGE_SCHEDULES` | Regras de Agendamento | Criar e gerenciar recorrências |
 | `ADMIN` | `MANAGE_UPLOAD_DIRS` | Diretórios de Upload | Cadastrar e gerenciar diretórios físicos do módulo Upload |
+| `ADMIN` | `MANAGE_SETTINGS` | Gerenciar Configurações | Ajustar os parâmetros do sistema guardados no banco (tbsss_settings); sem cadastro vale o padrão |
 | `ADMIN` | `VIEW_AUDIT` | Auditoria | Consultar a trilha de auditoria e os agentes |
 
 * O seed (FAKE e `init_db.py`) grava os nomes e as finalidades **exatamente** como nesta tabela, com acentuação e na ordem do `ddl_builder.FEATURE_CATALOG`. A matriz de perfis exibe esses textos.
@@ -683,7 +684,7 @@ Responde às duas perguntas mais comuns do administrador, sem abrir perfil por p
 O processo de inicialização do banco (`init_db.py` e script SQL de implantação) cadastra de forma idempotente a matriz operacional inicial e os usuários para demonstração e homologação das telas (UI Freeze):
 
 1. **Perfis de Acesso (`tbsss_profiles`):** a descrição é a do `ddl_builder.DEFAULT_PROFILES` (o seed do FAKE usa outros textos para `ADMINISTRADOR` e `OPERADOR`). Todos os perfis recebem todos os scripts do seed em `tbsss_profile_script`.
-  * **`ADMINISTRADOR`** ("Acesso irrestrito a todas as funcionalidades e ambientes", `is_admin = 'Y'`): as 17 funcionalidades e os 5 ambientes do seed. Substituiu `ADMINISTRATOR`.
+  * **`ADMINISTRADOR`** ("Acesso irrestrito a todas as funcionalidades e ambientes", `is_admin = 'Y'`): as 18 funcionalidades e os 5 ambientes do seed. Substituiu `ADMINISTRATOR`.
    * **`OPERADOR`** ("Operador Geral de Ambientes", `is_admin = 'N'`): `EXEC_SCRIPT`, `VIEW_LOGS`, `CANCEL_TICKET` e `DOWNLOAD_OUTPUT` em `CLONE2`, `CLONE1`, `CLONE6`, `CLONE7` e `GFPREPROD` (`UPLOAD_ACCESS` pode ser concedida na matriz do perfil). Substituiu `OPERATOR_PROD`.
    * **`CONSULTA`** ("Perfil de Apenas Leitura e Consulta", `is_admin = 'N'`): só `VIEW_LOGS`, nos mesmos ambientes; sem disparo nem cadastro. Substituiu `READ_ONLY`.
    * O perfil `OPERATOR_HML` saiu do seed.
@@ -726,6 +727,7 @@ Toda ação sensível grava uma linha em `tbsss_audit` **na mesma transação** 
 * operações do módulo Upload em disco (`UPLOAD_FILE`, `UPLOAD_MKDIR`, `UPLOAD_DOWNLOAD`, `UPLOAD_DELETE`, Fase 2, §5.10), entidade `tbsss_upload_dirs`, com `entity_id` do diretório;
 * inserção, alteração e desativação em qualquer cadastro (inclusive `tbsss_upload_dirs`);
 * alteração dos agentes de um ambiente (`AGENT_ENVS_UPDATE`, Etapa 2, tela Agentes por Ambiente);
+* alteração de uma configuração e a volta ao padrão (`SETTINGS_UPDATE`, CR-040, tela Configurações); gravar o mesmo valor ou voltar ao padrão uma chave sem cadastro não audita;
 * alteração de matriz de permissão;
 * pausa automática de agendamento;
 * início e fim de agente.
@@ -742,6 +744,7 @@ O campo `detail` nunca contém segredos nem valores de parâmetros sensíveis.
 | `CREATE`, `UPDATE`, `DEACTIVATE` (cadastros) | tabela do cadastro | id do registro |
 | `PERM_UPDATE` | `tbsss_profiles` | id do perfil |
 | `AGENT_ENVS_UPDATE` (Etapa 2) | `tbsss_environments` | id do ambiente; o `detail` é `agents: <antes> -> <depois>`, com `(nenhum)` para a lista vazia |
+| `SETTINGS_UPDATE` (CR-040) | `tbsss_settings` | nulo; o `detail` é `<escopo> <chave>: <antes> -> <depois>`, com `padrao (<valor>)` quando não há linha (ex.: `agente0001 max_parallel_jobs: padrao (8) -> 4` e, na volta, `agente0001 max_parallel_jobs: 4 -> padrao (8)`; lista vazia: `padrao (vazio)`), tudo em ASCII (decisão D-H2a) |
 | `SCHEDULE_PAUSE` | `tbsss_schedules` | id da regra |
 | `AGENT_START`, `AGENT_STOP` | `tbsss_agents` | id do agente |
 | `PURGE` | só nas linhas antigas: o purge foi retirado no CR-030 (a limpeza manual do §11.3 não audita) | nulo |
@@ -2655,7 +2658,7 @@ END;
   * `entity_id NUMBER(10)`
   * `detail VARCHAR2(1000 CHAR)`
   * `created_at DATE DEFAULT SYSDATE NOT NULL`
-* **Ações:** `LOGIN_OK`, `LOGIN_FAILED`, `LOGIN_LOCKED`, `LOGOUT`, `TICKET_CREATE`, `TICKET_CANCEL`, `TICKET_RERUN`, `CREATE`, `UPDATE`, `DEACTIVATE`, `ACTIVATE` e `DELETE` (só nos Parâmetros Compartilhados, §4.4), `PERM_UPDATE`, `SCHEDULE_PAUSE`, `AGENT_START`, `AGENT_STOP`, `PURGE` (só linhas antigas, CR-030), `AUDIT_EXPORT` (exportação CSV da trilha, F6.1), `SCHEMA_MIGRATE` (migração de versão do esquema, CR-007), `OUTPUT_DOWNLOAD` (download de saída, CR-020a), `UPLOAD_FILE`, `UPLOAD_MKDIR`, `UPLOAD_DOWNLOAD` e `UPLOAD_DELETE` (módulo Upload em disco, Fase 2), `AGENT_ENVS_UPDATE` (agentes do ambiente, Etapa 2). O catálogo é mantido em código (`audit_service.ACTIONS`) e não usa CK, para permitir extensão.
+* **Ações:** `LOGIN_OK`, `LOGIN_FAILED`, `LOGIN_LOCKED`, `LOGOUT`, `TICKET_CREATE`, `TICKET_CANCEL`, `TICKET_RERUN`, `CREATE`, `UPDATE`, `DEACTIVATE`, `ACTIVATE` e `DELETE` (só nos Parâmetros Compartilhados, §4.4), `PERM_UPDATE`, `SCHEDULE_PAUSE`, `AGENT_START`, `AGENT_STOP`, `PURGE` (só linhas antigas, CR-030), `AUDIT_EXPORT` (exportação CSV da trilha, F6.1), `SCHEMA_MIGRATE` (migração de versão do esquema, CR-007), `OUTPUT_DOWNLOAD` (download de saída, CR-020a), `UPLOAD_FILE`, `UPLOAD_MKDIR`, `UPLOAD_DOWNLOAD` e `UPLOAD_DELETE` (módulo Upload em disco, Fase 2), `AGENT_ENVS_UPDATE` (agentes do ambiente, Etapa 2), `SETTINGS_UPDATE` (configurações, CR-040). O catálogo é mantido em código (`audit_service.ACTIONS`) e não usa CK, para permitir extensão.
 * A tabela não tem FKs intencionalmente: a trilha sobrevive a exclusões.
 * **Privilégios (CR-007, D1b):** web com `SELECT` e `INSERT`; agente só com `INSERT`. Nenhuma conta de aplicação tem `UPDATE` nem `DELETE` (a limpeza manual do §11.3 é feita pelo DBA ou pela conta dona do esquema).
 
@@ -2740,7 +2743,8 @@ END;
 * **Seed:** nenhuma linha.
 * **Privilégios:** web com `SELECT`, `INSERT`, `UPDATE`, `DELETE` e `SELECT` na sequence; agente com `SELECT`.
 * **Repositório (`contracts/repo_settings.py`, CR-040 C2):** `list(scopes)` (ordem binária de escopo e chave; filtro vazio devolve nada), `save(scope, key, value, expected)` e `delete(scope, key, expected)` ("Voltar ao padrão"). A versão otimista é o valor lido (`None` = sem linha): diferente do atual, `RepoConflict` sem gravar. O mesmo valor não grava nem audita. A linha é travada com `FOR UPDATE WAIT 5`; a inclusão concorrente da mesma chave (UK) também vira `RepoConflict`. Gravação sem ator, escopo fora da CK, chave vazia ou com mais de 64 caracteres e valor vazio ou com mais de 1.000 são recusados com `RepoViolation`. O repositório não conhece o catálogo: a chave e o valor são validados pelo serviço. A auditoria vai na mesma transação, na entidade `tbsss_settings` com `entity_id` nulo.
-* **Uso:** a tela e a leitura pelos processos chegam nas fases C3 a C5 do CR-040; até lá, nada grava nem lê a tabela.
+* **Catálogo e serviço (CR-040 C3):** as chaves, os escopos, os padrões, as faixas e os textos da tela estão em `src/sss/config/settings_catalog.py` (tabela no CR-040 §3, conferida por `test_settings_catalog.py`; vai para o §12.1 na C6). `settings_catalog.validate` é a função única de validação e devolve o texto canônico gravado (inteiro sem zeros à esquerda, `true`/`false`, listas com `, `), de modo que o mesmo valor digitado de outro jeito não regrava. O serviço `admin_settings_service` lista todas as chaves de cada escopo (Global, cada agente conhecido em `tbsss_agents` ou `tbsss_agent_envs` ou com linha, cada nó web com linha e o nó atual), grava com `MANAGE_SETTINGS` e audita `SETTINGS_UPDATE` (§4.4). Lista em branco volta ao padrão; nas demais chaves, em branco é erro.
+* **Uso:** a tela e a leitura pelos processos chegam nas fases C4 e C5 do CR-040; até lá, nada grava nem lê a tabela.
 
 ---
 
@@ -2792,7 +2796,7 @@ END;
   * **Seed de credenciais:** o gerador lê a chave e os valores somente do `secrets.cfg` local, nunca recebe chave/senha por argumento e nunca grava os valores em claro. Os SQL gerados contêm ciphertext, mas exigem a mesma `[crypto] master_key` nos nós DEV e PROD para decifrar os tokens; aplique cada arquivo apenas ao prefixo indicado e depois do deploy dos ambientes padrão. Regerar cria novos tokens aleatórios para as mesmas senhas;
   * não há opção de `DROP` nem `--recreate`, inclusive em DEV. Objetos existentes nunca são removidos automaticamente por `init_db.py`.
 * **Seed Completo** via `MERGE` (idempotente):
-  * **Funcionalidades e Controle:** catálogo canônico de 17 funcionalidades (§4.3.D) e a linha de `tbsss_control` (versão do esquema e auditoria de versão).
+  * **Funcionalidades e Controle:** catálogo canônico de 18 funcionalidades (§4.3.D) e a linha de `tbsss_control` (versão do esquema e auditoria de versão).
   * **Ambientes Padrão (`tbsss_environments`):** os 5 ambientes homologados (`CLONE2`, `CLONE1`, `CLONE6`, `CLONE7`, `GFPREPROD`), todos com `is_production = 'Y'` (CR-017). A marcação só é gravada na inclusão: o `MERGE` não desfaz uma alteração feita no cadastro.
   * **Agentes por Ambiente (`tbsss_agent_envs`):** `agente0001` → `GFPREPROD`; `agente0002` → `CLONE1`, `CLONE2`, `CLONE6` e `CLONE7` (`ddl_builder.DEFAULT_AGENT_ENVS`).
   * **Gestão de Parâmetros (`tbsss_parameters`):** 19 parâmetros reutilizáveis (`TEXT`, `NUMBER`, `SELECT`).

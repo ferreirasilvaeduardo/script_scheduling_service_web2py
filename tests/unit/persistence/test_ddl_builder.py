@@ -622,12 +622,16 @@ class TestDdlSeedAndRollback(unittest.TestCase):
         self.assertIn("MERGE INTO openrisow.tbsss_profile_feature", sql_seed)
         self.assertIn("MERGE INTO openrisow.tbsss_environments", sql_seed)
         self.assertIn("MERGE INTO openrisow.tbsss_control", sql_seed)
-        self.assertEqual(len(ddl_builder.FEATURE_CATALOG), 17)
+        self.assertEqual(len(ddl_builder.FEATURE_CATALOG), 18)
         self.assertIn("'MANAGE_SCRIPT_FILES'", sql_seed)
         admin_features = [p[3] for p in ddl_builder.DEFAULT_PROFILES if p[0] == "ADMINISTRADOR"][0]
         self.assertIn("MANAGE_SCRIPT_FILES", admin_features)
         # Etapa 2 (D3): MANAGE_AGENT_ENVS e a 17a funcionalidade, so do ADMINISTRADOR no seed.
         self.assertIn("'MANAGE_AGENT_ENVS'", sql_seed)
+        # CR-040 (C3): MANAGE_SETTINGS e a 18a funcionalidade, so do ADMINISTRADOR no seed.
+        self.assertIn("'MANAGE_SETTINGS'", sql_seed)
+        self.assertEqual([p[0] for p in ddl_builder.DEFAULT_PROFILES if "MANAGE_SETTINGS" in p[3]],
+                         ["ADMINISTRADOR"])
         self.assertEqual([p[0] for p in ddl_builder.DEFAULT_PROFILES if "MANAGE_AGENT_ENVS" in p[3]],
                          ["ADMINISTRADOR"])
         self.assertEqual(len(admin_features), len(ddl_builder.FEATURE_CATALOG))

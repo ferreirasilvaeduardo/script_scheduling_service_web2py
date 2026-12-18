@@ -255,7 +255,7 @@ A ordem das camadas é verificada estaticamente por AST em `tests/architecture/t
 | `web/` | `framework/` (`app`, `errors`, `markup`, `multipart`, `request`, `response`, `routing`, `server`, `session`, `static`, `storage`, `template`), `app/` (`bootstrap`, `context`, `errors`, `security`), `controllers/` (17), `templates/`, `static/` | Servidor HTTP próprio, roteamento, multipart em streaming para disco, sessão em cookie assinado, motor de templates, guarda CSRF/Origin/CSP; 17 controllers (`default`, `tickets`, `logs`, `schedules`, `outputs`, `upload`, `script_files`, `audit`, `dev`, `admin_users`, `admin_profiles`, `admin_environments`, `admin_agent_envs`, `admin_parameters`, `admin_param_records`, `admin_scripts`, `admin_upload_dirs`); templates `.html` e `.load`; Bootstrap 5.3.8 e JS/CSS locais. |
 | `cli/` | `run_web.py`, `run_scheduler.py`, `init_db.py`, `generate_sql.py`, `generate_environment_seed.py`, `check_env.py`, `health.py`, `probe_driver.py`, `migrations/` (vazia) | Ferramentas de operação chamadas pelos invólucros de `scripts/<nome>.py` (`test_entry_points.py`). |
 
-### 6.2 Esquema do Banco de Dados Oracle (19 Tabelas, 17 Funcionalidades e Vínculo Agente ↔ Ambiente)
+### 6.2 Esquema do Banco de Dados Oracle (20 Tabelas, 18 Funcionalidades e Vínculo Agente ↔ Ambiente)
 
 * **Dimensões do DDL (`SCHEMA_VERSION = 1`):** 20 tabelas, 20 sequences, 22 triggers, índices explícitos e constraints em 100% ASCII (`docs/sql/01_deploy_sss_openrisow_tbsdev.sql`, `02_rollback_sss_openrisow_tbsdev.sql`, `99_validate_deploy_openrisow_tbsdev.sql` e os equivalentes `tbsprd`), com **zero LOBs**.
 * **Perfis e usuários do seed:** perfis `ADMINISTRADOR`, `OPERADOR` e `CONSULTA`; usuários `admin`, `op.prod` e `consulta` (`ddl_builder.seed_users`).
@@ -280,9 +280,9 @@ A ordem das camadas é verificada estaticamente por AST em `tests/architecture/t
   18. `param_records` — `id`, `group_code`, `active`, `sort_order`, `description`, `val_01` a `val_10`.
   19. `agent_envs` — `id`, `agent_code`, `environment_id` (UK `agent_code` + `environment_id`; FK para `environments` com `ON DELETE CASCADE`).
   20. `settings` — `id`, `scope`, `setting_key`, `setting_value` (UK `scope` + `setting_key`; CK do escopo `GLOBAL`, `agente*` ou `web*`; sem FK e sem seed; CR-040, ainda não lida pelos processos).
-* **As 17 Funcionalidades (`features`, seed):**
+* **As 18 Funcionalidades (`features`, seed):**
   * Operação (`OPERATION`): `EXEC_SCRIPT`, `VIEW_LOGS`, `CANCEL_TICKET`, `DOWNLOAD_OUTPUT`, `UPLOAD_ACCESS`.
-  * Administração e Governança (`ADMIN`): `MANAGE_USERS`, `MANAGE_PROFILES`, `MANAGE_ENVIRONMENTS`, `MANAGE_AGENT_ENVS`, `MANAGE_SCRIPTS`, `MANAGE_SCRIPT_FILES`, `MANAGE_PARAMETERS`, `VIEW_PARAM_RECORDS`, `MANAGE_PARAM_RECORDS`, `MANAGE_SCHEDULES`, `MANAGE_UPLOAD_DIRS`, `VIEW_AUDIT` (`ddl_builder.FEATURE_CATALOG`).
+  * Administração e Governança (`ADMIN`): `MANAGE_USERS`, `MANAGE_PROFILES`, `MANAGE_ENVIRONMENTS`, `MANAGE_AGENT_ENVS`, `MANAGE_SCRIPTS`, `MANAGE_SCRIPT_FILES`, `MANAGE_PARAMETERS`, `VIEW_PARAM_RECORDS`, `MANAGE_PARAM_RECORDS`, `MANAGE_SCHEDULES`, `MANAGE_UPLOAD_DIRS`, `MANAGE_SETTINGS`, `VIEW_AUDIT` (`ddl_builder.FEATURE_CATALOG`).
 * **Mapeamento Padrão de Processos × Ambientes:**
   * `web0001` → servidor web da instalação.
   * Vínculo inicial (README §12.1; seed `ddl_builder.DEFAULT_AGENT_ENVS` em `tbsss_agent_envs`), alterável pela tela Agentes por Ambiente sem reiniciar o agente:

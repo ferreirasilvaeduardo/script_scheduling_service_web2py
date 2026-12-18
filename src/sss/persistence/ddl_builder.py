@@ -37,6 +37,8 @@ FEATURE_CATALOG = (
      "Criar, editar, ativar, desativar e excluir parâmetros compartilhados entregues em params.csv"),
     ("ADMIN", "MANAGE_SCHEDULES", "Regras de Agendamento", "Criar e gerenciar recorrências"),
     ("ADMIN", "MANAGE_UPLOAD_DIRS", "Diretórios de Upload", "Cadastrar e gerenciar diretórios físicos de Upload em disco"),
+    ("ADMIN", "MANAGE_SETTINGS", "Gerenciar Configurações",
+     "Ajustar os parâmetros do sistema guardados no banco (tbsss_settings); sem cadastro vale o padrão"),
     ("ADMIN", "VIEW_AUDIT", "Auditoria", "Consultar a trilha de auditoria e os agentes"),
 )
 
@@ -63,7 +65,7 @@ DEFAULT_PROFILES = (
         "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT", "UPLOAD_ACCESS",
         "MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_AGENT_ENVS", "MANAGE_SCRIPTS",
         "MANAGE_SCRIPT_FILES", "MANAGE_PARAMETERS", "VIEW_PARAM_RECORDS", "MANAGE_PARAM_RECORDS",
-        "MANAGE_SCHEDULES", "MANAGE_UPLOAD_DIRS", "VIEW_AUDIT"
+        "MANAGE_SCHEDULES", "MANAGE_UPLOAD_DIRS", "MANAGE_SETTINGS", "VIEW_AUDIT"
     ), ("CLONE2", "CLONE1", "CLONE6", "CLONE7", "GFPREPROD")),
     ("OPERADOR", "Operador Geral de Ambientes", "N", (
         "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT"

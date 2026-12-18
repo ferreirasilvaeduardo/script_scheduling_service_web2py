@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **Em andamento** desde 2026-12-18: fases C0 (este documento, `a96a224`), C1 (tabela no registro e no SQL gerado, `0b6435b`) e C2 (`RepoSettings` no FAKE e no Oracle) concluídas |
+| Status | **Em andamento** desde 2026-12-18: fases C0 (este documento, `a96a224`), C1 (tabela no registro e no SQL gerado, `0b6435b`) C2 (`RepoSettings` no FAKE e no Oracle, `8e62ce5`) e C3 (catálogo, validação, serviço, `MANAGE_SETTINGS` e `SETTINGS_UPDATE`) concluídas |
 | Origem | Pedido do responsável pelo produto (18/12/2026): levar para o banco toda configuração e parametrização possível do SSS, com cadastro e gerenciamento por tela web, deixando em arquivo só o mínimo necessário para subir |
 | Decisões | D-C1 = A, D-C2 = B, D-C3 = B, D-C4a = B, D-C4b = A, D-C5 = B, regra do padrão sem cadastro e D-C0 = A (todas de 18/12/2026, §1) |
 | Precedência | Enquanto o CR-040 estiver em andamento, o README e o AGENTS descrevem o **código atual**. Cada fase leva a sua parte deste documento para o README e o AGENTS no mesmo commit do código (§9). Ao fim da C7, este documento vira histórico |
@@ -190,7 +190,7 @@ Cada chave tem também, no catálogo, um nome simples e uma descrição em portu
 | C0 | Este documento e notas curtas de "CR-040 em andamento" | README §10 e §12.1 (nota); AGENTS (nota); CLAUDE.md, GEMINI.md e PROJECT_CONTEXT.md |
 | C1 (feita) | `tbsss_settings` no `sql_ident` e no `ddl_builder`; `init_db`, `generate_sql`; v1 com 20 tabelas. O banco instalado continua com 19 até a recriação autorizada (P2), que precisa vir antes de a C2 ou a C5 entrarem em uso | README §9.2 (abreviação `stg`), §10 (tabela 20) e §11.1; AGENTS §4.16 (exceção D-C2) |
 | C2 (feita) | `RepoSettings` no FAKE e no Oracle (listar, gravar, apagar e auditar na mesma transação); bateria Oracle real em `test_repo_settings_oracle.py`, só com owner descartável | README §2.5 se o contrato do repositório mudar |
-| C3 | Catálogo, validação única, `admin_settings_service`, `MANAGE_SETTINGS` no seed | README §4.3 (18 funcionalidades), §4.4 (`SETTINGS_UPDATE`); AGENTS §8 |
+| C3 (feita) | Catálogo (`src/sss/config/settings_catalog.py`, com nome simples, descrição, faixa e "Vale a partir de" de cada chave), validação única com texto canônico, `admin_settings_service`, `MANAGE_SETTINGS` no seed | README §4.3 (18 funcionalidades), §4.4 (`SETTINGS_UPDATE`); AGENTS §8 |
 | C4 | Tela, menu e rotas no CT-37 | README §2.4.3 |
 | C5 | Leitura no boot e releitura (agente por ciclo, web com cache); `critical_config` só com `call` | README §8.12 (passos 6 a 8) e §7.4 |
 | C6 | Papel pelo prefixo, recusas do §7, instalador, `sss-ctl.sh`, `sss-keepalive.sh`, modelos de `instance/exemplos/`, `DEPLOYMENT*.md`, `instance/*/config.ini` do DEV local | README §12.1 (tabela de chaves de arquivo e tabela do catálogo) e §12.2; AGENTS (papel pelo prefixo, chaves no banco) |
