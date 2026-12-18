@@ -3,8 +3,8 @@
 
 Usa as configurações de exemplo reais (agente0001 e web0001): sem linha vale o padrão do sistema,
 cada uma das 26 chaves chega ao campo de origem, chave de agente não afeta o web e vice-versa,
-valor inválido recusa a subida e, na releitura, mantém o último válido com um aviso só; o valor
-que ainda estiver no arquivo não vale mais (D-C5b).
+valor inválido recusa a subida e, na releitura, mantém o último válido com um aviso só (a recusa
+das chaves no arquivo, fase C6, fica em test_config.py).
 """
 from tests.support import _testenv  # noqa: F401
 
@@ -76,9 +76,8 @@ class TestSettingsRuntime(unittest.TestCase):
             self.assertEqual(catalog.validate(key, text)[1], text, key)
             self.assertNotEqual(text, catalog.to_text(key, catalog.CATALOG[key].default), key)
 
-    def test_sem_linha_vale_o_padrao_e_o_arquivo_nao_vale(self):
-        """D-C5b: o exemplo do agente tem max_parallel_jobs = 4 e env_passthrough no arquivo."""
-        self.assertEqual(self.agent.agent.max_parallel_jobs, 4)
+    def test_sem_linha_vale_o_padrao(self):
+        """Sem linha no banco, vale o padrão do catálogo (o arquivo recusa a chave desde a C6)."""
         cfg = runtime.SettingsState("agente0001", _Log()).boot(self.agent, [])
         for key in runtime.role_keys("agente0001"):
             expected = catalog.CATALOG[key].default
@@ -152,24 +151,6 @@ class TestSettingsRuntime(unittest.TestCase):
         cfg = types.SimpleNamespace(agent=types.SimpleNamespace(max_parallel_jobs=1))
         self.assertIs(runtime.apply(cfg, {"max_parallel_jobs": 5}), cfg)
         self.assertEqual(cfg.agent.max_parallel_jobs, 1)
-
-    def test_chaves_migradas_ainda_no_arquivo(self):
-        root = tempfile.mkdtemp(prefix="sss_stg_")
-        self.addCleanup(shutil.rmtree, root, True)
-        config = os.path.join(root, "config.ini")
-        common = os.path.join(root, "common.ini")
-        with open(config, "w", encoding="utf-8") as f:
-            f.write("[app]\nname = agente0009\n[agent]\nmax_parallel_jobs = 4\n"
-                    "env_passthrough = A ; comentario\n[connection_map]\na:1 = b:2\n"
-                    "[logging]\nlevel = DEBUG\n")
-        with open(common, "w", encoding="utf-8") as f:
-            f.write("[storage]\nlog_retention_days = 10\nshared_base_dir = /x\n")
-        cfg = types.SimpleNamespace(
-            app=types.SimpleNamespace(config_path=config, common_path=common))
-        self.assertEqual(runtime.ignored_file_keys(cfg), [
-            "[storage] log_retention_days", "[logging] level", "[agent] max_parallel_jobs",
-            "[agent] env_passthrough", "[connection_map]"])
-        self.assertEqual(runtime.ignored_file_keys(types.SimpleNamespace(app=None)), [])
 
 
 class TestApplyLogging(unittest.TestCase):

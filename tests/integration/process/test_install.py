@@ -91,14 +91,12 @@ class TestSssInstall(unittest.TestCase):
                 'SSS_PORTA_PROD=18001\n'
                 'SSS_WEB=web0001\n'
                 'SSS_AGENTES="agente0001 agente0002"\n'
-                'SSS_MAX_PARALLEL=25\n'
                 'SSS_TZ=America/Sao_Paulo\n'
                 'PYTHON="%s"\n'
                 'ORACLE_HOME=/opt/oracle/12c\n'
                 'SSS_IC_DIR=/opt/oracle/12c/lib\n'
                 'SSS_DRIVER_MODE=cx_oracle\n'
                 'SSS_LOCALE=en_US.utf8\n'
-                'SSS_AMBIENTES="CLONE1 CLONE2 CLONE6 CLONE7 GFPREPROD"\n'
                 'sss_tipo() {\n'
                 '  T=$1; R=$SSS_BASE/$T/script_scheduling_service\n'
                 '  case $T in PROD) PREFIX=tbsprd_;; *) PREFIX=tbsdev_;; esac\n'
@@ -164,7 +162,10 @@ class TestSssInstall(unittest.TestCase):
                 common_txt = f.read()
             self.assertIn("dsn = %s" % dsn, common_txt)
             self.assertIn("driver_mode = cx_oracle", common_txt)
-            self.assertIn("upload_max_size_mb = 15360", common_txt)
+            # CR-040 C6: so os caminhos no [storage]; retencoes e tetos de upload ficam no banco.
+            self.assertIn("output_base_dir = var/outputs", common_txt)
+            for key in sss_config.migrated_keys():
+                self.assertNotIn("%s =" % key[1], common_txt, key)
 
             env_sh = os.path.join(root, "instance", "env.sh")
             self.assertEqual(stat.S_IMODE(os.stat(env_sh).st_mode), 0o600)
@@ -188,10 +189,8 @@ class TestSssInstall(unittest.TestCase):
             self.assertIn("DEFAULT_CRYPTO_MASTER_KEY", sec_txt)
             self.assertNotIn(sss_config.DEFAULT_CRYPTO_MASTER_KEY, sec_txt + out + err)
             master_keys[tipo] = sss_config.load_secrets(sec, role="agent").crypto_master_key
-            self.assertIn("[environment:GFPREPROD]", sec_txt)
-            self.assertIn("[environment:CLONE2]", sec_txt)
-            for name in ("CLONE1", "CLONE6", "CLONE7"):
-                self.assertIn("[environment:%s]" % name, sec_txt)
+            # CR-040 C6: sem blocos [environment:X]; a credencial fica no cadastro de Ambientes.
+            self.assertNotIn("[environment:", sec_txt)
 
             web_cfg = os.path.join(root, "instance", "web0001", "config.ini")
             with open(web_cfg, encoding="utf-8") as f:
@@ -200,17 +199,13 @@ class TestSssInstall(unittest.TestCase):
             ag_cfg = os.path.join(root, "instance", "agente0001", "config.ini")
             with open(ag_cfg, encoding="utf-8") as f:
                 ag_txt = f.read()
-            # Etapa 2 (D6): sem [agent] environments; o vinculo vem do banco.
-            self.assertNotIn("environments", ag_txt)
-            self.assertIn("max_parallel_jobs = 25", ag_txt)
-            self.assertIn("PYTHONPATH", ag_txt)
+            # CR-040 C6: so [app] name; o papel vem do nome e os ajustes do banco.
+            self.assertEqual(ag_txt, "[app]\nname = agente0001\n")
 
             clone_cfg = os.path.join(root, "instance", "agente0002", "config.ini")
             with open(clone_cfg, encoding="utf-8") as f:
                 clone_text = f.read()
-            self.assertIn("[app]\nname = agente0002", clone_text)
-            self.assertNotIn("environments", clone_text)
-            self.assertIn("max_parallel_jobs = 25", clone_text)
+            self.assertEqual(clone_text, "[app]\nname = agente0002\n")
             self.assertFalse(os.path.exists(os.path.join(root, "instance", "agente0003")))
 
         # Os dois tipos carregam a chave padrão do código.

@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 """Catálogo das configurações guardadas no banco (tbsss_settings, CR-040, fase C3).
 
-Cada chave tem escopo fixo (GLOBAL, por agente ou por nó web), tipo, faixa e padrão iguais aos do
-sss_config.SCHEMA de hoje (salvo `log_level`, que substitui `[logging] level`), além do nome
-simples, da descrição e de "Vale a partir de" para a tela Configurações. Sem linha no banco, vale
-o padrão daqui. `validate` é a função única de validação: a tela usa agora; o boot e a releitura
-dos processos, na C5 (docs/architecture/CR-040-settings-in-database.md, §3 e §6).
+Cada chave tem escopo fixo (GLOBAL, por agente ou por nó web), tipo, faixa e padrão (os que o
+sss_config.SCHEMA tinha até a C6; `log_level` substitui `[logging] level`), além do nome simples,
+da descrição e de "Vale a partir de" para a tela Configurações. Sem linha no banco, vale o padrão
+daqui. `validate` é a função única de validação, da tela, do boot e da releitura. Desde a C6, as
+chaves não ficam mais no SCHEMA: o arquivo as recusa
+(docs/architecture/CR-040-settings-in-database.md,
+§3, §6 e §7).
 """
 import collections
 import os

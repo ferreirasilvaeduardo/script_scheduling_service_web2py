@@ -59,8 +59,9 @@ class TestSssCtl(unittest.TestCase):
         _write(os.path.join(self.root, "instance", "web0001", "config.ini"),
                "[app]\nname = web0001\n[web]\nallowed_origins = http://127.0.0.1:18997 ; local\n")
         for name, env in (("agente0001", "GFPREPROD"), ("agente0002", "CLONE2")):
+            # CR-040 C6: o arquivo do agente tem so [app] name; o papel vem do prefixo.
             _write(os.path.join(self.root, "instance", name, "config.ini"),
-                   "[app]\nname = %s\n[agent]\nmax_parallel_jobs = 2 ; %s\n" % (name, env))
+                   "[app]\nname = %s ; %s\n" % (name, env))
         self.fakebin = os.path.join(self.base, "fakebin")
         _write(os.path.join(self.fakebin, "crontab"), _CRONTAB, stat.S_IRWXU)
         self.cron_file = os.path.join(self.base, "crontab.txt")
@@ -123,23 +124,25 @@ class TestSssCtl(unittest.TestCase):
         self.assertEqual(self._run("start")[0], 0)
         self.assertEqual(self._run("status")[1].count("no ar"), 3, "a pausa sai no start")
 
-    def test_etapa2_papel_de_agente_so_por_max_parallel_jobs(self):
-        """Etapa 2 (D6): com [web], so max_parallel_jobs no [agent] faz o processo ser agente."""
-        config = os.path.join(self.root, "instance", "agente0003", "config.ini")
-        _write(config, "[app]\nname = agente0003\n[web]\nallowed_origins = http://x\n"
-                       "[agent]\nmax_parallel_jobs = 2\n")
+    def test_cr040_papel_pelo_prefixo_do_nome(self):
+        """CR-040 C6 (D-C4a): agente* e agente e web* e web pelo nome da pasta, sem ler o arquivo;
+        outro nome fica de fora, com aviso."""
+        _write(os.path.join(self.root, "instance", "agente0003", "config.ini"),
+               "[app]\nname = agente0003\n[web]\nallowed_origins = http://x\n")
+        _write(os.path.join(self.root, "instance", "srv01", "config.ini"), "[app]\nname = srv01\n")
         code, out, err = self._run("status")
         self.assertEqual(code, 0, err)
         self.assertRegex(out, r"agente0003\s+parado")
-        # Sem max_parallel_jobs (environments nao conta mais), o [agent] e o parcial do web:
-        # sem porta, recusa.
-        _write(config, "[app]\nname = agente0003\n[web]\nallowed_origins = http://x\n"
-                       "[agent]\nenvironments = A\n")
+        self.assertNotIn("srv01  ", out)
+        self.assertIn("instance/srv01/ ignorada", err)
+        # web* sem porta no allowed_origins: recusa, como antes.
+        _write(os.path.join(self.root, "instance", "web0002", "config.ini"),
+               "[app]\nname = web0002\n")
         code, _out, err = self._run("status")
         self.assertEqual(code, 2)
         self.assertIn("sem porta no [web] allowed_origins", err)
 
-    def test_etapa2_mesma_regra_de_papel_no_keepalive(self):
+    def test_cr040_mesma_regra_de_papel_no_keepalive(self):
         bodies = []
         for name in ("sss-ctl.sh", "sss-keepalive.sh"):
             with open(os.path.join(BIN, name), encoding="utf-8") as f:
@@ -147,8 +150,8 @@ class TestSssCtl(unittest.TestCase):
             start = text.index("_is_web() {")
             bodies.append(text[start:text.index("\n}\n", start)])
         self.assertEqual(bodies[0], bodies[1])
-        self.assertIn("max_parallel_jobs", bodies[0])
-        self.assertNotIn("environments", bodies[0])
+        self.assertIn("web*", bodies[0])
+        self.assertNotIn("max_parallel_jobs", bodies[0])
 
     def test_web_em_outro_endereco_e_sem_porta(self):
         code, _out, err = self._run("start", SSS_WEB_HOST="0.0.0.0")

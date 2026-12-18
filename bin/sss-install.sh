@@ -221,16 +221,12 @@ owner = ${SSS_OWNER}
 driver_mode = ${SSS_DRIVER_MODE:-thick}
 
 [storage]
-work_dir_retention_days = 365
 shared_base_dir = var/shared
-upload_max_size_mb = 15360
 output_base_dir = var/outputs
-output_retention_days = 730
 log_base_dir = var/logs
-log_retention_days = 730
 script_base_dir = scripts_ambiente
-script_upload_max_size_mb = 1024
 EOF
+    # CR-040 C6: retencoes, tetos de upload e os demais ajustes ficam no banco (tela Configuracoes).
     chmod 0640 "${R}/instance/common.ini"
 
     # instance/env.sh (0600) — carregado automaticamente por bin/sss-ctl.sh e launchers
@@ -259,9 +255,8 @@ EOF
             printf '# Vazia = usa DEFAULT_CRYPTO_MASTER_KEY de src/sss/config/sss_config.py (WARN na subida).\n'
             printf '# Para chave propria (recomendada no 3067/PROD), preencha com pelo menos 32 bytes.\n'
             printf 'master_key =\n'
-            for e in $(printf '%s\n' ${SSS_AMBIENTES} | tr ',' ' '); do
-                printf '\n[environment:%s]\nuser = CHANGE_ME\npassword = CHANGE_ME\n' "${e}"
-            done
+            # CR-040 C6: sem blocos [environment:X]; a credencial de cada ambiente fica no cadastro
+            # do banco (tela Ambientes, token enc1:).
         } > "${R}/instance/secrets.cfg"
     )
     chmod 0600 "${R}/instance/secrets.cfg"
@@ -277,17 +272,13 @@ allowed_origins = http://127.0.0.1:${PORT}
 EOF
     chmod 0640 "${R}/instance/${SSS_WEB}/config.ini"
 
-    # instance/<agente>/config.ini (0640). Sem [agent] environments: o vinculo agente <-> ambiente
-    # vem do banco (seed do 01_deploy: agente0001 -> GFPREPROD; agente0002 -> CLONE1,2,6,7).
+    # instance/<agente>/config.ini (0640), so com [app] name (CR-040 C6): o papel vem do nome; o
+    # vinculo agente <-> ambiente e os ajustes (max_parallel_jobs, env_passthrough...) vem do banco.
     for name in ${SSS_AGENTES}; do
         mkdir -p -m 0750 "${R}/instance/${name}"
         cat > "${R}/instance/${name}/config.ini" <<EOF
 [app]
 name = ${name}
-
-[agent]
-max_parallel_jobs = ${SSS_MAX_PARALLEL:-8}
-env_passthrough = ORACLE_HOME,TNS_ADMIN,NLS_LANG,LD_LIBRARY_PATH,PYTHONPATH
 EOF
         chmod 0640 "${R}/instance/${name}/config.ini"
     done

@@ -25,12 +25,10 @@ SSS_OWNER='<owner>'                             # owner do esquema (em geral, a 
 SSS_DSN_DEV='<DSN do DEV>'                    # ex.: (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=h)(PORT=1521))(CONNECT_DATA=(SID=s)))
 SSS_DSN_PROD='<DSN do PROD>'
 SSS_OUTROS_PREFIXOS="<esquemas aposentados no owner, ou vazio>"   # ex.: "s3dev_ s3prd_ tbsss_ ssdev_"; nunca tocados
-SSS_PORTA_DEV='<porta>'                         # o web atende em 127.0.0.1:<porta>
 SSS_PORTA_PROD='<porta>'
 SSS_WEB=web0001
 SSS_AGENTES='<agente ...>'                   # só os códigos (Etapa 2): agente0001 agente0002; os ambientes de cada um vêm do banco
 SSS_AMBIENTES='<AMBIENTE ...>'                # ambientes cadastrados, só para os blocos [environment:] do secrets.cfg: GFPREPROD CLONE1 CLONE2 CLONE6 CLONE7
-SSS_MAX_PARALLEL=8
 SSS_TZ=America/Sao_Paulo
 # --- preenchidos depois do passo 3 (pré-checagem no servidor) ---
 PYTHON='<interpretador escolhido no passo 3.2>'
@@ -319,7 +317,7 @@ sss_grava() {  # sss_grava <arquivo> <modo>: grava o stdin; se o arquivo já exi
 
 ```bash
 sss_grava instance/common.ini 0640 <<EOF
-; common.ini do servidor (CR-032 + Fases 2 e 3): [oracle] e [storage] comuns ao web e aos agentes. Senha no instance/secrets.cfg.
+; common.ini do servidor (CR-032 + Fases 2 e 3; CR-040 C6): [oracle] e os caminhos do [storage], comuns ao web e aos agentes. Senha no instance/secrets.cfg; retencoes e tetos de upload na tela Configuracoes.
 [oracle]
 user = $SSS_DB_USER
 dsn = $DSN
@@ -327,15 +325,10 @@ owner = $SSS_OWNER
 driver_mode = $SSS_DRIVER_MODE
 
 [storage]
-work_dir_retention_days = 365
 shared_base_dir = var/shared
-upload_max_size_mb = 15360
 output_base_dir = var/outputs
-output_retention_days = 730
 log_base_dir = var/logs
-log_retention_days = 730
 script_base_dir = scripts_ambiente
-script_upload_max_size_mb = 1024
 EOF
 cat instance/common.ini
 ```
@@ -388,19 +381,16 @@ EOF
 for name in $SSS_NOMES_AGENTES; do
   mkdir -p -m 0750 instance/$name
   sss_grava instance/$name/config.ini 0640 <<EOF
-; config.ini do agente (CR-028): o nome e o agent_id. Banco no instance/common.ini; segredos no instance/secrets.cfg.
+; config.ini do agente (CR-028; CR-040 C6): so o nome, que e o agent_id e da o papel. Banco no instance/common.ini;
+; segredos no instance/secrets.cfg; ajustes (max_parallel_jobs, env_passthrough...) na tela Configuracoes.
 [app]
 name = $name
-
-[agent]
-max_parallel_jobs = $SSS_MAX_PARALLEL
-env_passthrough = ORACLE_HOME,TNS_ADMIN,NLS_LANG,LD_LIBRARY_PATH
 EOF
 done
-grep -H "environments" instance/*/config.ini || echo "ok: nenhum config com environments"
+grep -H "^\[agent\]\|^\[connection_map\]" instance/*/config.ini || echo "ok: nenhum config com [agent] ou [connection_map]"
 ```
 
-Esperado: `ok: nenhum config com environments`. O config do agente não lista ambientes (uma linha `environments` recusa a subida, código 11). Quais ambientes cada agente atende fica no banco, em `tbsss_agent_envs`: o `01_deploy` (passo 9) grava o vínculo inicial (`agente0001` → `GFPREPROD`; `agente0002` → `CLONE1`, `CLONE2`, `CLONE6` e `CLONE7`) e o resto se faz na tela Administração > Agentes por Ambiente, sem reiniciar o agente (README §12.1). Se o servidor alcança o banco de um ambiente por outro endereço (túnel), acrescente ao `config.ini` do agente um `[connection_map]` com linhas `host:porta = host:porta`: ele troca o endereço só em memória, sem mudar o cadastro (DEPLOYMENT §7.1). Não escreva `agent_id`, `script_base_dir` nem pastas: tudo sai do nome (DEPLOYMENT §7.1); quando omitido `[agent] output_dir`, o agente herda `[storage] output_base_dir`, e quando omitido `[logging] log_dir`, herda `[storage] log_base_dir` (ambos sobrescrevíveis no `config.ini` do agente caso os pontos de montagem difiram entre servidores).
+Esperado: `ok: nenhum config com [agent] ou [connection_map]`. O config do agente tem só o nome (CR-040 C6): `[agent]`, `[connection_map]` e as chaves que foram para o banco recusam a subida (código 11). Depois do passo 9, cadastre na tela Administração > Configurações, no escopo de cada agente, o `env_passthrough` (por exemplo, `ORACLE_HOME, TNS_ADMIN, NLS_LANG, LD_LIBRARY_PATH`) e, se quiser outro paralelismo, o `max_parallel_jobs` (padrão 8). Quais ambientes cada agente atende fica no banco, em `tbsss_agent_envs`: o `01_deploy` (passo 9) grava o vínculo inicial (`agente0001` → `GFPREPROD`; `agente0002` → `CLONE1`, `CLONE2`, `CLONE6` e `CLONE7`) e o resto se faz na tela Administração > Agentes por Ambiente, sem reiniciar o agente (README §12.1). Se o servidor alcança o banco de um ambiente por outro endereço (túnel), cadastre na mesma tela a chave `connection_map` do agente (`host:porta=host:porta`, separadas por vírgula): ela troca o endereço só em memória, sem mudar o cadastro (DEPLOYMENT §7.1). Não escreva `agent_id` nem pastas: tudo sai do nome (DEPLOYMENT §7.1); a pasta de saída e a pasta base dos scripts são as do `[storage]` (`output_base_dir`, `script_base_dir`), e o `[logging] log_dir` omitido herda `[storage] log_base_dir` (sobrescrevíveis no `[storage]` do `config.ini` do agente caso os pontos de montagem difiram entre servidores).
 
 ### 8.5 `instance/env.sh` (isolamento de variáveis de runtime)
 
@@ -835,11 +825,11 @@ SSS_OWNER=openrisow
 SSS_DSN_DEV='(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=10.129.177.188)(PORT=1521))(CONNECT_DATA=(SID=GFPR)))'
 SSS_DSN_PROD='(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=10.129.177.188)(PORT=1521))(CONNECT_DATA=(SID=GFPR)))'
 SSS_OUTROS_PREFIXOS="s3dev_ s3prd_ tbsss_ ssdev_"     # aposentados (passo 15.3.1)
-SSS_PORTA_DEV=18000
+SSS_PORTA_DEV=18000                                  # sem uso (a porta vem do allowed_origins)
 SSS_PORTA_PROD=18001
 SSS_WEB=web0001
 SSS_AGENTES="agente0001:GFPREPROD,CLONE2,CLONE1,CLONE6,CLONE7"
-SSS_MAX_PARALLEL=8
+SSS_MAX_PARALLEL=8                                   # sem uso desde o CR-040 C6 (paralelismo na tela Configuracoes)
 SSS_TZ=America/Sao_Paulo
 PYTHON=/portaloptrib/TESHUVA/sparta/python3.8/bin/python3
 ORACLE_HOME=/opt/oracle/product/12c/client
@@ -904,7 +894,7 @@ O resto do arquivo (a parte "derivados" e a função `sss_tipo`) é o do passo 0
 | `/etc/sss/secrets.cfg` | O SSS lê `<RAIZ>/instance/secrets.cfg` (CR-032), `0600`, dono a conta do SSS (um `instance/<nome>/secrets.cfg` antigo ainda vale, com aviso); o 3067 também não tem `sudo` |
 | `sss_env = DEV/PROD` | Retirada no CR-032 (só gera aviso). O ambiente vem do nome da pasta `DEV` ou `PROD` acima da raiz |
 | DSN do DEV `localhost:2424` | Túnel SSH da máquina de desenvolvimento para `10.129.177.188:1521`; no servidor, o endereço direto |
-| `base_script_dir` | `[agent] script_base_dir`; o padrão é `<RAIZ>/scripts_ambiente/` (passo 10) |
+| `base_script_dir` | `[storage] script_base_dir` (CR-040, D-C6a; antes `[agent] script_base_dir`); o padrão é `<RAIZ>/scripts_ambiente/` (passo 10) |
 | `agent_id` e `ambientes_atendidos` | O `agent_id` é o `[app] name`; os ambientes ficam no banco (`tbsss_agent_envs`, tela Agentes por Ambiente; Etapa 2) |
 | `sondar_driver` | `scripts/probe_driver.py` e `scripts/check_env.py --name` (passos 3 e 11) |
 | `scp`/`rsync` com `ProxyJump` | Transferência manual pela equipe: o passo 5 lista os arquivos e confere os `sha256` |

@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **Em andamento** desde 2026-12-18: fases C0 (este documento, `a96a224`), C1 (tabela no registro e no SQL gerado, `0b6435b`) C2 (`RepoSettings` no FAKE e no Oracle, `8e62ce5`) C3 (catálogo, validação, serviço, `MANAGE_SETTINGS` e `SETTINGS_UPDATE`, `18e0091`) C4 (tela, menu e rotas no CT-37, `9fa2425`) e C5 (leitura na subida e releitura sem reiniciar) concluídas |
+| Status | **Em andamento** desde 2026-12-18: fases C0 (este documento, `a96a224`), C1 (tabela no registro e no SQL gerado, `0b6435b`) C2 (`RepoSettings` no FAKE e no Oracle, `8e62ce5`) C3 (catálogo, validação, serviço, `MANAGE_SETTINGS` e `SETTINGS_UPDATE`, `18e0091`) C4 (tela, menu e rotas no CT-37, `9fa2425`), C5 (leitura na subida e releitura sem reiniciar, `474f526`) e C6 (papel pelo prefixo e recusas com código 11) concluídas |
 | Origem | Pedido do responsável pelo produto (18/12/2026): levar para o banco toda configuração e parametrização possível do SSS, com cadastro e gerenciamento por tela web, deixando em arquivo só o mínimo necessário para subir |
-| Decisões | D-C1 = A, D-C2 = B, D-C3 = B, D-C4a = B, D-C4b = A, D-C5 = B, regra do padrão sem cadastro, D-C0 = A, D-C5a = A e D-C5b = A (todas de 18/12/2026, §1) |
+| Decisões | D-C1 = A, D-C2 = B, D-C3 = B, D-C4a = B, D-C4b = A, D-C5 = B, regra do padrão sem cadastro, D-C0 = A, D-C5a = A, D-C5b = A, D-C6a = A e D-C6b = A (todas de 18/12/2026, §1) |
 | Precedência | Enquanto o CR-040 estiver em andamento, o README e o AGENTS descrevem o **código atual**. Cada fase leva a sua parte deste documento para o README e o AGENTS no mesmo commit do código (§9). Ao fim da C7, este documento vira histórico |
 
 ## 1. Decisões
@@ -21,6 +21,8 @@
 | Tela explícita | regra do usuário | A tela lista todos os parâmetros configuráveis, mesmo sem cadastro. Ela diz de forma explícita que um parâmetro não configurado segue o valor padrão do sistema, e mostra esse valor (§5) |
 | D-C5a | **A** | Web com o banco fora do ar na subida: sobe com os padrões do catálogo, avisa (WARN) e lê os valores na primeira requisição depois que o banco voltar (cache de 30 s). Com o banco no ar, valor inválido recusa a subida (código 11) |
 | D-C5b | **A** | Entre a C5 e a C6 valem só o banco ou o padrão: o valor de uma chave migrada que ainda estiver no `config.ini` ou no `common.ini` é ignorado, com um WARN na subida que lista as chaves e aponta a tela (a recusa com código 11 vem na C6). O `[agent] max_parallel_jobs` continua obrigatório no arquivo do agente só como sinal do papel, até a C6. Depois da recriação do banco (P2), os ajustes que o DEV tinha em arquivo (`env_passthrough`, `connection_map` e `log_level` `DEBUG` dos agentes) são cadastrados pela tela |
+| D-C6a | **A** | Ponto P1: os efeitos das pastas vazias deixam de existir. Todo agente recebe `SSS_OUTPUT_DIR` e uma pasta base dos scripts, sempre do `[storage]` (`output_base_dir`, `script_base_dir`); vazio ou omitido vale o padrão (`var/outputs`, `scripts_ambiente`) |
+| D-C6b | **A** | Os `instance/agente0001`, `agente0002`, `web0001` e o `instance/common.ini` do DEV local não mudam na C6: são enxugados com a P2 (com autorização), depois de cadastrar pela tela o `env_passthrough`, o `connection_map` e o `log_level` `DEBUG` dos agentes e o `log_level` `DEBUG` do web, com cópia antes |
 | D-C0 | **A** | Este documento é a especificação; o README acompanha o código fase a fase, para os testes que comparam o README com o código (`test_config.py`, tabela do §12.1; `test_db_schema.py`, §10) ficarem verdes em todo commit |
 
 Regras de desenho aprovadas com o plano C0 a C7:
@@ -172,7 +174,7 @@ Cada chave tem também, no catálogo, um nome simples e uma descrição em portu
 * **`[agent] output_dir` e `[agent] script_base_dir`:** recusadas com o código 11 e a mensagem "use [storage] output_base_dir / script_base_dir".
 * **`sss-ctl.sh` e `sss-keepalive.sh`:** decidem o papel pelo prefixo do nome, sem ler o arquivo.
 * **`sss-install.sh`:** deixa de gravar `[agent]`, `SSS_MAX_PARALLEL` e os blocos `[environment:X]` com `CHANGE_ME` no `secrets.cfg`.
-* **`sss_vars.sh`:** perde as variáveis sem uso (`SSS_SERVIDOR`, `SSS_CONTA`, `SSS_NOMES_AGENTES`, `SSS_OUTROS_PREFIXOS`, `SSS_PORTA_DEV`, `SSS_AGENTE_HEALTH`).
+* **`sss_vars.sh`:** perde o `SSS_MAX_PARALLEL` e a variável sem uso `SSS_PORTA_DEV`. As outras cinco que o código não lê (`SSS_SERVIDOR`, `SSS_CONTA`, `SSS_NOMES_AGENTES`, `SSS_OUTROS_PREFIXOS`, `SSS_AGENTE_HEALTH`) ficam, porque os comandos do `DEPLOYMENT-SERVER.md` as usam (conferência do servidor, laços dos agentes, `health.py`, esquemas aposentados).
 
 ## 8. Auditoria e RBAC
 
@@ -195,7 +197,7 @@ Cada chave tem também, no catálogo, um nome simples e uma descrição em portu
 | C3 (feita) | Catálogo (`src/sss/config/settings_catalog.py`, com nome simples, descrição, faixa e "Vale a partir de" de cada chave), validação única com texto canônico, `admin_settings_service`, `MANAGE_SETTINGS` no seed | README §4.3 (18 funcionalidades), §4.4 (`SETTINGS_UPDATE`); AGENTS §8 |
 | C4 (feita) | Tela, menu e rotas no CT-37. O texto canônico ganhou o limite de 1.000 caracteres da coluna, e o `bool` virou escolha `true`/`false` na tela | README §2.4.3 |
 | C5 (feita) | Leitura no boot e releitura (agente por ciclo, web com cache); `critical_config` só com `call`. Módulos `settings_runtime` (lógica pura) e `settings_reload_service` (web); `scheduler_queue.settings` no agente | README §8.12 (passos 6 a 8) e §7.4 |
-| C6 | Papel pelo prefixo, recusas do §7, instalador, `sss-ctl.sh`, `sss-keepalive.sh`, modelos de `instance/exemplos/`, `DEPLOYMENT*.md`, `instance/*/config.ini` do DEV local | README §12.1 (tabela de chaves de arquivo e tabela do catálogo) e §12.2; AGENTS (papel pelo prefixo, chaves no banco) |
+| C6 (feita) | Papel pelo prefixo, recusas do §7, instalador, `sss-ctl.sh`, `sss-keepalive.sh`, modelos de `instance/exemplos/`, `DEPLOYMENT*.md`, `instance/*/config.ini` do DEV local (adiado para a P2, D-C6b); roteiro de migração no DEPLOYMENT §18.3 | README §12.1 (tabela de chaves de arquivo e tabela do catálogo) e §12.2; AGENTS (papel pelo prefixo, chaves no banco) |
 | C7 | Caso de homologação da tela (padrão sem cadastro, gravação, voltar ao padrão, valor fora da faixa, efeito sem reiniciar, auditoria, `403`), CT-37 e manuais | runbook e manual de casos |
 
 Toda fase fecha com `make check-all`, `make test-architecture`, `make test-all`, `git diff --check` e o relatório §9 do AGENTS. A partir da C5 também roda `make test-matrix`. Commit e push só com autorização, uma fase por vez.
@@ -204,7 +206,7 @@ Toda fase fecha com `make check-all`, `make test-architecture`, `make test-all`,
 
 | # | Ponto | Fase |
 |---|---|---|
-| P1 | Hoje `[agent] output_dir =` vazio desliga o `SSS_OUTPUT_DIR` de um agente, e `[agent] script_base_dir =` vazio aceita só caminho absoluto. Com as duas chaves fora (D-C4b), decidir se o mesmo efeito vem do `[storage]` vazio no config do agente ou se deixa de existir | C6 |
+| P1 | Hoje `[agent] output_dir =` vazio desliga o `SSS_OUTPUT_DIR` de um agente, e `[agent] script_base_dir =` vazio aceita só caminho absoluto. Com as duas chaves fora (D-C4b), decidir se o mesmo efeito vem do `[storage]` vazio no config do agente ou se deixa de existir | C6: decidido, D-C6a (deixa de existir) |
 | P2 | Quando recriar o banco do DEV local (GFPR, compartilhado) e o do 3067/PROD para a v1 com 20 tabelas (D-C2); até lá, o DEV local segue no código anterior | depois da C6, com autorização |
 | P3 | Testes Oracle reais (`SSS_TEST_ORACLE=1`): hoje não autorizados; o veredito da parte de banco é "NÃO TESTADO" até a liberação | C1 a C5 |
 | P4 | Testes de mutação: o `Makefile` não tem alvo hoje; entram só se pedidos | qualquer fase |

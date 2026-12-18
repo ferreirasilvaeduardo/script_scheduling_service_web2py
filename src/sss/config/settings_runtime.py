@@ -4,12 +4,10 @@
 Lógica pura, sem acesso ao banco: recebe as linhas já lidas (escopo GLOBAL e o nome do processo)
 e devolve a configuração efetiva, trocando no objeto de configuração os campos de origem de cada
 chave do catálogo (settings_catalog). Sem linha, vale o padrão do sistema; o valor das chaves
-migradas que ainda estiver no config.ini ou no common.ini é ignorado (decisão D-C5b), e a subida
-avisa quais são. Quem lê o banco é o agente (scheduler_queue.settings) e o web
-(settings_reload_service).
+migradas é recusado no config.ini e no common.ini desde a fase C6 (sss_config.load, código 11).
+Quem lê o banco é o agente (scheduler_queue.settings) e o web (settings_reload_service).
 """
-import configparser
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple  # noqa: F401
 
 from sss.config import settings_catalog as catalog
 
@@ -112,47 +110,10 @@ def process_scope(cfg: Any) -> str:
 def with_defaults(cfg: Any) -> Any:
     """Configuração com os padrões do catálogo nas chaves do processo (antes da leitura do banco).
 
-    O valor que ainda estiver no arquivo deixa de valer (D-C5b); o log da subida usa o padrão.
+    Desde a C6 as chaves do catálogo nem são aceitas no arquivo (código 11); o log da subida usa o
+    padrão até a primeira leitura.
     """
     return apply(cfg, dict((k, catalog.CATALOG[k].default) for k in role_keys(process_scope(cfg))))
-
-
-def _file_keys(path: Optional[str]) -> Set[Tuple[str, str]]:
-    if not path:
-        return set()
-    parser = configparser.ConfigParser(interpolation=None, strict=False,
-                                       inline_comment_prefixes=(";", "#"))
-    try:
-        with open(path, encoding="utf-8") as handle:
-            parser.read_file(handle)
-    except (OSError, configparser.Error, UnicodeDecodeError):
-        return set()  # o loader do config já recusou ou avisou sobre o arquivo
-    found = set()
-    for section in parser.sections():
-        for option in parser.options(section):
-            found.add((section.strip().lower(), option.strip().lower()))
-    return found
-
-
-def ignored_file_keys(cfg: Any) -> List[str]:
-    """Chaves migradas ainda escritas no config.ini ou no common.ini do processo (D-C5b).
-
-    O valor delas não vale mais. max_parallel_jobs continua obrigatória no config do agente
-    como sinal do papel até a fase C6, mas o valor também vem do banco.
-    """
-    app = getattr(cfg, "app", None)
-    found = set()  # type: Set[Tuple[str, str]]
-    for path in (getattr(app, "config_path", None), getattr(app, "common_path", None)):
-        found.update(_file_keys(path))
-    result = []
-    for key, item in catalog.CATALOG.items():
-        section, field = item.origin
-        if section == "connection_map":
-            if any(s == "connection_map" for s, _ in found):
-                result.append("[connection_map]")
-        elif (section, field) in found:
-            result.append("[%s] %s" % (section, field))
-    return result
 
 
 class SettingsState(object):

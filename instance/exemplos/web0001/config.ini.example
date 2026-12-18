@@ -1,7 +1,9 @@
 ; config.ini do NO WEB (CR-028; Fase 2): copie para instance/web0001/config.ini (o nome da pasta e o do processo).
-; So [app] e [web]: o web nao tem [agent] (README §12.1). Toda instancia Web deve iniciar com 'web' (ex.: web0001).
+; So [app] name e [web] allowed_origins (CR-040 C6): o papel vem do prefixo 'web' (ex.: web0001, web0002).
 ; As pastas saem de var/web0001/.
-; O banco ([oracle]) e [storage] (shared_base_dir, upload_max_size_mb) ficam no instance/common.ini do servidor.
+; O banco ([oracle]) e os caminhos ([storage]) ficam no instance/common.ini do servidor. Os ajustes (sessao,
+; login, trusted_proxies, nivel de log...) ficam na tela Administracao > Configuracoes; escritos aqui, recusam
+; a subida.
 ; Os segredos ficam no instance/secrets.cfg unico do servidor (modelo: instance/exemplos/secrets.cfg.example).
 ; Suba com: bin/sss-web.sh web0001 --host 127.0.0.1 --port 8000
 ;
@@ -14,7 +16,6 @@ name = web0001                    ; obrigatorio iniciar com 'web' (ex.: web0001,
 
 [web]
 allowed_origins = http://sss.empresa.local:8000   ; a URL que o usuario digita (http ou https)
-; trusted_proxies = 127.0.0.1    ; com proxy na frente
 
 ; Opcional (Fases 3 e 4): sobrescreva output_base_dir ou log_base_dir nesta instancia se o ponto
 ; de montagem do drive compartilhado neste servidor for diferente do instance/common.ini.

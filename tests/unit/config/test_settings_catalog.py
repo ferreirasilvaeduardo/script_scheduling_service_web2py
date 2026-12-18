@@ -2,7 +2,7 @@
 """Catálogo das configurações no banco (CR-040, fase C3): sss.config.settings_catalog.
 
 Confere o catálogo contra as tabelas do CR-040 §3 (chaves, escopos, padrões e "Vale a partir de")
-e contra o sss_config.SCHEMA de hoje (tipos, faixas e padrões), e a função única de validação.
+e contra o sss_config (desde a C6 as chaves saíram do SCHEMA), e a função única de validação.
 """
 from tests.support import _testenv  # noqa: F401
 
@@ -64,28 +64,29 @@ class TestCatalogMatchesSpec(unittest.TestCase):
 
 
 class TestCatalogMatchesSchema(unittest.TestCase):
-    """Tipos, faixas e padrões iguais aos do sss_config.SCHEMA (origem de cada chave)."""
+    """Desde a C6, o catálogo é a única fonte das chaves do banco: nenhuma delas fica no
+    sss_config.SCHEMA (o arquivo as recusa), e o load() preenche os campos de origem com o
+    padrão."""
 
-    def test_faixas_e_padroes(self):
+    def test_chaves_fora_do_schema_e_padroes_no_load(self):
+        schema = set((sec, k) for sec, fields in sss_config.SCHEMA.items() for k in fields)
+        self.assertEqual(sorted(sss_config.migrated_keys()),
+                         sorted(item.origin for item in catalog.CATALOG.values()
+                                if item.origin[0] != "connection_map"))
+        for key, item in catalog.CATALOG.items():
+            self.assertNotIn(item.origin, schema, key)
+        cfg = sss_config.load(os.path.join(_testenv.APP_DIR, "tests", "support", "agente0001",
+                                           "config.ini.example"))
         for key, item in catalog.CATALOG.items():
             section, name = item.origin
             if section == "connection_map":
-                self.assertEqual(item.default, ())
-                continue
-            field = sss_config.SCHEMA[section][name]
-            self.assertEqual((item.min_val, item.max_val), (field.min_val, field.max_val), key)
-            if field.allowed_values:
-                self.assertEqual(item.allowed, field.allowed_values, key)
-            if field.regex:
-                self.assertEqual(item.regex, field.regex, key)
-            if key == "max_parallel_jobs":
-                self.assertTrue(field.required)
-                self.assertEqual(item.default, 8)  # o do instalador (CR-040 §3.2)
-            elif key == "extra_path":
-                self.assertIsNone(field.default)
-                self.assertEqual(item.default, ())
+                value = cfg.connection_map
             else:
-                self.assertEqual(item.default, field.default, key)
+                value = getattr(getattr(cfg, section), name)
+            expected = None if key == "extra_path" else item.default
+            self.assertEqual(value, expected, key)
+        # o padrão do instalador (CR-040 §3.2)
+        self.assertEqual(catalog.CATALOG["max_parallel_jobs"].default, 8)
 
     def test_log_level_substitui_logging_level(self):
         self.assertEqual(catalog.CATALOG["log_level"].origin, ("logging", "level"))

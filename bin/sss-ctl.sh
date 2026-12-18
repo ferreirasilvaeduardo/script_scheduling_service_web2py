@@ -1,6 +1,6 @@
 #!/bin/bash
 # Operacao de uma raiz do SSS em um comando (DEPLOYMENT-SERVER, passos 12, 14 e 15): os processos saem do
-# instance/ desta raiz (web: [web] sem o [agent] de um agente; agente: o resto) e a porta do web, da URL do
+# instance/ desta raiz (papel pelo nome: web* e o web, agente* o agente; CR-040) e a porta do web, da URL do
 # [web] allowed_origins. Sobe e mantem pelo bin/sss-keepalive.sh; para pelo bin/sss-stop.sh e por SIGTERM.
 #
 # Uso: sss-ctl.sh status                 cada processo: no ar (pid), parado ou pausado; e o estado do health
@@ -40,12 +40,14 @@ _usage() {
     exit 2
 }
 
-# Mesma regra do sss-keepalive.sh (e do sss_config.load): [web] presente e, se houver [agent], sem
-# max_parallel_jobs, o unico sinal do papel de agente (Etapa 2, D6).
+# Papel pelo prefixo do nome, a mesma regra do sss-keepalive.sh e do sss_config.load (CR-040 C6,
+# D-C4a): web* e o web, agente* e o agente; outro nome nao e processo do SSS.
 _is_web() {
-    grep -q '^\[web\]' "$1" || return 1
-    ! awk '/^\[/{sec=$0; next} sec=="[agent]" && /^[[:space:]]*max_parallel_jobs[[:space:]]*=/{found=1}
-           END{exit !found}' "$1"
+    [[ "$1" == web* ]]
+}
+
+_is_agent() {
+    [[ "$1" == agente* ]]
 }
 
 WEBS=()
@@ -54,7 +56,13 @@ for config in instance/*/config.ini; do
     [ -f "${config}" ] || continue
     name="$(basename "$(dirname "${config}")")"
     [ "${name}" = "exemplos" ] && continue
-    if _is_web "${config}"; then WEBS+=("${name}"); else AGENTS+=("${name}"); fi
+    if _is_web "${name}"; then
+        WEBS+=("${name}")
+    elif _is_agent "${name}"; then
+        AGENTS+=("${name}")
+    else
+        echo "Aviso: instance/${name}/ ignorada: o nome deve iniciar com agente ou web (CR-040)." >&2
+    fi
 done
 if [ "${#WEBS[@]}" -eq 0 ] && [ "${#AGENTS[@]}" -eq 0 ]; then
     echo "Erro: nenhum processo em ${REPO_ROOT}/instance/." >&2

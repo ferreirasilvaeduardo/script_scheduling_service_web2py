@@ -167,11 +167,16 @@ class TestLaunchers(unittest.TestCase):
             config = os.path.join(self.root, "outro", "config.ini")
             os.makedirs(os.path.dirname(config), exist_ok=True)
             with open(config, "w") as f:
-                f.write("[app]\nname = %s\n[agent]\nmax_parallel_jobs = 2\n" % name)
+                f.write("[app]\nname = %s\n" % name)
             code, _r, error = self._run_loop("sss-stop.sh", "--config", config, PYTHON=sys.executable)
             self.assertEqual(code, 2, (name, error))
             self.assertIn("name invalido", error, name)
         self.assertEqual(os.listdir(os.path.join(self.root, "works")), [], "nada fora de var/")
+        # CR-040 C6: so o agente (agente*) tem o .stop; um web ou outro nome e recusado.
+        code, _r, error = self._run_loop("sss-stop.sh", "--config", self._config(name="web0001"),
+                                         PYTHON=sys.executable)
+        self.assertEqual(code, 2, error)
+        self.assertIn("nao e um agente", error)
 
     def test_instant_client_so_sem_ldconfig(self):
         self._executable("ldconfig", "#!/bin/sh\necho '\tlibclntsh.so.19.1 (libc6,x86-64) => /opt/ic/libclntsh.so'\n")
@@ -207,7 +212,7 @@ class TestLaunchers(unittest.TestCase):
             self.assertTrue(reg["ld"].startswith("/opt/oracle/12c/lib"), (name, reg["ld"]))
             self.assertEqual(reg["ld"].count("/opt/oracle/12c/lib"), 1, (name, reg["ld"]))
 
-    def _config(self, name="srv-a", stale=False, work=True):
+    def _config(self, name="agente-a", stale=False, work=True):
         """CR-032 (D4): o sss-stop.sh usa so o [app] name; linhas antigas agent_id/work_dir sao ignoradas."""
         if work:
             os.makedirs(os.path.join(self.root, "var", name, "works"), exist_ok=True)
@@ -221,7 +226,7 @@ class TestLaunchers(unittest.TestCase):
     def test_stop_cria_o_arquivo_no_work_dir(self):
         code, _r, error = self._run_loop("sss-stop.sh", "--config", self._config(), PYTHON=sys.executable)
         self.assertEqual(code, 0, error)
-        stop = os.path.join(self.root, "var", "srv-a", "works", "sss-srv-a.stop")
+        stop = os.path.join(self.root, "var", "agente-a", "works", "sss-agente-a.stop")
         self.assertEqual(os.stat(stop).st_mode & 0o777, 0o600)
         self.assertEqual(self._run_loop("sss-stop.sh", "--config", self._config(), PYTHON=sys.executable)[0], 0,
                          "idempotente")

@@ -424,11 +424,6 @@ class Agent(object):
             self.cfg = self.settings_state.boot(self.cfg, rows)
         except settings_runtime.SettingsInvalid as exc:
             self._fail(EXIT_CONFIG, "configuracao invalida no banco (tela Administracao > Configuracoes): %s", exc)
-        ignored = settings_runtime.ignored_file_keys(self.cfg)
-        if ignored:
-            self.log.warning("chaves que agora vem do banco ainda escritas no arquivo, valor ignorado: %s; configure "
-                             "na tela Administracao > Configuracoes (CR-040; max_parallel_jobs fica no arquivo so como "
-                             "sinal do papel de agente ate a fase C6)", ", ".join(ignored), extra={"action": "INICIO"})
         sss_logging.apply_settings("sss_scheduler", self.cfg, sss_logging.DAEMON_EXTRA_LOGGERS)
         configured = sorted(set("%s %s" % (r.get("scope"), r.get("setting_key")) for r in rows))
         self.log.info("configuracoes do banco: %d valor(es) cadastrado(s)%s; as demais seguem o padrao do sistema",

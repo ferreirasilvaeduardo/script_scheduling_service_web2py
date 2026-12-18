@@ -1,4 +1,4 @@
-; Modelo do AGENTE so para os testes (CR-032, D4): um config por processo; as pastas saem do name.
+; Modelo do AGENTE so para os testes (CR-032, D4; CR-040 C6): so [app] e [oracle]; os ajustes vem do banco.
 [app]
 name = agente0001
 
@@ -7,9 +7,3 @@ user = sss_agente
 dsn = localhost:2424/servico_homolog
 owner = openrisow
 driver_mode = thick
-
-[agent]
-max_parallel_jobs = 4
-script_base_dir =                 ; vazio: so caminho absoluto
-output_dir =                      ; vazio desliga
-env_passthrough = ORACLE_HOME,TNS_ADMIN,NLS_LANG,LD_LIBRARY_PATH

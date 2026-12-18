@@ -14,7 +14,7 @@ import os
 import re
 import secrets
 import sys
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from sss.core import sql_ident
 
 
@@ -351,57 +351,18 @@ SCHEMA = collections.OrderedDict([
         ("driver_mode", FieldDef("enum", required=False, allowed_values=("auto", "thin", "thick", "cx_oracle"), default="auto")),
         ("call_timeout_ms", FieldDef("int", required=False, min_val=1, max_val=3600000, default=30000)),
     ])),
-    ("agent", collections.OrderedDict([
-        ("max_parallel_jobs", FieldDef("int", required=True, min_val=1, max_val=999)),
-        # Pedido do responsavel pelo produto (2026-10-27): padrao de 168 h; maximo igual ao do cadastro do
-        # script (tbsss_scripts.timeout_s, NUMBER(7)).
-        ("script_timeout_s", FieldDef("int", required=False, min_val=1, max_val=9999999, default=604800)),
-        ("misfire_policy", FieldDef("enum", required=False, allowed_values=("RUN_ONCE", "SKIP"), default="RUN_ONCE")),
-        # CR-008, R-25: espaco minimo do log_dir.
-        ("log_dir_min_free_mb", FieldDef("int", required=False, min_val=0, max_val=1048576, default=1024)),
-        # Fase 3: pasta base de saidas compartilhada (padrao [storage] output_base_dir; vazio desliga).
-        ("output_dir", FieldDef("path", required=False, default=None)),
-        # CR-023: pasta base dos scripts cadastrados com caminho relativo (vazio desliga; README §8.5).
-        ("script_base_dir", FieldDef("path", required=False, default=None)),
-        ("env_passthrough", FieldDef("list_csv", required=False, default=())),
-        ("python_isolated", FieldDef("bool", required=False, default=False)),
-        ("child_umask", FieldDef("str", required=False, regex=r"^[0-7]{2,3}[2367]$", default="0027")),
-        ("extra_path", FieldDef("str", required=False, default=None)),
-        ("upload_dirs_max_backups", FieldDef("int", required=False, min_val=1, default=100)),
-        (
-            "upload_dirs_sync_interval_seconds",
-            FieldDef("int", required=False, min_val=1, default=30),
-        ),
-        ("params_max_backups", FieldDef("int", required=False, min_val=1, default=100)),
-        (
-            "params_sync_interval_seconds",
-            FieldDef("int", required=False, min_val=1, default=30),
-        ),
-    ])),
     ("storage", collections.OrderedDict([
-        # Fases 2, 3 e 4: retencao das pastas works, outputs e logs, diretorios base e limite de Upload.
-        ("work_dir_retention_days", FieldDef("int", required=False, min_val=1, max_val=3650, default=365)),
+        # Fases 2, 3 e 4: diretorios base (D-C4b: caminhos ficam no arquivo; retencoes e tetos de
+        # upload foram para o banco no CR-040).
         ("shared_base_dir", FieldDef("path", required=False, default="var/shared")),
-        ("upload_max_size_mb", FieldDef("int", required=False, min_val=1, max_val=1048576, default=15360)),
         ("output_base_dir", FieldDef("path", required=False, default="var/outputs")),
-        ("output_retention_days", FieldDef("int", required=False, min_val=1, max_val=3650, default=730)),
         ("log_base_dir", FieldDef("path", required=False, default="var/logs")),
-        ("log_retention_days", FieldDef("int", required=False, min_val=1, max_val=3650, default=730)),
         ("script_base_dir", FieldDef("path", required=False, default="scripts_ambiente")),
-        ("script_upload_max_size_mb", FieldDef("int", required=False, min_val=1, max_val=1048576, default=1024)),
     ])),
     ("logging", collections.OrderedDict([
         ("log_dir", FieldDef("path", required=False, default=None)),
-        ("level", FieldDef("enum", required=False, allowed_values=("DEBUG", "INFO", "WARN", "ERROR"), default="INFO")),
-        ("app_log_max_bytes", FieldDef("int", required=False, min_val=1024, max_val=1073741824, default=10485760)),
-        ("max_local_log_size_bytes", FieldDef("int", required=False, min_val=1024, max_val=10737418240, default=52428800)),
     ])),
     ("web", collections.OrderedDict([
-        ("session_idle_timeout_s", FieldDef("int", required=False, min_val=1, max_val=86400, default=1800)),
-        ("session_max_hours", FieldDef("int", required=False, min_val=1, max_val=168, default=12)),
-        ("login_max_attempts", FieldDef("int", required=False, min_val=1, max_val=99, default=5)),
-        ("login_lockout_s", FieldDef("int", required=False, min_val=1, max_val=86400, default=900)),
-        ("trusted_proxies", FieldDef("list_csv", required=False, default=())),
         ("allowed_origins", FieldDef("list_csv", required=True)),
     ])),
 ])
@@ -618,16 +579,20 @@ INSTALL_TYPE = os.path.basename(os.path.dirname(APP_DIR)).upper()
 # Pasta dev/ do repositorio (CR-032, D11): a tela /dev, o FAKE e os scripts em dev/ so valem onde ela existe; o
 # pacote de implantacao nao a leva.
 APP_DEV_DIR = os.path.join(APP_DIR, "dev")
-# Secoes que cada papel nao usa (CR-028, D4): o papel vem do proprio arquivo.
-_ROLE_SKIPPED = {"web": ("agent",), "agent": ("web",)}
-# Chaves de [agent] que o web tambem usa (painel de saude, agendamentos, fila) e que precisam ser iguais as dos
-# agentes (revisao do CR-028, A1): o config do web aceita um [agent] parcial so com elas, sem mudar o papel.
-# CR-032 (D2, D3): os tempos de saude e os ajustes do desdobro ficaram fixos; sobra so a politica de misfire.
-WEB_AGENT_KEYS = ("misfire_policy",)
-# Chaves que so o agente tem: um [agent] com qualquer delas e o do formato unico, e nao o parcial do web.
-# Etapa 2 (D6): max_parallel_jobs e o unico sinal do papel de agente (o mesmo no sss-ctl.sh e no
-# sss-keepalive.sh).
-_AGENT_ONLY_REQUIRED = ("max_parallel_jobs",)
+# CR-040 C6 (D-C4a): o papel vem do prefixo do nome (agente* = agente, web* = web), no Python, no
+# sss-ctl.sh e no sss-keepalive.sh; o arquivo nao decide mais o papel.
+MSG_MIGRATED_KEY = ("nao e mais aceita no arquivo (CR-040): o valor fica no banco; configure a chave %s "
+                    "na tela Administracao > Configuracoes e apague a linha")
+MSG_MIGRATED_CONNECTION_MAP = ("secao nao mais aceita no arquivo (CR-040): configure a chave "
+                               "connection_map do agente na tela Administracao > Configuracoes e apague a secao")
+# D-C4b e D-C6a: a pasta de saida e a pasta base dos scripts do agente vem sempre do [storage].
+MOVED_TO_STORAGE = {"output_dir": "output_base_dir", "script_base_dir": "script_base_dir"}
+MSG_MOVED_TO_STORAGE = ("nao e mais aceita (CR-040): use [storage] %s no common.ini ou no "
+                        "config.ini do processo; apague a linha")
+MSG_AGENT_SECTION_REMOVED = ("a secao [agent] saiu do config.ini (CR-040); o papel vem do nome "
+                             "e os ajustes ficam na tela Administracao > Configuracoes")
+MSG_WEB_IN_AGENT = ("secao so do config do web: o processo %s e um agente pelo nome (CR-040); "
+                    "apague a secao")
 
 
 def env_label(install_type: Optional[str] = None) -> str:
@@ -655,15 +620,39 @@ def has_dev_dir() -> bool:
     return os.path.isdir(APP_DEV_DIR)
 
 
-def role_of(sections):
-    """Papel do config.ini pelas secoes (CR-028, D4): [web] sem [agent] e o web; [agent] sem [web] e o agente.
-    Com as duas, ou nenhuma, "all": o formato unico, recusado desde o CR-032 (D4) pelo load()."""
-    present = set(sections)
-    if "web" in present and "agent" not in present:
-        return "web"
-    if "agent" in present and "web" not in present:
+def role_of_name(name: str) -> str:
+    """Papel pelo prefixo do nome (CR-040 C6, D-C4a): "agent" (agente*) ou "web" (web*); outro nome
+    recusa a subida (codigo 11)."""
+    if (name or "").startswith(AGENT_NAME_PREFIX):
         return "agent"
-    return "all"
+    if (name or "").startswith(WEB_NAME_PREFIX):
+        return "web"
+    raise ConfigError(section="app", key="name",
+                      reason="O nome do processo ('%s') deve iniciar com '%s' (agente) ou '%s' (web): o papel "
+                             "vem do nome (CR-040)" % (name, AGENT_NAME_PREFIX, WEB_NAME_PREFIX))
+
+
+def migrated_keys() -> Dict[Tuple[str, str], str]:
+    """(secao, chave) de arquivo que foi para o banco -> chave do catalogo (CR-040 §7, D-C3)."""
+    # pylint: disable=import-outside-toplevel
+    from sss.config import settings_catalog  # importa sss_config: so em tempo de chamada
+    return dict((item.origin, key) for key, item in settings_catalog.CATALOG.items()
+                if item.origin[0] != "connection_map")
+
+
+def _db_defaults() -> Dict[str, Dict[str, Any]]:
+    """Padroes do catalogo nos campos de origem (CR-040): o valor em vigor vem do banco depois
+    (settings_runtime); ate la, e sem cadastro, vale o padrao do sistema."""
+    # pylint: disable=import-outside-toplevel
+    from sss.config import settings_catalog
+    values = collections.defaultdict(dict)  # type: Dict[str, Dict[str, Any]]
+    for item in settings_catalog.CATALOG.values():
+        section, field = item.origin
+        value = item.default
+        if item.type == settings_catalog.TYPE_PATH_LIST:
+            value = ":".join(value) or None
+        values[section][field] = value
+    return values
 
 
 # CR-032 (032e, D21) + Fase 2: pastas derivadas de works no plural.
@@ -772,12 +761,6 @@ def validate_instance_name(name: str, role: str) -> None:
             )
 
 
-def _derived_paths(name, role, present):
-    """Pastas que saem do nome do processo quando a chave nao esta escrita (CR-028, D5). agent_id, work_dir e
-    log_dir saem sempre do nome (CR-032, D4): nao sao mais chaves do config."""
-    return {}
-
-
 def common_path_for(ini_path: str) -> str:
     """CR-032 (D18): o instance/common.ini do servidor, na pasta de cima da do config (como o secrets.cfg)."""
     return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(ini_path))), COMMON_FILE)
@@ -795,6 +778,7 @@ def _merge_common(cp: configparser.ConfigParser, ini_path: str) -> Optional[str]
             common.read_file(f)
     except Exception as e:
         raise ConfigError(reason="Erro ao ler %s: %s" % (path, e))
+    migrated = migrated_keys()
     for sec in common.sections():
         if sec not in COMMON_SECTIONS:
             raise ConfigError(section=sec, key=None,
@@ -808,6 +792,10 @@ def _merge_common(cp: configparser.ConfigParser, ini_path: str) -> Optional[str]
                 _PENDING_WARNINGS.append("%s: chave [%s] %s ignorada: %s; apague a linha"
                                          % (COMMON_FILE, sec, k, IGNORED_KEYS[(sec, k)]))
                 continue
+            if (sec, k) in migrated:
+                # CR-040 C6 (D-C3): a recusa cita o common.ini.
+                raise ConfigError(section=sec, key=k, reason="no %s, %s" % (
+                    COMMON_FILE, MSG_MIGRATED_KEY % migrated[(sec, k)]))
             if k not in SCHEMA[sec]:
                 raise ConfigError(section=sec, key=k, reason="Chave desconhecida no %s: %s" % (COMMON_FILE, k))
             if k not in cp[sec]:
@@ -849,26 +837,12 @@ def _read_config_file(
     return cp, mapping
 
 
-def _connection_map(mapping: configparser.ConfigParser) -> Tuple[Tuple[str, str], ...]:
-    if not mapping.has_section("connection_map"):
-        return ()
-    entries: List[Tuple[str, str]] = []
-    for origin, destination in mapping.items("connection_map", raw=True):
-        for endpoint in (origin, destination):
-            if not re.fullmatch(r"[A-Za-z0-9._-]+:[0-9]{1,5}", endpoint):
-                raise ConfigError("connection_map", None, "Use host:porta = host:porta")
-            port = int(endpoint.rsplit(":", 1)[1])
-            if not 1 <= port <= 65535:
-                raise ConfigError("connection_map", None, "A porta deve estar entre 1 e 65535")
-        entries.append((origin, destination))
-    return tuple(entries)
-
-
 def load(ini_path: str) -> "Config":
     """Carrega e valida o config.ini de forma declarativa e fail-fast.
 
-    CR-028: o papel (web, agente ou o formato unico anterior) vem das secoes do arquivo; com [app] name, as
-    pastas nao escritas saem de var/<nome>/. Retorna uma instancia imutavel de Config.
+    CR-040 C6: o papel vem do prefixo do [app] name (agente* ou web*); as chaves que foram para o banco
+    recusam a subida (codigo 11) e chegam com o padrao do catalogo, ate a leitura do banco. As pastas saem
+    de var/<nome>/ e do [storage]. Retorna uma instancia imutavel de Config.
     """
     if not os.path.exists(ini_path):
         raise ConfigError(reason="Arquivo de configuracao nao encontrado: %s" % ini_path)
@@ -880,6 +854,8 @@ def load(ini_path: str) -> "Config":
     common_path = _merge_common(cp, ini_path)
 
     # 1. Validar secoes desconhecidas
+    if mapping.has_section("connection_map"):
+        raise ConfigError("connection_map", None, MSG_MIGRATED_CONNECTION_MAP)
     for sec in cp.sections():
         if sec in IGNORED_SECTIONS:
             for k in cp[sec]:
@@ -890,51 +866,46 @@ def load(ini_path: str) -> "Config":
         if sec in RENAMED_SECTIONS:
             raise ConfigError(section=sec, key=None, reason="Secao renomeada: [%s] passou a se chamar [%s] (CR-016b)"
                              % (sec, RENAMED_SECTIONS[sec]))
-        if sec not in SCHEMA:
+        if sec not in SCHEMA and sec != "agent":
             raise ConfigError(section=sec, key=None, reason="Secao desconhecida no config.ini: [%s]" % sec)
 
-    # Etapa 2 (D6): a lista de ambientes saiu do config; a linha antiga e recusada (codigo 11) apontando a tela.
-    if cp.has_section("agent"):
-        for k in REMOVED_AGENT_ENVIRONMENTS_KEYS:
-            if k in cp["agent"]:
-                raise ConfigError(section="agent", key=k, reason=MSG_AGENT_ENVIRONMENTS_REMOVED % k)
-
-    # 2. Validar presenca e chaves de cada secao
-    role = role_of(cp.sections())
-    if role == "all" and "web" in cp and "agent" in cp and not any(k in cp["agent"] for k in _AGENT_ONLY_REQUIRED):
-        # CR-028 (A1): [web] com um [agent] parcial e o web; o [agent] so leva as chaves de WEB_AGENT_KEYS.
-        role = "web"
-        for k in cp["agent"]:
-            if k not in WEB_AGENT_KEYS and ("agent", k) not in IGNORED_KEYS:
-                raise ConfigError(section="agent", key=k,
-                                  reason="No config do web, [agent] so aceita: %s" % ", ".join(WEB_AGENT_KEYS))
-    if role == "all":
-        # CR-032 (D4): sem formato unico; um config.ini por processo, em instance/<nome>/.
-        raise ConfigError(reason="O config.ini precisa ser de um processo: [web] (no web) ou [agent] (agente), "
-                                 "nao os dois nem nenhum (CR-032; modelos em instance/exemplos/)")
-    if role != "agent" and mapping.has_section("connection_map"):
-        raise ConfigError("connection_map", None,
-                          "A secao connection_map e permitida apenas no agente")
-    connection_map = _connection_map(mapping)
+    # 2. Papel pelo nome (CR-040 C6, D-C4a)
     raw_name = cp["app"].get("name", "").strip() if cp.has_section("app") else ""
-    present = set((sec, k) for sec in cp.sections() for k in cp[sec])
-    derived = _derived_paths(raw_name, role, present) if raw_name else {}
+    if not raw_name:
+        raise ConfigError(section="app", key="name", reason="Chave obrigatoria ausente na secao [app]: name")
+    role = role_of_name(raw_name)
+    migrated = migrated_keys()
+    if cp.has_section("agent"):
+        # CR-040 C6: a secao [agent] saiu; so as chaves ignoradas continuam so com aviso.
+        for k in cp["agent"]:
+            if ("agent", k) in IGNORED_KEYS:
+                _PENDING_WARNINGS.append("config.ini: chave [agent] %s ignorada: %s; apague a linha"
+                                         % (k, IGNORED_KEYS[("agent", k)]))
+                continue
+            if k in REMOVED_AGENT_ENVIRONMENTS_KEYS:
+                # Etapa 2 (D6): os ambientes vem so do banco (tbsss_agent_envs).
+                raise ConfigError(section="agent", key=k, reason=MSG_AGENT_ENVIRONMENTS_REMOVED % k)
+            if ("agent", k) in migrated:
+                raise ConfigError(section="agent", key=k,
+                                  reason=MSG_MIGRATED_KEY % migrated[("agent", k)])
+            if k in MOVED_TO_STORAGE:
+                raise ConfigError(section="agent", key=k, reason=MSG_MOVED_TO_STORAGE % MOVED_TO_STORAGE[k])
+            if ("agent", k) in RENAMED_KEYS:
+                raise ConfigError(section="agent", key=k, reason="Chave renomeada: %s passou a se chamar %s "
+                                  "(CR-015a), e agora fica no banco (CR-040)" % (k, RENAMED_KEYS[("agent", k)]))
+            raise ConfigError(section="agent", key=k, reason=MSG_AGENT_SECTION_REMOVED)
+        cp.remove_section("agent")
+    if role == "agent" and cp.has_section("web"):
+        raise ConfigError(section="web", key=None, reason=MSG_WEB_IN_AGENT % raw_name)
+    connection_map = ()  # type: Tuple[Tuple[str, str], ...]
     data_sections = {}
     for sec_name, sec_fields in SCHEMA.items():
-        if sec_name in _ROLE_SKIPPED[role]:
-            # CR-028 (D4): secao que o papel nao usa fica com os padroes (obrigatorias sem valor).
+        if role == "agent" and sec_name == "web":
             data_sections[sec_name] = dict((k, cdef.default) for k, cdef in sec_fields.items())
-            if sec_name in cp:
-                for k in cp[sec_name]:
-                    if (sec_name, k) in IGNORED_KEYS:
-                        _PENDING_WARNINGS.append("config.ini: chave [%s] %s ignorada: %s; apague a linha"
-                                                 % (sec_name, k, IGNORED_KEYS[(sec_name, k)]))
-                        continue
-                    data_sections[sec_name][k] = _convert_value(sec_name, k, sec_fields[k], cp[sec_name][k])
             continue
         if sec_name not in cp.sections():
-            # CR-026: secao sem chave obrigatoria (ex.: [secrets]) pode faltar; vale o padrao de cada chave.
-            if any(cdef.required and (sec_name, k) not in derived for k, cdef in sec_fields.items()):
+            # CR-026: secao sem chave obrigatoria (ex.: [logging]) pode faltar; vale o padrao de cada chave.
+            if any(cdef.required for cdef in sec_fields.values()):
                 raise ConfigError(section=sec_name, key=None, reason="Secao obrigatoria ausente: [%s]" % sec_name)
             cp_sec = {}
         else:
@@ -946,6 +917,10 @@ def load(ini_path: str) -> "Config":
                 _PENDING_WARNINGS.append("config.ini: chave [%s] %s ignorada: %s; apague a linha"
                                          % (sec_name, k, IGNORED_KEYS[(sec_name, k)]))
                 continue
+            if (sec_name, k) in migrated:
+                # CR-040 C6 (D-C3): chave que foi para o banco recusa a subida (codigo 11).
+                raise ConfigError(section=sec_name, key=k,
+                                  reason=MSG_MIGRATED_KEY % migrated[(sec_name, k)])
             if (sec_name, k) in RENAMED_KEYS:
                 raise ConfigError(section=sec_name, key=k, reason="Chave renomeada: %s passou a se chamar %s (CR-015a)"
                                  % (k, RENAMED_KEYS[(sec_name, k)]))
@@ -955,9 +930,6 @@ def load(ini_path: str) -> "Config":
         # Validar e converter cada chave esperada
         data_sec = {}
         for k, cdef in sec_fields.items():
-            if (sec_name, k) in derived:
-                data_sec[k] = derived[(sec_name, k)]
-                continue
             if k not in cp_sec:
                 if cdef.required:
                     raise ConfigError(
@@ -966,12 +938,16 @@ def load(ini_path: str) -> "Config":
                     )
                 data_sec[k] = cdef.default
             else:
-                raw = cp_sec[k]
-                data_sec[k] = _convert_value(sec_name, k, cdef, raw)
+                data_sec[k] = _convert_value(sec_name, k, cdef, cp_sec[k])
 
         data_sections[sec_name] = data_sec
 
-    # CR-032: os ajustes finos fixos entram sempre com o valor do codigo.
+    # CR-040: campos das chaves do banco com o padrao do catalogo (o valor em vigor chega pela leitura
+    # do banco, settings_runtime); CR-032: os ajustes finos fixos com o valor do codigo.
+    data_sections["agent"] = dict((k, None) for k in AgentConfig._fields)
+    for sec_name, values in _db_defaults().items():
+        if sec_name in data_sections:
+            data_sections[sec_name].update(values)
     for (sec_name, k), value in FIXED.items():
         data_sections[sec_name][k] = value
 
@@ -1011,9 +987,9 @@ def load(ini_path: str) -> "Config":
         if explicit_log_dir
         else data_sections["storage"]["log_base_dir"]
     )
-    if role != "web" and ("agent", "output_dir") not in present:
+    if role == "agent":
+        # D-C6a: sem "vazio desliga"; o agente sempre tem a pasta de saida e a pasta base do [storage].
         data_sections["agent"]["output_dir"] = data_sections["storage"]["output_base_dir"]
-    if role != "web" and ("agent", "script_base_dir") not in present:
         data_sections["agent"]["script_base_dir"] = data_sections["storage"]["script_base_dir"]
     data_sections["app"]["role"] = role
     data_sections["app"]["config_path"] = os.path.abspath(ini_path)
@@ -1027,29 +1003,7 @@ def load(ini_path: str) -> "Config":
         _PENDING_WARNINGS.append("secrets.cfg: lido de %s; mova-o para %s, unico do servidor (CR-032)" % (old, shared))
         shared = old
     data_sections["secrets"] = {"secrets_file": shared}
-
-    # 3. Validacao de env_passthrough contra a lista de bloqueio e as chaves fixas (README §8.6)
     agent_dict = data_sections["agent"]
-    for env_var in agent_dict["env_passthrough"]:
-        if is_blocked_variable(env_var):
-            raise ConfigError(
-                section="agent", key="env_passthrough",
-                reason="Variavel bloqueada nao permitida em env_passthrough: '%s'" % env_var
-            )
-    raw_extra_path = agent_dict.get("extra_path") or ""
-    if raw_extra_path:
-        cleaned_paths = []
-        for entry in raw_extra_path.split(":"):
-            entry = entry.strip()
-            if not entry:
-                continue
-            if any(ord(c) < 32 or ord(c) == 127 for c in entry) or not os.path.isabs(entry):
-                raise ConfigError(
-                    section="agent", key="extra_path",
-                    reason="Cada diretorio em extra_path deve ser absoluto e sem caracteres de controle: '%s'" % entry
-                )
-            cleaned_paths.append(os.path.normpath(entry))
-        agent_dict["extra_path"] = ":".join(cleaned_paths)
 
     # 4. Invariantes
     app_dict = data_sections["app"]
@@ -1143,23 +1097,13 @@ def _validate_cr007(app, oracle, agent, logging_dict, storage_dict, role="all"):
 
 
 def _validate_agent_paths(app, agent, logging_dict):
-    """Validacoes do agente (CR-007, CR-012, CR-023): pastas."""
-    if agent["output_dir"]:
-        # CR-012: a pasta de saida nao se sobrepoe as pastas do SSS (README §8.13).
-        if not os.path.isabs(agent["output_dir"]):
-            raise ConfigError(section="agent", key="output_dir", reason="Deve ser um caminho absoluto")
-        for name, other in (("work_dir", agent["work_dir"]), ("log_dir", logging_dict["log_dir"])):
-            if other and (_inside(agent["output_dir"], other) or _inside(other, agent["output_dir"])):
-                raise ConfigError(section="agent", key="output_dir",
-                                 reason="Nao pode ficar dentro de %s nem conte-lo" % name)
-    if agent["script_base_dir"]:
-        _validate_script_base_dir(
-            agent["script_base_dir"],
-            logging_dict["log_dir"],
-            agent.get("work_dir"),
-            agent.get("output_dir"),
-            section="agent",
-        )
+    """Validacoes do agente (CR-007, CR-012): a pasta de saida, que vem do [storage] output_base_dir
+    (D-C6a), nao se sobrepoe as pastas do SSS (README §8.13). A pasta base dos scripts e a do [storage],
+    ja conferida."""
+    for name, other in (("work_dir", agent["work_dir"]), ("log_dir", logging_dict["log_dir"])):
+        if other and (_inside(agent["output_dir"], other) or _inside(other, agent["output_dir"])):
+            raise ConfigError(section="storage", key="output_base_dir",
+                              reason="Nao pode ficar dentro de %s nem conte-lo" % name)
 
 
 def check_encoding(log_name=None, log_dir=None):

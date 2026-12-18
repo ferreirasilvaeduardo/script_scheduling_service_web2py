@@ -43,12 +43,6 @@ class SettingsReloader(object):
     def boot(self) -> Any:
         """Primeira leitura (D-C5a). SettingsInvalid sobe para quem chamou (código 11)."""
         cfg = settings_runtime.with_defaults(app_context.require_config())
-        ignored = settings_runtime.ignored_file_keys(cfg)
-        if ignored:
-            self._log.warning("chaves que agora vem do banco ainda escritas no arquivo, valor "
-                              "ignorado: %s; configure na tela Administracao > Configuracoes "
-                              "(CR-040)",
-                              ", ".join(ignored), extra={"action": "INICIO"})
         try:
             rows = list(self._rows())
         except RepoError as exc:

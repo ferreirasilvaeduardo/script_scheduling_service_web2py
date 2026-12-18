@@ -301,7 +301,7 @@ find scripts_ambiente/utilitarios -type f \( -name '*.py' -o -name '*.sh' \) -ex
 
 O pacote da aplicação (`tools/package.py`) não leva `scripts_ambiente/`, e o `sss-update.sh` preserva essa pasta: numa versão com utilitário novo ou alterado, devolva a escrita à conta (`chmod -R u+w scripts_ambiente/utilitarios`), extraia o `utilitarios.tar.gz` de novo e reaplique os modos.
 
-Nada a configurar no `config.ini` do agente: sem `[agent] script_base_dir`, a pasta base é `scripts_ambiente/` (CR-023, CR-028; DEPLOYMENT §9). Ensaiado no PROD (CR-033 e CR-035).
+Nada a configurar no `config.ini` do agente: sem `[storage] script_base_dir`, a pasta base é `scripts_ambiente/` (CR-023, CR-028; DEPLOYMENT §9). Ensaiado no PROD (CR-033 e CR-035).
 
 ### 6.2 Execução do Script SQL via SQL*Plus
 

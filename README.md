@@ -1288,7 +1288,7 @@ O catálogo guarda o **nome do interpretador** (`python`, `python3`, `sh` ou `ba
 * Nenhum dos três existe: `PRECHECK_FAILED` com `INTERPRETER_NOT_FOUND`. Não há mais `[agent] interpreters` (CR-026).
 * **Python:** reconhecido pelo nome do executável (`python`, `python3`, `python3.13`...; no `#!` com `env`, pelo argumento). No padrão **`[agent] python_isolated = false`**, scripts Python rodam sem `-I` nem `-E -s` (enxergando módulos da pasta do script e pacotes do ambiente); quando `[agent] python_isolated = true`, o `python3` achado pelo cadastro roda com `-I` (inclusive na troca `python` ↔ `python3`, CR-027) e os demais (`python`, `#!`, digitado) rodam com `-E -s`.
 * O executável usado vai para `tbsss_tickets.interpreter_used` e para a linha `[SSS] interpretador usado: ...` do log do ticket (depois das linhas das tentativas puladas, se houver). Com `#!/usr/bin/env python3`, o registrado é `/usr/bin/env` (o argumento do `#!` está no comando), e o `env` procura o `python3` no `PATH` do filho (§8.6). Regras e riscos no §8.5.
-* `<script_real>` é o `realpath` de `path_file`: o caminho absoluto cadastrado (CR-005, D2) ou o relativo junto da `[agent] script_base_dir` do agente (CR-023), conferido pelo `path_guard` do agente (§8.5).
+* `<script_real>` é o `realpath` de `path_file`: o caminho absoluto cadastrado (CR-005, D2) ou o relativo junto da pasta base (`[storage] script_base_dir`) do agente (CR-023), conferido pelo `path_guard` do agente (§8.5).
 * A UI mostra o `argv` **lógico**, por exemplo `python3 /opt/automacoes/scripts/carga.py --data 2026-10-13` (ou com `-I`/`-E -s` quando o agente usa `python_isolated = true`), com o caminho cadastrado para todos (CR-005, D8). Com caminho relativo, aparece o relativo (`python3 faturamento/carga.py ...`); com interpretador digitado, aparece o digitado (`python3.13 ...`, CR-025). Parâmetros `sensitive = 'Y'` não entram nos argumentos (`args`) nem no `argv` exibido, chegando ao script exclusivamente em memória via `SSS_PARAM_<CODE_UPPER>` (§8.6). O `#!` e a troca `python` ↔ `python3` só o agente decide, no servidor: o comando mostrado antes da execução não os considera. O caminho real executado fica em "Caminho executado" e o interpretador em "Interpretador usado", no detalhe do ticket.
 * O `argv` é executado com a conta do agente, sem `sudo` (§8.0, §8.4; CR-032, D7).
 
@@ -1419,7 +1419,7 @@ O atraso é medido pela ocorrência vencida **mais recente** (CR-008, R-21): `at
 
 Com `atraso ≤ misfire_tolerance_s`, as duas políticas geram **um** ticket para a vencida mais recente, e as anteriores contam como perdidas (ex.: CRON `*/5`, `next_run_at` 10:00, agora 10:06, tolerância 300 s: gera o ticket das 10:05 e registra 1 perdida; antes do CR-008, `SKIP` media pela de 10:00 e descartava as duas).
 
-A política e a tolerância são a configuração `misfire_policy` (escopo `GLOBAL`, a mesma em todos os processos; tela Configurações, §10 tabela 20, CR-040 C5), lida do banco sem reiniciar: o agente usa o valor em vigor no ciclo seguinte e o web na próxima releitura (cache de 30 s); sem cadastro, vale `RUN_ONCE`. O valor que ainda estiver num `[agent] misfire_policy` de arquivo é ignorado, com aviso na subida (decisão D-C5b).
+A política e a tolerância são a configuração `misfire_policy` (escopo `GLOBAL`, a mesma em todos os processos; tela Configurações, §10 tabela 20, CR-040 C5), lida do banco sem reiniciar: o agente usa o valor em vigor no ciclo seguinte e o web na próxima releitura (cache de 30 s); sem cadastro, vale `RUN_ONCE`. Um `[agent] misfire_policy` no arquivo recusa a subida desde a fase C6 (decisão D-C3).
 
 Nos dois casos, `next_run_at` recebe a **primeira ocorrência futura** maior que `SYSDATE`. O número de ocorrências perdidas vai para o log:
 
@@ -1814,7 +1814,7 @@ Não há filtro por pasta (CR-005) nem por pasta base (CR-023): o claim não olh
    * `interpreter` é um nome da allowlist (`python`, `python3`, `sh`, `bash`) ou uma chave anterior ao CR-026, aceita nas três versões (`INTERPRETER_NOT_ALLOWED`); `interpreter_override`, se houver, é texto (`INVALID_STRUCTURE`);
    * `args` é uma lista de textos, sem caractere de controle (`INVALID_ARGS`, CR-007 R-32);
    * `path_file` e `interpreter` do snapshot são iguais aos do cadastro atual do script, a chave anterior ao CR-026 pelo nome equivalente (`REGISTRATION_CHANGED`, CR-007 R-24);
-   * `path_file` (absoluto, ou relativo junto da `[agent] script_base_dir` deste agente, CR-023) passa na §8.5 neste agente, que fornece o `script_real` (códigos do `path_guard`);
+   * `path_file` (absoluto, ou relativo junto da pasta base deste agente, CR-023) passa na §8.5 neste agente, que fornece o `script_real` (códigos do `path_guard`);
    * o `argv` é montado pelo agente (§6.4) na ordem do CR-027: o digitado no disparo, o `#!` e o nome do cadastro no `PATH` do agente (`python` e `python3` servem um ao outro), pulando quem não existe (`INTERPRETER_NOT_FOUND` se nenhum existir e for executável); o executável usado é gravado em `interpreter_used` junto com o PID (passo 5);
    * o script segue `active = 'Y'` (`SCRIPT_INACTIVE`) e homologado para o ambiente (`NOT_HOMOLOGATED`);
    * o ambiente do ticket segue ativo (`ENVIRONMENT_INACTIVE`) e o **solicitante** ainda tem `rbac.can_execute` para o script e o ambiente, com o mesmo contexto de RBAC do desdobro (`NO_PERMISSION`, CR-007 D2);
@@ -1893,8 +1893,8 @@ Não há filtro por pasta (CR-005) nem por pasta base (CR-023): o claim não olh
 
 * O cadastro grava em `path_file` o caminho do arquivo, de uma de duas formas:
   * **absoluto** (ex.: `/opt/automacoes/scripts/faturamento/carga_faturas.py`): o mesmo caminho vale para todos os agentes que atendem o script;
-  * **relativo à pasta base do agente** (CR-023, ex.: `faturamento/carga_faturas.py`): cada agente junta o relativo à sua `[agent] script_base_dir` (§12) e confere o caminho juntado como um absoluto. A pasta base pode ser diferente em cada servidor. O caminho real pode ficar fora da pasta base (link simbólico); as pastas proibidas continuam valendo.
-* **Pasta base (CR-023):** `[agent] script_base_dir`, opcional. Ausente do `config.ini`, vale `scripts_ambiente/` da raiz (CR-028). Escrita vazia, o agente só executa caminho absoluto, e o relativo termina em `PRECHECK_FAILED` com `NO_BASE_DIR`. A subida registra a pasta base no log (INFO) e, se ela não existir, a cria com `0755` (CR-032, D12; linha `pasta criada: script_base_dir`); só avisa (WARNING) se não conseguir criá-la, e aí os tickets com caminho relativo terminam em `NOT_FOUND`. Cada agente publica a sua pasta base no registro (`tbsss_agents.script_base_dir`, painel de agentes). **Regra de configuração:** todo agente de um ambiente que tem script com caminho relativo precisa da pasta base, porque o ticket vai para qualquer agente que atende o ambiente; não há desvio na fila.
+  * **relativo à pasta base do agente** (CR-023, ex.: `faturamento/carga_faturas.py`): cada agente junta o relativo à sua pasta base (`[storage] script_base_dir`, §12) e confere o caminho juntado como um absoluto. A pasta base pode ser diferente em cada servidor. O caminho real pode ficar fora da pasta base (link simbólico); as pastas proibidas continuam valendo.
+* **Pasta base (CR-023):** `[storage] script_base_dir` (CR-040, D-C6a; antes `[agent] script_base_dir`, hoje recusada com código 11), no `common.ini` ou sobrescrita no `config.ini` do agente. Ausente ou vazia, vale `scripts_ambiente/` da raiz (CR-028): todo agente tem pasta base, e o `NO_BASE_DIR` do `path_guard` fica só como defesa. A subida registra a pasta base no log (INFO) e, se ela não existir, a cria com `0755` (CR-032, D12; linha `pasta criada: script_base_dir`); só avisa (WARNING) se não conseguir criá-la, e aí os tickets com caminho relativo terminam em `NOT_FOUND`. Cada agente publica a sua pasta base no registro (`tbsss_agents.script_base_dir`, painel de agentes). **Regra de configuração:** todo agente de um ambiente que tem script com caminho relativo precisa da pasta base, porque o ticket vai para qualquer agente que atende o ambiente; não há desvio na fila.
 * **Caminho real executado (CR-023):** o agente grava em `tbsss_tickets.script_path`, junto com o PID (§8.4, passo 5), o caminho real que executou; o detalhe do ticket o mostra ao lado do cadastrado.
 * **Link simbólico (CR-011):** o `path_file` pode ser link, ou ter link em qualquer pasta do caminho. O agente resolve o caminho real (`os.path.realpath`) e **executa o arquivo real**; o script recebe os dois (`SSS_SCRIPT_FILE` e `SSS_SCRIPT_LINK`, §8.6). A pasta onde o link está não é conferida: quem puder gravar nela pode trocar o destino, risco aceito no §14.
 * **Formato** (`validate_registration`; parte dele também nas CKs, abaixo):
@@ -1962,7 +1962,7 @@ Gravado atomicamente pelo executor em `work_dir/ticket_<id>/sss_context.env` (`0
 | `SSS_SCRIPT_ID`, `SSS_SCRIPT_NAME`, `SSS_INTERPRETER` | do snapshot (o nome da época da criação do ticket, §6.5) (CR-010). `SSS_INTERPRETER` é o nome do cadastro (`python3`, `bash`...; desde o CR-026, em minúsculas) |
 | `SSS_SCRIPT_FILE`, `SSS_SCRIPT_DIR` | `script_real` (o arquivo real, que é o executado) e `os.path.dirname(script_real)` |
 | `SSS_SCRIPT_LINK` | o `path_file` cadastrado, já junto da pasta base quando é relativo (CR-023), só quando ele difere do real (há link simbólico no caminho; CR-011) |
-| `SSS_OUTPUT_DIR` | pasta de saída do ticket em disco compartilhado (§8.13, Fase 3), mantida após o fim do ticket até `[storage] output_retention_days` (padrão 730 dias); omitida quando `[agent] output_dir =` está vazio |
+| `SSS_OUTPUT_DIR` | pasta de saída do ticket em disco compartilhado (§8.13, Fase 3), mantida após o fim do ticket até a retenção `output_retention_days` (tela Configurações, padrão 730 dias); sempre presente no agente, sob `[storage] output_base_dir` (D-C6a, CR-040) |
 | `SSS_WORK_DIR` | pasta persistente de trabalho do ticket (`var/<agente>/works/ticket_<id>`, Fase 2), mantida após o fim do ticket até `work_dir_retention_days` (padrão 365 dias). Contém `sss_context.env` (`0600`) e `exec/` (`HOME`/`cwd`) |
 | `SSS_UPLOAD_DIRS_FILE` | caminho absoluto do arquivo dedicado de diretórios de Upload do agente (`var/<agente>/upload_dirs.env`, `0600`), sincronizado no laço do agente (§8.15) contendo `SSS_UPLOAD_DIRS` e `SSS_UPLOAD_<CODE>_DIR` |
 | `SSS_LOG_DIR`, `SSS_LOG_FILE` | pasta do log da execução (§8.4, passo 3) e o nome do arquivo no início (`ticket_<id>.log.parcial`, renomeado para `ticket_<id>_<PID>.log` logo depois do spawn). Informativas: a saída do script já é o log (CR-010) |
@@ -1972,12 +1972,12 @@ Gravado atomicamente pelo executor em `work_dir/ticket_<id>/sss_context.env` (`0
   * Em **Shell POSIX (`sh`/`bash`)**:
     `if [ -n "${SSS_CONTEXT_FILE:-}" ] && [ -f "$SSS_CONTEXT_FILE" ]; then set -a; . "$SSS_CONTEXT_FILE"; if [ -n "${SSS_UPLOAD_DIRS_FILE:-}" ] && [ -f "$SSS_UPLOAD_DIRS_FILE" ]; then . "$SSS_UPLOAD_DIRS_FILE"; . "$SSS_CONTEXT_FILE"; fi; set +a; fi`
   * Em **Python 3.6+**: `load_sss_context()` de `scripts_ambiente/utilitarios/sss_context.py` (ou o snippet autossuficiente com `os` + `shlex`, recomendado para `python_isolated = true` / `-I`) carrega automaticamente `SSS_UPLOAD_DIRS_FILE` quando presente e reaplica `SSS_CONTEXT_FILE` por cima, preservando a precedência das variáveis do ticket.
-* **Bloqueadas** mesmo se listadas em `env_passthrough` (a configuração que as contiver é rejeitada na inicialização):
+* **Bloqueadas** mesmo se listadas em `env_passthrough` (a validação do catálogo recusa o valor na tela Configurações, e um valor gravado por fora recusa a subida ou, na releitura, mantém o último válido; CR-040):
   * `LD_PRELOAD`, `LD_AUDIT` e qualquer `LD_*` exceto `LD_LIBRARY_PATH`; `BASH_FUNC_*`; `GCONV_PATH`, `LOCPATH`, `NLSPATH`, `HOSTALIASES`, `GLIBC_TUNABLES`, `MALLOC_*`;
   * `PYTHONHOME`, `PYTHONSTARTUP`, `PYTHONINSPECT`, `PERL5LIB`, `PERL5OPT` (`PYTHONPATH` é permitido via `env_passthrough`);
   * `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `IFS`, `PS4`, `PROMPT_COMMAND`, `CDPATH`, `GLOBIGNORE`.
 * **Separação dos dados:** o prefixo `SSS_` é reservado ao SSS. Variável sem valor é omitida (tanto no `sss_context.env` quanto em `SSS_PARAM_*` no `child_env`). Parâmetros **não sensíveis** (`sensitive = 'N'`) chegam exclusivamente via `argv` (§6.4); parâmetros **sensíveis** (`sensitive = 'Y'`) e credenciais chegam exclusivamente via `os.environ` (`child_env`), nunca em `argv` nem em `sss_context.env`.
-* **Redirecionamento local opcional:** `[connection_map]` do agente troca somente o `host:porta` inicial do DSN de ambiente ao montar as duas variáveis de conexão em memória. A correspondência é textual e exata, respeitando maiúsculas e minúsculas, e acontece uma única vez. Sem correspondência, sem porta explícita ou com alias TNS, o DSN não muda. `SSS_ENVIRONMENT_DSN` no arquivo de contexto continua com o DSN cadastrado; a conexão efetiva e a senha são registradas no mascarador, nunca no arquivo de contexto ou nos logs.
+* **Redirecionamento local opcional:** a chave `connection_map` do agente (tela Configurações, CR-040; antes, a seção `[connection_map]` do `config.ini`) troca somente o `host:porta` inicial do DSN de ambiente ao montar as duas variáveis de conexão em memória. A correspondência é textual e exata, respeitando maiúsculas e minúsculas, e acontece uma única vez. Sem correspondência, sem porta explícita ou com alias TNS, o DSN não muda. `SSS_ENVIRONMENT_DSN` no arquivo de contexto continua com o DSN cadastrado; a conexão efetiva e a senha são registradas no mascarador, nunca no arquivo de contexto ou nos logs.
 * **Chaves fixas** também são recusadas no `env_passthrough`, porque o agente as define (CR-007, R-32): `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_*`, `TZ`, `SSS_*`, `PADRAO_VALOR_RUN_CONEXAO_BD` e `PYTHON*` (exceto `PYTHONPATH`).
 * **`PATH` e `umask` do filho:** o `PATH` inclui `/usr/bin:/bin`, `/usr/local/bin` (se existir), `$ORACLE_HOME/bin` (se existir — liberando `sqlplus`/`sqlldr`), `[agent] extra_path` e a pasta do Python do agente. O `umask` do filho segue `[agent] child_umask` (padrão `0027` → arquivos `0640`, pastas `0750`), mantendo `sss_context.env` em `0600`.
 * **Isolamento (CR-032, D7):** o script roda com a conta do agente e recebe só o `child_env` e o `sss_context.env` (`0600`) montados aqui. O `/proc/<pid>/environ` de um script fica legível pela mesma conta (o agente e os outros scripts, de qualquer ambiente) e pelo root, aceito no §14.
@@ -2125,6 +2125,7 @@ O daemon aborta com código diferente de zero e log CRITICAL ao falhar em qualqu
 
 1. **Usuário:** `os_platform.is_privileged_user()` precisa ser falso. É proibido rodar como root.
 2. **Configuração:** carregar e validar o `config.ini` (tipos e faixas), o `owner` (regex do `AGENTS.md`) e o `agent_id`, que é o `[app] name`: na Fase 2, todo agente **deve começar obrigatoriamente com `agente`** (`^agente[a-z0-9_-]{0,24}$`, ex.: `agente0001`, `agente_fiscal`), e toda instância web com `web` (`^web[a-z0-9_-]{0,27}$`, ex.: `web0001`), sem ser `init_db`, `seed` nem `purge` (reservados para os atores do sistema, §4.4). Violação aborta o boot imediatamente (código 11).
+   * **Papel pelo nome e chaves no banco (CR-040 C6, D-C4a e D-C3):** o prefixo do `[app] name` decide o papel (`agente*` agente, `web*` web). Recusam a subida (código 11) as chaves que foram para o banco (tabela "Chaves no banco" do §12.1) e a seção `[connection_map]`, no `config.ini` ou no `common.ini`, com a mensagem que aponta a tela Configurações; `[agent] output_dir` e `[agent] script_base_dir`, apontando o `[storage]`; qualquer outra chave da seção `[agent]` que não seja das ignoradas com aviso; e `[web]` no arquivo do agente. Os campos dessas chaves recebem o padrão do catálogo, até a leitura do banco (passo 6).
    * **Prefixo físico fixo por ambiente:** `tbsdev_` (DEV) ou `tbsprd_` (PROD), escolhido por `sss_config.table_prefix()` (`sss_config.install_env()`: `SSS_ENV`, senão `SSS_INSTALL_TYPE`, senão a pasta `<TIPO>`). Só `PROD` dá `tbsprd_`. Uma linha `[oracle] table_prefix` só gera aviso (§9.1).
    * **Invariantes (§8.9):** I1 e I2 valem pelos valores fixos no código; I3 e I4 limitam o `call_timeout_ms` a 40.000.
    * **Chaves ignoradas:** as retiradas, as de valor fixo no código, as derivadas do `[app] name` e as de recursos que saíram (purge, usuário de execução, interpretadores, limites da saída) só geram aviso (CR-032; lista no §12.1).
@@ -2139,7 +2140,7 @@ O daemon aborta com código diferente de zero e log CRITICAL ao falhar em qualqu
    * `script_base_dir` (CR-023): criada com `0755` se faltar (CR-032, D12; INFO `pasta criada`); INFO com a pasta base, INFO "sem pasta base" quando vazia, ou WARNING se ela não puder ser criada (a subida segue; os tickets com caminho relativo terminam em `NOT_FOUND`). O formato já foi conferido na carga da configuração.
 5. **Instância única por host:** `os_platform.lock_instance` em `work_dir/sss-<agent_id>.lock`. Um arquivo `.stop` antigo é removido com WARN, para o daemon não parar logo depois de subir (CR-007, R-32).
 6. **Banco:** selecionar o driver (§2.3; a sondagem roda aqui), conectar e confirmar o relógio do banco (`SELECT SYSDATE FROM DUAL`). WARN se o `SYSDATE` divergir do relógio local em mais de 60 s (§7.1). **Versão do esquema (CR-007, D4):** `SELECT schema_version FROM {owner}.{prefixo}control WHERE id = 1` precisa ser igual a `sql_ident.SCHEMA_VERSION`; diferente ou ausente, CRITICAL com as duas versões. Antes do registro do agente, ler o vínculo do agente em `tbsss_agent_envs` (Etapa 2, D5) e validar para cada ambiente vinculado a credencial efetiva (par do banco ou fallback legado); esta validação não decifra a senha.
-   * **Configurações do banco (CR-040 C5, decisões D-C5 e D-C5b):** numa consulta só, ler em `tbsss_settings` (§10, tabela 20) as linhas do escopo `GLOBAL` e do próprio nome; cada chave do catálogo (`settings_catalog`) vale pela linha do seu escopo e, sem linha, pelo padrão do sistema, sem aviso. Valor inválido: CRITICAL com escopo, chave e motivo, e código 11. Linha com chave fora do catálogo do escopo: WARN uma vez, e a linha é ignorada. Tabela ausente (banco v1 instalado antes da C1): CRITICAL pedindo a recriação autorizada (§11.1) e código 15; outra falha de leitura também é 15. O valor de uma chave migrada que ainda estiver no `config.ini` ou no `common.ini` **não vale**: a subida lista essas chaves num WARN que aponta a tela Configurações (a recusa com código 11 chega na C6). Até esta leitura, o nível e o tamanho do log da aplicação são os padrões do catálogo; depois dela, passam a valer os do banco, no mesmo arquivo de log. Um INFO resume as chaves cadastradas (escopo e chave, sem valor).
+   * **Configurações do banco (CR-040 C5, decisões D-C5 e D-C5b):** numa consulta só, ler em `tbsss_settings` (§10, tabela 20) as linhas do escopo `GLOBAL` e do próprio nome; cada chave do catálogo (`settings_catalog`) vale pela linha do seu escopo e, sem linha, pelo padrão do sistema, sem aviso. Valor inválido: CRITICAL com escopo, chave e motivo, e código 11. Linha com chave fora do catálogo do escopo: WARN uma vez, e a linha é ignorada. Tabela ausente (banco v1 instalado antes da C1): CRITICAL pedindo a recriação autorizada (§11.1) e código 15; outra falha de leitura também é 15. Uma chave migrada escrita no `config.ini` ou no `common.ini` já recusou a subida no passo 2 (código 11, CR-040 C6). Até esta leitura, o nível e o tamanho do log da aplicação são os padrões do catálogo; depois dela, passam a valer os do banco, no mesmo arquivo de log. Um INFO resume as chaves cadastradas (escopo e chave, sem valor).
 7. **Registro em `tbsss_agents`**, numa transação (CR-007, R-11):
    * travar a linha do mesmo `code` com `SELECT ... FOR UPDATE WAIT 5`. Sem linha, a inclusão pode disputar com outro processo: a violação de `uk_tbsss_agt_code` leva a `ROLLBACK` e a uma nova tentativa, que encontra a linha;
    * recusar a subida (`agent_id` duplicado) se a linha estiver `ACTIVE` com `heartbeat_at` recente (menor que `node_offline_timeout_s`) e: `hostname` diferente, **ou** o mesmo `hostname` com um `daemon_pid` diferente do próprio que ainda existe (`os_platform.process_exists`). Mesmo host com o PID antigo morto é a religação depois de uma queda, e segue;
@@ -2162,7 +2163,7 @@ Canal opcional para o script devolver arquivos ao usuário diretamente em **disc
 
 * **Diretório base e sobrescrita por instância:**
   * o nó Web usa `[storage] output_base_dir` (definido em `instance/common.ini` ou sobrescrito no `config.ini` da própria instância `web*` quando o ponto de montagem diferir entre servidores);
-  * no agente, vale a seguinte precedência: se `[agent] output_dir` estiver preenchido no `config.ini` do agente, ele prevalece; se `[agent] output_dir` estiver escrito vazio (`output_dir =`), o recurso fica desligado naquele agente (sem `SSS_OUTPUT_DIR` no `sss_context.env`); se omitido do `config.ini`, o agente herda `[storage] output_base_dir` (definido no `config.ini` do agente ou em `instance/common.ini`, padrão `var/outputs`).
+  * no agente, a pasta de saída é sempre o `[storage] output_base_dir` (definido no `config.ini` do agente ou em `instance/common.ini`, padrão `var/outputs`). Desde a fase C6 do CR-040 (D-C6a), `[agent] output_dir` não existe mais (recusa a subida apontando o `[storage]`), e o antigo `output_dir =` vazio, que desligava o `SSS_OUTPUT_DIR`, deixou de existir.
 * **Pasta do ticket:** `<output_base_dir>/<ambiente>/<pasta do script>/AAAA/MM/DD/HH/MI/ticket_<id>/`, com as partes do caminho do log (§8.4, passo 3, usando `started_at` do ticket). Usa o número do ticket, e não o PID.
 * **Dono e permissões:** a conta do agente (CR-032, D7). O agente cria o caminho nível a nível com `os.mkdir(..., 0o700)` (`os_platform.create_output_dir`), recusando link ou item que não seja diretório dele. Uma falha aqui é `SPAWN_ERROR`, antes de executar o script.
 * **Pós-execução sem empacotamento:** ao finalizar o ticket (`SUCCESS`, `FAILED` ou `CANCELLED`), os arquivos gerados em `SSS_OUTPUT_DIR` **permanecem diretamente no disco compartilhado** (sem compactação automática e sem envio ao banco). Se o script não gravou nada e `ticket_<id>/` ficou vazia, o agente remove apenas a pasta vazia (`executor.cleanup_empty_output_dir`) e eventuais diretórios de tempo vazios.
@@ -2433,7 +2434,7 @@ END;
   * `category VARCHAR2(50 CHAR) NOT NULL`
   * `stage VARCHAR2(50 CHAR) NOT NULL`
   * `interpreter VARCHAR2(100 CHAR) NOT NULL` (CR-026: `python`, `python3`, `sh` ou `bash`; a ordem na execução é o informado no disparo, o `#!` e este, CR-027, §8.5)
-  * `path_file VARCHAR2(500 CHAR) NOT NULL` (caminho do script, absoluto ou relativo a `[agent] script_base_dir` de cada agente, §8.5, CR-005, CR-023)
+  * `path_file VARCHAR2(500 CHAR) NOT NULL` (caminho do script, absoluto ou relativo à pasta base de cada agente, §8.5, CR-005, CR-023)
   * `param_type VARCHAR2(15 CHAR) DEFAULT 'NAMED' NOT NULL`
   * `max_parallel_env NUMBER(3) DEFAULT 1 NOT NULL`
   * `timeout_s NUMBER(7)`
@@ -2638,7 +2639,7 @@ END;
   * `version VARCHAR2(20 CHAR)`
   * `environments VARCHAR2(1000 CHAR)` (CR-007; Etapa 2: retrato da lista efetiva do vínculo, publicado pelo agente; a lista que não caiba é cortada no último nome inteiro, com WARN no log do agente)
   * `platform VARCHAR2(10 CHAR)`, com CK `ck_tbsss_agt_plat (platform IS NULL OR platform IN ('LINUX','UNIX'))`
-  * `script_base_dir VARCHAR2(500 CHAR)` (CR-023: `[agent] script_base_dir` publicado pelo agente no registro; nulo sem pasta base)
+  * `script_base_dir VARCHAR2(500 CHAR)` (CR-023: pasta base publicada pelo agente no registro, `[storage] script_base_dir` desde o CR-040; nulo sem pasta base)
   * `status VARCHAR2(10 CHAR) DEFAULT 'ACTIVE' NOT NULL`
   * `started_at DATE`
   * `heartbeat_at DATE`
@@ -2905,15 +2906,15 @@ find var/logs/internal/app -mindepth 2 -type d -empty -delete
 
 ### 12.1 `instance/<nome>/config.ini` (sem segredos; unidades no nome da chave)
 
-> **CR-040 em andamento (configuração no banco, 18/12/2026):** a especificação está em `docs/architecture/CR-040-settings-in-database.md`. Ela leva para a tabela `tbsss_settings` e para a tela Administração > Configurações os ajustes hoje feitos no `config.ini`; sem cadastro, vale o padrão do sistema. Até a fase indicada no §9 do CR-040, esta seção descreve o código atual e continua valendo; cada fase traz para cá a sua parte, junto com o código. **Desde a fase C5**, as chaves do catálogo de configuração (as da tela Configurações, CR-040 §3) valem pelo banco ou, sem cadastro, pelo padrão do sistema: o valor delas que ainda estiver no `config.ini` ou no `common.ini` é ignorado, com um WARN na subida que lista as chaves e aponta a tela (decisão D-C5b; a recusa com código 11 chega na C6). O `[agent] max_parallel_jobs` continua obrigatório no arquivo do agente, só como sinal do papel, até a C6; o paralelismo em vigor é o do banco (padrão 8). Quando o CR-040 terminar, os arquivos ficam só com o necessário para subir: no `common.ini`, o `[oracle]` e os caminhos do `[storage]`; no agente, `[app] name`; no web, `[app] name` e `[web] allowed_origins`. O papel do processo passará a vir do prefixo do nome.
+> **CR-040 em andamento (configuração no banco, 18/12/2026):** a especificação está em `docs/architecture/CR-040-settings-in-database.md`. **Desde a fase C6**, os arquivos ficam só com o necessário para subir: no `common.ini`, o `[oracle]` e os caminhos do `[storage]`; no agente, `[app] name`; no web, `[app] name` e `[web] allowed_origins`. O papel do processo vem do prefixo do nome. Os demais ajustes ficam no banco (`tbsss_settings`, tela Administração > Configurações), com a tabela "Chaves no banco" abaixo; sem cadastro, vale o padrão do sistema. No resto deste README, uma chave do banco ainda pode aparecer pelo nome antigo de arquivo (por exemplo, `[agent] python_isolated`, `[agent] extra_path` ou `[logging] level`): o valor vem da chave de mesmo nome na tela (`log_level` no lugar de `[logging] level`). Uma chave dessas escrita no `config.ini` ou no `common.ini` recusa a subida (código 11 no agente, 2 no web), com a mensagem que aponta a tela (decisão D-C3).
 
 **Sem config padrão (CR-029):** todo comando (`run_web`, `run_scheduler`, `health`, `init_db`, `check_env`, os launchers e o `sss-stop.sh`) recebe o processo (`--name <nome>`, ou o nome nos launchers) ou `--config <arquivo>`; sem nenhum dos dois, sai com código 2 e lista os processos de `instance/`. O `generate_sql` aceita os dois, mas também roda sem eles. O owner vem de `--owner`, do config ou do padrão `OPENRISOW`. O prefixo vem de `--prefix`, do config ou do padrão do ambiente (`sss_config.table_prefix()`, pela regra do `[oracle] table_prefix` abaixo), nessa ordem. O `--prefix` só aceita `tbsdev_` ou `tbsprd_`; outro valor sai com código 2, sem gravar nada. Com `--config`/`--name` de um arquivo inválido, também sai com código 2 sem gerar nada (batimento A4). O formato único (um arquivo com `[web]` e `[agent]`) é recusado desde o CR-032 (D4).
 
-**Config por processo (CR-028) e mínimo (CR-026):** um `config.ini` por processo, em `instance/<nome>/`, só com as chaves obrigatórias e as que dependem do servidor. As demais têm padrão (tabela abaixo) e só entram no arquivo quando o valor for outro. O papel vem do próprio arquivo (D4): com `[web]` e sem `[agent]`, é o web; com `[agent]` e sem `[web]`, o agente; com as duas, ou nenhuma, o arquivo é recusado (CR-032, D4). Na Fase 2, o `name` de todo agente **deve iniciar com `agente`** (`agente0001`, `agente_fiscal`) e o de toda instância web **deve iniciar com `web`** (`web0001`, `web0002`); violação aborta o boot imediatamente. Com `[app] name`, as pastas de trabalho saem do nome (D5): no agente, `work_dir` = `var/<nome>/works`, `script_base_dir` = `scripts_ambiente` e `agent_id` = o nome; `output_dir` quando omitido herda `[storage] output_base_dir` (padrão `var/outputs`, Fase 3) e `log_dir` quando omitido herda `[storage] log_base_dir` (padrão `var/logs`, Fase 4), ambos compartilhados entre agentes e web. Em `instance/<pasta>/config.ini`, o `name` precisa ser o nome da pasta: um `instance/agente0002/` copiado sem trocar o `name` é recusado na subida e pelo `sss-stop.sh`. Modelos em `instance/exemplos/`.
+**Config por processo (CR-028) e mínimo (CR-026):** um `config.ini` por processo, em `instance/<nome>/`, só com as chaves obrigatórias e as que dependem do servidor. As demais têm padrão (tabela abaixo) e só entram no arquivo quando o valor for outro. O papel vem do prefixo do nome (CR-040 C6, D-C4a), no `sss_config`, no `sss-ctl.sh`, no `sss-keepalive.sh` e no `sss-stop.sh`: `agente*` é o agente e `web*` é o web; outro nome recusa a subida (código 11). O `name` de todo agente **deve iniciar com `agente`** (`agente0001`, `agente_fiscal`) e o de toda instância web **deve iniciar com `web`** (`web0001`, `web0002`). A seção `[agent]` saiu do arquivo: com uma chave que não seja das ignoradas com aviso, recusa a subida; `[web]` no arquivo de um agente também. Com `[app] name`, as pastas de trabalho saem do nome (D5): no agente, `work_dir` = `var/<nome>/works` e `agent_id` = o nome. A pasta de saída (`SSS_OUTPUT_DIR`) e a pasta base dos scripts do agente são sempre as do `[storage]` (`output_base_dir`, padrão `var/outputs`; `script_base_dir`, padrão `scripts_ambiente`), sem o antigo "vazio desliga" (D-C6a); `log_dir` quando omitido herda `[storage] log_base_dir` (padrão `var/logs`, Fase 4), compartilhado entre agentes e web. Em `instance/<pasta>/config.ini`, o `name` precisa ser o nome da pasta: um `instance/agente0002/` copiado sem trocar o `name` é recusado na subida e pelo `sss-stop.sh`. Modelos em `instance/exemplos/`.
 
-**`[agent]` parcial no web (revisão do CR-028, A1; CR-032):** dos valores de `[agent]` que o web usa, só `misfire_policy` (aviso de ocorrência perdida na tela de agendamentos) continua configurável; os tempos de saúde e os ajustes do desdobro ficaram fixos no código (CR-032). Desde a fase C5 do CR-040, a `misfire_policy` vem do banco (escopo `GLOBAL`, tela Configurações), a mesma para agentes e web; o valor ainda escrito num `[agent]` é ignorado com aviso (D-C5b), e o `[agent]` do web só continua aceito até a C6.
+**`[agent]` no web e no agente (CR-040 C6):** o `[agent]` parcial do web (só com `misfire_policy`, revisão do CR-028, A1) não existe mais: a `misfire_policy` é uma chave `GLOBAL` do banco, a mesma para agentes e web.
 
-**Banco e armazenamento comuns do servidor (CR-032 D18 + Fase 2):** `[oracle]` e `[storage]` (opcional) ficam num `instance/common.ini` por servidor, na pasta de cima da do `config.ini` (ao lado do `secrets.cfg`), lido pelo web e por todos os agentes do servidor. O arquivo é opcional e só aceita `[oracle]` e `[storage]` (outra seção recusa a subida). Uma chave escrita no `[oracle]` ou `[storage]` do `config.ini` de um processo vale no lugar da comum; sem o `common.ini`, o `[oracle]` inteiro vai no `config.ini` do processo. O web e o agente registram na subida de onde veio o `[oracle]` (`ambiente da instalação: <TIPO> (<raiz>); [oracle] de <arquivo>`). O pacote leva só o modelo `instance/exemplos/common.ini.example`.
+**Banco e armazenamento comuns do servidor (CR-032 D18 + Fase 2):** `[oracle]` e `[storage]` (opcional) ficam num `instance/common.ini` por servidor, na pasta de cima da do `config.ini` (ao lado do `secrets.cfg`), lido pelo web e por todos os agentes do servidor. O arquivo é opcional e só aceita `[oracle]` e `[storage]` (outra seção recusa a subida). Do `[storage]`, ficam só os caminhos (`shared_base_dir`, `output_base_dir`, `log_base_dir` e `script_base_dir`; D-C4b): retenções e tetos de upload no `common.ini` recusam a subida, com a mensagem que cita o `common.ini`. Uma chave escrita no `[oracle]` ou `[storage]` do `config.ini` de um processo vale no lugar da comum; sem o `common.ini`, o `[oracle]` inteiro vai no `config.ini` do processo. O web e o agente registram na subida de onde veio o `[oracle]` (`ambiente da instalação: <TIPO> (<raiz>); [oracle] de <arquivo>`). O pacote leva só o modelo `instance/exemplos/common.ini.example`.
 
 `instance/common.ini`:
 
@@ -2924,15 +2925,10 @@ dsn = servidor-banco:1521/servico
 owner = openrisow
 
 [storage]
-work_dir_retention_days = 365     ; retenção das pastas var/<agente>/works/ticket_<id>/
 shared_base_dir = var/shared      ; base padrão para caminhos relativos em Diretórios de Upload
-upload_max_size_mb = 15360        ; teto de upload HTTP no módulo Upload (15 GiB)
 output_base_dir = var/outputs     ; [Fase 3] diretório base compartilhado de saídas (sobrescrevível por instância)
-output_retention_days = 730       ; [Fase 3] retenção das pastas de saída (2 anos)
 log_base_dir = var/logs           ; [Fase 4] diretório base compartilhado de logs (sobrescrevível por instância)
-log_retention_days = 730          ; [Fase 4] retenção dos logs de execução (2 anos)
 script_base_dir = scripts_ambiente ; diretório base compartilhado de scripts
-script_upload_max_size_mb = 1024  ; teto de upload HTTP em Arquivos de Scripts (1 GiB)
 ```
 
 `instance/web0001/config.ini`:
@@ -2951,10 +2947,7 @@ allowed_origins = http://sss.empresa.local:8000   ; a URL que o usuário digita 
 
 ```ini
 [app]
-name = agente0001                 ; também o agent_id, único em toda a instalação
-
-[agent]
-max_parallel_jobs = 8             ; o único sinal do papel de agente; sem [agent] environments (código 11)
+name = agente0001                 ; também o agent_id, único em toda a instalação; o prefixo dá o papel
 ```
 
 `instance/agente0002/config.ini`:
@@ -2962,65 +2955,60 @@ max_parallel_jobs = 8             ; o único sinal do papel de agente; sem [agen
 ```ini
 [app]
 name = agente0002
-
-[agent]
-max_parallel_jobs = 8
 ```
 
-O agente aceita uma seção local opcional `[connection_map]`, exclusiva de seu `config.ini`:
-
-```ini
-[connection_map]
-banco-origem:1521 = banco-destino:1522
-```
-
-Cada lado exige host ASCII (letras, números, `.`, `_` ou `-`) e porta explícita de 1 a 65535. A chave usa `=` como separador; origem repetida ou regra malformada recusa a subida. A seção ausente ou vazia não altera conexões. O mapeamento é local ao agente, lido na inicialização; não altera o cadastro, a conexão do SSS com seu próprio banco, nem a configuração de outros agentes. Reinicie o agente após mudar o arquivo. São suportados DSNs `host:porta/servico`; o serviço permanece intacto. Não há correspondência por DNS, normalização de maiúsculas, substituição em cadeia ou suporte a IPv6.
+**Mapa de conexões do agente:** a antiga seção `[connection_map]` do `config.ini` é a chave `connection_map` do agente no banco (tela Configurações; formato `origem=destino` separadas por vírgula, cada lado `host:porta`, com host ASCII e porta de 1 a 65535). Origem repetida ou regra malformada é recusada pela validação do catálogo. O mapeamento vale só para o agente do escopo, nos DSNs `host:porta/servico` (o serviço fica intacto), e entra no próximo ticket, sem reiniciar. Não altera o cadastro, a conexão do SSS com o próprio banco nem outros agentes; não há correspondência por DNS, normalização de maiúsculas, substituição em cadeia nem IPv6. A seção no arquivo recusa a subida.
 
 Toda chave é validada por tipo e faixa na inicialização (`sss_config.py`). Chave desconhecida, obrigatória ausente ou fora da faixa interrompe a subida com a chave e o motivo no log. Uma seção sem chave obrigatória (`[logging]`) pode faltar inteira; a seção `[secrets]` antiga só gera aviso (CR-032, D14).
 
-**Todas as chaves** (limites inclusivos). "Sim" na coluna Obrigatória quer dizer que a subida é recusada sem ela; as regras são as mesmas em DEV e PROD (CR-032, D11). Sem a chave, vale o Padrão:
+**Chaves de arquivo** (limites inclusivos). "Sim" na coluna Obrigatória quer dizer que a subida é recusada sem ela; as regras são as mesmas em DEV e PROD (CR-032, D11). Sem a chave, vale o Padrão:
 
 | Seção | Chave | Obrigatória | Padrão | Faixa / formato |
 |---|---|---|---|---|
-| `[app]` | `name` (CR-028, CR-032, Fase 2) | sim | — | nome do processo, igual ao da pasta `instance/<nome>/`, obrigatório iniciar com `agente` no agente (`^agente[a-z0-9_-]{0,24}$`) e com `web` no web (`^web[a-z0-9_-]{0,27}$`), diferente de `init_db`, `seed` e `purge`. Dele saem o `agent_id` (o próprio nome), `work_dir` (`var/<nome>/works`), `internal/app/<nome>/` e, quando não escritas, `script_base_dir`, `output_dir` (herda `[storage] output_base_dir`) e `log_dir` (herda `[storage] log_base_dir`) |
+| `[app]` | `name` (CR-028, CR-032, Fase 2, CR-040) | sim | — | nome do processo, igual ao da pasta `instance/<nome>/`; o prefixo dá o papel: `agente` no agente (`^agente[a-z0-9_-]{0,24}$`) e `web` no web (`^web[a-z0-9_-]{0,27}$`); diferente de `init_db`, `seed` e `purge`. Dele saem o `agent_id` (o próprio nome), `work_dir` (`var/<nome>/works`), `internal/app/<nome>/` e, quando não escrito, `log_dir` (herda `[storage] log_base_dir`) |
 | `[oracle]` | `user` | sim | — | não vazio; pode ser o `owner` (CR-032, D11: ambiente com um usuário de banco só) |
 | `[oracle]` | `dsn` | sim | — | não vazio |
 | `[oracle]` | `owner` | sim | — | `^[A-Za-z][A-Za-z0-9_]{0,29}$` |
 | `[oracle]` | `driver_mode` (F7.0) | não | `auto` | `auto` (Thin → Thick → cx_Oracle), `thin`, `thick`, `cx_oracle` (§2.3) |
 | `[oracle]` | `call_timeout_ms` | não | `30000` | 1 a 40.000. O esquema aceita até 3.600.000, mas o teto efetivo é 40.000: com os tempos de saúde fixos, as invariantes I3 e I4 do §8.9 limitam a 40 s (CR-032) |
 | `[oracle]` | `table_prefix` | fixa por ambiente (ignorada com aviso) | `tbsdev_` (DEV) ou `tbsprd_` (PROD) | não é configurável; uma linha no `config.ini` só gera aviso. O prefixo vem de `sss_config.table_prefix()` (`sss_config.install_env()`: `SSS_ENV`, senão `SSS_INSTALL_TYPE`, senão a pasta `<TIPO>`); só `PROD` dá `tbsprd_` (HOM e os demais dão `tbsdev_`; §9.1) |
-| `[agent]` | `max_parallel_jobs` | sim | — | 1 a 999. É o único sinal do papel de agente (Etapa 2, D6): no `sss_config`, no `sss-ctl.sh` e no `sss-keepalive.sh`. `[agent] environments` não existe mais: os ambientes vêm do banco (tela Agentes por Ambiente), e a linha antiga recusa a subida (código 11) |
-| `[agent]` | `script_timeout_s` | não | `604800` | 1 a 9.999.999 (padrão global de 168 h, pedido de 2026-10-27; o `timeout_s` de cada script vence e vai até o mesmo limite, o da coluna) |
-| `[agent]` | `misfire_policy` | não | `RUN_ONCE` | `RUN_ONCE` ou `SKIP` (no config do web, num `[agent]` parcial, §12.1) |
-| `[agent]` | `log_dir_min_free_mb` (CR-008) | não | `1024` | 0 a 1.048.576; 0 desliga a checagem |
-| `[agent]` | `output_dir` (CR-012, Fase 3) | não | herda `[storage] output_base_dir` (escrita vazia desliga) | caminho absoluto (normalizado na leitura), sem sobreposição com `log_dir` e `work_dir`; se omitida, herda `[storage] output_base_dir` (padrão `var/outputs`); escrita vazia (`output_dir =`) desliga `SSS_OUTPUT_DIR` nesse agente; pastas do sistema recusadas (código 13) |
-| `[agent]` | `script_base_dir` (CR-023) | não | `scripts_ambiente/` da raiz (escrita vazia: só caminho absoluto) | caminho absoluto (normalizado na leitura), fora das pastas do sistema, das pastas do SSS e da pasta da aplicação (salvo `scripts_ambiente/` e `dev/`, onde existe) |
-| `[agent]` | `env_passthrough` | não | vazio | lista CSV, sem as variáveis bloqueadas nem as chaves fixas do §8.6 (`PYTHONPATH` permitido) |
-| `[agent]` | `python_isolated` | não | `False` | `true`/`false`; quando `false` (padrão), executa scripts Python sem `-I` nem `-E -s` (enxergando módulos da pasta do script e pacotes do ambiente); quando `true`, reativa `-I`/`-E -s` |
-| `[agent]` | `child_umask` | não | `0027` | máscara octal `^[0-7]{2,3}[2367]$` (bloqueia escrita para *others*) aplicada aos processos filhos (`0027` → arquivos `0640`, pastas `0750`; `sss_context.env` permanece `0600`) |
-| `[agent]` | `extra_path` | não | vazio | diretórios absolutos separados por `:` anexados ao `PATH` dos scripts filhos (além de `/usr/bin:/bin`, `/usr/local/bin`, `$ORACLE_HOME/bin` e a pasta do Python do agente) |
-| `[agent]` | `upload_dirs_max_backups` | não | `100` | inteiro `>= 1`; quantidade máxima de backups anteriores de `upload_dirs.env` mantidos em `var/<agente>/.bkp/` (§8.15) |
-| `[agent]` | `upload_dirs_sync_interval_seconds` | não | `30` | inteiro `>= 1`; intervalo em segundos entre sincronizações de `var/<agente>/upload_dirs.env` no laço do agente (§8.15) |
-| `[agent]` | `params_max_backups` | não | `100` | inteiro `>= 1`; número máximo de backups de `params.csv` (§5.13) |
-| `[agent]` | `params_sync_interval_seconds` | não | `30` | inteiro `>= 1`; intervalo de sincronização de `params.csv` em segundos (§5.13) |
-| `[logging]` | `level` | não | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` |
-| `[logging]` | `app_log_max_bytes` | não | `10485760` | 1.024 a 1.073.741.824 (troca de arquivo do log da aplicação, §13) |
 | `[logging]` | `log_dir` (Fase 4) | não | herda `[storage] log_base_dir` | caminho absoluto (normalizado na leitura); se omitida, herda `[storage] log_base_dir` (padrão `var/logs`) |
-| `[logging]` | `max_local_log_size_bytes` | não | `52428800` | 1.024 a 10.737.418.240; limite de **alerta** do log local do ticket (CR-036, D1: o script continua) |
 | `[web]` | `allowed_origins` | sim | — | lista CSV de URLs, validada contra `Origin`/`Referer` |
-| `[web]` | `session_idle_timeout_s`, `login_lockout_s` | não | `1800`, `900` | 1 a 86.400 |
-| `[web]` | `session_max_hours` (CR-008) | não | `12` | 1 a 168 |
-| `[web]` | `login_max_attempts` | não | `5` | **1 a 99** (a coluna `failed_attempts` é `NUMBER(2)`) |
-| `[web]` | `trusted_proxies` | não | vazio | lista CSV |
-| `[storage]` | `work_dir_retention_days` (Fase 2) | não | `365` | 1 a 3.650 dias; prazo de retenção das pastas `var/<agente>/works/ticket_<id>/` concluídas (§8.14) |
 | `[storage]` | `shared_base_dir` (Fase 2) | não | `var/shared` | diretório base padrão para caminhos relativos em Diretórios de Upload (resolvido contra a raiz quando relativo; §5.11) |
-| `[storage]` | `upload_max_size_mb` (Fase 2) | não | `15360` | 1 a 1.048.576 MiB (padrão 15 GiB); teto de upload HTTP em `upload/send` com sessão logada (sem login ou demais rotas: 10 MiB / 413; §5.10) |
-| `[storage]` | `output_base_dir` (Fase 3) | não | `var/outputs` | diretório base compartilhado de saídas (resolvido contra a raiz quando relativo), sobrescrevível no `config.ini` de qualquer instância `web*` ou `agente*` (§8.13) |
-| `[storage]` | `output_retention_days` (Fase 3) | não | `730` | 1 a 3.650 dias (padrão 2 anos); prazo de retenção das pastas de saída `<output_base_dir>/.../ticket_<id>/` concluídas (§8.14) |
+| `[storage]` | `output_base_dir` (Fase 3) | não | `var/outputs` | diretório base compartilhado de saídas (resolvido contra a raiz quando relativo), sobrescrevível no `config.ini` de qualquer instância `web*` ou `agente*` (§8.13); no agente, é sempre a pasta de saída (`SSS_OUTPUT_DIR`), sem sobreposição com `log_dir` e `work_dir` (D-C6a) |
 | `[storage]` | `log_base_dir` (Fase 4) | não | `var/logs` | diretório base compartilhado de logs (resolvido contra a raiz quando relativo), sobrescrevível no `config.ini` de qualquer instância `web*` ou `agente*` (§8.10, §13) |
-| `[storage]` | `log_retention_days` (Fase 4) | não | `730` | 1 a 3.650 dias (padrão 2 anos); prazo de retenção dos logs de execução `<log_base_dir>/<ambiente>/.../ticket_<id>_<PID>.log` concluídos (§8.14) |
-| `[storage]` | `script_base_dir` | não | `scripts_ambiente` | diretório base compartilhado dos scripts (resolvido contra a raiz quando relativo), usado pela Web (`script_files`, §5.12) e herdado pelo agente quando `[agent] script_base_dir` não é definido |
-| `[storage]` | `script_upload_max_size_mb` | não | `1024` | 1 a 1.048.576 MiB (padrão 1 GiB); teto de upload HTTP em `script_files/send` com sessão logada (sem login ou demais rotas: 10 MiB / 413; §5.12) |
+| `[storage]` | `script_base_dir` | não | `scripts_ambiente` | diretório base compartilhado dos scripts (resolvido contra a raiz quando relativo), usado pela Web (`script_files`, §5.12) e pelo agente para os caminhos relativos (CR-023; D-C6a: sem o antigo "vazio aceita só absoluto"); fora das pastas do sistema, das pastas do SSS e da pasta da aplicação (salvo `scripts_ambiente/` e `dev/`) |
+
+**Chaves no banco (CR-040, `tbsss_settings`, tela Administração > Configurações):** catálogo em `src/sss/config/settings_catalog.py`, validado por `settings_catalog.validate` na tela, na subida e na releitura (§8.12 passos 6 e 8). Sem cadastro vale o Padrão. A última coluna é onde a chave ficava no arquivo: lá, ela agora recusa a subida.
+
+| Chave | Escopo | Padrão | Faixa / formato | Antes, no arquivo |
+|---|---|---|---|---|
+| `misfire_policy` | GLOBAL | `RUN_ONCE` | RUN_ONCE ou SKIP | `[agent] misfire_policy` |
+| `script_timeout_s` | GLOBAL | `604800` | 1 a 9.999.999 segundos | `[agent] script_timeout_s` |
+| `log_dir_min_free_mb` | GLOBAL | `1024` | 0 a 1.048.576 MB (0 desliga) | `[agent] log_dir_min_free_mb` |
+| `upload_dirs_max_backups` | GLOBAL | `100` | número inteiro, 1 ou mais | `[agent] upload_dirs_max_backups` |
+| `upload_dirs_sync_interval_seconds` | GLOBAL | `30` | número inteiro, 1 ou mais | `[agent] upload_dirs_sync_interval_seconds` |
+| `params_max_backups` | GLOBAL | `100` | número inteiro, 1 ou mais | `[agent] params_max_backups` |
+| `params_sync_interval_seconds` | GLOBAL | `30` | número inteiro, 1 ou mais | `[agent] params_sync_interval_seconds` |
+| `work_dir_retention_days` | GLOBAL | `365` | 1 a 3.650 dias | `[storage] work_dir_retention_days` |
+| `output_retention_days` | GLOBAL | `730` | 1 a 3.650 dias | `[storage] output_retention_days` |
+| `log_retention_days` | GLOBAL | `730` | 1 a 3.650 dias | `[storage] log_retention_days` |
+| `upload_max_size_mb` | GLOBAL | `15360` | 1 a 1.048.576 MB | `[storage] upload_max_size_mb` |
+| `script_upload_max_size_mb` | GLOBAL | `1024` | 1 a 1.048.576 MB | `[storage] script_upload_max_size_mb` |
+| `log_level` | GLOBAL | `INFO` | DEBUG, INFO, WARN ou ERROR | `[logging] level` |
+| `app_log_max_bytes` | GLOBAL | `10485760` | 1.024 a 1.073.741.824 bytes | `[logging] app_log_max_bytes` |
+| `max_local_log_size_bytes` | GLOBAL | `52428800` | 1.024 a 10.737.418.240 bytes (só alerta) | `[logging] max_local_log_size_bytes` |
+| `session_idle_timeout_s` | GLOBAL | `1800` | 1 a 86.400 segundos | `[web] session_idle_timeout_s` |
+| `session_max_hours` | GLOBAL | `12` | 1 a 168 horas | `[web] session_max_hours` |
+| `login_max_attempts` | GLOBAL | `5` | 1 a 99 tentativas | `[web] login_max_attempts` |
+| `login_lockout_s` | GLOBAL | `900` | 1 a 86.400 segundos | `[web] login_lockout_s` |
+| `max_parallel_jobs` | cada agente | `8` | 1 a 999 | `[agent] max_parallel_jobs` |
+| `env_passthrough` | cada agente | vazio | nomes separados por vírgula | `[agent] env_passthrough` |
+| `python_isolated` | cada agente | `false` | true ou false | `[agent] python_isolated` |
+| `child_umask` | cada agente | `0027` | 3 ou 4 dígitos octais, como 0027 ou 022 | `[agent] child_umask` |
+| `extra_path` | cada agente | vazio | caminhos absolutos separados por : | `[agent] extra_path` |
+| `connection_map` | cada agente | vazio | regras origem=destino separadas por vírgula, cada lado host:porta (porta 1 a 65535) | `[connection_map]` |
+| `trusted_proxies` | cada nó web | vazio | endereços separados por vírgula | `[web] trusted_proxies` |
 
 **Derivadas, não são mais chaves (CR-032, D4 e D14; uma linha antiga só gera aviso):** `[agent] agent_id` e `work_dir`, e `[secrets] secrets_file`: o arquivo de segredos é um só por servidor, `instance/secrets.cfg` (na pasta de cima da do `config.ini`); um `secrets.cfg` antigo dentro de `instance/<nome>/` ainda é lido, com aviso para mover. Não existe mais o formato único: um arquivo com `[web]` e `[agent]` (ou sem nenhum dos dois) é recusado. (Na Fase 4, `[logging] log_dir` voltou a ser chave opcional de sobrescrita sobre `[storage] log_base_dir`.)
 
@@ -3030,7 +3018,7 @@ Toda chave é validada por tipo e faixa na inicialização (`sss_config.py`). Ch
 
 **Retiradas no CR-030 (ignoradas com aviso):** a seção `[retention]` inteira (`purge_user`, `ticket_retention_days`, `audit_retention_days`, `purge_batch_size`, `input_retention_days`) e, em `[logging]`, `app_log_retention_days`, `local_log_retention_days`, `output_retention_days` e `script_work_retention_days`. A limpeza é manual (§11.3).
 
-**Pastas: o processo cria na subida as que faltarem (CR-032, D12 + Fase 3).** O `log_dir` é criado com `0750` pela configuração do log; o agente cria `work_dir` (`0700`) e, quando ligadas, `output_dir` (padrão `[storage] output_base_dir`) e `script_base_dir` (`0755`), com uma linha `pasta criada` no log para cada uma; o web cria `var/<nome>/tmp` (`0700`) se faltar, com `os.makedirs`: é o temporário de envios multipart acima de 1 MiB (módulo Upload); não tem linha `pasta criada` nem a recusa com código 13. Uma pasta existente que não possa ser usada (arquivo no lugar, sem escrita, pasta do sistema) recusa a subida (código 13), salvo o `script_base_dir`: a falha ao criá-lo só gera WARNING (os tickets com caminho relativo terminam em `PRECHECK_FAILED`, `NOT_FOUND`). Os níveis abaixo delas (ambiente, script, data, ticket) são criados a cada ticket. O `prepare_dirs.py` (CR-026e) saiu no CR-032.
+**Pastas: o processo cria na subida as que faltarem (CR-032, D12 + Fase 3).** O `log_dir` é criado com `0750` pela configuração do log; o agente cria `work_dir` (`0700`), a pasta de saída (`[storage] output_base_dir`) e a pasta base dos scripts (`[storage] script_base_dir`, `0755`), com uma linha `pasta criada` no log para cada uma; o web cria `var/<nome>/tmp` (`0700`) se faltar, com `os.makedirs`: é o temporário de envios multipart acima de 1 MiB (módulo Upload); não tem linha `pasta criada` nem a recusa com código 13. Uma pasta existente que não possa ser usada (arquivo no lugar, sem escrita, pasta do sistema) recusa a subida (código 13), salvo o `script_base_dir`: a falha ao criá-lo só gera WARNING (os tickets com caminho relativo terminam em `PRECHECK_FAILED`, `NOT_FOUND`). Os níveis abaixo delas (ambiente, script, data, ticket) são criados a cada ticket. O `prepare_dirs.py` (CR-026e) saiu no CR-032.
 
 **Pastas no plural (CR-032, 032e, D21):** a pasta derivada do nome do agente `var/<nome>/work` (antes singular) é renomeada na subida para `var/<nome>/works` (`rename`, na mesma partição, sem cópia), só quando a anterior existe e a nova não, gerando a linha `pasta renomeada: work_dir <anterior> -> <nova>`.
 
@@ -3039,7 +3027,7 @@ Toda chave é validada por tipo e faixa na inicialização (`sss_config.py`). Ch
 * O CRITICAL vai para o log da aplicação do minuto atual (§13, `<log_name>` `sss_web` ou `sss_scheduler`, sob `internal/app/<name>/AAAA/MM/DD/HH/MI/`) sempre que o `log_dir` configurado (ou o padrão `[storage] log_base_dir` = `var/logs`) existe e aceita escrita. Falhas repetidas no mesmo minuto e no mesmo processo vão para o mesmo arquivo (sem sufixo `_<n>`). Sem `log_dir` utilizável, vai para o stderr do processo, no mesmo formato do §13.
 * No nó web, a requisição recebe a página de erro genérica (500), sem o detalhe.
 
-**Chave que saiu nunca impede a subida** (CR-036, D6 + Fases 2, 3 e 4): toda chave retirada é **ignorada** com um aviso "apague a linha", inclusive as mais antigas (`[app] data_backend`, `[agent] script_owner_uids` e `[agent] ambientes_exigem_hash`), as de retenção (com `[logging] saida_retention_days`) e as seções `[retention]` e `[retencao]` (CR-030), `[agent] interpreters` e `interpretadores` (CR-026), as do CR-032, `[agent] files_dir`, `input_dir`, `entrada_dir`, `script_work_dir`, `[web] input_upload_max_bytes` e `files_upload_max_bytes` (aposentadas na Fase 2), `[oracle] table_prefix`, `output_max_bytes`/`output_max_files` com os nomes antigos `saida_max_bytes`/`saida_max_arquivos` (Fase 3) e `[logging] max_log_size_bytes` (ignorada com aviso da Fase 4, pois os logs ficam em disco compartilhado). A seção `[secrets]` inteira também só gera aviso. Continuam recusadas na subida a chave **renomeada** (§2.8, `sss_config.RENAMED_KEYS`), com o nome novo, para o valor não se perder, a seção renomeada (`[ambiente:<X>]`, hoje `[environment:<X>]`) e qualquer chave desconhecida da seção. Assim, a atualização não derruba um processo com a linha antiga (`sss_config.IGNORED_KEYS` e `IGNORED_SECTIONS`). O aviso (`WARNING ... [action=INICIO] config.ini: chave [agent] interpreters ignorada ...`) vai para o log da aplicação do web e do agente (CR-026f: guardado pelo `load()` e gravado quando o log é configurado); no `health.py`, para o stderr. O histórico das chaves por CR fica nos documentos de `docs/architecture/`.
+**Chave que saiu nunca impede a subida** (CR-036, D6 + Fases 2, 3 e 4): toda chave retirada é **ignorada** com um aviso "apague a linha", inclusive as mais antigas (`[app] data_backend`, `[agent] script_owner_uids` e `[agent] ambientes_exigem_hash`), as de retenção (com `[logging] saida_retention_days`) e as seções `[retention]` e `[retencao]` (CR-030), `[agent] interpreters` e `interpretadores` (CR-026), as do CR-032, `[agent] files_dir`, `input_dir`, `entrada_dir`, `script_work_dir`, `[web] input_upload_max_bytes` e `files_upload_max_bytes` (aposentadas na Fase 2), `[oracle] table_prefix`, `output_max_bytes`/`output_max_files` com os nomes antigos `saida_max_bytes`/`saida_max_arquivos` (Fase 3) e `[logging] max_log_size_bytes` (ignorada com aviso da Fase 4, pois os logs ficam em disco compartilhado). A seção `[secrets]` inteira também só gera aviso. Continuam recusadas na subida a chave que foi para o banco (CR-040 C6, `sss_config.migrated_keys()`, tabela "Chaves no banco"), com a tela onde configurar, a chave **renomeada** (§2.8, `sss_config.RENAMED_KEYS`), com o nome novo, para o valor não se perder, a seção renomeada (`[ambiente:<X>]`, hoje `[environment:<X>]`) e qualquer chave desconhecida da seção. Assim, a atualização não derruba um processo com a linha antiga (`sss_config.IGNORED_KEYS` e `IGNORED_SECTIONS`). O aviso (`WARNING ... [action=INICIO] config.ini: chave [agent] interpreters ignorada ...`) vai para o log da aplicação do web e do agente (CR-026f: guardado pelo `load()` e gravado quando o log é configurado); no `health.py`, para o stderr. O histórico das chaves por CR fica nos documentos de `docs/architecture/`.
 
 ### 12.2 Launchers
 

@@ -17,7 +17,7 @@ from unittest import mock
 
 from sss.scheduler import env_builder
 from sss.core import masking
-from sss.config import sss_config
+from sss.config import settings_catalog, settings_runtime, sss_config
 from sss.config.sss_config import EnvironmentSecret, Secrets
 
 _AgentStub = collections.namedtuple("_Agente", "agent_id child_locale env_passthrough script_base_dir")
@@ -205,8 +205,10 @@ class TestEnvBuilder(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "config.ini")
             with open(path, "w", encoding="utf-8") as handle:
-                handle.write(content + "\n[connection_map]\ndbprod:1521 = proxy:1541\n")
-            cfg = sss_config.load(path)
+                handle.write(content)
+            # CR-040 C6: o connection_map vem do banco (tela Configuracoes), nao do arquivo.
+            text = settings_catalog.validate("connection_map", "dbprod:1521=proxy:1541")[0]
+            cfg = settings_runtime.apply(sss_config.load(path), {"connection_map": text})
             password = secrets.token_hex(16)
             cred = EnvironmentSecret("fat_app", password)
             with mock.patch.object(masking, "MASKER", masking.Masker()) as masker:

@@ -50,9 +50,8 @@ class TestDeploymentGuide(unittest.TestCase):
             config = configparser.ConfigParser(inline_comment_prefixes=(";", "#"))
             self.assertEqual(config.read(path, encoding="utf-8"), [path])
             self.assertEqual(config.get("app", "name"), agent_name)
-            # Etapa 2 (D6): o vinculo vem do banco; o exemplo nao traz mais [agent] environments.
-            self.assertFalse(config.has_option("agent", "environments"))
-            self.assertTrue(config.has_option("agent", "max_parallel_jobs"))
+            # Etapa 2 (D6) e CR-040 C6: o vinculo e os ajustes vem do banco; o exemplo tem so [app] name.
+            self.assertEqual(config.sections(), ["app"])
 
     def test_comandos_citados_existem(self):
         body = _body()
