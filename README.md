@@ -187,6 +187,7 @@ As telas novas do CR-004 são **somente de consulta**: não gravam nada, não au
   * a **linha de controle** (`tbsss_control`, tabela 16) com a versão do esquema do código (`sql_ident.SCHEMA_VERSION`, CR-007, D4);
   * **colunas de registro (CR-006):** `created_*` na inclusão e `updated_*` só nas alterações de negócio (§10), com `store.now()` no lugar do `SYSDATE`. Gravação sem ator é recusada com `RepoViolation`, como no Oracle;
   * **comparação de texto** idêntica à do Oracle: UKs diferenciam maiúsculas de minúsculas;
+  * **configurações (`tbsss_settings`, CR-040):** valor vazio é recusado como o `NOT NULL` do Oracle (onde `''` é `NULL`), e a inclusão concorrente da mesma chave, que no Oracle esbarra na UK `uk_tbsss_stg_scope_key`, é um `RepoConflict`, como a versão otimista;
   * **cascatas** (`ON DELETE CASCADE` e `SET NULL` do §10): o contrato não expõe exclusão de registros mestres (só a limpeza manual do §11.3, por SQL, apaga linhas). Por isso, não há cascata a emular no FAKE; a parte Oracle do `test_repo_contract.py` (`tests/integration/oracle/test_repo_contract_oracle.py`) as cobre (F7.3), com `DELETE` direto no teste.
 * **Seed do FAKE coerente com as regras de negócio:** ele também serve de demonstração na homologação e precisa respeitar as regras:
   * funcionalidades com os nomes do §4.3.D;
@@ -2738,7 +2739,8 @@ END;
 * O valor é gravado em texto, já validado pelo catálogo. Valor vazio não é gravado: voltar ao padrão apaga a linha.
 * **Seed:** nenhuma linha.
 * **Privilégios:** web com `SELECT`, `INSERT`, `UPDATE`, `DELETE` e `SELECT` na sequence; agente com `SELECT`.
-* **Uso:** nesta fase (C1) a tabela só existe no esquema; o repositório, a tela e a leitura pelos processos chegam nas fases C2 a C5 do CR-040.
+* **Repositório (`contracts/repo_settings.py`, CR-040 C2):** `list(scopes)` (ordem binária de escopo e chave; filtro vazio devolve nada), `save(scope, key, value, expected)` e `delete(scope, key, expected)` ("Voltar ao padrão"). A versão otimista é o valor lido (`None` = sem linha): diferente do atual, `RepoConflict` sem gravar. O mesmo valor não grava nem audita. A linha é travada com `FOR UPDATE WAIT 5`; a inclusão concorrente da mesma chave (UK) também vira `RepoConflict`. Gravação sem ator, escopo fora da CK, chave vazia ou com mais de 64 caracteres e valor vazio ou com mais de 1.000 são recusados com `RepoViolation`. O repositório não conhece o catálogo: a chave e o valor são validados pelo serviço. A auditoria vai na mesma transação, na entidade `tbsss_settings` com `entity_id` nulo.
+* **Uso:** a tela e a leitura pelos processos chegam nas fases C3 a C5 do CR-040; até lá, nada grava nem lê a tabela.
 
 ---
 
