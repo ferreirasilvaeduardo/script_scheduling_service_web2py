@@ -270,6 +270,10 @@ def version(record, sensitive=()):
 class SchedulesService(object):
     """Regras de agendamento com repositorios, servico de disparo, relogio e log injetados."""
 
+    def set_misfire_policy(self, misfire_policy):
+        """Política de execução perdida em vigor (CR-040 C5: vem de tbsss_settings, escopo GLOBAL)."""
+        self._misfire_policy = (misfire_policy or "RUN_ONCE").upper()
+
     def __init__(self, schedules, catalog, users, trigger_service, clock, horizon_days, log,
                  tickets=None, rbac_repo=None, misfire_policy="RUN_ONCE", misfire_tolerance_s=300):
         self._schedules = schedules
@@ -279,7 +283,7 @@ class SchedulesService(object):
         self._clock = clock
         self._horizon = horizon_days
         self._log = log
-        self._misfire_policy = (misfire_policy or "RUN_ONCE").upper()
+        self.set_misfire_policy(misfire_policy)
         self._misfire_tolerance_s = int(misfire_tolerance_s if misfire_tolerance_s is not None else 300)
         if tickets is None or rbac_repo is None:
             from sss.persistence import repo_factory
@@ -973,6 +977,10 @@ def _service():
                 misfire_policy=cfg.agent.misfire_policy,
                 misfire_tolerance_s=cfg.agent.misfire_tolerance_s,
             )
+        else:
+            # CR-040 C5: a misfire_policy em vigor vem de tbsss_settings e muda sem reiniciar o web.
+            from sss.config import app_context
+            _default.set_misfire_policy(app_context.require_config().agent.misfire_policy)
         return _default
 
 

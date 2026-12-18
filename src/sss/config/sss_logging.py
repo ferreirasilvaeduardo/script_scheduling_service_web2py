@@ -283,3 +283,33 @@ def get_logger(log_name: str, cfg: Any) -> Any:
             logger = configure(log_name, cfg)
             _LOGGERS[log_name] = logger
         return logger
+
+
+# Loggers do daemon que usam o handler do sss_scheduler (run_scheduler, README §13).
+DAEMON_EXTRA_LOGGERS = ("sss_db_conn", "sss_config")
+
+
+def apply_settings(log_name: str, cfg: Any, also: Any = ()) -> bool:
+    """Aplica nível e tamanho do log da aplicação ao logger já configurado (CR-040 C5).
+
+    Usa cfg.logging.level e cfg.logging.app_log_max_bytes da configuração em vigor, sem recriar o
+    handler; `also` são outros loggers que recebem o mesmo nível. Devolve True se algo mudou.
+    """
+    section = getattr(cfg, "logging", None)
+    if not hasattr(section, "level") or not hasattr(section, "app_log_max_bytes"):
+        return False
+    name = str(section.level or "INFO").upper()
+    level = getattr(logging, name if name != "WARN" else "WARNING", logging.INFO)
+    max_bytes = section.app_log_max_bytes
+    logger = logging.getLogger(log_name)
+    changed = logger.level != level
+    logger.setLevel(level)
+    for other in also:
+        logging.getLogger(other).setLevel(level)
+    for handler in logger.handlers:
+        if isinstance(handler, AppLogRotatingHandler):
+            changed = changed or handler.level != level or handler.max_bytes != max_bytes
+            handler.setLevel(level)
+            handler.max_bytes = max_bytes
+            handler.maxBytes = max_bytes
+    return changed

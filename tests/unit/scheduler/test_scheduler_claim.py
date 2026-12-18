@@ -7,6 +7,7 @@ banco em memoria com o contrato do RepoSchedulerQueue e falhas injetaveis por me
 unica espera e a do harness (Event.wait), injetada no laco: o dublê de time.sleep falha se o laco o chamar.
 """
 from tests.support import _testenv  # noqa: F401
+from tests.support import settings_rows
 
 import collections
 import datetime
@@ -97,6 +98,7 @@ class _Db(object):
         self.param_records = []
         # Etapa 2 (D5): ambientes vinculados ao agente (tbsss_agent_envs) e as listas publicadas.
         self.linked = [AMB]
+        self.settings_rows = []  # CR-040 C5: tbsss_settings
         self.published = []
 
     def _fail(self, method):
@@ -142,6 +144,10 @@ class _Db(object):
         return self.seq
 
     # -- contrato do RepoSchedulerQueue
+
+    def settings(self, conn, scopes):
+        self._fail("settings")
+        return [dict(r) for r in self.settings_rows if r["scope"] in scopes]
 
     def agent_environments(self, conn, agent_code):
         self._fail("agent_environments")
@@ -403,8 +409,11 @@ class _Base(unittest.TestCase):
         secrets_value = Secrets("SenhaOracle#1", None, {AMB: EnvironmentSecret("app_dev", ENV_PASSWORD)})
         plat = changes.pop("plat", None)
         clock = changes.pop("clock", None)
+        cfg = self.cfg(**changes)
+        # CR-040 C5: os valores do teste chegam ao agente pelo banco (tbsss_settings), como em producao.
+        self.db.settings_rows = settings_rows.rows_from_config(cfg, cfg.app.name) + self.db.settings_rows
         with mock.patch.object(sl.os, "geteuid", return_value=FAKE_AGENT):
-            self.ag = sl.Agent(cfg=self.cfg(**changes), secrets=secrets_value, plat=plat, connection=self.connection,
+            self.ag = sl.Agent(cfg=cfg, secrets=secrets_value, plat=plat, connection=self.connection,
                                 repo=self.db, hostname="host-t", pid=os.getpid(),
                                 clock=clock, repo_schedules=_EmptyAgenda())
             self.ag.initialize()
@@ -795,6 +804,18 @@ class TestExecution(_Base):
         self.run_loop(lambda: all(self.finished(t)() for t in tids), limit=30)
         self.assertEqual(self.db.max_running, 2)
         self.assertEqual([self.final(t)[0] for t in tids], ["SUCCESS"] * 5)
+
+    def test_teto_paralelo_muda_pelo_banco_sem_reiniciar(self):
+        """CR-040 C5: max_parallel_jobs relido a cada ciclo do orquestrador (tbsss_settings)."""
+        sid = self.db.script("sleep 0.5\n", max_par=10)
+        self.start_agent(max_parallel_jobs=4)
+        self.db.settings_rows = [{"scope": "agente_t", "setting_key": "max_parallel_jobs",
+                                  "setting_value": "1"}]
+        tids = [self.db.ticket(sid) for _ in range(3)]
+        self.run_loop(lambda: all(self.finished(t)() for t in tids), limit=30)
+        self.assertEqual(self.ag.cfg.agent.max_parallel_jobs, 1)
+        self.assertEqual(self.db.max_running, 1)
+        self.assertEqual([self.final(t)[0] for t in tids], ["SUCCESS"] * 3)
 
     def test_lock_no_claim_tenta_de_novo(self):
         tid = self.db.ticket(self.db.script("echo ok\n"))

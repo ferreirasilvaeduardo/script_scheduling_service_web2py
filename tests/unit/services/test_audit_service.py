@@ -26,7 +26,7 @@ IP = "10.7.8.9"
 DEV_PASSWORD = "senha-dev-de-teste-123"
 SECRET = "tok-auditoria-secreto-91"
 THRESHOLDS = Thresholds(10, 90, 180)
-CRITICAL_CONFIG = "call=30;misfire=RUN_ONCE"
+CRITICAL_CONFIG = "call=30"
 TODAY = datetime.date(2026, 10, 15)
 
 
@@ -424,7 +424,7 @@ class TestAgentsDashboard(_Base):
         """Dados de demonstracao: os tres quadros aparecem (UI_FREEZE, CR-007 R-18)."""
         dashboard = self.svc_agentes.dashboard(self.ctx["admin"])
         self.assertEqual([a["code"] for a in dashboard["config_mismatch"]], ["agente-host02"])
-        self.assertIn("misfire=SKIP", dashboard["config_mismatch"][0]["critical_config"])
+        self.assertEqual(dashboard["config_mismatch"][0]["critical_config"], "call=40")
         self.assertEqual([t["id"] for t in dashboard["running_without_pid"]], [16])
         self.assertEqual(dashboard["unattended_queue"], [])  # agente-host02 ainda DELAYED
         self.now = self.base + datetime.timedelta(seconds=61)  # agente-host02 AT_RISK

@@ -17,9 +17,9 @@ from sss.core import masking
 from sss.platform import os_platform
 from sss.scheduler import scheduler_loop
 from sss.config import sss_config
-from sss.config import sss_logging
+from sss.config import settings_runtime, sss_logging
 
-_DAEMON_LOGGERS = ("sss_db_conn", "sss_config")
+_DAEMON_LOGGERS = sss_logging.DAEMON_EXTRA_LOGGERS
 
 
 def _wait(stop_event):
@@ -45,6 +45,8 @@ def main(argv=None):
         cfg = sss_config.get_config(log_name="sss_scheduler", path=args.config)
     except sss_config.ConfigError:  # o CRITICAL ja foi registrado (README §12.1)
         return scheduler_loop.EXIT_CONFIG
+    # CR-040 C5: ate a leitura do banco valem os padroes do catalogo, inclusive no log (D-C5b).
+    cfg = settings_runtime.with_defaults(cfg)
     logger = sss_logging.configure("sss_scheduler", cfg)
     for name in _DAEMON_LOGGERS:
         other = logging.getLogger(name)

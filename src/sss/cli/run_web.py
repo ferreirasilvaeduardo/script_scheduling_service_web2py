@@ -11,20 +11,25 @@ Com ``--check`` so confere configuracao, segredos e montagem da aplicacao, sem a
 imprime ``CONFIG_OK ambiente=<TIPO>`` (usado pelo bin/start_local.sh e na implantacao).
 
 Saida: 0 na parada normal ou no ``--check`` bem-sucedido; 2 configuracao ou segredos invalidos
-(CRITICAL ja registrado); 3 endereco indisponivel (porta em uso ou sem permissao).
+(CRITICAL ja registrado); 3 endereco indisponivel (porta em uso ou sem permissao); 11 valor
+invalido nas configuracoes do banco (tbsss_settings, CR-040 C5). Sem banco na subida, o web sobe
+com os padroes do sistema e le as configuracoes quando o banco voltar (D-C5a).
 """
 import argparse
 import sys
 import threading
 from typing import List, Optional
 
-from sss.config import sss_config
+from sss.config import settings_runtime, sss_config
 from sss.platform import os_platform
+from sss.services import settings_reload_service
 from sss.web.app import bootstrap, security
 from sss.web.framework import make_server, serve
 
 EXIT_CONFIG = 2
 EXIT_ADDRESS = 3
+# CR-040 C5: valor invalido em tbsss_settings na subida; o mesmo codigo 11 do agente (§8.12).
+EXIT_SETTINGS = 11
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -52,6 +57,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"CONFIG_OK ambiente={sss_config.env_label()}")
         return 0
     log = security.log()
+    try:
+        cfg = settings_reload_service.boot()
+    except settings_runtime.SettingsInvalid as exc:
+        log.critical("Subida abortada: configuracao invalida no banco (tela Administracao > "
+                     "Configuracoes): %s", exc, extra={"action": "INICIO"})
+        return EXIT_SETTINGS
     try:
         server = make_server(app, args.host, args.port, max_threads=cfg.web.max_threads,
                              socket_timeout_s=cfg.web.socket_timeout_s, log=log)

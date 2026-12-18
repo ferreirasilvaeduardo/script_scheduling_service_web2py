@@ -319,10 +319,9 @@ def load_seed(store, force=False, dev_password=None):
                                     {"id": 2, "code": "agente-host02", "hostname": "worker02.internal", "daemon_pid": 1002, "version": "1.0.0", "environments": "HOMOLOGACAO,DESENV", "platform": "UNIX", "status": "ACTIVE", "started_at": base_dt - datetime.timedelta(days=2), "heartbeat_at": base_dt - datetime.timedelta(seconds=_HB_FROZEN_S), "created_at": base_dt - datetime.timedelta(days=2)},
                                 ]
                                 # Quadros de atencao do painel (CR-007, R-18): o agente-host02 ficou com a configuracao
-                                # antiga (misfire=SKIP) e e o unico que atende SH em HOMOLOGACAO.
+                                # antiga (call=40) e e o unico que atende SH em HOMOLOGACAO.
                                 for ag in agents:
-                                    ag["critical_config"] = ("call=30;misfire=%s"
-                                                              % ("SKIP" if ag["id"] == 2 else "RUN_ONCE"))
+                                    ag["critical_config"] = "call=%s" % (40 if ag["id"] == 2 else 30)
                                     store.agents[ag["id"]] = ag
                                 # agente-host01 renova o heartbeat; agente-host02 envelhece com o relogio (F6.1).
                                 store.agents_hb_simulated.add("agente-host01")

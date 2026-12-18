@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **Em andamento** desde 2026-12-18: fases C0 (este documento, `a96a224`), C1 (tabela no registro e no SQL gerado, `0b6435b`) C2 (`RepoSettings` no FAKE e no Oracle, `8e62ce5`) C3 (catálogo, validação, serviço, `MANAGE_SETTINGS` e `SETTINGS_UPDATE`, `18e0091`) e C4 (tela, menu e rotas no CT-37) concluídas |
+| Status | **Em andamento** desde 2026-12-18: fases C0 (este documento, `a96a224`), C1 (tabela no registro e no SQL gerado, `0b6435b`) C2 (`RepoSettings` no FAKE e no Oracle, `8e62ce5`) C3 (catálogo, validação, serviço, `MANAGE_SETTINGS` e `SETTINGS_UPDATE`, `18e0091`) C4 (tela, menu e rotas no CT-37, `9fa2425`) e C5 (leitura na subida e releitura sem reiniciar) concluídas |
 | Origem | Pedido do responsável pelo produto (18/12/2026): levar para o banco toda configuração e parametrização possível do SSS, com cadastro e gerenciamento por tela web, deixando em arquivo só o mínimo necessário para subir |
-| Decisões | D-C1 = A, D-C2 = B, D-C3 = B, D-C4a = B, D-C4b = A, D-C5 = B, regra do padrão sem cadastro e D-C0 = A (todas de 18/12/2026, §1) |
+| Decisões | D-C1 = A, D-C2 = B, D-C3 = B, D-C4a = B, D-C4b = A, D-C5 = B, regra do padrão sem cadastro, D-C0 = A, D-C5a = A e D-C5b = A (todas de 18/12/2026, §1) |
 | Precedência | Enquanto o CR-040 estiver em andamento, o README e o AGENTS descrevem o **código atual**. Cada fase leva a sua parte deste documento para o README e o AGENTS no mesmo commit do código (§9). Ao fim da C7, este documento vira histórico |
 
 ## 1. Decisões
@@ -19,6 +19,8 @@
 | D-C5 | **B** | Tudo vale sem reiniciar: o agente relê a cada ciclo e o web relê com cache curto. Cada chave passa a valer no próximo uso (coluna "Vale a partir de" do §3) |
 | Padrão sem cadastro | regra do usuário | Sem a linha no banco, vale o padrão do catálogo, sem erro e sem aviso. A tabela pode começar vazia; nada precisa ser cadastrado para o sistema funcionar |
 | Tela explícita | regra do usuário | A tela lista todos os parâmetros configuráveis, mesmo sem cadastro. Ela diz de forma explícita que um parâmetro não configurado segue o valor padrão do sistema, e mostra esse valor (§5) |
+| D-C5a | **A** | Web com o banco fora do ar na subida: sobe com os padrões do catálogo, avisa (WARN) e lê os valores na primeira requisição depois que o banco voltar (cache de 30 s). Com o banco no ar, valor inválido recusa a subida (código 11) |
+| D-C5b | **A** | Entre a C5 e a C6 valem só o banco ou o padrão: o valor de uma chave migrada que ainda estiver no `config.ini` ou no `common.ini` é ignorado, com um WARN na subida que lista as chaves e aponta a tela (a recusa com código 11 vem na C6). O `[agent] max_parallel_jobs` continua obrigatório no arquivo do agente só como sinal do papel, até a C6. Depois da recriação do banco (P2), os ajustes que o DEV tinha em arquivo (`env_passthrough`, `connection_map` e `log_level` `DEBUG` dos agentes) são cadastrados pela tela |
 | D-C0 | **A** | Este documento é a especificação; o README acompanha o código fase a fase, para os testes que comparam o README com o código (`test_config.py`, tabela do §12.1; `test_db_schema.py`, §10) ficarem verdes em todo commit |
 
 Regras de desenho aprovadas com o plano C0 a C7:
@@ -192,7 +194,7 @@ Cada chave tem também, no catálogo, um nome simples e uma descrição em portu
 | C2 (feita) | `RepoSettings` no FAKE e no Oracle (listar, gravar, apagar e auditar na mesma transação); bateria Oracle real em `test_repo_settings_oracle.py`, só com owner descartável | README §2.5 se o contrato do repositório mudar |
 | C3 (feita) | Catálogo (`src/sss/config/settings_catalog.py`, com nome simples, descrição, faixa e "Vale a partir de" de cada chave), validação única com texto canônico, `admin_settings_service`, `MANAGE_SETTINGS` no seed | README §4.3 (18 funcionalidades), §4.4 (`SETTINGS_UPDATE`); AGENTS §8 |
 | C4 (feita) | Tela, menu e rotas no CT-37. O texto canônico ganhou o limite de 1.000 caracteres da coluna, e o `bool` virou escolha `true`/`false` na tela | README §2.4.3 |
-| C5 | Leitura no boot e releitura (agente por ciclo, web com cache); `critical_config` só com `call` | README §8.12 (passos 6 a 8) e §7.4 |
+| C5 (feita) | Leitura no boot e releitura (agente por ciclo, web com cache); `critical_config` só com `call`. Módulos `settings_runtime` (lógica pura) e `settings_reload_service` (web); `scheduler_queue.settings` no agente | README §8.12 (passos 6 a 8) e §7.4 |
 | C6 | Papel pelo prefixo, recusas do §7, instalador, `sss-ctl.sh`, `sss-keepalive.sh`, modelos de `instance/exemplos/`, `DEPLOYMENT*.md`, `instance/*/config.ini` do DEV local | README §12.1 (tabela de chaves de arquivo e tabela do catálogo) e §12.2; AGENTS (papel pelo prefixo, chaves no banco) |
 | C7 | Caso de homologação da tela (padrão sem cadastro, gravação, voltar ao padrão, valor fora da faixa, efeito sem reiniciar, auditoria, `403`), CT-37 e manuais | runbook e manual de casos |
 

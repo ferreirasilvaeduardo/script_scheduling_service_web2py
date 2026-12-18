@@ -30,7 +30,7 @@ from sss.config import log_paths
 from sss.platform import os_platform
 from sss.platform import path_guard
 from sss.core import rbac
-from sss.config import sss_config
+from sss.config import settings_catalog, settings_runtime, sss_config, sss_logging
 from sss.persistence.oracle.scheduler_schedules import RepoSchedulerSchedules
 from sss.persistence.oracle.scheduler_queue import DuplicateAgent, RegistrationLost, RepoSchedulerQueue
 
@@ -145,6 +145,9 @@ class Agent(object):
         self._missing_upload_dirs = ()
         self.params_csv_file = None
         self._params_csv_synced_on_startup = False
+        # CR-040 C5: configuracoes do banco (tbsss_settings), lidas na subida e a cada ciclo.
+        self.settings_state = None
+        self._settings_read_failed = False
 
     # ------------------------------------------------------------------ util
 
@@ -192,6 +195,7 @@ class Agent(object):
         self._step4_directories()
         self._step5_instance()
         self._step6_database()
+        self._step6_settings()
         self._step6_environment_credentials()
         self._step7_registration()
         self._step8_environments()
@@ -399,6 +403,61 @@ class Agent(object):
             elif environment.get("connection") and name not in legacy:
                 problems[name] = (EXIT_SECRETS, "ambiente %s com DSN sem credencial no banco ou secrets.cfg" % name)
         return problems
+
+    def _settings_scopes(self):
+        return [settings_catalog.SCOPE_GLOBAL, self.agent_id]
+
+    def _step6_settings(self):
+        """Configuracoes do banco (CR-040 C5, README §8.12 passo 6): GLOBAL e o proprio nome, numa consulta.
+
+        Valor invalido recusa a subida (11); tabela ausente (v1 anterior ao CR-040) recusa como banco (15);
+        chave fora do catalogo e chave migrada ainda no arquivo so avisam (D-C5b)."""
+        try:
+            rows = self.repo.settings(self._conn(), self._settings_scopes())
+        except Exception as exc:  # noqa: BLE001 - consulta de startup; detalhe seguro do erro
+            if db_conn.classify_error(exc) == ("ORA", 942):
+                self._fail(EXIT_DATABASE, "tabela tbsss_settings ausente: esquema v1 anterior ao CR-040, recrie o "
+                           "banco (README §11.1)")
+            self._fail(EXIT_DATABASE, "leitura das configuracoes (tbsss_settings): %s", exc)
+        self.settings_state = settings_runtime.SettingsState(self.agent_id, self.log)
+        try:
+            self.cfg = self.settings_state.boot(self.cfg, rows)
+        except settings_runtime.SettingsInvalid as exc:
+            self._fail(EXIT_CONFIG, "configuracao invalida no banco (tela Administracao > Configuracoes): %s", exc)
+        ignored = settings_runtime.ignored_file_keys(self.cfg)
+        if ignored:
+            self.log.warning("chaves que agora vem do banco ainda escritas no arquivo, valor ignorado: %s; configure "
+                             "na tela Administracao > Configuracoes (CR-040; max_parallel_jobs fica no arquivo so como "
+                             "sinal do papel de agente ate a fase C6)", ", ".join(ignored), extra={"action": "INICIO"})
+        sss_logging.apply_settings("sss_scheduler", self.cfg, sss_logging.DAEMON_EXTRA_LOGGERS)
+        configured = sorted(set("%s %s" % (r.get("scope"), r.get("setting_key")) for r in rows))
+        self.log.info("configuracoes do banco: %d valor(es) cadastrado(s)%s; as demais seguem o padrao do sistema",
+                      len(configured), (" (%s)" % ", ".join(configured)) if configured else "",
+                      extra={"action": "INICIO"})
+
+    def _refresh_settings(self):
+        """Releitura a cada ciclo do orquestrador (CR-040 C5, D-C5): sem reiniciar o agente.
+
+        Falha de leitura mantem os ultimos valores (aviso uma vez); valor invalido mantem o ultimo valido."""
+        try:
+            rows = self.repo.settings(self._conn(), self._settings_scopes())
+        except Exception as exc:  # noqa: BLE001 - falha transitoria: mantem os ultimos valores
+            if not self._settings_read_failed:
+                self.log.warning("releitura das configuracoes falhou: mantidos os ultimos valores (%s)",
+                                 exc.__class__.__name__, extra={"action": "CONFIG"})
+            self._settings_read_failed = True
+            return
+        if self._settings_read_failed:
+            self.log.info("releitura das configuracoes voltou", extra={"action": "CONFIG"})
+        self._settings_read_failed = False
+        self.cfg, changes = self.settings_state.refresh(self.cfg, rows)
+        if not changes:
+            return
+        for change in changes:
+            self.log.info("configuracao em vigor: %s", change, extra={"action": "CONFIG"})
+        if self.expansion is not None:
+            self.expansion.cfg = self.cfg.agent
+        sss_logging.apply_settings("sss_scheduler", self.cfg, sss_logging.DAEMON_EXTRA_LOGGERS)
 
     def _step6_environment_credentials(self):
         """Le o vinculo do agente e valida a credencial efetiva de cada ambiente, sem decifrar (Etapa 2, D5/D7).
@@ -824,6 +883,8 @@ class Agent(object):
         stop = os.path.join(agent.work_dir, "sss-%s.stop" % self.agent_id)
         end = None if limit_s is None else self.clock() + limit_s
         while True:
+            # CR-040 C5: a configuracao em vigor pode mudar a cada ciclo do orquestrador (tbsss_settings).
+            agent = self.cfg.agent
             # Antes dos ciclos: com a parada ja pedida, o orquestrador desta volta nao pode fazer claim nem
             # desdobro (README §8.11).
             code = self._handle_stop(stop_event, stop)
@@ -1294,8 +1355,10 @@ class Agent(object):
     # ---------------------------------------------------- orquestrador e claim
 
     def _orchestrator_cycle(self):
-        agent = self.cfg.agent
         conn = self._conn()
+        if self.settings_state is not None:
+            self._refresh_settings()
+        agent = self.cfg.agent
         self._refresh_environments()
         critical = sss_config.critical_config(self.cfg)
         for code, other in self.repo.check_config(conn, self.agent_id, critical, agent.node_offline_timeout_s):

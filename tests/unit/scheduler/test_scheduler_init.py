@@ -97,6 +97,9 @@ class _Repo(object):
         # Etapa 2 (D5): vinculo do agente em tbsss_agent_envs, (ativos, inativos).
         self.environments = (["DEV"], [])
         self.environments_error = None
+        # CR-040 C5: linhas de tbsss_settings (GLOBAL e o agente) e erro opcional da leitura.
+        self.settings_rows = []
+        self.settings_error = None
         self.credential_rows = None
         self.published = []
         self.registro = None
@@ -109,6 +112,11 @@ class _Repo(object):
 
     def check_config(self, conn, agent_id, critical, offline):
         return self.divergent
+
+    def settings(self, conn, scopes):
+        if self.settings_error is not None:
+            raise self.settings_error
+        return [r for r in self.settings_rows if r["scope"] in scopes]
 
     def agent_environments(self, conn, agent_code):
         if self.environments_error is not None:
@@ -234,7 +242,7 @@ class TestSteps(_Base):
         self.assertEqual((r["code"], r["hostname"], r["version"], r["platform"]),
                          ("agente_t", "host-t", sss_config.SSS_VERSION, os_platform.NAME))
         self.assertNotIn("interpreters", r, "CR-026: o agente nao publica lista de interpretadores")
-        self.assertEqual(r["critical_config"], "call=30;misfire=RUN_ONCE")
+        self.assertEqual(r["critical_config"], "call=30")
         self.assertTrue(os.path.exists(os.path.join(self.work, "sss-agente_t.lock")))
 
     def test_fase2_prefixo_invalido_recusado_no_boot(self):
@@ -467,6 +475,87 @@ class TestSteps(_Base):
             stop.set()
             t.join()
         self.assertTrue(any("thread-intrusa" in x for x in output))
+
+
+class TestSettings(_Base):
+    """CR-040 C5: configuracoes do banco na subida (passo 6) e a cada ciclo do orquestrador."""
+
+    def _row(self, scope, key, value):
+        return {"scope": scope, "setting_key": key, "setting_value": value}
+
+    def test_valor_do_banco_em_vigor_e_log_da_subida(self):
+        self.repo.settings_rows = [self._row("GLOBAL", "misfire_policy", "SKIP"),
+                                   self._row("agente_outro", "misfire_policy", "X")]
+        with self.assertLogs("sss_scheduler", "INFO") as logs:
+            ag = self.agent().initialize()
+        self.assertEqual(ag.cfg.agent.misfire_policy, "SKIP")
+        self.assertTrue(any("1 valor(es) cadastrado(s) (GLOBAL misfire_policy)" in x for x in logs.output))
+
+    def test_valor_invalido_recusa_com_11_antes_do_registro(self):
+        self.repo.settings_rows = [self._row("agente_t", "child_umask", "0020")]
+        output = self.failure(sl.EXIT_CONFIG)
+        self.assertTrue(any("child_umask" in x and "Administracao > Configuracoes" in x for x in output))
+        self.assertIsNone(self.repo.registro, "recusa antes do registro")
+
+    def test_tabela_ausente_recusa_com_15(self):
+        self.repo.settings_error = RuntimeError("ORA-00942: table or view does not exist")
+        output = self.failure(sl.EXIT_DATABASE)
+        self.assertTrue(any("tbsss_settings ausente" in x and "README §11.1" in x for x in output))
+        self.repo.settings_error = RuntimeError("ORA-03113: end-of-file on communication channel")
+        output = self.failure(sl.EXIT_DATABASE)
+        self.assertTrue(any("leitura das configuracoes" in x for x in output))
+
+    def test_chave_fora_do_catalogo_so_avisa(self):
+        self.repo.settings_rows = [self._row("agente_t", "log_level", "DEBUG"),
+                                   self._row("GLOBAL", "chave_antiga", "1")]
+        with self.assertLogs("sss_scheduler", "WARNING") as logs:
+            ag = self.agent().initialize()
+        self.assertEqual(ag.agent_db_id, 42)
+        text = "\n".join(logs.output)
+        self.assertIn("log_level fora do catalogo do escopo agente_t", text)
+        self.assertIn("chave_antiga fora do catalogo do escopo GLOBAL", text)
+
+    def test_releitura_sem_reiniciar(self):
+        ag = self.agent().initialize()
+        ag.expansion = mock.Mock()
+        self.repo.settings_rows = [self._row("GLOBAL", "misfire_policy", "SKIP")]
+        with self.assertLogs("sss_scheduler", "INFO") as logs:
+            ag._refresh_settings()
+        self.assertEqual(ag.cfg.agent.misfire_policy, "SKIP")
+        self.assertIs(ag.expansion.cfg, ag.cfg.agent, "o desdobro usa a politica nova")
+        self.assertTrue(any("configuracao em vigor: misfire_policy: RUN_ONCE -> SKIP" in x
+                            for x in logs.output))
+        # Valor invalido gravado por fora da tela: mantem o ultimo valido, com um aviso so.
+        self.repo.settings_rows = [self._row("GLOBAL", "misfire_policy", "NUNCA")]
+        with self.assertLogs("sss_scheduler", "WARNING") as logs:
+            ag._refresh_settings()
+            ag._refresh_settings()
+        self.assertEqual(ag.cfg.agent.misfire_policy, "SKIP")
+        self.assertEqual(len([x for x in logs.output if "misfire_policy" in x]), 1)
+        # Banco fora: valem os ultimos valores; um aviso e, na volta, um INFO.
+        self.repo.settings_error = RuntimeError("ORA-03113")
+        with self.assertLogs("sss_scheduler", "WARNING") as logs:
+            ag._refresh_settings()
+            ag._refresh_settings()
+        self.assertEqual(len(logs.output), 1)
+        self.assertEqual(ag.cfg.agent.misfire_policy, "SKIP")
+        self.repo.settings_error = None
+        self.repo.settings_rows = []
+        with self.assertLogs("sss_scheduler", "INFO") as logs:
+            ag._refresh_settings()
+        self.assertEqual(ag.cfg.agent.misfire_policy, "RUN_ONCE")
+        self.assertTrue(any("releitura das configuracoes voltou" in x for x in logs.output))
+
+    def test_ciclo_do_orquestrador_rele(self):
+        ag = self.agent().initialize()
+        self.repo.settings_rows = [self._row("GLOBAL", "misfire_policy", "SKIP")]
+        with mock.patch.object(ag, "_refresh_environments"), mock.patch.object(ag, "_node_offline"), \
+                mock.patch.object(ag, "_expansion"), mock.patch.object(ag, "_claims"), \
+                mock.patch.object(ag, "_purge_expired_work_dirs"), \
+                mock.patch.object(ag, "_purge_expired_output_dirs"), \
+                mock.patch.object(ag, "_purge_expired_log_dirs"):
+            ag._orchestrator_cycle()
+        self.assertEqual(ag.cfg.agent.misfire_policy, "SKIP")
 
 
 class TestStartupCheck(_Base):

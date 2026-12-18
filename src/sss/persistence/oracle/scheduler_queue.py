@@ -85,6 +85,7 @@ class RepoSchedulerQueue(object):
         self._upl = t("upload_dirs")
         self._prc = t("param_records")
         self._aenv = t("agent_envs")
+        self._stg = t("settings")
         self._seq_agt = sql_ident.sequence(owner, prefix, "agents")
         self._seq_aud = sql_ident.sequence(owner, prefix, "audit")
 
@@ -122,6 +123,26 @@ class RepoSchedulerQueue(object):
         finally:
             cur.close()
         return [n for n, a in rows if a == "Y"], [n for n, a in rows if a != "Y"]
+
+    def settings(self, conn, scopes):
+        """Linhas de tbsss_settings dos escopos (GLOBAL e o nome do agente; CR-040 C5).
+
+        Uma consulta por ciclo do orquestrador; escopos em bind. O agente só lê (grant SELECT).
+        """
+        names = sorted(set(s for s in (scopes or ()) if s))
+        if not names:
+            return []
+        binds = dict(("s%d" % i, name) for i, name in enumerate(names))
+        cur = conn.cursor()
+        try:
+            cur.execute("SELECT scope, setting_key, setting_value FROM " + self._stg +
+                        " WHERE scope IN (" + ", ".join(":" + b for b in sorted(binds)) + ")"
+                        " ORDER BY NLSSORT(scope, 'NLS_SORT=BINARY'), "
+                        "NLSSORT(setting_key, 'NLS_SORT=BINARY')", binds)
+            return [{"scope": r[0], "setting_key": r[1], "setting_value": r[2]}
+                    for r in cur.fetchall()]
+        finally:
+            cur.close()
 
     def environment_credentials(self, conn, served):
         """Credenciais internas dos ambientes atendidos; nunca usadas em listagens Web."""

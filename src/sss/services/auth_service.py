@@ -36,14 +36,14 @@ class AuthService(object):
 
     def __init__(self, users, rbac_repo, catalog, audit, max_attempts, lockout_s,
                  log, clock=None):
+        self._max = self._lockout_s = 0
+        self._lockout = datetime.timedelta(0)
+        self.lockout_message = ""
         self._users = users
         self._rbac = rbac_repo
         self._catalog = catalog
         self._audit = audit
-        self._max = int(max_attempts)
-        self._lockout_s = int(lockout_s)
-        self._lockout = datetime.timedelta(seconds=self._lockout_s)
-        self.lockout_message = ui_helpers.message("account_locked", minutos=max(1, -(-self._lockout_s // 60)))
+        self.set_limits(max_attempts, lockout_s)
         self._log = log
         # Relogio do banco (README §4.2): o bloqueio nunca depende do relogio do no web.
         self._clock = clock or users.now
@@ -51,6 +51,16 @@ class AuthService(object):
         self._matrix_cache = collections.OrderedDict()
         # Falhas de logins inexistentes: replica o bloqueio para nao revelar a existencia da conta.
         self._simulated = collections.OrderedDict()
+
+    def set_limits(self, max_attempts, lockout_s):
+        """Tentativas antes do bloqueio e tempo de bloqueio (CR-040 C5: vêm de tbsss_settings)."""
+        lockout = int(lockout_s)
+        if int(max_attempts) == self._max and lockout == self._lockout_s:
+            return
+        self._max = int(max_attempts)
+        self._lockout_s = lockout
+        self._lockout = datetime.timedelta(seconds=lockout)
+        self.lockout_message = ui_helpers.message("account_locked", minutos=max(1, -(-lockout // 60)))
 
     # ------------------------------------------------------------------ login
 
@@ -308,6 +318,11 @@ def _service():
                 lockout_s=cfg.web.login_lockout_s,
                 log=sss_logging.get_logger("sss_web", cfg),
             )
+        else:
+            # CR-040 C5: tentativas e bloqueio em vigor (tbsss_settings), relidos sem reiniciar o web.
+            from sss.config import app_context
+            cfg = app_context.require_config()
+            _default.set_limits(cfg.web.login_max_attempts, cfg.web.login_lockout_s)
         return _default
 
 

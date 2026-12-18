@@ -173,7 +173,7 @@ class TestChecks(unittest.TestCase):
         self.assertIn(("sem_pid", 5), repo.calls)
 
     def test_configuracao_divergente(self):
-        other = CRITICAL.replace("misfire=RUN_ONCE", "misfire=SKIP")
+        other = CRITICAL.replace("call=30", "call=40")
         code, text, _r = self._run_loop(agents=[_agent("srv-a"), _agent("srv-b", cfg=other),
                                                  _agent("srv-c", status="STOPPED", cfg=other)])
         self.assertEqual(code, saude_cli.WARNING)

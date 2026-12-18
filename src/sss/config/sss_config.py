@@ -1587,5 +1587,6 @@ def reset_secrets_cache():
 
 def critical_config(cfg):
     """Texto canonico dos parametros que precisam coincidir nos nos (README §8.12). CR-032 (D16): os demais
-    sao fixos no codigo; sobram o call_timeout_ms (em segundos) e a misfire_policy."""
-    return "call=%s;misfire=%s" % (call_timeout_s(cfg.oracle.call_timeout_ms), cfg.agent.misfire_policy)
+    sao fixos no codigo; sobra o call_timeout_ms (em segundos). CR-040 C5: a misfire_policy vem do banco
+    (tbsss_settings, GLOBAL) e e a mesma para todos, entao saiu do texto."""
+    return "call=%s" % (call_timeout_s(cfg.oracle.call_timeout_ms),)

@@ -13,7 +13,7 @@ import time
 from typing import Any, Dict, Optional
 
 from sss.config import app_context
-from sss.services import auth_service
+from sss.services import auth_service, settings_reload_service
 from sss.core import rbac
 from sss.core import security
 from sss.config import sss_config
@@ -109,6 +109,11 @@ def csrf_field() -> Markup:
 def before_request(ctx: Context) -> None:
     """Antes de toda action: liga a requisicao a thread e aplica sessao, CSRF e limites."""
     context.bind(ctx)
+    try:
+        # CR-040 C5: configuracoes do banco relidas no maximo a cada 30 s (tbsss_settings).
+        settings_reload_service.refresh_if_due()
+    except Exception:  # noqa: BLE001 - nunca derruba a requisicao; vale a ultima leitura
+        log().exception("releitura das configuracoes falhou", extra={"action": "CONFIG"})
     cfg = app_context.require_config()
     response.env_label = sss_config.env_label()
     # Mesma versao do pacote e do log do agente (CR-022a; antes, um 0.1.0 fixo herdado do web2py).

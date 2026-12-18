@@ -119,8 +119,7 @@ class TestConfig(unittest.TestCase):
 
     def test_config_criticos_canonica_com_timeout_oracle(self):
         cfg = sss_config.load(self.example_ini)
-        self.assertEqual(sss_config.critical_config(cfg),
-                         "call=30;misfire=RUN_ONCE")
+        self.assertEqual(sss_config.critical_config(cfg), "call=30")
 
     def test_connection_map_preserves_host_and_port(self):
         path = self._copy_and_edit_ini()

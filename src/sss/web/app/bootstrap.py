@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, Mapping, Optional
 
 from sss.config import app_context
 from sss.core import masking
-from sss.config import sss_config
+from sss.config import settings_runtime, sss_config
 from sss.web.framework import Application, Context, Route, SessionCodec, Settings, Templates
 
 from . import context, errors, security
@@ -32,6 +32,8 @@ _TEMPLATES = Templates(VIEWS_DIR)
 def load_config(path: Optional[str] = None) -> Any:
     """Configuracao do papel web, gravada no app_context; aborta sem UTF-8 (README §12.2)."""
     cfg = sss_config.get_config("sss_web", path)
+    # CR-040 C5: ate a leitura do banco valem os padroes do catalogo, inclusive no log (D-C5b).
+    cfg = settings_runtime.with_defaults(cfg)
     app_context.set_config(cfg)
     # Sem UTF-8 no sistema de arquivos, nomes e valores com acento quebram (CR-007 R-17).
     sss_config.check_encoding("sss_web", cfg.logging.log_dir)
