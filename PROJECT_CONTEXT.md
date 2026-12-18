@@ -100,7 +100,7 @@
 
 ## 4. Decisões Técnicas e Histórico (Memória Acumulada)
 
-O porquê completo de cada decisão está em `docs/architecture/CR-*.md` (CR-001 a CR-039) e no Apêndice A do `docs/DEPLOYMENT-SERVER.md` (decisões da implantação no 3067).
+O porquê completo de cada decisão está em `docs/architecture/CR-*.md` (CR-001 a CR-040; o CR-040 está em andamento) e no Apêndice A do `docs/DEPLOYMENT-SERVER.md` (decisões da implantação no 3067).
 
 - **ADR 001 - Somente Oracle, com piso no 11gR2 (CR-002):**
   - *Contexto:* o banco da empresa é Oracle, com instâncias de 11g a 19c.
@@ -191,6 +191,7 @@ O porquê completo de cada decisão está em `docs/architecture/CR-*.md` (CR-001
   - [x] Etapa 1 da configuração de ambientes (`d98a2c2`, 17/12/2026): credenciais de ambiente cifradas no banco (ADR 013), topologia temporária de 2 agentes (`agente0001` sem `CLONE`, `agente0002` com `CLONE`), `[connection_map]` local do agente (troca só o `host:porta` do DSN em memória) e mascarador reforçado (segredos de 1 a 3 caracteres e conexões nas bordas da leitura e do download de logs).
   - [x] Toda automação pelo `Makefile` (hoje 36 alvos, `make help`), com `make test-matrix` de 07/11/2026: 1570 testes OK (61 pulados) em 3.6.0, 3.6.15 e 3.13.2 (a 3.6.8 entrou no `PYTHONS` depois dessa rodada).
 - **Tarefas Pendentes / Em Progresso:**
+  - [ ] **CR-040 (em andamento desde 18/12/2026):** configuração no banco com tela web (`docs/architecture/CR-040-settings-in-database.md`; decisões D-C0 a D-C5). Fase C0 (especificação) feita; próximas, C1 (tabela `tbsss_settings`) a C7 (homologação). A homologação minuciosa (H3, CT-39, em diante) fica pausada até o fim do CR-040.
   - [ ] Registrar a bateria completa depois do `d98a2c2` (`make check-all`, `make test-all`, `make test-matrix`): sem evidência registrada neste resumo.
   - [ ] **Etapa 2 (implementada, sem commit, 17/12/2026):** vínculo agente ↔ ambiente pelo banco (`tbsss_agent_envs`, 19ª tabela; `MANAGE_AGENT_ENVS`, 17ª funcionalidade, só no `ADMINISTRADOR`; tela Agentes por Ambiente; ação de auditoria `AGENT_ENVS_UPDATE`). O agente relê o vínculo a cada ciclo, sobe ocioso sem vínculo e recusa `[agent] environments` (código 11); `SSS_AGENTES` só com códigos. Falta: recriar os bancos (o v1 sem a tabela é incompatível) e ajustar os `config.ini` dos agentes já instalados, com autorização operacional.
   - [ ] **Etapa 3:** tratamento da senha da aplicação (`[oracle] password`) e do `[web] cookie_key`.
@@ -307,6 +308,7 @@ A ordem das camadas é verificada estaticamente por AST em `tests/architecture/t
   * `CR-023` a `CR-027`: `script_base_dir` e caminhos relativos, interpretador informado no disparo ou `#!`, simplificação dos interpretadores (`python3`, `python`, `sh`, `bash`) e ordem de precedência (digitado → `#!` → cadastro).
   * `CR-028` a `CR-035`: estrutura `instance/<nome>/` e `var/<nome>/` com `sss-update.sh`, obrigatoriedade de `--name`/`--config`, retirada do purge e criação do `sss-keepalive.sh`, correções de `check_env`/`init_db`/`generate_sql` e simplificação de uma conta de SO e uma conta Oracle por servidor (`CR-032`).
   * `CR-036` a `CR-039`: alertas no lugar de bloqueios extremos (`CR-036`), Pasta de Arquivos só em disco (`files/<ambiente>/<script>/{inputs,outputs}`, `CR-037`), CR-036 e CR-037 no PROD (`CR-038`) e PROD com um agente por ambiente, com ensaio e homologação (`CR-039`).
+  * `CR-040` (em andamento): configuração no banco (`tbsss_settings`) com a tela Configurações; até cada fase chegar, o README descreve o código atual.
   * `DEPLOYMENT-history.md` — arquivo histórico de revisões anteriores do guia de implantação.
 * **Scripts SQL para o DBA (`docs/sql/`):**
   * 2 conjuntos (`tbsdev` e `tbsprd`, owner `openrisow`) × 3 arquivos: `01_deploy_sss_<owner>_<prefixo>.sql`, `02_rollback_sss_<owner>_<prefixo>.sql` e `99_validate_deploy_<owner>_<prefixo>.sql` (ex.: `01_deploy_sss_openrisow_tbsdev.sql`), gerados por `make sql-all` em ASCII puro (`UNISTR`). O `make sql-env-seed` grava também em `docs/sql/` o `03_seed_environment_credentials_<owner>_<prefixo>.sql` (usernames e tokens `enc1:`, nunca a chave nem senha em claro); hoje nenhum está no repositório.

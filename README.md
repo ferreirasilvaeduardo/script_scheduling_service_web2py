@@ -2,7 +2,7 @@
 
 Serviço web corporativo para gestão, agendamento e execução distribuída de rotinas em Python e Shell em servidores Unix/Linux restritos, integrado ao Oracle Database >= 11gR2 e com arquitetura multi-ambiente e multi-nó.
 
-> **Change requests aplicados:** os CRs estão em `docs/architecture/`; o texto abaixo já os incorpora.
+> **Change requests aplicados:** os CRs estão em `docs/architecture/`; o texto abaixo já os incorpora, salvo o CR-040, em andamento (nota no §10 e no §12.1).
 >
 > **Autoridade documental:** este README é a autoridade máxima de **negócio, dados e algoritmos**. O `AGENTS.md` é a autoridade sobre **como codificar**. Em conflito sobre regra de negócio ou modelo de dados, prevalece este documento. Em caso de lacuna, o desenvolvedor ou agente deve **parar e perguntar**, sem presumir.
 
@@ -2252,6 +2252,8 @@ UK/FK/CK/IX = {uk|fk|ck|ix}_{prefixo}{abrev}_{sufixo}   ix_tbsss_tck_queue
 
 ## 10. Modelo de Dados Completo (19 tabelas)
 
+> **CR-040 em andamento (configuração no banco, 18/12/2026):** a especificação está em `docs/architecture/CR-040-settings-in-database.md`. Ela leva para a tabela `tbsss_settings` e para a tela Administração > Configurações os ajustes hoje feitos no `config.ini`; sem cadastro, vale o padrão do sistema. Até a fase indicada no §9 do CR-040, esta seção (19 tabelas) descreve o código atual e continua valendo; cada fase traz para cá a sua parte, junto com o código. A tabela 20, `tbsss_settings`, entra na fase C1, como nova exceção na versão 1 do esquema (decisão D-C2).
+
 **Padrões globais:**
 
 * O `owner` vem de `[oracle] owner` no `config.ini` (ex.: `owner = openrisow`; §12.1). O prefixo é fixo pelo ambiente (`tbsdev_` ou `tbsprd_`, regra no §9.1). Todo SQL qualifica `{owner}.{prefixo}objeto` (ex.: `{owner}.{prefixo}users`). Os exemplos deste documento usam o prefixo lógico `tbsss_`.
@@ -2877,6 +2879,8 @@ find var/logs/internal/app -mindepth 2 -type d -empty -delete
 ## 12. Configuração
 
 ### 12.1 `instance/<nome>/config.ini` (sem segredos; unidades no nome da chave)
+
+> **CR-040 em andamento (configuração no banco, 18/12/2026):** a especificação está em `docs/architecture/CR-040-settings-in-database.md`. Ela leva para a tabela `tbsss_settings` e para a tela Administração > Configurações os ajustes hoje feitos no `config.ini`; sem cadastro, vale o padrão do sistema. Até a fase indicada no §9 do CR-040, esta seção descreve o código atual e continua valendo; cada fase traz para cá a sua parte, junto com o código. Quando o CR-040 terminar, os arquivos ficam só com o necessário para subir: no `common.ini`, o `[oracle]` e os caminhos do `[storage]`; no agente, `[app] name`; no web, `[app] name` e `[web] allowed_origins`. O papel do processo passará a vir do prefixo do nome.
 
 **Sem config padrão (CR-029):** todo comando (`run_web`, `run_scheduler`, `health`, `init_db`, `check_env`, os launchers e o `sss-stop.sh`) recebe o processo (`--name <nome>`, ou o nome nos launchers) ou `--config <arquivo>`; sem nenhum dos dois, sai com código 2 e lista os processos de `instance/`. O `generate_sql` aceita os dois, mas também roda sem eles. O owner vem de `--owner`, do config ou do padrão `OPENRISOW`. O prefixo vem de `--prefix`, do config ou do padrão do ambiente (`sss_config.table_prefix()`, pela regra do `[oracle] table_prefix` abaixo), nessa ordem. O `--prefix` só aceita `tbsdev_` ou `tbsprd_`; outro valor sai com código 2, sem gravar nada. Com `--config`/`--name` de um arquivo inválido, também sai com código 2 sem gerar nada (batimento A4). O formato único (um arquivo com `[web]` e `[agent]`) é recusado desde o CR-032 (D4).
 

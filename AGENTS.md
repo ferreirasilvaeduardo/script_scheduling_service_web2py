@@ -330,9 +330,13 @@ O código deve compilar e rodar em **CPython 3.6.0 ou superior**. As versões va
     * **CR-016a:** os nomes em inglês (tabelas, colunas, constraints, valores gravados) entraram pela exceção histórica acima, sem migração. O GFPR foi refeito pelo ciclo; o `init_db` recusa criar o esquema com a `tbsss_controle` antiga no owner.
 17. **Contas por papel (CR-007, D1b):** papéis web e agente (o purge saiu no CR-030 e o monitor no CR-032, D8). Cada processo usa a `[oracle] user` do próprio config; com um usuário de banco só, a mesma conta, que pode ser a dona do esquema (CR-032, D11). Os GRANTs de cada papel estão no README §11.1; uma query nova que precise de privilégio novo atualiza essa tabela no mesmo pacote.
 18. **SQL gerado só em ASCII (decisão 16 A, 2026-10-30):** os scripts do `generate_sql`/`--generate-sql` passam por `ddl_builder.ascii_sql`: literal com acento vira `UNISTR('...\XXXX...')`, comentário e `PROMPT` perdem o acento. Texto novo do seed pode ter acento; nunca grave o arquivo `.sql` com bytes acima de 127, porque o SQL*Plus converte pelo `NLS_LANG` do cliente (README §12.2, `--generate-sql`).
+19. **CR-040 em andamento (configuração no banco, 18/12/2026):** a especificação aprovada está em `docs/architecture/CR-040-settings-in-database.md`: tabela `tbsss_settings` (20ª, exceção D-C2 na versão 1), catálogo das chaves no código, tela Configurações (`MANAGE_SETTINGS`), papel pelo prefixo do nome e recusa com código 11 das chaves migradas. Enquanto ele estiver em andamento:
+    * o README e este AGENTS descrevem o código atual;
+    * cada fase (C1 a C7, §9 do CR-040) atualiza a sua parte do README e do AGENTS no mesmo commit do código, para os testes que comparam o README com o código (`test_config.py`, `test_db_schema.py`) seguirem verdes;
+    * não implemente parte do CR-040 fora da fase aprovada;
+    * sem cadastro no banco, vale o padrão do catálogo, e a tela mostra de forma explícita todos os parâmetros configuráveis e o padrão de cada um.
 
 ---
-
 ## 5. Convenções da camada web (CR-021e)
 
 1. **Actions:** só funções **definidas no próprio controller**, sem `_` no início e sem parâmetro obrigatório (`src/sss/web/app/bootstrap.actions`). Nome importado (`redirect`, `URL`, as guardas) nunca vira rota. Função auxiliar começa com `_`, mesmo com argumentos.
