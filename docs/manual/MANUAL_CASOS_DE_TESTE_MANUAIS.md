@@ -1,7 +1,7 @@
 # Manual de Casos de Teste Manuais — Roteiro Passo a Passo de Homologação em DEV
 
 **Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev` (Fases 1 a 5 + Arquivos de Scripts, Parâmetros Compartilhados e Agentes por Ambiente da Etapa 2)
-**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (19 tabelas · zero LOBs · 17 funcionalidades RBAC).
+**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (20 tabelas · zero LOBs · 18 funcionalidades RBAC).
 **URL Base no Navegador (Google Chrome via túnel):** `http://127.0.0.1:18000/script_scheduling_service/`
 **Evidência de referência:** `docs/homologation/SSS_Homologation_Evidence_2026-12-17.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-17.md` (**39 casos · 509/509 verificações OK · 134 figuras**, DEV local na porta `18003` com `agente0001` e `agente0002` sobre o `tbsdev_` recriado; as figuras citadas em cada caso são as dessa rodada). Valores próprios do 3067 (interpretadores, caminhos) aparecem nos passos; na evidência local valem os equivalentes desta máquina.
 
@@ -15,6 +15,8 @@
 
 **Auditoria minuciosa (H2):** o caso `CT-38` confere, linha a linha, a trilha de login (inclusive bloqueio e desbloqueio), do padrão dos cadastros, dos Parâmetros Compartilhados, das permissões e da subida dos agentes, e que consultas não auditam. Ele mudou a seta do `detail` para `->` em ASCII (decisão D-H2a, 18/12/2026). Entrou depois da rodada de 17/12/2026: o ensaio passou (33/33), e as figuras recebem número na próxima rodada oficial.
 
+**Configurações (CR-040):** o caso `CT-39` confere a tela **Configurações** (`MANAGE_SETTINGS`): todos os parâmetros do catálogo com o padrão do sistema, a recusa fora da faixa, a gravação que vale sem reiniciar (limite do Upload em até 30 s), a volta ao padrão, a auditoria `SETTINGS_UPDATE` e o `403` sem a funcionalidade. Ele roda depois da recriação do banco com a tabela `tbsss_settings` (P2); as figuras recebem número na próxima rodada oficial.
+
 **Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. O módulo foi homologado na rodada de 17/12/2026 (Figuras 125 a 128).
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
@@ -26,7 +28,7 @@
 3. Abra o **Google Chrome** em `http://127.0.0.1:18000/` e confirme que o topo exibe a **faixa amarela** `AMBIENTE DEV — DADOS E EXECUÇÕES NÃO PRODUTIVOS` e o rodapé mostra `Ambiente DEV`.
 
 ### 2. Pré-condições do Ambiente DEV (3067)
-* **Processos no ar:** `web0001`, `agente0001` e `agente0002` (`max_parallel_jobs = 8`), com o vínculo do seed na tela **Agentes por Ambiente** (`agente0001` → `GFPREPROD`; `agente0002` → `CLONE1`, `CLONE2`, `CLONE6`, `CLONE7`), todos com status `OK` no painel **Agentes** e em `scripts/health.py --name agente0001` (`SSS OK - 0 problemas | healthy_agents=2`).
+* **Processos no ar:** `web0001`, `agente0001` e `agente0002` (`max_parallel_jobs` = 8, padrão da tela **Configurações**), com o vínculo do seed na tela **Agentes por Ambiente** (`agente0001` → `GFPREPROD`; `agente0002` → `CLONE1`, `CLONE2`, `CLONE6`, `CLONE7`), todos com status `OK` no painel **Agentes** e em `scripts/health.py --name agente0001` (`SSS OK - 0 problemas | healthy_agents=2`).
 * **Scripts em disco (`<RAIZ>/scripts_ambiente/`):** pasta `utilitarios/` (14 utilitários do seed, permissões `0444`/`0555`) e pasta `diagnostico/` (`gerar_saida.sh`, `pasta_trabalho.sh`, `nao_existe.sh`, `interp_py36.py`, `interp_info.py`, `interp_sem_shebang.sh`, `interp_env.py`, `interp_shebang_ausente.py`, `upload_dirs.sh`).
 * **Massa de arquivos em disco (`var/shared/homolog_massa/`):**
   * `clientes_20261022.txt` (5.000 linhas)
@@ -38,7 +40,7 @@
   * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
 * **Convenção de carimbo:** substitua `<AAAAMMDD>` pela data da execução (ex.: `20261207`) e `<HHMM>` pela hora de início (ex.: `1436`).
 
-> **ATENÇÃO — Ordem de Execução:** Execute os **41 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-38` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
+> **ATENÇÃO — Ordem de Execução:** Execute os **42 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-39` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
 
 ---
 
@@ -1427,7 +1429,7 @@ Validar o CRUD administrativo **`ADMINISTRAÇÃO → Diretórios de Upload`** (`
 `CT-30 — Fase 2: persistência de SSS_WORK_DIR e sss_context.env (0600) após o ticket (retenção 365 dias)`
 
 ### 2. Objetivo
-Validar que, na Fase 2, `SSS_WORK_DIR` está unificado em `var/agente0001/works/ticket_<id>/` (contendo `sss_context.env` com permissão `0600` e `exec/` como `HOME`/`cwd`), que a pasta **permanece preservada em disco após a conclusão do ticket** (substituindo a exclusão imediata), e que o expurgo automático remove apenas pastas vencidas conforme `[storage] work_dir_retention_days` (padrão 365 dias) sem afetar tickets ativos.
+Validar que, na Fase 2, `SSS_WORK_DIR` está unificado em `var/agente0001/works/ticket_<id>/` (contendo `sss_context.env` com permissão `0600` e `exec/` como `HOME`/`cwd`), que a pasta **permanece preservada em disco após a conclusão do ticket** (substituindo a exclusão imediata), e que o expurgo automático remove apenas pastas vencidas conforme `work_dir_retention_days` (tela **Configurações**) (padrão 365 dias) sem afetar tickets ativos.
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/`
@@ -1683,7 +1685,7 @@ Validar ponta a ponta o módulo **`ADMINISTRAÇÃO → Arquivos de Scripts`** (`
 Validar consulta com `VIEW_PARAM_RECORDS`, bloqueio de escrita sem `MANAGE_PARAM_RECORDS`, CRUD na Web, recusa de `|`, CR, LF e caracteres de controle, sincronização de `params.csv` em UTF-8/delimitador `|`/modo `0600`, backup em `.bkp/` apenas quando o conteúdo muda, limite `params_max_backups` e exposição de `SSS_PARAMS_CSV` em `sss_context.env`.
 
 ### 3. Pré-requisitos e Ambiente
-* DEV autorizado, com Web e agente real ativos, esquema `tbsdev_` de 19 tabelas e diretório compartilhado acessível.
+* DEV autorizado, com Web e agente real ativos, esquema `tbsdev_` de 20 tabelas e diretório compartilhado acessível.
 * Usuários `admin` e `consulta` ativos; o agente que atende `GFPREPROD` pode sincronizar parâmetros compartilhados.
 * O caso restaura a matriz original de `CONSULTA` e exclui o registro de teste ao final.
 
@@ -1841,7 +1843,57 @@ A seta do `detail` é `->`, em ASCII (decisão D-H2a, 18/12/2026, README §2.2):
 
 ---
 
-## Caso 41 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
+## Caso 41 — `CT-39` — Configurações (CR-040: Parâmetros do Sistema pela Tela, sem Reiniciar)
+
+### 1. Identificador e Título
+`CT-39 — Configurações: padrão sem cadastro, gravação, recusa fora da faixa, efeito sem reiniciar, voltar ao padrão, auditoria e 403`
+
+### 2. Objetivo
+Conferir a tela **ADMINISTRAÇÃO** → **Configurações** (`/admin_settings/index`, `MANAGE_SETTINGS`; CR-040, README §2.4.3 e §12.1), que guarda em `tbsss_settings` os parâmetros de funcionamento antes lidos do `config.ini`. O caso confere:
+* a lista com todos os parâmetros do catálogo (`settings_catalog.py`), no quadro Global e no quadro do agente, com **`Não configurado: segue o padrão do sistema (<valor>)`** nos que não têm cadastro;
+* a recusa de um valor fora da faixa no campo, sem gravar nem auditar;
+* a gravação de `upload_max_size_mb` (Global) e o efeito sem reiniciar: o web relê a cada 30 segundos, e a tela **Upload** passa a mostrar o limite novo (decisão D-C7c);
+* a gravação sem mudança, que só avisa;
+* a gravação de `max_parallel_jobs` do agente do `GFPREPROD`;
+* **`Voltar ao padrão`** nas duas chaves, com o Upload de volta ao limite padrão;
+* a auditoria `SETTINGS_UPDATE` (entidade Configurações) com `<escopo> <chave>: <antes> -> <depois>` e `padrao (<valor>)` quando não há cadastro;
+* o `403` por GET e por POST (com CSRF válido) e o menu sem o item para quem não tem `MANAGE_SETTINGS`.
+
+### 3. Pré-requisitos e Ambiente
+* Banco com a tabela `tbsss_settings` (esquema v1 com 20 tabelas; CR-040, P2) e processos com os arquivos enxutos da C6.
+* `upload_max_size_mb` (Global) e `max_parallel_jobs` do agente do `GFPREPROD` sem cadastro (o caso não mexe em chave já configurada pelo operador; `env_passthrough`, `connection_map` e `log_level` podem estar cadastrados).
+* Diretório de Upload `CARGA_FISCAL` (do `CT-29`) e usuários `op.prod`, `consulta` e `homolog.restrito` ativos.
+
+### 4. Procedimento Passo a Passo
+1. **Lista.** Como `admin`, abra **ADMINISTRAÇÃO** → **Configurações**: o texto da tela diz que o parâmetro não configurado segue o padrão do sistema; o quadro **Global (todos os processos)** traz todas as chaves globais do catálogo e o quadro **Agente agente0001** as chaves por agente. `upload_max_size_mb` aparece com **Em vigor** `15360` e **`Não configurado: segue o padrão do sistema (15360)`**. Em **OPERAÇÃO** → **Upload**, no `CARGA_FISCAL`, o campo de envio mostra **`limite: 15360 MiB`**. (Figura da rodada: `CT-39_1.png`.)
+2. **Fora da faixa.** Edite `upload_max_size_mb` com `0` e salve: o campo é recusado com **`O mínimo é 1 (recebido: 0).`**, e o formulário mostra a faixa e o padrão. Nada é gravado. (Figura da rodada: `CT-39_2.png`.)
+3. **Gravação.** Grave `7`: **`Configuração salva com sucesso.`**, e a linha passa a **`Configurado`**, por `admin`. Volte ao **Upload** do `CARGA_FISCAL` e recarregue: em até 30 segundos (o roteiro espera até 45 s) aparece **`limite: 7 MiB`**, sem reiniciar o web. (Figura da rodada: `CT-39_3.png`.)
+4. **Sem mudança.** Grave `7` de novo: **`Nenhuma alteração: o valor já era este.`**
+5. **Chave por agente.** Edite `max_parallel_jobs` no quadro **Agente agente0001** e grave `4`.
+6. **Voltar ao padrão.** No formulário de cada chave, clique em **`Voltar ao padrão`**: **`O parâmetro voltou ao padrão do sistema.`**; as duas linhas voltam a **`Não configurado`**, o formulário deixa de oferecer o botão, e o **Upload** volta a **`limite: 15360 MiB`** em até 30 segundos.
+7. **Auditoria.** Em **Auditoria**, filtre por ação `SETTINGS_UPDATE`, entidade Configurações e data de hoje: exatamente quatro linhas novas, do `admin`: `GLOBAL upload_max_size_mb: padrao (15360) -> 7`, `agente0001 max_parallel_jobs: padrao (8) -> 4`, `GLOBAL upload_max_size_mb: 7 -> padrao (15360)` e `agente0001 max_parallel_jobs: 4 -> padrao (8)`. A recusa e a gravação sem mudança não geram linha; nenhum `¿` nem `enc1:`. (Figura da rodada: `CT-39_4.png`.)
+8. **Sem permissão.** Como `op.prod`, `consulta` e `homolog.restrito`: o menu não tem **Configurações**, `/admin_settings/index` responde `403`, e um POST em `/admin_settings/save` com CSRF válido também responde `403`, sem gravar. (Figura da rodada: `CT-39_5.png`.)
+
+### 5. Resultado Esperado
+* A tela lista todos os parâmetros do catálogo, com o padrão do sistema dos não configurados.
+* O valor gravado vale sem reiniciar (Upload em até 30 s) e a volta ao padrão também.
+* Recusa e gravação sem mudança não gravam nem auditam; a auditoria traz antes e depois com a seta em ASCII.
+* Sem `MANAGE_SETTINGS`: sem o item no menu e `403` por GET e por POST.
+
+### 6. Ações de Limpeza / Rollback
+* As duas chaves voltam ao padrão (o roteiro faz isso no `finally`, mesmo com falha no meio do caso).
+
+### 7. Evidências
+* `CT-39_1.png` — Configurações: parâmetros com o padrão do sistema.
+* `CT-39_2.png` — Configurações: valor fora da faixa recusado.
+* `CT-39_3.png` — Upload: limite de 7 MiB lido da configuração, sem reiniciar.
+* `CT-39_4.png` — Auditoria: Configurações (`SETTINGS_UPDATE`).
+* `CT-39_5.png` — Configurações: `403` para o `op.prod`.
+* Os números das figuras são atribuídos na próxima rodada oficial.
+
+---
+
+## Caso 42 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
 
 ### 1. Identificador e Título
 `ENCERRAMENTO — Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado`
@@ -1902,7 +1954,7 @@ Use este roteiro em **DEV** (`http://127.0.0.1:18000/`) para validar em tela e n
 2. **Validar ausência do valor sigiloso no comando (`argv` / modal / detalhe):**
    * Em **OPERAÇÃO** → **Rodar um script**, selecione `diag_context_none` no ambiente `GFPREPROD`.
    * Informe **`documento_cliente_hml`** = `12345678901` e clique em **Criar ticket**.
-   * Na modal **`Confirmar disparo`**, confirme que **`Comando que será executado`** mostra `python3 operacional/teste_conexao_parametros/teste_conexao_parametros.py` (sem `--flag` nem valor sigiloso; no padrão `[agent] python_isolated = false`, sem `-I`), enquanto o resumo de respostas exibe **`****`**. Confirme o disparo.
+   * Na modal **`Confirmar disparo`**, confirme que **`Comando que será executado`** mostra `python3 operacional/teste_conexao_parametros/teste_conexao_parametros.py` (sem `--flag` nem valor sigiloso; no padrão `python_isolated = false` (tela **Configurações**), sem `-I`), enquanto o resumo de respostas exibe **`****`**. Confirme o disparo.
 3. **Conferir o log do ticket e o isolamento do `os.environ` vs `sss_context.env`:**
    * Aguarde o ticket concluir em **`Deu certo`** e abra o **Log de execução**:
      * Em **`--- Variaveis do ambiente (os.environ) ---`**: confira que constam **`SSS_CONTEXT_FILE`** (apontando para `.../works/ticket_<id>/sss_context.env`), **`SSS_ENVIRONMENT_CONNECTION`**, **`PADRAO_VALOR_RUN_CONEXAO_BD`**, **`SSS_PARAM_DOCUMENTO_CLIENTE_HML`** (mascarado como `****` no log), variáveis base do SO (`PATH` com `/usr/local/bin`, `$ORACLE_HOME/bin`, `extra_path` e Python do agente; `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`) e `env_passthrough` (inclusive `PYTHONPATH` se configurado), **sem** `SSS_TICKET_ID`, `SSS_WORK_DIR`, `SSS_UPLOAD_DIRS` ou qualquer variável legada no `os.environ`.

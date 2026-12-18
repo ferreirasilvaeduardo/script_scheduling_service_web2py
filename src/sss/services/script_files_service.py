@@ -231,6 +231,10 @@ class ScriptFilesService(object):
         self._max_bytes = int(max_bytes)
         self._log = log
 
+    def set_max_bytes(self, max_bytes: int) -> None:
+        """Limite de um envio em bytes (CR-040 C7: vem de tbsss_settings, relido sem reiniciar)."""
+        self._max_bytes = int(max_bytes)
+
     def _register_audit(
         self,
         ctx: Dict[str, Any],
@@ -707,6 +711,11 @@ def _service() -> ScriptFilesService:
                 max_bytes=sss_config.script_upload_max_size_bytes(cfg),
                 log=sss_logging.get_logger("sss_web", cfg),
             )
+        else:
+            # CR-040 C7 (D-C7c): limite em vigor (tbsss_settings), relido sem reiniciar o web.
+            from sss.config import app_context, sss_config
+            _default.set_max_bytes(
+                sss_config.script_upload_max_size_bytes(app_context.require_config()))
         return _default
 
 

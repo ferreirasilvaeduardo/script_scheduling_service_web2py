@@ -4,7 +4,8 @@
 Cobre a decisão D-C5a (banco fora na subida: padrões do sistema e leitura quando o banco voltar),
 a recusa da subida com valor inválido (código 11 no run_web), o cache de 30 segundos da releitura,
 o último valor válido mantido na releitura e os serviços do web que guardam valores (tentativas e
-bloqueio do login, política de execução perdida da Agenda) seguindo a configuração em vigor.
+bloqueio do login, política de execução perdida da Agenda e, desde a C7, limites de envio do Upload
+e dos Arquivos de Scripts) seguindo a configuração em vigor.
 """
 from tests.support import _testenv  # noqa: F401
 
@@ -15,7 +16,8 @@ from unittest import mock
 from sss.cli import run_web
 from sss.config import app_context, settings_runtime, sss_config
 from sss.persistence.repo_errors import RepoUnavailable
-from sss.services import auth_service, schedules_service
+from sss.services import auth_service, schedules_service, script_files_service
+from sss.services import upload_explorer_service
 from sss.services import settings_reload_service as reload_service
 
 APP_DIR = os.path.dirname(os.path.dirname(os.path.dirname(
@@ -223,6 +225,35 @@ class TestServicesFollowConfig(_Base):
             agent=self.file_cfg.agent._replace(misfire_policy="SKIP")))
         self.assertIs(schedules_service._service(), default)
         default.set_misfire_policy.assert_called_once_with("SKIP")
+
+    def test_limite_do_upload(self):
+        # CR-040 C7 (D-C7c): o serviço já criado passa a usar o limite relido.
+        default = mock.Mock()
+        self.addCleanup(setattr, upload_explorer_service, "_default",
+                        upload_explorer_service._default)
+        upload_explorer_service._default = default
+        app_context.set_config(self.file_cfg._replace(
+            storage=self.file_cfg.storage._replace(upload_max_size_mb=7)))
+        self.assertIs(upload_explorer_service._service(), default)
+        default.set_max_bytes.assert_called_once_with(7 * 1024 * 1024)
+
+    def test_limite_dos_arquivos_de_scripts(self):
+        default = mock.Mock()
+        self.addCleanup(setattr, script_files_service, "_default", script_files_service._default)
+        script_files_service._default = default
+        app_context.set_config(self.file_cfg._replace(
+            storage=self.file_cfg.storage._replace(script_upload_max_size_mb=3)))
+        self.assertIs(script_files_service._service(), default)
+        default.set_max_bytes.assert_called_once_with(3 * 1024 * 1024)
+
+    def test_set_max_bytes_troca_o_limite_mostrado_e_conferido(self):
+        upload = upload_explorer_service.UploadExplorerService(mock.Mock(), "/tmp", 1024, self.log)
+        upload.set_max_bytes(5 * 1024 * 1024)
+        self.assertEqual(upload._max_bytes, 5 * 1024 * 1024)
+        files = script_files_service.ScriptFilesService(mock.Mock(), mock.Mock(), "/tmp", 1024,
+                                                        self.log)
+        files.set_max_bytes(2 * 1024 * 1024)
+        self.assertEqual(files._max_bytes, 2 * 1024 * 1024)
 
 
 class TestRunWeb(unittest.TestCase):

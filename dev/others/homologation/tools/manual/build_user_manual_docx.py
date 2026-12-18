@@ -1259,7 +1259,8 @@ def main():
     add_callout(
         doc,
         "Como o script recebe os registros",
-        "O agente lê os registros ativos na subida e a cada [agent] params_sync_interval_seconds, "
+        "O agente lê os registros ativos na subida e a cada params_sync_interval_seconds (tela "
+        "Configurações, padrão 30 s), "
         "sem consulta por ticket, "
         "e grava var/<agente>/params.csv (UTF-8, modo 0600, delimitado por |, cabeçalho "
         "group_code|sort_order|val_01..val_10). "
@@ -1338,6 +1339,51 @@ def main():
                    "CT-36_5.png",
                    "Auditoria: alteração dos agentes do ambiente (AGENT_ENVS_UPDATE)")
 
+    # --- 2.9 Configurações (CR-040) ---
+    # Sem capturas até a rodada oficial com o CT-39 (como o CT-37 e o CT-38).
+    doc.add_heading("2.9 Configurações (parâmetros do sistema sem editar arquivos)", level=2)
+    add_routine_header(
+        doc,
+        "Ajustar os parâmetros de funcionamento do SSS (limites de envio, retenções, sessão e "
+        "login, nível de log, execuções simultâneas de cada agente, variáveis repassadas aos "
+        "scripts e outros) sem editar o config.ini nem reiniciar os processos. Os valores ficam "
+        "no banco (tbsss_settings); as pastas e a conexão com o banco continuam nos arquivos do "
+        "servidor.",
+        "ADMINISTRAÇÃO → Configurações  (requer permissão MANAGE_SETTINGS, só do ADMINISTRADOR; "
+        "sem ela a tela responde HTTP 403 e o item não aparece no menu)",
+    )
+    add_steps(doc, [
+        ("Confira a lista: ",
+         "a tela mostra todos os parâmetros configuráveis, num quadro Global (todos os "
+         "processos) e num quadro por agente e por nó web, com o Padrão do sistema, o valor Em "
+         "vigor, a Situação, a Faixa aceita e Vale a partir de. Sem cadastro, a linha diz Não "
+         "configurado: segue o padrão do sistema (<valor>). Para um agente que ainda não subiu, "
+         "informe o código em Outro agente ou nó web."),
+        ("Edite: ",
+         "o formulário mostra o padrão e a faixa ao lado do campo. Valor fora da faixa é "
+         "recusado no campo, com o motivo (por exemplo, O mínimo é 1 (recebido: 0).), e nada é "
+         "gravado; salvar o mesmo valor só avisa (Nenhuma alteração: o valor já era este.)."),
+        ("Salve e acompanhe: ",
+         "a linha passa a Configurado, com quem alterou e quando. O valor vale sem reiniciar: o "
+         "servidor web relê a cada 30 segundos e o agente a cada ciclo (por exemplo, o limite "
+         "mostrado na tela Upload muda em até 30 segundos)."),
+        ("Volte ao padrão: ",
+         "o botão Voltar ao padrão apaga o valor cadastrado e só aparece quando o parâmetro está "
+         "configurado."),
+    ])
+    add_callout(
+        doc,
+        "Auditoria e o que fica nos arquivos",
+        "• Toda gravação e toda volta ao padrão aparecem na Auditoria como Configurações "
+        "(SETTINGS_UPDATE), com o valor antes e depois, por exemplo GLOBAL upload_max_size_mb: "
+        "padrao (15360) -> 7; recusas e gravações sem mudança não geram linha.\n"
+        "• O quadro Arquivos (só leitura) mostra as pastas ([storage]), a conexão com o banco "
+        "(sem a senha) e a pasta base publicada por cada agente: esses valores mudam só nos "
+        "arquivos do servidor.",
+        fill_hex="EEF8F6",
+        border_hex="4DAF9A",
+    )
+
     doc.add_page_break()
 
     # ========================== PARTE 3 — GUIA TECNICO DE SCRIPTS ==========================
@@ -1410,11 +1456,11 @@ def main():
     doc.add_heading("Leitura em Python 3.6+ (autossuficiente, compatível também com python3 -I)",
                     level=3)
     doc.add_paragraph(
-        "No padrão [agent] python_isolated = false, os scripts rodam sem -I/-E -s (enxergando "
-        "módulos da "
-        "própria pasta, [agent] extra_path, /usr/local/bin, $ORACLE_HOME/bin e PYTHONPATH via "
+        "No padrão python_isolated = false (tela Configurações), os scripts rodam sem -I/-E -s "
+        "(enxergando módulos da "
+        "própria pasta, extra_path, /usr/local/bin, $ORACLE_HOME/bin e PYTHONPATH via "
         "env_passthrough), "
-        "com umask padrão [agent] child_umask = 0027 (0640/0750). Ainda assim, incorporar "
+        "com umask padrão child_umask = 0027 (0640/0750). Ainda assim, incorporar "
         "load_sss_context() "
         "mantém o script 100% portátil mesmo quando python_isolated = true estiver ativo:"
     )

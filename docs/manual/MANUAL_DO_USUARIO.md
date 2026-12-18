@@ -20,6 +20,7 @@
   6. [Agendamentos Recorrentes e Agenda](#6-agendamentos-recorrentes-e-agenda)
      * [6.1 Parâmetros Compartilhados](#61-parâmetros-compartilhados-paramscsv-para-todos-os-scripts)
      * [6.2 Agentes por Ambiente](#62-agentes-por-ambiente-quais-agentes-atendem-cada-ambiente)
+     * [6.3 Configurações](#63-configurações-parâmetros-do-sistema-sem-editar-arquivos)
 * **PARTE 3 — Guia Técnico para Desenvolvedores de Scripts**
   7. [Contexto em Arquivo (`SSS_CONTEXT_FILE`) e Parâmetros Sigilosos (`SSS_PARAM_*`)](#7-contexto-em-arquivo-sss_context_file-e-parâmetros-sigilosos-sss_param_)
 * [Glossário Rápido e Dicas do Dia a Dia](#glossário-rápido-e-dicas-do-dia-a-dia)
@@ -309,7 +310,7 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
   3. **Criar subpasta (`Nova Pasta`, quando `ALLOW_UPLOAD = Y`):**
      * No bloco **`Nova pasta`**, informe o nome desejado (sem `/`, `\` ou `..`) e clique em **`Nova Pasta`**. A pasta é criada dentro do nível atual.
   4. **Enviar arquivo em disco (quando `ALLOW_UPLOAD = Y`):**
-   * Selecione o arquivo no campo **`Arquivo`** (streaming direto para disco respeitando `[storage] upload_max_size_mb`, padrão **15 GiB / 15.360 MiB**).
+   * Selecione o arquivo no campo **`Arquivo`** (streaming direto para disco respeitando `upload_max_size_mb` (tela **Configurações**), padrão **15 GiB / 15.360 MiB**).
      * Marque **`Substituir se já existir`** somente se desejar sobrescrever um arquivo com o mesmo nome.
      * Clique em **`Enviar arquivo`** — o botão muda para **`Enviando…`** (evitando clique duplo) e exibe *"Enviando arquivo para o servidor, não feche esta aba…"*. O SSS grava primeiro em um arquivo temporário oculto `.sss_upload_tmp.<uuid>` no mesmo filesystem (modo explícito `0640`) e promove atomicamente via `os.replace()` apenas ao concluir a transferência, evitando arquivos corrompidos ou parciais.
   5. **Baixar arquivos e pastas (quando `ALLOW_DOWNLOAD = Y`):**
@@ -369,7 +370,7 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
 
 * **Objetivo:** gerenciar, enviar, visualizar em somente leitura, baixar e restaurar versões anteriores (`.bkp/`) dos scripts em `scripts_ambiente/` diretamente pela interface web, com proteção contra exclusão de arquivos em uso e integração direta com o cadastro de scripts.
 * **Caminho no Menu:** **`ADMINISTRAÇÃO`** → **`Arquivos de Scripts`** (também acessível pelo botão **`Arquivos de Scripts`** no topo de **`Gestão de Scripts`** e pelo botão **`Procurar / Enviar arquivo`** ao lado do campo **`Arquivo do script (path_file)`**; exige permissão **`MANAGE_SCRIPT_FILES`**, atribuída por padrão ao perfil `ADMINISTRADOR` — usuários sem ela recebem **`403 Forbidden`**).
-* **Armazenamento e Regras em Disco:** opera **100% em disco** sob `[storage] script_base_dir` (padrão `scripts_ambiente/`, zero tabelas extras no Oracle), aceitando subpastas, links simbólicos válidos e qualquer extensão de arquivo (respeitando o teto `[storage] script_upload_max_size_mb`, padrão **1024 MiB / 1 GB**; arquivos temporários `.sss_upload_tmp.*` e a pasta `.bkp` ficam ocultos da listagem principal).
+* **Armazenamento e Regras em Disco:** opera **100% em disco** sob `[storage] script_base_dir` (padrão `scripts_ambiente/`, zero tabelas extras no Oracle), aceitando subpastas, links simbólicos válidos e qualquer extensão de arquivo (respeitando o teto `script_upload_max_size_mb` (tela **Configurações**), padrão **1024 MiB / 1 GB**; arquivos temporários `.sss_upload_tmp.*` e a pasta `.bkp` ficam ocultos da listagem principal).
 * **Passo a Passo com Campos:**
   1. **Navegar e criar subpastas (`Nova Pasta`):** clique nas subpastas ou use o **Breadcrumb** e **`Subir um nível`**; clique em **`Nova Pasta`** para criar um novo diretório com permissão `0750`.
   2. **Enviar um ou mais arquivos (upload múltiplo atômico — Decisão 2A):**
@@ -441,7 +442,7 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 1. A lista mostra os registros por grupo e ordem, com filtro por **`Grupo`**, **`Situação`** e **`Busca nos valores`**. Um perfil só com `VIEW_PARAM_RECORDS` vê a lista sem as ações de escrita (Figura 125).
 2. Clique em **`Novo parâmetro`** e informe **`Código do grupo`**, **`Ordem de classificação`**, **`Situação`**, **`Descrição`** (opcional) e os valores posicionais `val_01` a `val_10`, até 500 caracteres cada (Figura 126). O cadastro recusa `|`, quebras de linha e caracteres de controle, sem truncar.
 3. Edite, desative, reative ou exclua pela lista (Figura 127). Desativados saem do `params.csv` na próxima sincronização e voltam ao reativar. Toda ação é auditada; a reativação registra `ACTIVATE` e a exclusão `DELETE`.
-4. O agente lê os registros ativos na subida e a cada `[agent] params_sync_interval_seconds` e grava `var/<agente>/params.csv` (UTF-8, `0600`, delimitado por `|`). O caminho chega ao script em `SSS_PARAMS_CSV`, no `sss_context.env` do ticket (Figura 128). A leitura no script está na seção 7.
+4. O agente lê os registros ativos na subida e a cada `params_sync_interval_seconds` (tela **Configurações**, padrão 30 s) e grava `var/<agente>/params.csv` (UTF-8, `0600`, delimitado por `|`). O caminho chega ao script em `SSS_PARAMS_CSV`, no `sss_context.env` do ticket (Figura 128). A leitura no script está na seção 7.
 
 ### 6.2 Agentes por Ambiente (quais agentes atendem cada ambiente)
 
@@ -453,6 +454,18 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 3. Salve. Sem mudança, a tela só avisa **`Nenhuma alteração: a lista de agentes do ambiente já era esta.`** Com mudança, em até um ciclo do agente (cerca de 10 s) o painel **`Agentes`** mostra o ambiente na lista do agente, sem reinício (Figura 132), e a Auditoria registra **Agentes do ambiente** (`AGENT_ENVS_UPDATE`) com a lista antes e depois (Figura 133).
 4. Retirar um ambiente de um agente impede novos tickets daquele ambiente nesse agente; o que já está rodando termina normalmente. A antiga chave `[agent] environments` do `config.ini` é recusada na subida: os ambientes vêm só desta tela.
 
+### 6.3 Configurações (parâmetros do sistema sem editar arquivos)
+
+**Objetivo:** ajustar os parâmetros de funcionamento do SSS (limites de envio, retenções, sessão e login, nível de log, execuções simultâneas de cada agente, variáveis repassadas aos scripts e outros) sem editar o `config.ini` nem reiniciar os processos. Os valores ficam no banco (`tbsss_settings`); as pastas e a conexão com o banco continuam nos arquivos do servidor.
+**Caminho no menu:** `ADMINISTRAÇÃO` → `Configurações` (requer `MANAGE_SETTINGS`, só do `ADMINISTRADOR`; sem ela o item não aparece e a URL responde `403`).
+
+1. A tela mostra **todos** os parâmetros configuráveis, num quadro **Global (todos os processos)** e num quadro por agente e por nó web. Cada linha traz o nome, a descrição, o **Padrão do sistema**, o valor **Em vigor**, a **Situação**, a **Faixa aceita** e **Vale a partir de**. Um parâmetro sem cadastro aparece como **`Não configurado: segue o padrão do sistema (<valor>)`**. Para um agente que ainda não subiu, informe o código em **Outro agente ou nó web**.
+2. Clique em **`Editar`**: o formulário mostra o padrão e a faixa ao lado do campo. Um valor fora da faixa é recusado no campo, com o motivo (por exemplo, **`O mínimo é 1 (recebido: 0).`**), e nada é gravado. Salvar o mesmo valor só avisa **`Nenhuma alteração: o valor já era este.`**
+3. Ao salvar, a linha passa a **`Configurado`**, com quem alterou e quando. O novo valor vale sem reiniciar: o servidor web relê a cada 30 segundos e o agente a cada ciclo. Por exemplo, o limite de envio mostrado na tela **Upload** muda em até 30 segundos.
+4. **`Voltar ao padrão`** apaga o valor cadastrado, e o parâmetro volta a seguir o padrão do sistema. O botão só aparece quando o parâmetro está configurado.
+5. Toda gravação e toda volta ao padrão aparecem na **Auditoria** como **Configurações** (`SETTINGS_UPDATE`), com o valor antes e depois, por exemplo `GLOBAL upload_max_size_mb: padrao (15360) -> 7`. Valores recusados e gravações sem mudança não geram linha.
+6. O quadro **Arquivos (só leitura)** mostra as pastas (`[storage]`), a conexão com o banco (sem a senha) e a pasta base publicada por cada agente: esses valores mudam só nos arquivos do servidor.
+
 ---
 
 # PARTE 3: Guia Técnico para Desenvolvedores de Scripts
@@ -461,17 +474,17 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 
 O SSS adota o **modelo em dois canais** no processo filho executado pelo agente:
 
-1. **Arquivo de contexto (`sss_context.env`, apontado pela variável `SSS_CONTEXT_FILE`):** gravado com permissão restrita `0600` em `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>/sss_context.env`) e **preservado após o término do ticket** junto com a pasta de trabalho até o prazo de retenção configurado em `[storage] work_dir_retention_days` (padrão **365 dias**, com expurgo automático periódico no agente). Contém **apenas metadados e diretórios não sensíveis** no formato POSIX `CHAVE='valor'`:
+1. **Arquivo de contexto (`sss_context.env`, apontado pela variável `SSS_CONTEXT_FILE`):** gravado com permissão restrita `0600` em `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>/sss_context.env`) e **preservado após o término do ticket** junto com a pasta de trabalho até o prazo de retenção configurado em `work_dir_retention_days` (tela **Configurações**) (padrão **365 dias**, com expurgo automático periódico no agente). Contém **apenas metadados e diretórios não sensíveis** no formato POSIX `CHAVE='valor'`:
    * Identificação e execução: `SSS_TICKET_ID`, `SSS_REQUESTED_BY`, `SSS_ENVIRONMENT`, `SSS_AGENT_ID`, `SSS_SCRIPT_ID`, `SSS_SCRIPT_NAME`, `SSS_SCRIPT_FILE`, `SSS_LOG_DIR` (`[storage] log_base_dir`, retenção padrão de **730 dias** na Fase 4), `SSS_LOG_FILE`, etc.
    * Trabalho e saída: `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>`, retenção padrão de **365 dias**) e `SSS_OUTPUT_DIR` (`<output_base_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>`, mantida diretamente em disco compartilhado após o término do ticket com retenção padrão de **730 dias**, sem empacotamento em BLOB).
-   * Diretórios de Upload ativos (`tbsss_upload_dirs`, arquivo `var/<agent_id>/upload_dirs.env` `0600`): `SSS_UPLOAD_DIRS_FILE` no `sss_context.env` aponta para o arquivo dedicado do agente contendo `SSS_UPLOAD_DIRS` (lista CSV ordenada por `CODE`, ex.: `CARGA_FISCAL,TABELAS_NGIN`) e `SSS_UPLOAD_<CODE>_DIR` para cada diretório ativo acessível no disco. O agente sincroniza `upload_dirs.env` exclusivamente na inicialização e a cada `[agent] upload_dirs_sync_interval_seconds` (padrão `30` s) por comparação SHA-256 + `os.replace`, gravando backup do conteúdo anterior em `var/<agent_id>/.bkp/upload_dirs_AAAAMMDD_HHMMSS_<pid>.env` (`0600`) somente quando há alteração real (retenção `[agent] upload_dirs_max_backups`, padrão `100`; falha em `.bkp/` aborta a troca sem perda). Diretórios ausentes no disco são omitidos com aviso sem bloquear a execução.
+   * Diretórios de Upload ativos (`tbsss_upload_dirs`, arquivo `var/<agent_id>/upload_dirs.env` `0600`): `SSS_UPLOAD_DIRS_FILE` no `sss_context.env` aponta para o arquivo dedicado do agente contendo `SSS_UPLOAD_DIRS` (lista CSV ordenada por `CODE`, ex.: `CARGA_FISCAL,TABELAS_NGIN`) e `SSS_UPLOAD_<CODE>_DIR` para cada diretório ativo acessível no disco. O agente sincroniza `upload_dirs.env` exclusivamente na inicialização e a cada `upload_dirs_sync_interval_seconds` (tela **Configurações**, padrão `30` s) por comparação SHA-256 + `os.replace`, gravando backup do conteúdo anterior em `var/<agent_id>/.bkp/upload_dirs_AAAAMMDD_HHMMSS_<pid>.env` (`0600`) somente quando há alteração real (retenção `upload_dirs_max_backups`, tela **Configurações**, padrão `100`; falha em `.bkp/` aborta a troca sem perda). Diretórios ausentes no disco são omitidos com aviso sem bloquear a execução.
    * Parâmetros Compartilhados: `SSS_PARAMS_CSV` aponta para `var/<agent_id>/params.csv` (`0600`), atualizado no início e periodicamente pelo agente. A tela Administração → Parâmetros Compartilhados exige `VIEW_PARAM_RECORDS` para consulta ou `MANAGE_PARAM_RECORDS` para alterações. O formato, os backups e exemplos de leitura estão no README §5.13; não use esse arquivo para segredos.
    * **Nunca leia essas variáveis diretamente de `os.environ`**: elas são entregues exclusivamente via `SSS_CONTEXT_FILE`.
-2. **Ambiente em memória (`os.environ` do filho / `$VAR` no Shell):** além das variáveis básicas de sistema (`PATH` incluindo `/usr/bin:/bin`, `/usr/local/bin`, `$ORACLE_HOME/bin` para `sqlplus`/`sqlldr`, `[agent] extra_path` e o Python do agente; `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`) e do `env_passthrough` (`ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG`, `LD_LIBRARY_PATH`, `PYTHONPATH`), recebe apenas:
+2. **Ambiente em memória (`os.environ` do filho / `$VAR` no Shell):** além das variáveis básicas de sistema (`PATH` incluindo `/usr/bin:/bin`, `/usr/local/bin`, `$ORACLE_HOME/bin` para `sqlplus`/`sqlldr`, `extra_path` da tela **Configurações** e o Python do agente; `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`) e do `env_passthrough` (`ORACLE_HOME`, `TNS_ADMIN`, `NLS_LANG`, `LD_LIBRARY_PATH`, `PYTHONPATH`), recebe apenas:
    * `SSS_CONTEXT_FILE` — caminho absoluto do `sss_context.env` (`0600`);
    * `SSS_ENVIRONMENT_CONNECTION` e `PADRAO_VALOR_RUN_CONEXAO_BD` — string `usuario/senha@dsn` do ambiente (somente em memória);
    * `SSS_PARAM_<CODIGO_MAIUSCULO>` — valor de cada parâmetro marcado como **`Valor sigiloso` (`sensitive = 'Y'`)** (ex.: parâmetro `token_api` → `SSS_PARAM_TOKEN_API`).
-   * *(No padrão `[agent] python_isolated = false`, scripts Python rodam sem `-I`/`-E -s` — permitindo `import` de módulos locais na pasta do script — e arquivos criados pelos scripts seguem `[agent] child_umask = 0027` → `0640`/`0750`.)*
+   * *(No padrão `python_isolated = false` (tela **Configurações**), scripts Python rodam sem `-I`/`-E -s` — permitindo `import` de módulos locais na pasta do script — e arquivos criados pelos scripts seguem `child_umask = 0027` → `0640`/`0750`.)*
 
 > [!IMPORTANT]
 > Parâmetros marcados como **`Valor sigiloso`** **nunca** são passados na linha de comando (`argv`), **não** aparecem em `ps -ef` e **não** vão para o arquivo `sss_context.env`. Em scripts configurados como **`Sem argumentos (NONE)`** ou **`Por flag (NAMED)`** sem flag, parâmetros sigilosos podem ser vinculados normalmente para chegar apenas via ambiente em memória.
@@ -503,7 +516,7 @@ echo "Caminho CARGA_FISCAL: ${SSS_UPLOAD_CARGA_FISCAL_DIR:-}"
 
 ### Como ler `SSS_CONTEXT_FILE` e `SSS_UPLOAD_DIRS_FILE` em Python 3.6+ (autossuficiente, compatível também com `python3 -I`)
 
-Por padrão (`[agent] python_isolated = false`), o agente executa scripts `python3` **sem** `-I` (permitindo `import` de módulos locais na pasta do script e bibliotecas do ambiente configurado). Ainda assim, caso um agente seja configurado com `python_isolated = true` (`python3 -I`), o `PYTHONPATH` e a pasta local do script ficam fora de `sys.path` — por isso, é boa prática incorporar as funções autossuficientes `_parse_env_file()` e `load_sss_context()` abaixo diretamente no seu script Python (zero dependências externas, 100% compatível com Python 3.6.0+, já resolvendo `SSS_UPLOAD_DIRS_FILE` mantendo precedência do ticket):
+Por padrão (`python_isolated = false`, tela **Configurações**), o agente executa scripts `python3` **sem** `-I` (permitindo `import` de módulos locais na pasta do script e bibliotecas do ambiente configurado). Ainda assim, caso um agente seja configurado com `python_isolated = true` (`python3 -I`), o `PYTHONPATH` e a pasta local do script ficam fora de `sys.path` — por isso, é boa prática incorporar as funções autossuficientes `_parse_env_file()` e `load_sss_context()` abaixo diretamente no seu script Python (zero dependências externas, 100% compatível com Python 3.6.0+, já resolvendo `SSS_UPLOAD_DIRS_FILE` mantendo precedência do ticket):
 
 ```python
 import os

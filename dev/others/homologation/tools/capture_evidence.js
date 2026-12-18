@@ -7,7 +7,7 @@
  * e rodada 3 (CR-019 pasta de trabalho e CR-020 telas de Saidas e de Entrada: CT-28 a CT-30).
  *
  * Uso (servidor web do DEV no ar, agente real no ar):
- *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-38, ENCERRAMENTO)
+ *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-39, ENCERRAMENTO)
  *   node capture_evidence.js CT-01 CT-05 -> so os CTs pedidos (o estado fica em <saida>/state.json)
  *
  * Massa propria (depois do 11966d7, seed com ADMINISTRADOR/OPERADOR/CONSULTA e admin/op.prod/consulta): o caso
@@ -118,22 +118,31 @@ const CHROME = process.env.SSS_CHROME ||
     path.join(os.homedir(), '.cache/puppeteer/chrome/linux-131.0.6778.204/chrome-linux64/chrome');
 // Agente e pastas lidos do config do agente do DEV (CR-028: instance/<nome>/config.ini, por padrao agente0001;
 // SSS_AGENT_NAME troca o nome). Sem a chave no arquivo, a pasta sai de var/<nome>/, como no sss_config.
+// CR-040 C6: a pasta base dos scripts e a [storage] script_base_dir do instance/common.ini, e a do
+// config.ini do processo vale no lugar dela (como no sss_config); [agent] nao existe mais no arquivo.
 function readAgentConfig(file) {
     const values = {};
-    let section = '';
-    for (const raw of dfs.readFileSync(file, 'utf8').split('\n')) {
-        const line = raw.replace(/\s[;#].*$/, '').trim();
-        const sec = line.match(/^\[(.+)\]$/);
-        if (sec) { section = sec[1]; continue; }
-        const kv = line.match(/^([A-Za-z_]+)\s*=\s*(.*)$/);
-        if (kv && (section === 'agent' || (section === 'app' && kv[1] === 'name'))) values[kv[1]] = kv[2].trim();
+    const common = path.join(path.dirname(path.dirname(file)), 'common.ini');
+    for (const f of [common, file]) {
+        if (f === common && !dfs.existsSync(f)) continue;
+        let section = '';
+        for (const raw of dfs.readFileSync(f, 'utf8').split('\n')) {
+            const line = raw.replace(/\s[;#].*$/, '').trim();
+            const sec = line.match(/^\[(.+)\]$/);
+            if (sec) { section = sec[1]; continue; }
+            const kv = line.match(/^([A-Za-z_]+)\s*=\s*(.*)$/);
+            if (!kv) continue;
+            if ((section === 'storage' && kv[1] === 'script_base_dir') || (section === 'app' && kv[1] === 'name')) {
+                values[kv[1]] = kv[2].trim();
+            }
+        }
     }
     return values;
 }
 const AGENT_NAME = process.env.SSS_AGENT_NAME || 'agente0001';
 const AGENT_CFG = readAgentConfig(path.join(APP, 'instance', AGENT_NAME, 'config.ini'));
 const AGENT_VAR = path.join(APP, 'var', AGENT_CFG.name || AGENT_NAME);
-const AGENT_ID = AGENT_CFG.agent_id || AGENT_CFG.name;
+const AGENT_ID = AGENT_CFG.name;
 // Etapa 2 (D6): o agente de cada ambiente vem do vinculo no banco (tbsss_agent_envs), nao mais do config.ini.
 // O roteiro roda sobre banco recriado, entao vale o seed (DEFAULT_AGENT_ENVS de ddl_builder.py, lido da
 // instalacao); se o vinculo foi mudado na tela Agentes por Ambiente, informe-o em SSS_AGENT_BY_ENV
@@ -155,10 +164,11 @@ const agentOf = (env) => AGENT_BY_ENV[env] || AGENT_ID;
 const SHARED_BASE = path.join(APP, 'var', 'shared');
 const MASSA_DIR = path.join(SHARED_BASE, 'homolog_massa');
 const WORKS_DIR = path.join(AGENT_VAR, 'works');
-// Pasta base dos scripts (CR-023): a chave do config ou, sem ela, scripts_ambiente/ da raiz (DEPLOYMENT §1.3).
-const SCRIPT_BASE = AGENT_CFG.script_base_dir || path.join(APP, 'scripts_ambiente');
+// Pasta base dos scripts (CR-023; CR-040 C6): [storage] script_base_dir, relativa a raiz quando nao absoluta;
+// vazia ou ausente, scripts_ambiente/ da raiz (DEPLOYMENT §1.3).
+const SCRIPT_BASE = path.resolve(APP, AGENT_CFG.script_base_dir || 'scripts_ambiente');
 if (!AGENT_ID) {
-    throw new Error(`instance/${AGENT_NAME}/config.ini sem name (ou agent_id)`);
+    throw new Error(`instance/${AGENT_NAME}/config.ini sem [app] name`);
 }
 const STAMP = `HOMOLOG_${RUN_DATE}${ROUND ? 'R' + ROUND : ''}`;
 const ADMIN_STARTS_NEW = process.env.SSS_ADMIN_START === 'new';
@@ -930,7 +940,7 @@ CTS['CT-07'] = async () => {
     await snap('Detalhe do ticket rodando, com log', { full: true });
     const dl = await page.$eval('a[download^="ticket_"]', (a) => a.getAttribute('download'));
     check('Baixar log baixa ticket_<id>.log', dl === `ticket_${longo}.log`, dl);
-    note('Por padrão ([agent] python_isolated = false), scripts Python rodam sem -I; ainda assim, sem flush explícito ou -u, a saída em arquivo fica em buffer até descarregar (no fim), enquanto scripts SH/BASH escrevem na hora.');
+    note('Por padrão (python_isolated = false na tela Configurações), scripts Python rodam sem -I; ainda assim, sem flush explícito ou -u, a saída em arquivo fica em buffer até descarregar (no fim), enquanto scripts SH/BASH escrevem na hora.');
     // Exibicao segura: o caminho com marcacao HTML volta no log como texto
     await login(USR_RESTRITO);
     const xss = path.join(MASSA_DIR, 'gfpreprod', 'contar_linhas_arquivo', '<script>alert(1)</script> <b>negrito</b>.txt');
@@ -2541,7 +2551,7 @@ CTS['CT-32'] = async () => {
     for (const sid of [py36, info, sem, envpy, ausente]) {
         check(`Script de diagnóstico ${sid} desativado ao final`, await deactivateScript(sid));
     }
-    note(`Risco aceito pelo responsável (README §8.5): quem dispara escolhe o executável, e o digitado vence o #! (CR-027). A troca python <-> python3 do cadastro não é reproduzível aqui (o servidor tem os dois); está coberta pelos testes automatizados. Os processos filhos recebem o PATH controlado pelo env_builder.child_path (/usr/bin:/bin, /usr/local/bin, $ORACLE_HOME/bin, [agent] extra_path e o diretório do Python do agente) e rodam com [agent] python_isolated = false por padrão; os casos usam os interpretadores deste servidor (#!: ${HOM.shebang}; digitado: ${HOM.typed}; nome: ${HOM.name}).`);
+    note(`Risco aceito pelo responsável (README §8.5): quem dispara escolhe o executável, e o digitado vence o #! (CR-027). A troca python <-> python3 do cadastro não é reproduzível aqui (o servidor tem os dois); está coberta pelos testes automatizados. Os processos filhos recebem o PATH controlado pelo env_builder.child_path (/usr/bin:/bin, /usr/local/bin, $ORACLE_HOME/bin, extra_path da tela Configurações e o diretório do Python do agente) e rodam com python_isolated = false por padrão; os casos usam os interpretadores deste servidor (#!: ${HOM.shebang}; digitado: ${HOM.typed}; nome: ${HOM.name}).`);
 };
 
 // Fase 2: Modulo Upload (100% em disco, File Explorer com breadcrumb, Nova Pasta, streaming atomico e SSS_UPLOAD_*).
@@ -3001,9 +3011,11 @@ CTS['CT-35'] = async () => {
     const agentVar = path.join(APP, 'var', agentName);
     const paramsCsvPath = path.join(agentVar, 'params.csv');
     const backupDir = path.join(agentVar, '.bkp');
-    const syncIntervalS = Math.max(1, parseInt(AGENT_CFG.params_sync_interval_seconds || '30', 10) || 30);
+    // CR-040: params_sync_interval_seconds e params_max_backups ficam na tela Configurações; a rodada usa o padrão
+    // do sistema (SSS_PARAMS_SYNC_S e SSS_PARAMS_MAX_BACKUPS informam outro valor cadastrado).
+    const syncIntervalS = Math.max(1, parseInt(process.env.SSS_PARAMS_SYNC_S || '30', 10) || 30);
     const syncTimeoutMs = (syncIntervalS + 20) * 1000;
-    const maxBackups = Math.max(1, parseInt(AGENT_CFG.params_max_backups || '100', 10) || 100);
+    const maxBackups = Math.max(1, parseInt(process.env.SSS_PARAMS_MAX_BACKUPS || '100', 10) || 100);
     const csvHeader = 'group_code|sort_order|val_01|val_02|val_03|val_04|val_05|val_06|val_07|val_08|val_09|val_10';
 
     const backupNames = () => dfs.existsSync(backupDir)
@@ -3184,7 +3196,7 @@ CTS['CT-35'] = async () => {
             await snap('Ticket com SSS_PARAMS_CSV no sss_context.env', { full: true });
         }
 
-        const adminCfgMax = AGENT_CFG.params_max_backups || 'default 100';
+        const adminCfgMax = process.env.SSS_PARAMS_MAX_BACKUPS || 'padrão 100';
         note(`Parâmetros Compartilhados sincronizados pelo agente ${agentOf('GFPREPROD')}; params_max_backups=${adminCfgMax}.`);
     } finally {
         try {
@@ -3836,10 +3848,214 @@ CTS['ENCERRAMENTO'] = async () => {
     }
 };
 
+// CT-39 (CR-040, fase C7): tela Configurações (MANAGE_SETTINGS). A tela lista todos os parâmetros do catálogo
+// (settings_catalog.py da instalação), com o padrão do sistema dos não configurados; o caso grava e volta ao padrão
+// o limite do Upload (GLOBAL upload_max_size_mb, relido pelo web em até 30 s, sem reiniciar; decisão D-C7c) e as
+// execuções simultâneas do agente do GFPREPROD (max_parallel_jobs), confere a recusa fora da faixa, a gravação sem
+// mudança, a auditoria SETTINGS_UPDATE e o 403 sem a funcionalidade. Só mexe em chaves que estavam sem cadastro
+// e as devolve ao padrão no finally (no DEV, env_passthrough, connection_map e log_level podem estar cadastrados).
+function settingsCatalog() {
+    const src = dfs.readFileSync(path.join(APP, 'src', 'sss', 'config', 'settings_catalog.py'), 'utf8');
+    const keys = { global: [], agent: [], web: [] };
+    for (const m of src.matchAll(/_def\("([a-z_]+)",\s*KIND_(GLOBAL|AGENT|WEB)\b/g)) keys[m[2].toLowerCase()].push(m[1]);
+    return keys;
+}
+
+// Linha da chave no quadro do escopo: [chave, padrão, em vigor, situação] (cabeçalho do quadro = título do grupo).
+async function settingsRow(groupTitle, key) {
+    return page.evaluate((title, k) => {
+        for (const sec of document.querySelectorAll('section.sss-card')) {
+            const h = sec.querySelector('h2');
+            if (!h || h.innerText.trim().toLowerCase() !== title.toLowerCase()) continue;
+            for (const tr of sec.querySelectorAll('tbody tr')) {
+                const td = Array.from(tr.querySelectorAll('td'));
+                const code = td[0] && td[0].querySelector('.sss-mono');
+                if (code && code.innerText.trim() === k) {
+                    return { def: td[1].innerText.trim(), value: td[2].innerText.trim(), status: td[3].innerText.trim() };
+                }
+            }
+        }
+        return null;
+    }, groupTitle, key);
+}
+
+async function settingsGroupKeys(groupTitle) {
+    return page.evaluate((title) => {
+        for (const sec of document.querySelectorAll('section.sss-card')) {
+            const h = sec.querySelector('h2');
+            if (!h || h.innerText.trim().toLowerCase() !== title.toLowerCase()) continue;
+            return Array.from(sec.querySelectorAll('tbody tr td:first-child .sss-mono')).map((e) => e.innerText.trim());
+        }
+        return null;
+    }, groupTitle);
+}
+
+async function saveSetting(scope, key, value) {
+    await go(`/admin_settings/form/${scope}/${key}`);
+    const select = await page.$('select#field-value');
+    if (select) await page.select('select#field-value', value);
+    else await fill('#field-value', value);
+    await submit('/admin_settings/save');
+}
+
+async function resetSetting(scope, key) {
+    await go(`/admin_settings/form/${scope}/${key}`);
+    if (!(await page.$('form[action*="/admin_settings/reset"]'))) return false;
+    await submit('/admin_settings/reset');
+    return true;
+}
+
+async function uploadLimitMb(dirId) {
+    await go(`/upload/index?dir_id=${dirId}`);
+    const m = (await text()).match(/limite: (\d+) MiB/);
+    return m ? parseInt(m[1], 10) : null;
+}
+
+async function waitUploadLimit(dirId, wanted, timeoutS) {
+    const until = Date.now() + timeoutS * 1000;
+    let got = null;
+    while (Date.now() < until) {
+        got = await uploadLimitMb(dirId);
+        if (got === wanted) return got;
+        await sleep(5000);
+    }
+    return got;
+}
+
+CTS['CT-39'] = async () => {
+    begin('CT-39', 'Configurações (CR-040): padrão sem cadastro, gravação, recusa, sem reiniciar, voltar ao padrão, auditoria e 403');
+    const cat = settingsCatalog();
+    const agent = agentOf('GFPREPROD');
+    const GLOBAL_TITLE = 'Global (todos os processos)';
+    const AGENT_TITLE = `Agente ${agent}`;
+    const UP_KEY = 'upload_max_size_mb';
+    const UP_DEFAULT = 15360;
+    const UP_NEW = 7;
+    const PJ_KEY = 'max_parallel_jobs';
+    const PJ_NEW = '4';
+    const audFilter = { action: 'SETTINGS_UPDATE', entity: 'tbsss_settings', date_from: AUD_DAYS_AGO(0) };
+    await login('admin');
+
+    // (1) Lista: todos os parâmetros do catálogo, com o padrão do sistema dos não configurados
+    const st = await go('/admin_settings/index');
+    check('admin abre Configurações (MANAGE_SETTINGS)', st === 200, 'status ' + st);
+    await expectTextCI('Item Configurações no menu Administração', 'Configurações');
+    await expectText('Texto da tela: o não configurado segue o padrão do sistema',
+        'Um parâmetro que não for configurado segue o valor padrão do sistema');
+    const gKeys = await settingsGroupKeys(GLOBAL_TITLE);
+    const aKeys = await settingsGroupKeys(AGENT_TITLE);
+    const missG = cat.global.filter((k) => !(gKeys || []).includes(k));
+    const missA = cat.agent.filter((k) => !(aKeys || []).includes(k));
+    check(`Quadro Global com as ${cat.global.length} chaves globais do catálogo`, !!gKeys && missG.length === 0,
+        missG.length ? 'faltou: ' + missG.join(', ') : `${(gKeys || []).length} chaves`);
+    check(`Quadro ${AGENT_TITLE} com as ${cat.agent.length} chaves por agente do catálogo`, !!aKeys && missA.length === 0,
+        missA.length ? 'faltou: ' + missA.join(', ') : `${(aKeys || []).length} chaves`);
+    const upRow = await settingsRow(GLOBAL_TITLE, UP_KEY);
+    const pjRow = await settingsRow(AGENT_TITLE, PJ_KEY);
+    const upFree = !!upRow && upRow.status.startsWith('Não configurado');
+    const pjFree = !!pjRow && pjRow.status.startsWith('Não configurado');
+    check(`${UP_KEY} sem cadastro: segue o padrão do sistema (${UP_DEFAULT})`,
+        upFree && upRow.status.includes(`segue o padrão do sistema (${UP_DEFAULT})`) && upRow.value === String(UP_DEFAULT),
+        upRow && `${upRow.value} | ${upRow.status}`);
+    check(`${PJ_KEY} do ${agent} sem cadastro: segue o padrão do sistema`, pjFree, pjRow && `${pjRow.value} | ${pjRow.status}`);
+    await snap('Configurações: parâmetros com o padrão do sistema', { full: true });
+    if (!upFree || !pjFree) {
+        note('Uma das chaves do caso já estava cadastrada: o caso não altera configuração do operador.');
+        return;
+    }
+    const dirId = state.uploadDirId ||
+        await idFromList('/admin_upload_dirs/index?code=CARGA_FISCAL', 'CARGA_FISCAL', '/admin_upload_dirs/form/');
+    check('Diretório CARGA_FISCAL disponível para conferir o limite no Upload', !!dirId, dirId ? '#' + dirId : 'ausente');
+    if (!dirId) return;
+    const upBefore = await uploadLimitMb(dirId);
+    check(`Upload mostra o limite padrão (${UP_DEFAULT} MiB)`, upBefore === UP_DEFAULT, upBefore);
+    const audBefore = await auditRows(audFilter);
+    try {
+        // (2) Valor fora da faixa: recusado no campo, sem gravar nem auditar
+        await saveSetting('GLOBAL', UP_KEY, '0');
+        const err = await errorOf('value');
+        check('Valor fora da faixa recusado no campo ("O mínimo é 1")', err.includes('mínimo é 1'), err);
+        await expectText('Formulário mostra a faixa e o padrão do sistema', 'Faixa aceita', `Padrão do sistema: ${UP_DEFAULT}`);
+        await snap('Configurações: valor fora da faixa recusado');
+        // (3) Gravação e efeito sem reiniciar: o web relê em até 30 s e a tela Upload mostra o limite novo
+        await saveSetting('GLOBAL', UP_KEY, String(UP_NEW));
+        await expectText('Gravação salva', 'Configuração salva com sucesso.');
+        await go('/admin_settings/index');
+        const upSaved = await settingsRow(GLOBAL_TITLE, UP_KEY);
+        check(`${UP_KEY} configurado com ${UP_NEW}, por admin`, !!upSaved && upSaved.value === String(UP_NEW) &&
+            upSaved.status.startsWith('Configurado') && upSaved.status.includes('admin'), upSaved && `${upSaved.value} | ${upSaved.status}`);
+        const upAfter = await waitUploadLimit(dirId, UP_NEW, 45);
+        check(`Upload mostra o limite novo (${UP_NEW} MiB) em até 45 s, sem reiniciar o web`, upAfter === UP_NEW, upAfter);
+        await snap(`Upload: limite de ${UP_NEW} MiB lido da configuração, sem reiniciar`);
+        // (4) Gravar o mesmo valor: aviso, sem nova linha de auditoria
+        await saveSetting('GLOBAL', UP_KEY, String(UP_NEW));
+        await expectText('Gravar o mesmo valor só avisa', 'Nenhuma alteração: o valor já era este.');
+        // (5) Chave por agente
+        await saveSetting(agent, PJ_KEY, PJ_NEW);
+        await expectText(`${PJ_KEY} do ${agent} salvo`, 'Configuração salva com sucesso.');
+    } finally {
+        // (6) Voltar ao padrão (sempre): as duas chaves sem cadastro de novo
+        await login('admin');
+        const r1 = await resetSetting('GLOBAL', UP_KEY);
+        const r2 = await resetSetting(agent, PJ_KEY);
+        note(`Volta ao padrão no finally: ${UP_KEY} ${r1 ? 'feita' : 'sem cadastro'}; ${PJ_KEY} do ${agent} ${r2 ? 'feita' : 'sem cadastro'}.`);
+    }
+    await expectText('Voltar ao padrão confirma', 'O parâmetro voltou ao padrão do sistema.');
+    await go('/admin_settings/index');
+    const upBack = await settingsRow(GLOBAL_TITLE, UP_KEY);
+    const pjBack = await settingsRow(AGENT_TITLE, PJ_KEY);
+    check('As duas chaves voltam a "Não configurado"', !!upBack && !!pjBack &&
+        upBack.status.startsWith('Não configurado') && pjBack.status.startsWith('Não configurado'),
+        `${upBack && upBack.status} | ${pjBack && pjBack.status}`);
+    const upEnd = await waitUploadLimit(dirId, UP_DEFAULT, 45);
+    check(`Upload volta ao limite padrão (${UP_DEFAULT} MiB) sem reiniciar`, upEnd === UP_DEFAULT, upEnd);
+    await go(`/admin_settings/form/GLOBAL/${UP_KEY}`);
+    const already = await page.$('form[action*="/admin_settings/reset"]');
+    check('Sem cadastro, o formulário não oferece "Voltar ao padrão"', !already);
+
+    // (7) Auditoria: SETTINGS_UPDATE com antes -> depois, seta ASCII, sem linha para a gravação sem mudança
+    const aud = newRows(await auditRows(audFilter), audBefore);
+    const details = aud.map((r) => r.detail);
+    const want = [
+        `GLOBAL ${UP_KEY}: padrao (${UP_DEFAULT}) -> ${UP_NEW}`,
+        `${agent} ${PJ_KEY}: padrao (`,
+        `GLOBAL ${UP_KEY}: ${UP_NEW} -> padrao (${UP_DEFAULT})`,
+        `${agent} ${PJ_KEY}: ${PJ_NEW} -> padrao (`,
+    ];
+    const missing = want.filter((w) => !details.some((d) => d.includes(w)));
+    check('Auditoria SETTINGS_UPDATE: gravação e volta ao padrão das duas chaves, com a seta ->', missing.length === 0,
+        missing.length ? 'faltou: ' + missing.join(' | ') : details.join(' || '));
+    check('Exatamente 4 linhas novas (recusa e gravação sem mudança não auditam)', aud.length === 4, `${aud.length} linha(s)`);
+    check('Ator admin e entidade Configurações em todas as linhas',
+        aud.length > 0 && aud.every((r) => r.actor.includes('admin') && r.entity.includes('Configurações')),
+        aud.map((r) => `${r.actor}/${r.entity}`).join(', '));
+    check('Detalhes sem "¿" e sem enc1:', details.every((d) => !d.includes('¿') && !d.includes('enc1:')));
+    await snap('Auditoria: Configurações (SETTINGS_UPDATE)');
+
+    // (8) RBAC: sem MANAGE_SETTINGS, 403 por GET e por POST (CSRF válido), sem o item no menu
+    for (const user of ['op.prod', 'consulta', USR_RESTRITO]) {
+        await login(user);
+        const g = await go('/admin_settings/index');
+        await go('/default/index');
+        const p = await browserPost('/admin_settings/save', 'valid', { scope: 'GLOBAL', key: UP_KEY, value: '9' });
+        check(`${user} sem MANAGE_SETTINGS: 403 no GET e no POST`, g === 403 && p.status === 403, `GET ${g} / POST ${p.status}`);
+        await expectNoTextCI(`${user} sem o item Configurações no menu`, 'Configurações');
+    }
+    await login('op.prod');
+    await go('/admin_settings/index');
+    await snap('Configurações: 403 para o op.prod');
+    await login('admin');
+    await go('/admin_settings/index');
+    const upCheck = await settingsRow(GLOBAL_TITLE, UP_KEY);
+    check('O POST negado não gravou (limite segue sem cadastro)', !!upCheck && upCheck.status.startsWith('Não configurado'),
+        upCheck && upCheck.status);
+    note(`As configurações ficam em tbsss_settings; sem cadastro vale o padrão do catálogo. O web relê a cada 30 s e o agente a cada ciclo (CR-040, C5). O caso usou ${UP_KEY} (GLOBAL) e ${PJ_KEY} do ${agent}, devolvidos ao padrão.`);
+};
+
 const ORDER = ['PREPARO', 'CT-01', 'CT-02', 'CT-03', 'MASSA', 'CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-08', 'CT-09', 'CT-10',
     'CT-11', 'CT-12', 'CT-13', 'CT-14', 'CT-15', 'CT-16', 'CT-17', 'CT-18', 'CT-19', 'CT-20', 'CT-21', 'CT-22',
     'CT-23', 'CT-24', 'CT-25', 'CT-26', 'CT-27', 'CT-28', 'CT-29', 'CT-30', 'CT-31', 'CT-32', 'CT-33',
-    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'ENCERRAMENTO'];
+    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'ENCERRAMENTO'];
 
 module.exports = { CTS };
 

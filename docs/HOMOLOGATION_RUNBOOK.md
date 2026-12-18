@@ -52,7 +52,7 @@ Confira antes de subir o DEV local. Se alguma falhar, **não suba** e não rode 
    - Registre a parada e, depois da rodada, devolva o 3067 ao ar (`start` e `cron install`, passos 12 e 14 do DEPLOYMENT-SERVER), com o DEV local parado antes.
    - No modo remoto (passo 6, homologar o próprio 3067), vale o inverso: o DEV e o PROD desta máquina parados.
 2. **Esquema `tbsdev_` conferido antes de subir** (no `sqlplus` ou cliente equivalente, com a conta da instalação; a senha nunca no comando):
-   - `SELECT COUNT(*) FROM all_tables WHERE owner = 'OPENRISOW' AND table_name LIKE 'TBSDEV\_%' ESCAPE '\';` → **19** (com `TBSDEV_AGENT_ENVS`, Etapa 2; com 18, o esquema é o v1 anterior à Etapa 2, incompatível, e só é recriado com autorização operacional);
+   - `SELECT COUNT(*) FROM all_tables WHERE owner = 'OPENRISOW' AND table_name LIKE 'TBSDEV\_%' ESCAPE '\';` → **20** (com `TBSDEV_AGENT_ENVS`, Etapa 2, e `TBSDEV_SETTINGS`, CR-040; com 18 ou 19, o esquema é um v1 anterior, incompatível, e só é recriado com autorização operacional, CR-040 P2);
    - `SELECT agent_code, COUNT(*) FROM openrisow.tbsdev_agent_envs GROUP BY agent_code ORDER BY agent_code;` → `agente0001` **1** e `agente0002` **4** (o vínculo do seed, que o roteiro usa);
    - `SELECT schema_version FROM openrisow.tbsdev_control;` → **1** (a versão do código: `grep -n '^SCHEMA_VERSION' src/sss/core/sql_ident.py`);
    - `SELECT COUNT(*) FROM all_tab_columns WHERE owner = 'OPENRISOW' AND table_name = 'TBSDEV_ENVIRONMENTS' AND column_name IN ('ENVIRONMENT_USER', 'ENVIRONMENT_PASSWORD_ENC');` → **2** (colunas de credencial, exceção de 17/12/2026 do `SCHEMA_VERSION` 1). Esquema v1 anterior sem elas é incompatível (README §11.1; AGENTS §4.16) e só é recriado com autorização operacional;
@@ -62,7 +62,7 @@ Confira antes de subir o DEV local. Se alguma falhar, **não suba** e não rode 
    - `op.prod` e `consulta` precisam estar na senha inicial, ativos e desbloqueados (o CT-14 bloqueia e desbloqueia o `consulta`).
    - O `admin` está na senha inicial ou na do `~/.sss_homolog_pw`: decida o `SSS_ADMIN_START` no passo 4.
 4. **Túnel do GFPR estável durante toda a rodada.** Nesta máquina, o DSN do GFPR é o túnel SSH `localhost:2424` (para `10.129.177.188:1521`; DEPLOYMENT-SERVER, Apêndice A). Se o túnel cair no meio, os agentes e o web recebem `ORA-12541` e a rodada se perde. Suba o túnel com keepalive, por exemplo `ssh -N -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -L 2424:10.129.177.188:1521 <conta>@<bastion>`, e confira a porta (`nc -z localhost 2424`) antes de subir o DEV local.
-   - Com o túnel local, o DSN do cadastro do ambiente pode ser remapeado no `[connection_map]` do `config.ini` de cada agente (`host:porta = host:porta`, só em memória; README §8.6 e §12.1), em vez de alterar o cadastro. Reinicie o agente após mudar o arquivo.
+   - Com o túnel local, o DSN do cadastro do ambiente pode ser remapeado na chave `connection_map` de cada agente, na tela **Configurações** (`host:porta=host:porta`, só em memória; README §8.6 e §12.1; CR-040), em vez de alterar o cadastro. Vale a partir do próximo ticket, sem reiniciar o agente; a seção `[connection_map]` no `config.ini` é recusada na subida (código 11).
 5. **`[crypto] master_key` no `instance/secrets.cfg`.** Quando algum ambiente tem senha cifrada no cadastro (`enc1:`), o `instance/secrets.cfg` do agente precisa de `[crypto] master_key` (no mínimo 32 bytes UTF-8, a mesma do web que cifrou). Sem a seção, web e agente usam a chave padrão do código e registram WARN na subida; os tokens só abrem se os dois estiverem na mesma situação. Confira só que a seção existe (`grep -c '^\[crypto\]' instance/secrets.cfg` → `1`); **nunca** imprima a chave.
 
 ### 3.1 Massa própria do roteiro: perfil restrito e usuário de teste
@@ -111,7 +111,7 @@ O seed não tem mais perfil nem usuário de escopo restrito (o `11966d7` retirou
    - um Python para o `#!` do `diagnostico/interp_py36.py`;
    - um Python para digitar com caminho completo;
    - um nome achado no `PATH` do agente;
-   - o `python3` resolvido pelo `PATH` do filho (`env_builder.child_path`, que inclui `/usr/bin:/bin`, `/usr/local/bin`, `$ORACLE_HOME/bin`, `[agent] extra_path` e o diretório do Python do agente);
+   - o `python3` resolvido pelo `PATH` do filho (`env_builder.child_path`, que inclui `/usr/bin:/bin`, `/usr/local/bin`, `$ORACLE_HOME/bin`, o `extra_path` da tela **Configurações** e o diretório do Python do agente);
    - o virtualenv `~/.sss_homolog_venv`, criado com `python3 -m venv --without-pip ~/.sss_homolog_venv`.
 
    Os padrões são os do DEV local. Em outro servidor, passe os `SSS_HOM_*` (passo 6).
@@ -182,7 +182,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 
 ## 7. Ordem dos casos
 
-`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-38 → ENCERRAMENTO` (41 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
+`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-39 → ENCERRAMENTO` (42 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
 
 | Caso | O que confere |
 |---|---|
@@ -207,6 +207,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 | CT-36 | Agentes por Ambiente (Etapa 2, `MANAGE_AGENT_ENVS`): lista por ambiente com a situação dos agentes, código fora de `agente*` recusado, gravação sem mudança só avisa, inclusão do agente do `GFPREPROD` no `CLONE6` publicada no painel Agentes em até 90 s sem reinício (mesmo "Iniciado em"), retirada de volta ao seed, auditoria `AGENT_ENVS_UPDATE` e `403` para `op.prod`, `consulta` e `homolog.restrito` |
 | CT-37 | Segurança transversal (H1): tabela das 89 rotas com método e funcionalidade de cada uma (tirada dos controllers); `403` por GET e por POST com CSRF válido em toda rota sem a permissão, para `op.prod`, `consulta` e `homolog.restrito` (este também sem `VIEW_LOGS` e `EXEC_SCRIPT`, nas rotas de consulta, com a matriz devolvida ao final); `405` por GET nas rotas de escrita e por POST numa tela de consulta; POST sem token e com token errado recusado (`403`) sem derrubar a sessão; Origin externo e POST sem Origin nem Referer recusados (`403`); CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` e `Cache-Control: no-store`; HTML de 8 telas sem `<script>` inline, `style=` ou evento inline. Nenhum POST grava |
 | CT-38 | Auditoria minuciosa (H2): `LOGIN_OK`, `LOGOUT`, `LOGIN_FAILED` (sem a senha; login inexistente com ID `-`), `LOGIN_LOCKED` após 5 falhas e desbloqueio como `UPDATE`; parâmetro com `CREATE` só dos campos preenchidos, `UPDATE` `label: antigo -> novo`, gravação sem mudança sem linha, `DEACTIVATE` `active: Y -> N` e reativação `UPDATE` `active: N -> Y` (seta em ASCII, decisão D-H2a); Parâmetros Compartilhados `CREATE`, `DEACTIVATE`, `ACTIVATE`, `DELETE`; `PERM_UPDATE` `-`/`+UPLOAD_ACCESS`; `AGENT_START` de cada agente; telas de consulta sem auditoria; trilha do dia sem senha nem `enc1:` |
+| CT-39 | Configurações (CR-040, `MANAGE_SETTINGS`): todas as chaves do catálogo no quadro Global e no do agente, com o padrão do sistema dos não configurados; valor fora da faixa recusado sem gravar; `upload_max_size_mb` gravado e lido pelo web sem reiniciar (a tela Upload mostra o limite novo em até 45 s; decisão D-C7c); gravação sem mudança só avisa; `max_parallel_jobs` do agente do `GFPREPROD`; Voltar ao padrão nas duas chaves (sempre, no `finally`); exatamente 4 `SETTINGS_UPDATE` com `padrao (<valor>)` e a seta `->`; `403` por GET e por POST para `op.prod`, `consulta` e `homolog.restrito`, sem o item no menu. Só mexe em chaves sem cadastro; usa o diretório `CARGA_FISCAL` do CT-29 |
 | ENCERRAMENTO | Regras `HOMOLOG_*` pausadas (ficam como evidência); `homolog.restrito` desativado; com `SSS_ADMIN_RESET=seed`, admin de volta à senha inicial e login conferido |
 
 ---
@@ -218,7 +219,7 @@ cd /portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/dev/others/homologati
 E=../evidence_20261030_3067_dev_r4
 echo "OK=$(grep -c '\[OK\]' $E/execucao.log) NAO_OK=$(grep -c '\[NAO OK\]' $E/execucao.log)"
 awk '/^=== /{ct=$2} /\[NAO OK\]/{print ct": "substr($0,1,170)}' $E/execucao.log    # o que falhou, por caso
-grep -c '^=== ' $E/execucao.log                                                     # esperado: 41 casos
+grep -c '^=== ' $E/execucao.log                                                     # esperado: 42 casos
 tail -5 $E/execucao.log                                                             # ENCERRAMENTO no fim
 ```
 

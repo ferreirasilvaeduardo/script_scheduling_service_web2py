@@ -481,8 +481,9 @@ def main():
              "CentOS 6)"),
             ("Governança de Instâncias",
              "Validação obrigatória no boot: agentes iniciam com agente* e nós web iniciam com "
-             "web*; [agent] environments é recusada (código 11) e max_parallel_jobs é o único "
-             "sinal do papel de agente"),
+             "web*; o papel vem só do prefixo do nome, e [agent], [connection_map] e as chaves "
+             "que foram para a tela Configurações (tbsss_settings) recusam a subida (código 11; "
+             "CR-040)"),
             ("Credenciais e Chave Mestra",
              "Senha de ambiente só como token enc1: em "
              "tbsss_environments.environment_password_enc, cifrada com [crypto] master_key do "
@@ -613,10 +614,10 @@ def main():
              "Código executável, launchers, invólucros e manuais",
              "0755 / 0644", "Substituído integralmente"),
             ("instance/common.ini",
-             "Seções [oracle] e [storage] (work_dir_retention_days=365, "
-             "shared_base_dir=var/shared, upload_max_size_mb=15360, output_base_dir=var/outputs, "
-             "output_retention_days=730, log_base_dir=var/logs, log_retention_days=730, "
-             "script_base_dir=scripts_ambiente, script_upload_max_size_mb=1024)",
+             "Seções [oracle] e [storage] (só as pastas: shared_base_dir=var/shared, "
+             "output_base_dir=var/outputs, log_base_dir=var/logs, "
+             "script_base_dir=scripts_ambiente); retenções e limites ficam na tela "
+             "Configurações (CR-040)",
              "0640", "Preservado"),
             ("instance/secrets.cfg",
              "Segredos únicos do servidor ([oracle] password, [web] cookie_key, [crypto] "
@@ -988,13 +989,15 @@ def main():
          "shared_base_dir e validados "
          "exclusivamente na inicialização e no laço periódico do agente (upload_dirs_sync.py, "
          "intervalo "
-         "[agent] upload_dirs_sync_interval_seconds, padrão 30 s — sem consulta ao banco por "
+         "upload_dirs_sync_interval_seconds (tela Configurações), padrão 30 s — sem consulta ao "
+         "banco por "
          "ticket). Quando há alteração "
          "real de conteúdo (SHA-256), o agente grava backup do conteúdo anterior em "
          "var/<agent_id>/.bkp/"
          "upload_dirs_AAAAMMDD_HHMMSS_<pid>.env (0600, abortando a troca com ERROR se .bkp/ "
          "falhar e mantendo até "
-         "[agent] upload_dirs_max_backups = 100 por timestamp do nome + mtime) e substitui "
+         "upload_dirs_max_backups (tela Configurações) = 100 por timestamp do nome + mtime) e "
+         "substitui "
          "var/<agent_id>/upload_dirs.env "
          "atomicamente via temporário + os.replace (0600). Antes do spawn, grava "
          "<SSS_WORK_DIR>/sss_context.env (0600, "
@@ -1005,17 +1008,17 @@ def main():
         ("Retenção de SSS_WORK_DIR e Saídas/Logs 100% em disco compartilhado (Fases 2 a 5): ",
          "SSS_WORK_DIR (var/<agent_id>/works/ticket_<id>/, incluindo exec/ e sss_context.env) é "
          "preservado após a "
-         "conclusão do ticket e expurgado periodicamente conforme [storage] "
-         "work_dir_retention_days (padrão 365 dias), "
+         "conclusão do ticket e expurgado periodicamente conforme "
+         "work_dir_retention_days (tela Configurações, padrão 365 dias), "
          "nunca removendo pastas de tickets ativos ou com marcador .sss_spawn. Da mesma forma, "
          "SSS_OUTPUT_DIR "
-         "(<output_base_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>/, com precedência "
-         "[agent] output_dir -> "
-         "[storage] output_base_dir -> var/outputs) permanece diretamente em disco compartilhado "
+         "(<output_base_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>/, na pasta de "
+         "[storage] output_base_dir ou, vazia, var/outputs; CR-040, D-C6a) permanece diretamente "
+         "em disco compartilhado "
          "sem compactação nem BLOB "
          "(pastas vazias são removidas ao encerrar via executor.cleanup_empty_output_dir), com "
          "expurgo periódico "
-         "conforme [storage] output_retention_days (padrão 730 dias / 2 anos) via "
+         "conforme output_retention_days (tela Configurações) (padrão 730 dias / 2 anos) via "
          "executor.purge_expired_output_dirs. "
          "Os logs de execução "
          "(<log_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>_<PID>.log, 0600, "
@@ -1023,7 +1026,8 @@ def main():
          "exclusivamente em disco "
          "compartilhado sem gravação no Oracle, com leitura fatiada e mascaramento em tempo real "
          "via log_area.py/ticket_masker "
-         "e expurgo periódico conforme [storage] log_retention_days (padrão 730 dias) via "
+         "e expurgo periódico conforme log_retention_days (tela Configurações) (padrão 730 dias) "
+         "via "
          "executor.purge_expired_log_dirs. "
          "Na web, output_area.py e output_browse_service/ticket_service servem arquivo individual "
          "e .zip em streaming "
@@ -1049,7 +1053,8 @@ def main():
          "tudo-ou-nada (Decisão 2A: "
          "conflito sem confirmação recusa todo o lote sem gravação parcial; "
          ".sss_upload_tmp.<uuid> com "
-         "O_EXCL | O_NOFOLLOW + os.replace; teto [storage] script_upload_max_size_mb = 1024 MiB), "
+         "O_EXCL | O_NOFOLLOW + os.replace; teto script_upload_max_size_mb (tela Configurações) "
+         "= 1024 MiB), "
          "permissão "
          "mínima 0750 (preservando modos maiores na sobrescrita), backup automático em "
          "<dir>/.bkp/<arquivo>.AAAAMMDD_HHMMSS "
