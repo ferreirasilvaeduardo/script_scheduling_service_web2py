@@ -223,7 +223,8 @@ Escolher um script homologado, selecionar o ambiente de destino, preencher os pa
 ### O que esperar na tela
 * Ao escolher **`Criar e ver detalhe`** (disparo imediato), o SSS cria o ticket na fila e abre imediatamente a tela de **Detalhe do Ticket** (Figura 17), exibindo o número `#<id>`, o selo **`Esperando`** (ou **`Rodando`** logo em seguida) e o aviso *"Esta página se atualiza sozinha"*.
 * Ao escolher **`Criar e ir para a lista`** (ou ao criar um ticket agendado para data/hora futura), o SSS redireciona para a listagem geral **`Tickets`** com a mensagem `Ticket #<id> criado com sucesso.`.
-* Caso algum parâmetro esteja fora do formato ou falte um campo obrigatório, nenhum ticket é criado e o formulário destaca no topo e ao lado de cada campo o que precisa ser corrigido.
+* Caso algum parâmetro esteja fora do formato ou falte um campo obrigatório, nenhum ticket é criado e o formulário destaca no topo e ao lado de cada campo o que precisa ser corrigido, todos de uma vez (Figura 161). O valor sigiloso digitado não volta ao formulário recusado.
+* Parâmetro sigiloso aparece como `****` na confirmação (Figura 162), no detalhe do ticket e no log (Figura 163); o valor nunca vai para a tela nem para a Auditoria. A reexecução reaproveita o valor guardado, também mascarado.
 
 ---
 
@@ -303,7 +304,7 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
 * **Caminho no Menu:** **`OPERAÇÃO`** → **`Upload`**
 * **Controle de acesso em duas camadas:**
   1. **Permissão RBAC (`UPLOAD_ACCESS`):** sem ela, o item não aparece no menu e qualquer acesso direto à URL retorna **`403 Forbidden`**.
-  2. **Flags do diretório:** cada diretório ativo controla separadamente **`ALLOW_UPLOAD`** (enviar arquivos e criar subpastas), **`ALLOW_DOWNLOAD`** (baixar arquivos e pastas `.zip`) e **`ALLOW_DELETE`** (excluir arquivos e subpastas).
+  2. **Flags do diretório:** cada diretório ativo controla separadamente **`ALLOW_UPLOAD`** (enviar arquivos e criar subpastas), **`ALLOW_DOWNLOAD`** (baixar arquivos e pastas `.zip`) e **`ALLOW_DELETE`** (excluir arquivos e subpastas). Os botões de uma operação não liberada não aparecem, e a rota direta responde **`403`** sem gravar nada; com as três desligadas, o diretório continua navegável (Figura 169), e com só uma ligada aparecem só os botões dela (Figura 170). Diretório **inativo** sai do seletor e responde **`404`** pela URL (Figura 171).
 * **Passo a Passo com Campos:**
   1. **Selecionar o diretório ativo:** no topo da tela, escolha no seletor um dos diretórios ativos cadastrados em **`Diretórios de Upload`** (por exemplo, `CARGA_FISCAL`) — a pasta abre automaticamente ao trocar o combo (o botão **`Abrir diretório`** permanece como apoio). Todos os usuários com `UPLOAD_ACCESS` têm acesso aos diretórios ativos, sem filtro por script.
   2. **Navegar por subpastas e Breadcrumb:**
@@ -311,7 +312,7 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
      * Clique em qualquer **subpasta** para abri-la.
      * Use a barra de **Breadcrumb** clicável no topo (ex.: `Carga Fiscal / 2026 / lote_12`) para saltar direto a qualquer nível anterior, ou clique no botão **`Subir um nível`**.
   3. **Criar subpasta (`Nova Pasta`, quando `ALLOW_UPLOAD = Y`):**
-     * No bloco **`Nova pasta`**, informe o nome desejado (sem `/`, `\` ou `..`) e clique em **`Nova Pasta`**. A pasta é criada dentro do nível atual. O limite é de **20 níveis** de subpastas: dentro de uma pasta que já está no nível 20, a criação é recusada com a mensagem do limite.
+     * No bloco **`Nova pasta`**, informe o nome desejado (sem `/`, `\` ou `..`) e clique em **`Nova Pasta`**. A pasta é criada dentro do nível atual. O limite é de **20 níveis** de subpastas: dentro de uma pasta que já está no nível 20, a criação é recusada com a mensagem do limite (Figura 172).
   4. **Enviar arquivo em disco (quando `ALLOW_UPLOAD = Y`):**
    * Selecione o arquivo no campo **`Arquivo`** (streaming direto para disco respeitando `upload_max_size_mb` (tela **Configurações**), padrão **15 GiB / 15.360 MiB**).
      * Marque **`Substituir se já existir`** somente se desejar sobrescrever um arquivo com o mesmo nome.
@@ -380,7 +381,7 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
      * Selecione um ou vários arquivos e clique em **`Enviar arquivo(s)`**.
      * **Tudo-ou-nada no lote:** se qualquer arquivo do lote já existir no destino sem confirmação de sobrescrita, todo o envio é recusado **sem gravar nenhum outro arquivo do mesmo lote**.
      * Arquivos novos são gravados atomicamente (`.sss_upload_tmp.<uuid>` com `O_EXCL | O_NOFOLLOW` + `os.replace()`) garantindo permissão mínima `0750` (preservando permissões superiores já existentes em caso de sobrescrita).
-  3. **Filtrar e visualizar conteúdo:** use o campo de busca instantânea por nome ou marque **"Mostrar apenas não cadastrados"**; clique em **`Visualizar`** para abrir o conteúdo em modal somente leitura (arquivos de texto até **512 KiB**; acima disso o botão não aparece, e arquivo binário mostra "Arquivo binário não pode ser visualizado; use Baixar.": nos dois casos, use **`Baixar`**).
+  3. **Filtrar e visualizar conteúdo:** use o campo de busca instantânea por nome ou marque **"Mostrar apenas não cadastrados"**; clique em **`Visualizar`** para abrir o conteúdo em modal somente leitura (arquivos de texto até **512 KiB**, Figura 173; acima disso o botão não aparece, e arquivo binário mostra "Arquivo binário não pode ser visualizado; use Baixar.", Figura 174: nos dois casos, use **`Baixar`**).
   4. **Sobrescrita com backup automático (`.bkp/`) e restauração:**
      * Ao confirmar a sobrescrita na modal, a versão anterior é movida automaticamente para `<diretório>/.bkp/<arquivo>.AAAAMMDD_HHMMSS`.
      * Arquivos com histórico exibem o botão **`Versões (N)`**, permitindo listar os backups em `.bkp/`, baixar uma versão antiga ou clicar em **`Restaurar`** (a versão vigente também é preservada em `.bkp/` antes da restauração).
@@ -433,7 +434,9 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 4. Quando o horário programado chega, o agente gera automaticamente um ticket na fila — identificável na tela **`Tickets`** pelo selo **`agend.`** (Figura 62) e pela origem `Agendamento #<id>` no detalhe.
 
 ### O que esperar na tela
-* Na criação/edição (Figura 58), qualquer erro de horário, data de fim anterior ao início ou sintaxe CRON inválida aparece imediatamente no quadro **`Próximas execuções`** e ao salvar.
+* Na criação/edição (Figura 58), qualquer erro de horário, data de fim anterior ao início ou sintaxe CRON inválida aparece imediatamente no quadro **`Próximas execuções`** e ao salvar; a regra recusada não é gravada (Figura 165).
+* Na regra **Mensal** num dia que o mês não tem (por exemplo, dia 31), a prévia já mostra a execução no último dia de fevereiro e de abril (Figura 166).
+* A lista de regras mostra o tipo em texto legível e a **próxima execução** de cada regra (Figura 167). Pausa e retomada ficam na trilha da regra (Figura 168); ao retomar, a próxima execução é recalculada.
 * Regras pausadas (Figura 60) deixam de gerar novos tickets, mas permanecem visíveis no histórico e podem ser reativadas a qualquer momento sem perder o questionário preenchido.
 * Na **`Agenda`** (Figura 61), regras pausadas não aparecem como execuções futuras, dando uma visão fiel do que realmente vai rodar nos próximos 7 dias.
 
@@ -456,17 +459,18 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 2. Clique no ambiente: o formulário traz os agentes vinculados marcados e o campo **`Incluir agentes`**, com sugestões dos agentes conhecidos (Figura 132). Códigos fora do padrão `agente*` são recusados no campo (Figura 133).
 3. Salve. Sem mudança, a tela só avisa **`Nenhuma alteração: a lista de agentes do ambiente já era esta.`** Com mudança, em até um ciclo do agente (cerca de 10 s) o painel **`Agentes`** mostra o ambiente na lista do agente, sem reinício (Figura 134), e a Auditoria registra **Agentes do ambiente** (`AGENT_ENVS_UPDATE`) com a lista antes e depois (Figura 135).
 4. Retirar um ambiente de um agente impede novos tickets daquele ambiente nesse agente; o que já está rodando termina normalmente. A antiga chave `[agent] environments` do `config.ini` é recusada na subida: os ambientes vêm só desta tela.
+5. **Ambiente sem agente:** um ambiente ativo sem nenhum agente aparece com **`Nenhum agente: o ambiente não roda scripts`** (Figura 180). Os tickets dele ficam **`Esperando`**, e o painel **`Agentes`** mostra o quadro **`Fila sem atendente`** (Figura 181). Ao vincular um agente, o ticket roda sem reiniciar o agente (Figura 182).
 
 ### 6.3 Configurações (parâmetros do sistema sem editar arquivos)
 
 **Objetivo:** ajustar os parâmetros de funcionamento do SSS (limites de envio, retenções, sessão e login, nível de log, execuções simultâneas de cada agente, variáveis repassadas aos scripts e outros) sem editar o `config.ini` nem reiniciar os processos. Os valores ficam no banco (`tbsss_settings`); as pastas e a conexão com o banco continuam nos arquivos do servidor.
 **Caminho no menu:** `ADMINISTRAÇÃO` → `Configurações` (requer `MANAGE_SETTINGS`, só do `ADMINISTRADOR`; sem ela o item não aparece e a URL responde `403`).
 
-1. A tela mostra **todos** os parâmetros configuráveis, num quadro **Global (todos os processos)** e num quadro por agente e por nó web. Cada linha traz o nome, a descrição, o **Padrão do sistema**, o valor **Em vigor**, a **Situação**, a **Faixa aceita** e **Vale a partir de**. Um parâmetro sem cadastro aparece como **`Não configurado: segue o padrão do sistema (<valor>)`**. Para um agente que ainda não subiu, informe o código em **Outro agente ou nó web**.
-2. Clique em **`Editar`**: o formulário mostra o padrão e a faixa ao lado do campo. Um valor fora da faixa é recusado no campo, com o motivo (por exemplo, **`O mínimo é 1 (recebido: 0).`**), e nada é gravado. Salvar o mesmo valor só avisa **`Nenhuma alteração: o valor já era este.`**
-3. Ao salvar, a linha passa a **`Configurado`**, com quem alterou e quando. O novo valor vale sem reiniciar: o servidor web relê a cada 30 segundos e o agente a cada ciclo. Por exemplo, o limite de envio mostrado na tela **Upload** muda em até 30 segundos.
+1. A tela mostra **todos** os parâmetros configuráveis, num quadro **Global (todos os processos)** e num quadro por agente e por nó web. Cada linha traz o nome, a descrição, o **Padrão do sistema**, o valor **Em vigor**, a **Situação**, a **Faixa aceita** e **Vale a partir de**. Um parâmetro sem cadastro aparece como **`Não configurado: segue o padrão do sistema (<valor>)`** (Figura 140). Para um agente que ainda não subiu, informe o código em **Outro agente ou nó web**.
+2. Clique em **`Editar`**: o formulário mostra o padrão e a faixa ao lado do campo. Um valor fora da faixa é recusado no campo, com o motivo (por exemplo, **`O mínimo é 1 (recebido: 0).`**), e nada é gravado (Figura 141). Salvar o mesmo valor só avisa **`Nenhuma alteração: o valor já era este.`**
+3. Ao salvar, a linha passa a **`Configurado`**, com quem alterou e quando. O novo valor vale sem reiniciar: o servidor web relê a cada 30 segundos e o agente a cada ciclo. Por exemplo, o limite de envio mostrado na tela **Upload** muda em até 30 segundos (Figura 142).
 4. **`Voltar ao padrão`** apaga o valor cadastrado, e o parâmetro volta a seguir o padrão do sistema. O botão só aparece quando o parâmetro está configurado.
-5. Toda gravação e toda volta ao padrão aparecem na **Auditoria** como **Configurações** (`SETTINGS_UPDATE`), com o valor antes e depois, por exemplo `GLOBAL upload_max_size_mb: padrao (15360) -> 7`. Valores recusados e gravações sem mudança não geram linha.
+5. Toda gravação e toda volta ao padrão aparecem na **Auditoria** como **Configurações** (`SETTINGS_UPDATE`), com o valor antes e depois, por exemplo `GLOBAL upload_max_size_mb: padrao (15360) -> 7` (Figura 143). Valores recusados e gravações sem mudança não geram linha. Quem não tem `MANAGE_SETTINGS` recebe **`403`** pela URL (Figura 144).
 6. O quadro **Arquivos (só leitura)** mostra as pastas (`[storage]`), a conexão com o banco (sem a senha) e a pasta base publicada por cada agente: esses valores mudam só nos arquivos do servidor.
 
 ### 6.4 Manual e documentação na tela (menu Ajuda)
@@ -474,9 +478,9 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 **Objetivo:** ler este manual, e, para quem administra o sistema, a documentação técnica (`README.md` e `AGENTS.md`), direto na tela, sempre na versão que está no servidor.
 **Caminho no menu:** `AJUDA` → `Manual do usuário` (todo usuário autenticado) e `AJUDA` → `Documentação técnica` (requer `VIEW_TECH_DOCS`, só do `ADMINISTRADOR`; sem ela o item não aparece e a URL responde `403`).
 
-1. A página mostra o título do documento e a **Última alteração do arquivo**. À esquerda fica o **Sumário**, com os títulos principais; clique num título para ir à seção. Em telas estreitas, o sumário fica acima do texto.
+1. A página mostra o título do documento e a **Última alteração do arquivo**. À esquerda fica o **Sumário**, com os títulos principais (Figura 145); clique num título para ir à seção (Figura 147). Em telas estreitas, o sumário fica acima do texto.
 2. Tabelas largas e blocos de código rolam dentro do próprio quadro, sem empurrar a página.
-3. Quem pode abrir mais de um documento vê a barra de botões no topo (**Manual do usuário**, **README (especificação)** e **AGENTS (regras de código)**), com o atual destacado.
+3. Quem pode abrir mais de um documento vê a barra de botões no topo (**Manual do usuário**, **README (especificação)** e **AGENTS (regras de código)**), com o atual destacado (Figura 146). Sem `VIEW_TECH_DOCS`, o `README` e o `AGENTS` respondem **`403`** pela URL (Figura 148).
 4. O texto é sempre o do arquivo no servidor: quando o documento é atualizado, a próxima abertura já mostra a versão nova, sem reiniciar nada.
 5. Links para sites externos aparecem como texto, com o endereço entre parênteses, e não abrem: o SSS não sai da rede interna. Imagens aparecem pelo texto alternativo.
 6. A leitura não gera linha na **Auditoria**, como as demais consultas.
@@ -486,14 +490,14 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 **Objetivo:** rodar vários scripts um depois do outro, cada um no seu ambiente, com um disparo só, e acompanhar a sequência numa tela. Cada passo do grupo é um **ticket comum**: tem log, saída, cancelamento e reexecução como qualquer outro.
 **Caminho no menu:** `ADMINISTRAÇÃO` → `Grupos de Execução` (cadastro; requer `MANAGE_EXEC_GROUPS`, só do `ADMINISTRADOR`) e `OPERAÇÃO` → `Execuções de Grupos` (disparo e acompanhamento; requer `EXEC_SCRIPT` para disparar ou `VIEW_LOGS` para consultar).
 
-1. **Cadastro.** Em **Grupos de Execução**, clique em **Novo grupo**, informe o nome e salve. Depois, em **Incluir passo**, escolha o script, o ambiente e as respostas fixas (como no disparo de um ticket) e a regra **Se o passo falhar**: **Parar o grupo** (os passos seguintes não rodam) ou **Continuar** (o passo seguinte roda, e o grupo termina com erro no fim). Os botões **Subir**, **Descer** e **Remover** mudam a ordem. **Desativar** impede novos disparos; nada é apagado.
+1. **Cadastro.** Em **Grupos de Execução**, clique em **Novo grupo**, informe o nome e salve. Depois, em **Incluir passo**, escolha o script, o ambiente e as respostas fixas (como no disparo de um ticket) e a regra **Se o passo falhar**: **Parar o grupo** (os passos seguintes não rodam) ou **Continuar** (o passo seguinte roda, e o grupo termina com erro no fim). Os botões **Subir**, **Descer** e **Remover** mudam a ordem. **Desativar** impede novos disparos; nada é apagado (Figura 149).
 2. **Disparo.** Em **Execuções de Grupos**, clique em **Disparar** no grupo e escolha a prioridade (vale para os tickets de todos os passos). Para disparar, você precisa poder rodar **todos** os passos (script liberado no ambiente e no seu perfil). Um grupo tem no máximo uma execução em andamento.
-3. **Acompanhamento.** O detalhe da execução mostra cada passo com a situação (**Não rodou**; enquanto o ticket do passo existe e não terminou, a situação dele, **Esperando** ou **Rodando**; depois **Deu certo**, **Deu erro** ou **Cancelado**) e o link do ticket e do log. Quando o ticket de um passo termina, o agente cria o do passo seguinte em até um ciclo (cerca de 10 s) ou encerra a execução. No detalhe do ticket, a linha **Grupo de execução** mostra o passo e leva à execução.
-4. **Resultado.** A execução **Deu certo** só quando todos os passos deram certo; **Deu erro** quando um passo com **Parar o grupo** falha, ou quando todos rodaram e algum com **Continuar** falhou; **Cancelado** quando o ticket do passo atual é cancelado, qualquer que seja a regra.
-5. **Cancelar execução** cancela o ticket do passo atual (com a mesma regra do cancelamento de tickets); a execução fica **Cancelado** no ciclo seguinte do agente.
-6. **Retomar** (execução com erro ou cancelada, grupo ativo) roda de novo do primeiro passo que não deu certo em diante, com as mesmas respostas do disparo. O ticket novo de cada passo aponta o anterior em **Reexecuções**.
+3. **Acompanhamento.** O detalhe da execução mostra cada passo com a situação (**Não rodou**; enquanto o ticket do passo existe e não terminou, a situação dele, **Esperando** ou **Rodando**; depois **Deu certo**, **Deu erro** ou **Cancelado**) e o link do ticket e do log. Quando o ticket de um passo termina, o agente cria o do passo seguinte em até um ciclo (cerca de 10 s) ou encerra a execução (Figura 150). No detalhe do ticket, a linha **Grupo de execução** mostra o passo e leva à execução (Figura 152).
+4. **Resultado.** A execução **Deu certo** só quando todos os passos deram certo; **Deu erro** quando um passo com **Parar o grupo** falha, ou quando todos rodaram e algum com **Continuar** falhou (Figura 151); **Cancelado** quando o ticket do passo atual é cancelado, qualquer que seja a regra.
+5. **Cancelar execução** cancela o ticket do passo atual (com a mesma regra do cancelamento de tickets); a execução fica **Cancelado** no ciclo seguinte do agente, e os passos seguintes não rodam (Figura 154).
+6. **Retomar** (execução com erro ou cancelada, grupo ativo) roda de novo do primeiro passo que não deu certo em diante, com as mesmas respostas do disparo. O ticket novo de cada passo aponta o anterior em **Reexecuções** (Figura 153).
 7. A execução usa os passos e as respostas do momento do disparo: mudar o cadastro depois não altera uma execução em andamento.
-8. Disparo, cancelamento, retomada e encerramento ficam na **Auditoria** (`GROUP_RUN_*`; o encerramento com o ator do agente, `SYSTEM:<agente>`).
+8. Disparo, cancelamento, retomada e encerramento ficam na **Auditoria** (`GROUP_RUN_*`; o encerramento com o ator do agente, `SYSTEM:<agente>`, Figura 155).
 
 ---
 

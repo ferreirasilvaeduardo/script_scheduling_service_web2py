@@ -787,6 +787,21 @@ def main():
                    "produção")
     add_screenshot(doc,
                    "CT-05_5.png", "Tela de detalhe exibida imediatamente após a criação do ticket")
+    add_bullets(doc, [
+        ("Disparo recusado: ",
+         "parâmetro fora do formato ou obrigatório vazio não cria ticket; o formulário mostra "
+         "todas as mensagens de uma vez, cada uma ao lado do seu campo, e o valor sigiloso "
+         "digitado não volta."),
+        ("Parâmetro sigiloso: ",
+         "aparece como **** na confirmação, no detalhe do ticket e no log; o valor nunca vai "
+         "para a tela nem para a Auditoria, e a reexecução o reaproveita, também mascarado."),
+    ])
+    add_screenshot(doc,
+                   "CT-43_1.png", "Disparo recusado: cada campo com a sua mensagem, nada gravado")
+    add_screenshot(doc,
+                   "CT-43_2.png", "Confirmação do disparo com o parâmetro sigiloso mascarado")
+    add_screenshot(doc,
+                   "CT-43_3.png", "Log do ticket com o parâmetro sigiloso mascarado")
 
     doc.add_page_break()
 
@@ -937,7 +952,10 @@ def main():
          "ao cadastrar ou alterar um script em Gestão de Scripts, o SSS cria automaticamente o "
          "diretório SSS_ENTRADA_<NOME_SEM_EXT> em shared_base_dir (bloqueando conflitos com outro "
          "script ou diretório ativo/manual) e acompanha desativações, reativações e renomeações "
-         "(A → B → A)."),
+         "(A → B → A). Se a linha SSS_ENTRADA_* foi cadastrada direto no banco, com caminho "
+         "relativo, e a pasta ainda não existe no disco, o agente cria a pasta (0750) na "
+         "sincronização seguinte (até 30 s); caminho absoluto ou fora da pasta base não é criado "
+         "e só gera aviso no log."),
     ])
     add_screenshot(doc,
                    "CT-29_1.png",
@@ -1038,6 +1056,23 @@ def main():
                    "Modal de confirmação antes de excluir arquivo ou subpasta do disco")
     add_screenshot(doc,
                    "CT-33_9.png", "Trilha de Auditoria registrando as operações do módulo Upload")
+    add_bullets(doc, [
+        ("Permissões de cada diretório: ",
+         "os botões de uma operação não liberada (envio, download ou exclusão) não aparecem, e a "
+         "rota direta responde 403 sem gravar nada; sem nenhuma, o diretório continua "
+         "navegável."),
+        ("Diretório inativo e limite de níveis: ",
+         "diretório inativo sai do seletor e responde 404 pela URL; Nova Pasta dentro do nível "
+         "20 é recusada com a mensagem do limite."),
+    ])
+    add_screenshot(doc,
+                   "CT-45_1.png",
+                   "Upload: diretório sem envio, download nem exclusão (só navegação)")
+    add_screenshot(doc,
+                   "CT-45_2.png", "Upload: diretório só com envio (sem Baixar nem Excluir)")
+    add_screenshot(doc, "CT-45_3.png", "Upload: diretório inativo responde 404 pela URL")
+    add_screenshot(doc,
+                   "CT-45_4.png", "Upload: Nova Pasta recusada no nível 20 (limite de 20 níveis)")
 
     # 2.5.3 Saidas
     doc.add_heading("2.5.3 Saídas — Download em disco compartilhado e pacotes ZIP em streaming",
@@ -1163,6 +1198,12 @@ def main():
                    "CT-34_11.png",
                    "Auditoria registrando as operações de Arquivos de Scripts com SHA-256 e "
                    "referência .bkp/")
+    add_screenshot(doc,
+                   "CT-45_5.png",
+                   "Arquivos de Scripts: arquivo de 512 KiB (o limite) aberto no visualizador")
+    add_screenshot(doc,
+                   "CT-45_6.png",
+                   "Arquivos de Scripts: arquivo binário recusado no visualizador (use Baixar)")
 
     doc.add_page_break()
 
@@ -1229,6 +1270,16 @@ def main():
     add_screenshot(doc,
                    "CT-18_2.png",
                    "Ticket criado automaticamente pela regra exibindo o selo agend. na fila")
+    add_screenshot(doc,
+                   "CT-44_1.png", "Regra recusada (fim antes do início): nada é gravado")
+    add_screenshot(doc,
+                   "CT-44_2.png",
+                   "Prévia da regra mensal no dia 31: fevereiro e abril no último dia do mês")
+    add_screenshot(doc,
+                   "CT-44_3.png",
+                   "Lista com uma regra de cada tipo e a próxima execução de cada uma")
+    add_screenshot(doc,
+                   "CT-44_4.png", "Trilha da regra: inclusão, pausa e retomada")
 
     doc.add_page_break()
 
@@ -1341,9 +1392,20 @@ def main():
     add_screenshot(doc,
                    "CT-36_5.png",
                    "Auditoria: alteração dos agentes do ambiente (AGENT_ENVS_UPDATE)")
+    add_bullets(doc, [
+        ("Ambiente sem agente: ",
+         "um ambiente ativo sem nenhum agente aparece com Nenhum agente: o ambiente não roda "
+         "scripts. Os tickets dele ficam Esperando e o painel Agentes mostra o quadro Fila sem "
+         "atendente; ao vincular um agente, o ticket roda sem reiniciar o agente."),
+    ])
+    add_screenshot(doc, "CT-47_1.png", "Agentes por Ambiente: ambiente sem agente")
+    add_screenshot(doc, "CT-47_2.png", "Painel de agentes: fila sem atendente")
+    add_screenshot(doc,
+                   "CT-47_3.png",
+                   "Ticket do ambiente concluído depois do vínculo, sem reiniciar o agente")
 
     # --- 2.9 Configurações (CR-040) ---
-    # Sem capturas até a rodada oficial com o CT-39 (como o CT-37 e o CT-38).
+    # Capturas do CT-39 da rodada oficial 20261219.
     doc.add_heading("2.9 Configurações (parâmetros do sistema sem editar arquivos)", level=2)
     add_routine_header(
         doc,
@@ -1386,9 +1448,22 @@ def main():
         fill_hex="EEF8F6",
         border_hex="4DAF9A",
     )
+    add_screenshot(doc,
+                   "CT-39_1.png",
+                   "Configurações: parâmetros sem cadastro seguem o padrão do sistema")
+    add_screenshot(doc,
+                   "CT-39_2.png", "Configurações: valor fora da faixa recusado no campo")
+    add_screenshot(doc,
+                   "CT-39_3.png",
+                   "Upload mostrando o limite de 7 MiB lido da configuração, sem reiniciar")
+    add_screenshot(doc,
+                   "CT-39_4.png",
+                   "Auditoria: Configurações (SETTINGS_UPDATE) com o valor antes e depois")
+    add_screenshot(doc,
+                   "CT-39_5.png", "Configurações: 403 para o perfil sem MANAGE_SETTINGS")
 
     # --- 2.10 Manual e documentação na tela (CR-043) ---
-    # Sem capturas até a rodada oficial com o CT-40 (como o CT-37 a CT-39).
+    # Capturas do CT-40 da rodada oficial 20261219.
     doc.add_heading("2.10 Manual e documentação na tela (menu Ajuda)", level=2)
     add_routine_header(
         doc,
@@ -1420,9 +1495,15 @@ def main():
         fill_hex="EEF8F6",
         border_hex="4DAF9A",
     )
+    add_screenshot(doc, "CT-40_1.png", "Manual do usuário na tela, com o sumário")
+    add_screenshot(doc,
+                   "CT-40_2.png",
+                   "README na tela, com a barra dos três documentos (VIEW_TECH_DOCS)")
+    add_screenshot(doc, "CT-40_3.png", "Manual: seção aberta pelo sumário")
+    add_screenshot(doc, "CT-40_4.png", "README: 403 para o perfil CONSULTA")
 
     # --- 2.11 Grupos de execução (CR-042) ---
-    # Sem capturas até a rodada oficial com o CT-41 (como o CT-37 a CT-40).
+    # Capturas do CT-41 da rodada oficial 20261219.
     doc.add_heading("2.11 Grupos de execução (scripts em sequência)", level=2)
     add_routine_header(
         doc,
@@ -1465,6 +1546,23 @@ def main():
         fill_hex="EEF8F6",
         border_hex="4DAF9A",
     )
+    add_screenshot(doc, "CT-41_1.png", "Cadastro de um grupo com três passos")
+    add_screenshot(doc, "CT-41_2.png", "Execução do grupo logo após o disparo")
+    add_screenshot(doc,
+                   "CT-41_3.png",
+                   "Grupo terminado com erro: o passo 2 falhou e o passo 3 rodou por causa do "
+                   "Continuar")
+    add_screenshot(doc,
+                   "CT-41_4.png", "Ticket de um passo com a linha Grupo de execução")
+    add_screenshot(doc,
+                   "CT-41_5.png",
+                   "Passo refeito pela retomada, com o ticket anterior em Reexecuções")
+    add_screenshot(doc,
+                   "CT-41_6.png", "Grupo cancelado: o passo seguinte não rodou")
+    add_screenshot(doc,
+                   "CT-41_7.png",
+                   "Auditoria do encerramento pelo agente (GROUP_RUN_FINISH, ator "
+                   "SYSTEM:<agente>)")
 
     doc.add_page_break()
 
