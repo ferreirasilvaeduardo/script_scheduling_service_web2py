@@ -139,6 +139,8 @@ Regras para todo texto de interface (rótulos, títulos, mensagens, modais e aju
 
 > **CR-043 concluído (documentos em HTML, 18/12/2026):** a especificação, agora histórico, está em `docs/architecture/CR-043-docs-html.md`. Ele acrescentou a seção AJUDA no menu, com o manual do usuário (`docs/manual/MANUAL_DO_USUARIO.md`) para todo usuário autenticado e o `README.md` e o `AGENTS.md` para quem tem a funcionalidade nova `VIEW_TECH_DOCS` (20ª, só no `ADMINISTRADOR` no seed), convertidos sob demanda por um conversor próprio só com stdlib, com lista fechada de arquivos, escape estrito e cache em memória. Os bancos já criados recebem a funcionalidade por um script aditivo (`05_add_view_tech_docs`, decisão D-M1). As telas abaixo, a funcionalidade (§4.3.D) e o aditivo (§11.1) valem; o caso de homologação é o `CT-40` (`docs/HOMOLOGATION_RUNBOOK.md`), e o manual do usuário explica a leitura na seção 6.4.
 
+> **CR-044 em andamento (imagens no manual, desde 19/12/2026):** especificação em `docs/architecture/CR-044-manual-images.md` (decisões D-I1 a D-I5). As capturas da homologação citadas pelo manual do usuário vão para `docs/manual/img/` e passam a aparecer também na tela, por uma rota nova `docs/image/<nome>` (mesma regra de acesso do manual). Até cada fase entrar, vale o CR-043: a imagem do Markdown vira o texto alternativo, e este README descreve o código atual.
+
 Todas as telas, quem pode abrir cada uma e para que servem. Telas marcadas com **(CR-004)** são novas ou mudam no CR-004.
 
 | Tela | Rota | Quem pode abrir | Para que serve |
