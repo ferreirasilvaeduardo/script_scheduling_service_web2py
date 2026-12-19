@@ -11,7 +11,7 @@ Roteiro passo a passo, auditável, para instalar o Script Scheduling Service num
 
 ## 0. Valores da implantação (`sss_vars.sh`)
 
-Na máquina de origem, crie o arquivo e preencha cada `<...>` (o Apêndice A tem um exemplo completo). A parte de baixo (Python e cliente Oracle) é preenchida depois da pré-checagem no servidor (passo 3).
+Na máquina de origem, crie o arquivo e preencha cada `<...>` (o Apêndice A tem um exemplo completo). Na origem, ele também pode ficar na raiz do repositório (`./sss_vars.sh`, ignorado pelo git, `0600`), que o `make package` usa antes do de `~/sss_pacote` (passo 4.2). A parte de baixo (Python e cliente Oracle) é preenchida depois da pré-checagem no servidor (passo 3).
 
 ```bash
 mkdir -m 0700 -p ~/sss_pacote && cat > ~/sss_pacote/sss_vars.sh <<'EOF'
@@ -25,6 +25,7 @@ SSS_OWNER='<owner>'                             # owner do esquema (em geral, a 
 SSS_DSN_DEV='<DSN do DEV>'                    # ex.: (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=h)(PORT=1521))(CONNECT_DATA=(SID=s)))
 SSS_DSN_PROD='<DSN do PROD>'
 SSS_OUTROS_PREFIXOS="<esquemas aposentados no owner, ou vazio>"   # ex.: "s3dev_ s3prd_ tbsss_ ssdev_"; nunca tocados
+SSS_PORTA_DEV='<porta>'                         # lida pela sss_tipo (PORT); a porta do web vem do allowed_origins
 SSS_PORTA_PROD='<porta>'
 SSS_WEB=web0001
 SSS_AGENTES='<agente ...>'                   # só os códigos (Etapa 2): agente0001 agente0002; os ambientes de cada um vêm do banco
@@ -211,7 +212,7 @@ done
 
 ### 4.2 Pacote
 
-Um comando gera os seis arquivos do passo 5 (com o `sss_vars.sh` de `~/sss_pacote`, ou o de `SSS_VARS=<arquivo>`):
+Um comando gera os seis arquivos do passo 5 (com o `sss_vars.sh` do primeiro que existir: o de `SSS_VARS=<arquivo>`, o `./sss_vars.sh` da raiz (fora do git) ou o de `~/sss_pacote`):
 
 ```bash
 cd "$ORIGEM"
