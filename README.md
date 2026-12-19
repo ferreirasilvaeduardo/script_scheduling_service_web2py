@@ -1164,7 +1164,7 @@ O topo do detalhe (`tickets/detail/<id>`) responde "o que está acontecendo?" an
 
 ### 5.12 Arquivos de Scripts (`MANAGE_SCRIPT_FILES`)
 
-**Arquivos de Scripts** (`script_files/index`, item "Arquivos de Scripts" do menu Administração, exige `MANAGE_SCRIPT_FILES`, concedida no seed apenas ao `ADMINISTRADOR`): explorador POSIX 100% em disco sobre `[storage] script_base_dir` (`scripts_ambiente/` por padrão), sem criar tabelas novas no Oracle (esquema atual com **18 tabelas** e zero LOBs).
+**Arquivos de Scripts** (`script_files/index`, item "Arquivos de Scripts" do menu Administração, exige `MANAGE_SCRIPT_FILES`, concedida no seed apenas ao `ADMINISTRADOR`): explorador POSIX 100% em disco sobre `[storage] script_base_dir` (`scripts_ambiente/` por padrão), sem criar tabelas novas no Oracle (esquema atual com **24 tabelas** e zero LOBs).
 
 * **Operações e regras (`src/sss/platform/script_area.py`, `src/sss/services/script_files_service.py`):**
   * **Navegação e vínculos:** lista subpastas, arquivos (inclusive ocultos como `.env` e qualquer extensão; oculta `.sss_upload_tmp.*` e `.bkp/`), links simbólicos seguros e pontos de montagem válidos (fora de `SYSTEM_DIRS`, `var/` e diretórios internos da aplicação, profundidade até 20; a **Nova Pasta** é recusada dentro de uma pasta que já está no nível 20, com a mensagem do limite), cruzando com `tbsss_scripts` para exibir selo `Ativo`, `Inativo` ou botão **"Cadastrar como Script"** (pré-preenche `admin_scripts/form?path_file=...&interpreter=...` sugerindo `python3` para `.py` e `bash` para `.sh`).
