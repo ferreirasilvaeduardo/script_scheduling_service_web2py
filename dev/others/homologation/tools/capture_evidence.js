@@ -7,7 +7,7 @@
  * e rodada 3 (CR-019 pasta de trabalho e CR-020 telas de Saidas e de Entrada: CT-28 a CT-30).
  *
  * Uso (servidor web do DEV no ar, agente real no ar):
- *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-43, ENCERRAMENTO)
+ *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-44, ENCERRAMENTO)
  *   node capture_evidence.js CT-01 CT-05 -> so os CTs pedidos (o estado fica em <saida>/state.json)
  *
  * Massa propria (depois do 11966d7, seed com ADMINISTRADOR/OPERADOR/CONSULTA e admin/op.prod/consulta): o caso
@@ -5019,10 +5019,177 @@ CTS['CT-43'] = async () => {
     check('Scripts diag_ct43 e diag_ct43_espera desativados ao final', (await deactivateScript(sid)) && (await deactivateScript(sidWait)));
 };
 
+// CT-44 (H5 da homologação minuciosa): agendamentos. Regras de cada tipo (única, diária, semanal, mensal e CRON)
+// com início fixo em janeiro de 2027, para a prévia e a próxima execução serem conferidas data a data; recusas
+// de cada campo (nada gravado); regra sem próxima execução; pausar e retomar com a trilha e os avisos de "já
+// pausada" e "já ativa"; a política de execução perdida (misfire) visível na tela Configurações. Nenhuma regra
+// roda durante o caso (todas começam em 2027 e ficam pausadas no fim, como as do ENCERRAMENTO).
+const CT44_RULES = [
+    { suffix: 'UNICA', type: 'ONCE', start: '2027-01-15T09:45', dates: ['15/01/2027 09:45'], desc: 'Uma vez, em 15/01/2027 09:45' },
+    { suffix: 'DIARIA', type: 'DAILY', start: '2027-01-01T00:00', run: '06:00',
+        dates: ['01/01/2027 06:00', '02/01/2027 06:00', '03/01/2027 06:00', '04/01/2027 06:00', '05/01/2027 06:00'], desc: 'Todos os dias às 06:00' },
+    { suffix: 'SEMANAL', type: 'WEEKLY', start: '2027-01-04T00:00', run: '07:30', days: ['1', '3', '5'],
+        dates: ['seg, 04/01/2027 07:30', 'qua, 06/01/2027 07:30', 'sex, 08/01/2027 07:30', 'seg, 11/01/2027 07:30', 'qua, 13/01/2027 07:30'],
+        desc: 'Às 07:30, seg, qua, sex' },
+    { suffix: 'MENSAL', type: 'MONTHLY', start: '2027-01-01T00:00', run: '08:00', day: '31',
+        dates: ['31/01/2027 08:00', '28/02/2027 08:00', '31/03/2027 08:00', '30/04/2027 08:00', '31/05/2027 08:00'],
+        desc: 'Às 08:00, no dia 31 de cada mês' },
+    { suffix: 'CRON', type: 'CRON', start: '2027-01-04T00:00', cron: '*/15 8-18 * * 1-5',
+        dates: ['04/01/2027 08:00', '04/01/2027 08:15', '04/01/2027 08:30', '04/01/2027 08:45', '04/01/2027 09:00'] },
+];
+
+// Preenche o formulário da regra (tipos trocados para texto: quem valida é o servidor) e devolve o texto da
+// prévia das próximas execuções, sem gravar.
+async function fillRule(r, name) {
+    await page.evaluate((rule, n) => {
+        const form = document.querySelector('#form-schedule');
+        form.noValidate = true;
+        const set = (sel, v) => {
+            const el = form.querySelector(sel);
+            if (!el) return;
+            if (el.tagName !== 'SELECT') el.type = 'text';
+            el.value = v;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        set('[name="name"]', n);
+        set('#field-recurrence_type', rule.type || '');
+        if (rule.start !== undefined) set('#field-start_date', rule.start);
+        if (rule.end !== undefined) set('#field-end_date', rule.end);
+        if (rule.run !== undefined) set('#field-run_time', rule.run);
+        if (rule.day !== undefined) set('#field-month_day', rule.day);
+        if (rule.cron !== undefined) set('#field-cron_expression', rule.cron);
+        for (const box of form.querySelectorAll('input[name="week_days"]')) {
+            box.checked = (rule.days || []).includes(box.value);
+            box.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }, r, name);
+    await sleep(2500);
+    return page.$eval('.sss-preview-sch', (e) => e.innerText).catch(() => '');
+}
+
+async function saveRule() {
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.$eval('#form-schedule', (f) => f.submit())]);
+    return text();
+}
+
+async function ruleIdByName(name) {
+    await go(`/schedules/index?name=${encodeURIComponent(name)}`);
+    return page.$$eval('table tbody tr a', (as, n) => {
+        const a = as.find((x) => x.closest('tr').innerText.includes(n) && /\/schedules\/form\/\d+/.test(x.getAttribute('href')));
+        return a ? parseInt(a.getAttribute('href').match(/form\/(\d+)/)[1], 10) : null;
+    }, name);
+}
+
+CTS['CT-44'] = async () => {
+    begin('CT-44', 'Agendamentos (H5): tipos de regra com prévia e próxima execução, recusas, pausa e retomada na trilha e misfire');
+    await login('admin');
+    const sid = await diagScript('diag_ct44', path.join(DIAG, 'gerar_saida.sh'), 'Diagnostico do CT-44 (agendamentos)');
+    const form = `/schedules/form?script_id=${sid}&environment=GFPREPROD`;
+    const prefix = `${STAMP}_C44`;
+
+    // (1) Recusas: cada campo com a sua mensagem e nada gravado
+    const refusals = [
+        ['Sem nome', { type: 'DAILY', run: '06:00' }, '', 'Informe o nome da regra.'],
+        ['Sem tipo de recorrência', { type: '' }, 'SEMTIPO', 'Selecione o tipo de recorrência.'],
+        ['Única sem data e hora', { type: 'ONCE', start: '' }, 'UNICA_SEM_DATA', 'Informe a data e hora da execução.'],
+        ['Início com segundos', { type: 'DAILY', run: '06:00', start: '2027-01-01T08:00:30' }, 'SEGUNDOS', 'Informe uma data e hora válidas.'],
+        ['Início em formato brasileiro', { type: 'DAILY', run: '06:00', start: '01/01/2027 08:00' }, 'FORMATO', 'Informe uma data e hora válidas.'],
+        ['Fim antes do início', { type: 'DAILY', run: '06:00', start: '2027-01-10T00:00', end: '2027-01-05T00:00' }, 'FIM_ANTES',
+            'A data de fim não pode ser anterior à de início.'],
+        ['Horário 25:00', { type: 'DAILY', run: '25:00', start: '2027-01-01T00:00' }, 'HORA', 'Horário inválido; use HH:MM (00:00 a 23:59).'],
+        ['Semanal sem dias', { type: 'WEEKLY', run: '07:30', start: '2027-01-04T00:00', days: [] }, 'SEM_DIAS', 'Campo obrigatório para recorrência'],
+        ['Mensal no dia 32', { type: 'MONTHLY', run: '08:00', day: '32', start: '2027-01-01T00:00' }, 'DIA32', 'Dia do mês deve estar entre 1 e 31.'],
+        ['Diária com o fim antes da primeira execução', { type: 'DAILY', run: '06:00', start: '2027-01-01T10:00', end: '2027-01-01T11:00' },
+            'SEM_PROXIMA', 'A regra não tem próxima execução.'],
+    ];
+    for (const [label, rule, suffix, message] of refusals) {
+        await go(form);
+        const name = suffix ? `${prefix}_${suffix}` : '';
+        await fillRule(rule, name);
+        const t = await saveRule();
+        const created = suffix ? await ruleIdByName(name) : null;
+        check(`${label}: recusado com "${message}" e nada gravado`, t.includes(message) && !created, created ? `gravou #${created}` : '');
+        if (suffix === 'FIM_ANTES') await snap('Regra recusada: fim antes do início', { full: true });
+    }
+
+    // (2) Uma regra de cada tipo: prévia, descrição e próxima execução na lista
+    const ids = {};
+    for (const r of CT44_RULES) {
+        const name = `${prefix}_${r.suffix}`;
+        let rid = await ruleIdByName(name);
+        await go(rid ? `/schedules/form/${rid}` : form);
+        const preview = await fillRule(r, name);
+        const missing = r.dates.filter((d) => !preview.includes(d));
+        check(`${r.suffix}: prévia com as ${r.dates.length} próxima(s) execução(ões) esperada(s)${r.desc ? ` e "${r.desc}"` : ''}`,
+            missing.length === 0 && (!r.desc || preview.includes(r.desc)), missing.length ? 'faltou: ' + missing.join(', ') : '');
+        if (r.suffix === 'MENSAL') await snap('Prévia da regra mensal no dia 31: fevereiro e abril no último dia', { full: true });
+        const t = await saveRule();
+        rid = await ruleIdByName(name);
+        ids[r.suffix] = rid;
+        const row = rid ? await scheduleRow(name) : '';
+        check(`${r.suffix}: regra gravada, com a primeira data da prévia como próxima execução na lista`,
+            t.includes('Regra de agendamento salva com sucesso.') && !!rid && row.includes(r.dates[0].replace(/^[a-zçá]{3}, /, '')),
+            row.replace(/\s+/g, ' ').slice(0, 200));
+    }
+    await go(`/schedules/index?name=${prefix}`);
+    await snap('Lista com uma regra de cada tipo e a próxima execução', { full: true });
+    await go(`/schedules/form/${ids.UNICA}`);
+    check('Única: o campo Fim não se aplica (gravado vazio)', (await page.$eval('#field-end_date', (e) => e.value).catch(() => 'x')) === '');
+
+    // (3) Pausar e retomar: mensagens, avisos de repetição e trilha
+    const rid = ids.SEMANAL;
+    const rname = `${prefix}_SEMANAL`;
+    await go(`/schedules/index?name=${rname}`);
+    await ruleAction(page, 'pause', rid);
+    await expectText('Pausar: "Regra ... pausada." e situação Pausado', `Regra ${rname} pausada.`, 'Pausado');
+    await browserPost('/schedules/pause', 'valid', { id: String(rid) });
+    await go(`/schedules/index?name=${rname}`);
+    await expectText('Pausar de novo: "A regra já está pausada."', 'A regra já está pausada.');
+    await ruleAction(page, 'resume', rid);
+    await expectText('Retomar: "Regra ... retomada."', `Regra ${rname} retomada.`);
+    const row = await scheduleRow(rname);
+    check('Retomada: ativa e com a próxima execução recalculada (04/01/2027 07:30)', row.includes('04/01/2027 07:30') && !row.includes('Pausado'),
+        row.replace(/\s+/g, ' ').slice(0, 160));
+    await browserPost('/schedules/resume', 'valid', { id: String(rid) });
+    await go(`/schedules/index?name=${rname}`);
+    await expectText('Retomar de novo: "A regra já está ativa."', 'A regra já está ativa.');
+    await go(`/audit/index?entity=tbsss_schedules&entity_id=${rid}`);
+    const trail = await page.$eval('table tbody', (b) => b.textContent).catch(() => '');
+    check('Trilha da regra: inclusão, pausa (SCHEDULE_PAUSE, active Y -> N, MANUAL) e retomada (UPDATE, active N -> Y)',
+        trail.includes('CREATE') && trail.includes('SCHEDULE_PAUSE') && trail.includes('MANUAL') && trail.includes('active: Y -> N') &&
+        trail.includes('active: N -> Y'), trail.replace(/\s+/g, ' ').slice(0, 240));
+    await snap('Trilha da regra: inclusão, pausa e retomada', { full: true });
+
+    // (4) Política de execução perdida (misfire) visível na tela Configurações
+    await go('/admin_settings/index');
+    const settings = await text();
+    const policy = (settings.match(/Execução perdida dos agendamentos[\s\S]{0,400}?(RUN_ONCE|SKIP)/) || [])[1] || '';
+    check('Configurações mostra a política de execução perdida (RUN_ONCE ou SKIP) com a explicação',
+        !!policy && settings.includes('RUN_ONCE roda uma vez só; SKIP pula para a próxima.'), 'em vigor: ' + policy);
+    note('A frase da Agenda para uma regra atrasada ("passou do horário e será pulada") só aparece com o agente parado; '
+        + 'fica para o caso das situações disruptivas (H8b). Prioridade 1 recusada a quem não é administrador: nenhum '
+        + 'perfil do seed tem MANAGE_SCHEDULES sem ser administrador (coberta pelos testes automatizados).');
+
+    // (5) Limpeza: regras pausadas (ficam como evidência) e script desativado
+    // Pausa as regras _C44_ ainda ativas: as desta rodada e as de uma rodada anterior interrompida.
+    for (let i = 0; i < 20; i++) {
+        await go('/schedules/index?name=_C44_&size=100');
+        const pending = await page.$$eval('form[action*="/schedules/pause"] input[name="id"]', (es) => es.map((e) => e.value));
+        if (!pending.length) break;
+        await ruleAction(page, 'pause', pending[0]);
+    }
+    await go('/schedules/index?name=_C44_&size=100');
+    const active = await page.$$eval('form[action*="/schedules/pause"]', (fs) => fs.length);
+    check('Regras do CT-44 (desta rodada e de rodadas interrompidas) pausadas ao final', active === 0 && Object.keys(ids).length === 5,
+        `${active} ativa(s)`);
+    check('Script diag_ct44 desativado ao final', await deactivateScript(sid));
+};
+
 const ORDER = ['PREPARO', 'CT-01', 'CT-02', 'CT-03', 'MASSA', 'CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-08', 'CT-09', 'CT-10',
     'CT-11', 'CT-12', 'CT-13', 'CT-14', 'CT-15', 'CT-16', 'CT-17', 'CT-18', 'CT-19', 'CT-20', 'CT-21', 'CT-22',
     'CT-23', 'CT-24', 'CT-25', 'CT-26', 'CT-27', 'CT-28', 'CT-29', 'CT-30', 'CT-31', 'CT-32', 'CT-33',
-    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'CT-41', 'CT-42', 'CT-43', 'ENCERRAMENTO'];
+    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'CT-41', 'CT-42', 'CT-43', 'CT-44', 'ENCERRAMENTO'];
 
 module.exports = { CTS };
 

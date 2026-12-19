@@ -25,6 +25,8 @@
 
 **Disparo e tickets (H4):** o caso `CT-43` confere as recusas do disparo (cada tipo de parâmetro, agendamento e prioridade 1), o `403` pela URL (script não homologado, ambiente inativo, script inativo), o parâmetro sigiloso mascarado na confirmação, no detalhe, no log e na auditoria, o ticket sem saída, a reexecução, o cancelamento em cada estado (com o `CONSULTA` sem `CANCEL_TICKET`) e o `/logs/chunk` `400`/`404`. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
 
+**Agendamentos (H5):** o caso `CT-44` confere uma regra de cada tipo com a prévia, a descrição e a próxima execução (inclusive o dia 31 nos meses curtos), as recusas de cada campo sem gravar, pausar e retomar com a trilha e os avisos de repetição, e a política de execução perdida na tela **Configurações**. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
+
 **Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. O módulo foi homologado na rodada de 17/12/2026 (Figuras 125 a 128).
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
@@ -48,7 +50,7 @@
   * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
 * **Convenção de carimbo:** substitua `<AAAAMMDD>` pela data da execução (ex.: `20261207`) e `<HHMM>` pela hora de início (ex.: `1436`).
 
-> **ATENÇÃO — Ordem de Execução:** Execute os **46 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-43` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
+> **ATENÇÃO — Ordem de Execução:** Execute os **47 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-44` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
 
 ---
 
@@ -2104,7 +2106,56 @@ Conferir as regras do disparo e da vida do ticket (README §5.4 a §5.6, §6 e �
 
 ---
 
-## Caso 46 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
+## Caso 46 — `CT-44` — Agendamentos (H5: Tipos de Regra, Prévia, Recusas, Pausa e Retomada e Execução Perdida)
+
+### 1. Identificador e Título
+`CT-44 — Agendamentos (H5): tipos de regra com prévia e próxima execução, recusas, pausa e retomada na trilha e misfire`
+
+### 2. Objetivo
+Conferir as regras de agendamento (README §7.2 a §7.7). O caso confere:
+* uma regra de cada tipo (**Única**, **Diária**, **Semanal**, **Mensal** e **Expressão CRON**), com a prévia das próximas execuções, a descrição em palavras e a próxima execução na lista;
+* o dia 31 da regra mensal, que cai no último dia dos meses mais curtos;
+* as recusas de cada campo, sem gravar nada: nome, tipo, data da regra única, data com segundos ou em outro formato, fim antes do início, horário, dias da semana, dia do mês e regra sem próxima execução;
+* pausar e retomar, com os avisos "já pausada" e "já ativa" e a trilha (`SCHEDULE_PAUSE` e a retomada como `UPDATE`);
+* a política de execução perdida (*misfire*) visível na tela **Configurações**.
+
+### 3. Pré-requisitos e Ambiente
+* `PREPARO` feito; arquivo `scripts_ambiente/diagnostico/gerar_saida.sh`.
+* Todas as regras começam em janeiro de 2027: nenhuma roda durante o caso.
+
+### 4. Procedimento Passo a Passo
+1. **Script.** Como `admin`, cadastre `diag_ct44` (`diagnostico/gerar_saida.sh`), liberado em `GFPREPROD`, e abra **Regras de Agendamento** → nova regra para ele em `GFPREPROD`.
+2. **Recusas.** Tente gravar, uma por vez: sem nome ("Informe o nome da regra."); sem tipo ("Selecione o tipo de recorrência."); **Única** sem data ("Informe a data e hora da execução."); início `2027-01-01T08:00:30` ou `01/01/2027 08:00` ("Informe uma data e hora válidas."); fim antes do início ("A data de fim não pode ser anterior à de início."); horário `25:00` ("Horário inválido; use HH:MM (00:00 a 23:59)."); **Semanal** sem dias ("Campo obrigatório para recorrência ..."); **Mensal** no dia 32 ("Dia do mês deve estar entre 1 e 31."); **Diária** às 06:00 com início 01/01/2027 10:00 e fim 01/01/2027 11:00 ("A regra não tem próxima execução."). Nada é gravado. (Figura da rodada: `CT-44_1.png`.)
+3. **Uma regra de cada tipo.** Preencha e confira a prévia antes de gravar:
+   * **Única** em 15/01/2027 09:45: "Uma vez, em 15/01/2027 09:45";
+   * **Diária** às 06:00 desde 01/01/2027: de 01/01 a 05/01/2027 às 06:00;
+   * **Semanal** às 07:30, seg, qua e sex, desde 04/01/2027: 04, 06, 08, 11 e 13/01/2027;
+   * **Mensal** às 08:00 no dia 31, desde 01/01/2027: 31/01, 28/02, 31/03, 30/04 e 31/05/2027 (Figura da rodada: `CT-44_2.png`);
+   * **Expressão CRON** `*/15 8-18 * * 1-5` desde 04/01/2027: 08:00, 08:15, 08:30, 08:45 e 09:00 de 04/01/2027.
+   Grave cada uma: a lista mostra a descrição e, como próxima execução, a primeira data da prévia. Na **Única**, o campo **Fim** fica vazio. (Figura da rodada: `CT-44_3.png`.)
+4. **Pausar e retomar.** Na regra semanal, clique em **Pausar** e confirme: "Regra ... pausada." e **Pausado**; pausar de novo: "A regra já está pausada.". Clique em **Retomar** e confirme: "Regra ... retomada.", ativa, com a próxima execução 04/01/2027 07:30; retomar de novo: "A regra já está ativa.".
+5. **Trilha.** Em **Auditoria**, filtre a entidade **Regras de agendamento** e o ID da regra: a inclusão (`CREATE`), a pausa (`SCHEDULE_PAUSE`, `active: Y -> N`, `MANUAL`) e a retomada (`UPDATE`, `active: N -> Y`). (Figura da rodada: `CT-44_4.png`.)
+6. **Execução perdida.** Em **Configurações**, a linha **Execução perdida dos agendamentos** mostra a política em vigor (`RUN_ONCE` ou `SKIP`) e a explicação.
+
+### 5. Resultado Esperado
+* A prévia e a lista concordam com a regra, inclusive no dia 31.
+* Toda recusa mostra a mensagem do campo e não grava nada.
+* Pausa e retomada ficam na trilha; repetir só avisa.
+* A frase da **Agenda** para uma regra atrasada só aparece com o agente parado (caso das situações disruptivas). A prioridade 1 recusada a quem não é administrador fica nos testes automatizados: nenhum perfil do seed tem `MANAGE_SCHEDULES` sem ser administrador.
+
+### 6. Ações de Limpeza / Rollback
+* Pause as regras `HOMOLOG_<AAAAMMDD>_C44_*` (ficam como evidência; o roteiro também pausa as de uma rodada anterior interrompida) e desative `diag_ct44`.
+
+### 7. Evidências
+* `CT-44_1.png` — Regra recusada: fim antes do início.
+* `CT-44_2.png` — Prévia da regra mensal no dia 31: fevereiro e abril no último dia.
+* `CT-44_3.png` — Lista com uma regra de cada tipo e a próxima execução.
+* `CT-44_4.png` — Trilha da regra: inclusão, pausa e retomada.
+* Os números das figuras são atribuídos na próxima rodada oficial.
+
+---
+
+## Caso 47 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
 
 ### 1. Identificador e Título
 `ENCERRAMENTO — Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado`
