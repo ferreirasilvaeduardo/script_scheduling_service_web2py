@@ -1290,6 +1290,44 @@ RODADAS["20261219"] = dict(RODADAS["20261217"], **{
         u"voltou a ela no encerramento. Registros HOMOLOG_20261219_* permanecem como evidencia.",
     ],
 })
+RODADAS["20261219_r2"] = dict(RODADAS["20261219"], **{
+    "commit": u"752d29a (codigo igual ao 5d11d39: pasta de entrada SSS_ENTRADA_* criada pelo agente "
+              u"69d961a) instalado no DEV do 3067, pacote 2612191356",
+    "instalacao": u"DEV do servidor brtlvlty3067sl (CentOS 6), pacote 2612191356, prefixo fixo tbsdev_ "
+                  u"no GFPR (24 tabelas, zero LOBs, 20 funcionalidades RBAC, schema_version=1)",
+    "endereco": u"127.0.0.1:18000 no 3067, via tunel SSH em duas pernas pelo bastion Clone 7 "
+                u"(10.238.10.109 -> 10.129.164.55)",
+    "python": u"3.8.5 (Sparta)",
+    "web": u"Servidor web do DEV do 3067 subido pelo bin/sss-ctl.sh / bin/sss-keepalive.sh web0001:18000 "
+           u"(Python 3.8.5 do Sparta, driver_mode=cx_oracle com cliente 12.2, variaveis de runtime em "
+           u"instance/env.sh), acessado desta maquina via tunel SSH em duas pernas pelo bastion Clone 7.",
+    "agente": u"2 agentes do 3067 (vinculo pela tela Agentes por Ambiente em tbsss_agent_envs): "
+              u"agente0001=GFPREPROD e agente0002=CLONE1, CLONE2, CLONE6 e CLONE7, subidos pelo "
+              u"bin/sss-keepalive.sh com Python 3.8.5 do Sparta e cx_Oracle 8.3 (IC 12.2).",
+    "seed_scripts": u"Scripts do seed em scripts_ambiente/utilitarios e os de diagnostico em "
+                    u"scripts_ambiente/diagnostico, copiados para o 3067 antes da rodada com o #! do "
+                    u"interp_py36.py apontando para /portaloptrib/TESHUVA/sparta/python3.8/bin/python3.8.",
+    "defeitos": [],
+    "observacoes": [
+        u"Homologacao completa (50 casos, inclusive a homologacao minuciosa CT-37 a CT-47) no DEV do "
+        u"servidor brtlvlty3067sl, que usa as mesmas tabelas tbsdev_ do DEV local; o DEV local ficou "
+        u"parado durante a rodada. Marca %s, para nao misturar com os registros HOMOLOG_20261219_* da "
+        u"rodada oficial local." % STAMP,
+        u"Antes da rodada, a pasta scripts_ambiente/diagnostico/ foi copiada para o 3067 (modos de so "
+        u"leitura do runbook) e a massa de 2 GB foi gerada em DEV/var/shared/homolog_massa/; as duas "
+        u"ficam la para as proximas rodadas.",
+        u"Na passada completa (847/850 OK), o CT-28 parou com \"Execution context was destroyed\": o "
+        u"roteiro baixava a saida de dentro do detalhe do ticket, que se atualiza sozinho, e pelo tunel "
+        u"a pagina recarregava no meio da chamada. Com o CT-28 interrompido, o ENCERRAMENTO achou o "
+        u"diag_gerar_saida e o SSS_ENTRADA_DIAG_* ainda ativos. Defeito do roteiro, nao do produto: "
+        u"fetchInfo e fetchJson passaram a repetir a chamada depois da navegacao. CT-28 e ENCERRAMENTO "
+        u"foram repetidos na mesma pasta (repeticao_ct28.log: 20/20 OK). Resultado consolidado: 50 "
+        u"casos com 861/861 verificacoes OK e 183 figuras.",
+        u"O admin comecou na senha inicial do seed e voltou a ela no encerramento da passada completa "
+        u"(SSS_ADMIN_RESET=seed, conferido com um login); a repeticao do ENCERRAMENTO ja o encontrou "
+        u"na senha inicial. Nenhum script diag_* nem diretorio SSS_ENTRADA_DIAG_* ficou ativo.",
+    ],
+})
 # Massa propria do roteiro (decisao 3.a, depois do 11966d7): o seed so tem ADMINISTRADOR, OPERADOR e CONSULTA
 # (admin, op.prod e consulta); o caso PREPARO do capture_evidence.js cria ou reaproveita, pela tela, o perfil
 # HOMOLOG_RESTRITO e o usuario homolog.restrito. As rodadas com "massa_propria": True recebem estes textos por

@@ -2194,8 +2194,23 @@ async function runDirect(sid, env, answers, interpreter) {
     return ticketFromUrl();
 }
 
+// fetch() de dentro da pagina aberta: uma tela que se atualiza sozinha (detalhe do ticket) pode
+// recarregar no meio da chamada, o que e comum pelo tunel do 3067 (rodada 20261219_r2, CT-28).
+// Nesse caso, espera a navegacao terminar e tenta de novo (ate 3 vezes).
+async function evaluateStable(fn, arg) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await page.evaluate(fn, arg);
+        } catch (e) {
+            const msg = String(e && e.message || e);
+            if (attempt >= 3 || !/Execution context was destroyed|Cannot find context/.test(msg)) throw e;
+            await page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => {});
+        }
+    }
+}
+
 async function fetchInfo(url) {
-    return page.evaluate(async (u) => {
+    return evaluateStable(async (u) => {
         const r = await fetch(u, { credentials: 'same-origin' });
         const buf = new Uint8Array(await r.arrayBuffer());
         return { status: r.status, cd: r.headers.get('content-disposition'), ct: r.headers.get('content-type'),
@@ -2205,7 +2220,7 @@ async function fetchInfo(url) {
 }
 
 async function fetchJson(url) {
-    return page.evaluate(async (u) => {
+    return evaluateStable(async (u) => {
         const r = await fetch(u, { credentials: 'same-origin' });
         let data = null;
         try { data = await r.json(); } catch (e) { /* resposta nao-JSON */ }
