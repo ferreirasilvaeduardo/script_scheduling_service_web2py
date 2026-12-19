@@ -1,7 +1,7 @@
 # Script Scheduling Service (SSS) — Manual do Usuário e Guia Prático de Operação
 
 > **Público-alvo:** Novos integrantes da equipe e operadores do dia a dia.
-> **Referência visual:** Todas as figuras citadas neste guia correspondem às **183 telas** e **50 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-19.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-19.md`), rodada oficial de 19/12/2026 no DEV, com a homologação minuciosa (H1 a H8a).
+> **Referência visual:** Todas as figuras citadas neste guia correspondem às **183 telas** e **50 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-19.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-19.md`), rodada oficial de 19/12/2026 no DEV, com a homologação minuciosa (H1 a H8a). Cada figura citada aparece logo depois da primeira citação, na tela do SSS e neste arquivo.
 
 ---
 
@@ -138,6 +138,12 @@ Autenticar-se no portal com segurança, entender as mensagens de proteção da c
    * No campo **`Usuário`**, digite seu login (sem espaços extras).
    * No campo **`Senha`**, digite sua senha.
    * Clique no botão **`Entrar`**.
+
+   ![Tela de login](img/CT-01_1.png)
+   *Figura 3 — Tela de login*
+
+   ![Mensagem após senha incorreta](img/CT-01_2.png)
+   *Figura 4 — Mensagem após senha incorreta*
 2. **Trocar a senha pessoal no primeiro acesso (Figura 5):**
    * Após entrar, clique em **`Minha senha`** no canto superior direito.
    * Preencha:
@@ -145,6 +151,9 @@ Autenticar-se no portal com segurança, entender as mensagens de proteção da c
      * **`Nova senha`** — crie uma senha forte seguindo a regra exibida abaixo do campo.
      * **`Confirmação da nova senha`** — repita exatamente a nova senha.
    * Clique em **`Trocar senha`**.
+
+   ![Tela Minha senha com a confirmação divergente](img/CT-01_3.png)
+   *Figura 5 — Tela Minha senha com a confirmação divergente*
 
 ### O que esperar na tela
 * **Mensagem genérica de erro (Figura 4):** se o usuário não existir ou a senha estiver errada, o SSS exibe um alerta genérico (*"Usuário ou senha incorretos"*), sem revelar se o login existe. Após **5 tentativas erradas seguidas**, a conta é bloqueada temporariamente (15 minutos) por segurança — inclusive tentativas com `Senha atual` incorreta na tela `Minha senha`.
@@ -174,9 +183,24 @@ Ter uma visão imediata do movimento recente (últimas 24 horas), da saúde dos 
    * Clique em **`Ver tickets`** para abrir a fila completa.
    * Confira o cartão **`Meus últimos tickets`** para abrir rapidamente um pedido recente com um clique.
    * Quando liberado ao perfil, confira também **`Próximos agendamentos`** e **`Saúde dos agentes`** (mostra se cada agente — por exemplo `agente0001` e `agente0002` — está `OK` e há quantos segundos enviou o último sinal de vida).
+
+   ![Painel inicial do admin](img/CT-02_1.png)
+   *Figura 6 — Painel inicial do admin*
+
+   ![Painel inicial do op.prod](img/CT-02_2.png)
+   *Figura 7 — Painel inicial do op.prod*
+
+   ![Painel inicial do homolog.restrito](img/CT-02_3.png)
+   *Figura 8 — Painel inicial do homolog.restrito*
+
+   ![Painel inicial do consulta](img/CT-02_4.png)
+   *Figura 9 — Painel inicial do consulta*
 2. **Em "O que eu posso fazer" (Figura 10):**
    * Clique no botão **`O que eu posso fazer`** no topo direito.
    * Consulte as três listas exibidas para o seu perfil: **Funcionalidades**, **Ambientes** liberados e quantos **Scripts** você pode rodar (com atalho direto para os cartões de `Rodar um script`).
+
+   ![O que eu posso fazer (homolog.restrito)](img/CT-03_1.png)
+   *Figura 10 — O que eu posso fazer (homolog.restrito)*
 
 ### O que esperar na tela
 * Cada perfil enxerga um painel adaptado ao seu papel: o **Administrador** (Figura 6) vê todos os cartões e menus completos; o **Operador** (Figura 7) e **Perfis Restritos** (Figura 8) veem apenas seus cartões operacionais e os ambientes do seu escopo; o perfil **Consulta** (Figura 9) vê apenas o resumo de tickets de leitura.
@@ -200,16 +224,34 @@ Escolher um script homologado, selecionar o ambiente de destino, preencher os pa
 3. Use o campo de busca no topo para filtrar pelo **nome**, **descrição**, **grupo**, **categoria** ou **etapa**, combinando se desejar com o filtro rápido de **`Situação`** (*Todas*, *Deu erro*, *Rodando*, *Esperando*, *Deu certo*, *Cancelado*, *Sem execução*), ou use os botões **`Expandir tudo`** e **`Recolher tudo`**. Com filtro ativo, apenas os ramos correspondentes se abrem; ao limpar a busca ou recarregar a página, o SSS preserva os ramos que você havia expandido manualmente.
 4. **Ordem (CR-041):** dentro de cada ramo, os scripts seguem a **Ordem de exibição** do cadastro (**`ADMINISTRAÇÃO`** → **`Gestão de Scripts`**, campo **`Ordem de exibição`**, de 0 a 99999, padrão 100): o menor aparece primeiro, e o empate vai pelo nome. Um ramo sobe para o topo quando contém um script com número menor. Sem ajuste, todos ficam em 100 e a ordem é alfabética. A mesma ordem vale na escolha do script da nova regra de agendamento.
 5. Cada cartão dentro da árvore mostra grupo, categoria, etapa, descrição, perguntas, ambientes liberados, última execução e link para o **Histórico** (Figura 12 — onde você pode ver execuções anteriores daquele script antes de rodar novamente).
+
+   ![Histórico do contar_linhas_arquivo](img/CT-04_2.png)
+   *Figura 12 — Histórico do contar_linhas_arquivo*
 6. Clique no script desejado (ou diretamente no ambiente exibido no cartão).
+
+![Rodar um script (homolog.restrito)](img/CT-04_1.png)
+*Figura 11 — Rodar um script (homolog.restrito)*
+
+![Etapa 1: escolha do script nos cartões](img/CT-05_1.png)
+*Figura 13 — Etapa 1: escolha do script nos cartões*
 
 #### Etapa 2 — Escolha do ambiente (Figura 14)
 1. Se o script estiver liberado em mais de um ambiente para o seu perfil, escolha em qual ambiente ele deve rodar (por exemplo, `GFPREPROD`, `CLONE2`, `CLONE6`, `CLONE7`).
    * *Nota:* se houver apenas **um ambiente** liberado para aquele script, o SSS pula automaticamente esta etapa e vai direto para o questionário (Etapa 3).
 2. Ambientes produtivos aparecem sinalizados com o selo vermelho **`Produção`**.
 
+![Etapa 2: escolha do ambiente](img/CT-05_2.png)
+*Figura 14 — Etapa 2: escolha do ambiente*
+
 #### Etapa 3 — Questionário, reaproveitamento e confirmação modal (Figuras 15 a 18)
 1. **Reaproveitar respostas anteriores (Figura 18):** se você já rodou esse mesmo script nesse ambiente antes, aparece no topo o botão **`Usar as respostas da minha última execução`**. Ao clicar nele, todos os campos são preenchidos automaticamente com os valores da última vez — **exceto campos sigilosos**, que por segurança nunca são reexibidos e precisam ser digitados novamente.
+
+   ![Questionário preenchido com a última execução](img/CT-05_6.png)
+   *Figura 18 — Questionário preenchido com a última execução*
 2. **Preencher o questionário (Figura 15):** responda aos parâmetros do script seguindo o exemplo de formato exibido abaixo de cada campo (obrigatórios marcados com `*`).
+
+   ![Etapa 3: questionário](img/CT-05_3.png)
+   *Figura 15 — Etapa 3: questionário*
 3. **Opções adicionais de execução:**
    * **`Prioridade`** — `1` é a mais alta (padrão `2`). Tickets que ficam esperando sobem automaticamente de prioridade com o tempo na fila.
    * **`Agendar para (opcional)`** — deixe em branco para rodar imediatamente assim que houver um agente livre, ou informe data e hora (no horário do servidor de banco) para disparo futuro único.
@@ -220,11 +262,26 @@ Escolher um script homologado, selecionar o ambiente de destino, preencher os pa
    * Se o ambiente for produtivo, a janela exibe o alerta vermelho **`Ambiente de produção`** e o botão principal de confirmação aparece em vermelho para evitar disparos acidentais.
    * **Destino após criar:** em disparos **imediatos** (`Agendar para` em branco), escolha entre **`Criar e ver detalhe`** (abre o ticket com log ao vivo) ou **`Criar e ir para a lista`** (leva à fila geral de tickets). Quando o ticket é **agendado para data/hora futura**, o modal exibe o aviso correspondente e o botão **`Criar e ir para a lista`**, levando sempre à listagem geral.
 
+   ![Confirmação do disparo, com o resumo e o alerta de produção](img/CT-05_4.png)
+   *Figura 16 — Confirmação do disparo, com o resumo e o alerta de produção*
+
 ### O que esperar na tela
 * Ao escolher **`Criar e ver detalhe`** (disparo imediato), o SSS cria o ticket na fila e abre imediatamente a tela de **Detalhe do Ticket** (Figura 17), exibindo o número `#<id>`, o selo **`Esperando`** (ou **`Rodando`** logo em seguida) e o aviso *"Esta página se atualiza sozinha"*.
+
+  ![Ticket criado (detalhe)](img/CT-05_5.png)
+  *Figura 17 — Ticket criado (detalhe)*
 * Ao escolher **`Criar e ir para a lista`** (ou ao criar um ticket agendado para data/hora futura), o SSS redireciona para a listagem geral **`Tickets`** com a mensagem `Ticket #<id> criado com sucesso.`.
 * Caso algum parâmetro esteja fora do formato ou falte um campo obrigatório, nenhum ticket é criado e o formulário destaca no topo e ao lado de cada campo o que precisa ser corrigido, todos de uma vez (Figura 161). O valor sigiloso digitado não volta ao formulário recusado.
+
+  ![Disparo recusado: cada campo com a sua mensagem](img/CT-43_1.png)
+  *Figura 161 — Disparo recusado: cada campo com a sua mensagem*
 * Parâmetro sigiloso aparece como `****` na confirmação (Figura 162), no detalhe do ticket e no log (Figura 163); o valor nunca vai para a tela nem para a Auditoria. A reexecução reaproveita o valor guardado, também mascarado.
+
+  ![Confirmação do disparo com o parâmetro sigiloso mascarado](img/CT-43_2.png)
+  *Figura 162 — Confirmação do disparo com o parâmetro sigiloso mascarado*
+
+  ![Log do ticket com o parâmetro sigiloso mascarado](img/CT-43_3.png)
+  *Figura 163 — Log do ticket com o parâmetro sigiloso mascarado*
 
 ---
 
@@ -244,12 +301,27 @@ Localizar tickets na fila, acompanhar execuções em tempo real pelo visualizado
    * **`Ambiente`**: todos os ambientes do seu perfil ou um específico.
    * **`Script`**: todos ou uma rotina específica.
    * **`Solicitante (login)`**: disponível para perfis com consulta ampla (em perfis restritos ao próprio usuário, esse filtro não aparece e qualquer login alheio na URL é ignorado — Figura 23).
+
+     ![Lista do consulta com o login alheio na URL (ignorado)](img/CT-06_5.png)
+     *Figura 23 — Lista do consulta com o login alheio na URL (ignorado)*
    * **`Criado de`** e **`Criado até`**: intervalo de datas.
    * **`Origem`**: `Manual` ou `Agendamento`.
 2. Clique em **`Filtrar`** (ou **`Limpar`** para voltar à lista padrão).
 3. Para acompanhar a fila sem apertar F5, escolha o intervalo desejado no combo **`Atualizar automaticamente`** (`Não atualizar`, `3`, `5`, `10`, `30`, `60`, `120` ou `180` segundos) no cabeçalho da tabela **`Fila de tickets`** — o selo ao lado indica **`Ligada (X s)`** ou **`Desligada`** (Figura 21), e o botão **`Atualizar agora`** permite recarregar a tabela manualmente a qualquer momento. Tickets agendados para data/hora futura exibem **`Agendado p/ DD/MM HH:MM`** abaixo do selo `Esperando` para diferenciá-los da fila imediata.
+
+   ![Lista de tickets com atualização automática ligada (3 s)](img/CT-06_3.png)
+   *Figura 21 — Lista de tickets com atualização automática ligada (3 s)*
 4. **Ordenação por coluna no navegador:** clique em qualquer cabeçalho da tabela (`#`, `Script`, `Ambiente`, `Situação`, `Prioridade`, `Solicitante`, `Criado em`, `Início` ou `Duração`) para alternar entre ordem crescente e decrescente (`▲` / `▼`, com valores vazios sempre ao final). Clique em **`Limpar ordenação`** no cabeçalho para voltar à ordem padrão do servidor (`Criado em` decrescente). A ordenação escolhida é mantida após recargas da atualização automática e, quando houver mais de uma página de resultados, um aviso acima da tabela informa que a ordenação atua apenas sobre os itens da página atual.
 5. Clique no número `#<id>` de qualquer ticket para abrir o detalhe completo.
+
+![Lista de tickets (admin)](img/CT-06_1.png)
+*Figura 19 — Lista de tickets (admin)*
+
+![Filtro pela situação Rodando](img/CT-06_2.png)
+*Figura 20 — Filtro pela situação Rodando*
+
+![Lista de tickets do homolog.restrito: só os ambientes do perfil](img/CT-06_4.png)
+*Figura 22 — Lista de tickets do homolog.restrito: só os ambientes do perfil*
 
 #### 4.2 Detalhe do ticket, fases e log em tempo real (Figuras 24 e 25)
 Na tela **`Ticket #<id>`**, as informações mais importantes para a operação aparecem logo no topo, seguidas pelos dados técnicos:
@@ -257,6 +329,9 @@ Na tela **`Ticket #<id>`**, as informações mais importantes para a operação 
 2. **Saída (quando o script gera arquivos em `SSS_OUTPUT_DIR`):** aparece logo abaixo das etapas exibindo a contagem e o tamanho total no disco compartilhado, a lista de arquivos individuais com botão **`Baixar`** e o botão **`Baixar tudo (.zip)`** gerado sob demanda em streaming.
 3. **Log de execução (streaming):**
    * Enquanto o ticket está **`Rodando`** (Figura 24), novas linhas chegam automaticamente a cada poucos segundos sem recarregar a página.
+
+     ![Detalhe do ticket rodando, com log](img/CT-07_1.png)
+     *Figura 24 — Detalhe do ticket rodando, com log*
    * **`Seguir o final`** (marcado por padrão): mantém a rolagem presa na última linha recebida.
    * **`Pausar`** / retomar: congela a atualização momentaneamente para ler um trecho específico com calma.
    * **`Baixar log`**: faz o download imediato em streaming do arquivo `ticket_<id>.log` completo direto do disco compartilhado (`[storage] log_base_dir`), já com os dados sigilosos mascarados como `****`.
@@ -269,6 +344,9 @@ Na tela **`Ticket #<id>`**, as informações mais importantes para a operação 
 3. Na janela de confirmação (Figura 26), leia o efeito:
    * Se ainda estiver **`Esperando`**: cancela imediatamente antes de começar.
    * Se já estiver **`Rodando`**: envia o pedido ao agente, que interrompe a execução em alguns segundos.
+
+   ![Confirmação de cancelamento](img/CT-08_1.png)
+   *Figura 26 — Confirmação de cancelamento*
 4. Clique em **`Sim, cancelar`**.
 
 #### 4.4 Rodando novamente com as mesmas respostas — Reexecução (Figuras 28 e 29)
@@ -276,11 +354,23 @@ Na tela **`Ticket #<id>`**, as informações mais importantes para a operação 
 2. No canto superior direito, clique em **`Rodar de novo com as mesmas respostas`**.
 3. Na janela de confirmação (Figura 28), clique em **`Sim, rodar de novo`**.
    * *Se o script não tiver parâmetros sigilosos nem alterações incompatíveis no cadastro:* um **novo ticket** é criado na hora (Figura 29), preservando intacto o ticket original e registrando o vínculo na seção **`Reexecuções`** (`Ticket original` ↔ `Reexecuções deste ticket`).
+
+     ![Ticket criado por reexecução](img/CT-09_2.png)
+     *Figura 29 — Ticket criado por reexecução*
    * *Se houver parâmetro sigiloso:* o SSS abre o formulário já preenchido com as respostas anteriores para você redigitar apenas os campos sigilosos e confirmar.
+
+   ![Confirmação de reexecução](img/CT-09_1.png)
+   *Figura 28 — Confirmação de reexecução*
 
 ### O que esperar na tela
 * Em tickets que terminam com erro (Figura 25), o quadro superior explica em português simples o motivo (por exemplo, código de saída diferente de zero, tempo máximo excedido ou arquivo não encontrado) e orienta o próximo passo, destacando o log logo abaixo.
+
+  ![Detalhe de ticket que deu erro](img/CT-07_2.png)
+  *Figura 25 — Detalhe de ticket que deu erro*
 * Após pedir o cancelamento (Figura 27), o quadro indica que o cancelamento foi solicitado e, assim que o agente encerra o processo, a situação muda para **`Cancelado`**.
+
+  ![Ticket após o pedido de cancelamento](img/CT-08_2.png)
+  *Figura 27 — Ticket após o pedido de cancelamento*
 * Usuários do perfil **Consulta** veem todo o detalhe e o log normalmente, mas os botões de cancelamento e reexecução não aparecem na tela.
 
 ---
@@ -305,6 +395,15 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
 * **Controle de acesso em duas camadas:**
   1. **Permissão RBAC (`UPLOAD_ACCESS`):** sem ela, o item não aparece no menu e qualquer acesso direto à URL retorna **`403 Forbidden`**.
   2. **Flags do diretório:** cada diretório ativo controla separadamente **`ALLOW_UPLOAD`** (enviar arquivos e criar subpastas), **`ALLOW_DOWNLOAD`** (baixar arquivos e pastas `.zip`) e **`ALLOW_DELETE`** (excluir arquivos e subpastas). Os botões de uma operação não liberada não aparecem, e a rota direta responde **`403`** sem gravar nada; com as três desligadas, o diretório continua navegável (Figura 169), e com só uma ligada aparecem só os botões dela (Figura 170). Diretório **inativo** sai do seletor e responde **`404`** pela URL (Figura 171).
+
+     ![Upload: diretório sem envio, download nem exclusão (só navegação)](img/CT-45_1.png)
+     *Figura 169 — Upload: diretório sem envio, download nem exclusão (só navegação)*
+
+     ![Upload: diretório só com envio (sem Baixar nem Excluir)](img/CT-45_2.png)
+     *Figura 170 — Upload: diretório só com envio (sem Baixar nem Excluir)*
+
+     ![Upload: diretório inativo responde 404 pela URL](img/CT-45_3.png)
+     *Figura 171 — Upload: diretório inativo responde 404 pela URL*
 * **Passo a Passo com Campos:**
   1. **Selecionar o diretório ativo:** no topo da tela, escolha no seletor um dos diretórios ativos cadastrados em **`Diretórios de Upload`** (por exemplo, `CARGA_FISCAL`) — a pasta abre automaticamente ao trocar o combo (o botão **`Abrir diretório`** permanece como apoio). Todos os usuários com `UPLOAD_ACCESS` têm acesso aos diretórios ativos, sem filtro por script.
   2. **Navegar por subpastas e Breadcrumb:**
@@ -313,6 +412,9 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
      * Use a barra de **Breadcrumb** clicável no topo (ex.: `Carga Fiscal / 2026 / lote_12`) para saltar direto a qualquer nível anterior, ou clique no botão **`Subir um nível`**.
   3. **Criar subpasta (`Nova Pasta`, quando `ALLOW_UPLOAD = Y`):**
      * No bloco **`Nova pasta`**, informe o nome desejado (sem `/`, `\` ou `..`) e clique em **`Nova Pasta`**. A pasta é criada dentro do nível atual. O limite é de **20 níveis** de subpastas: dentro de uma pasta que já está no nível 20, a criação é recusada com a mensagem do limite (Figura 172).
+
+       ![Upload: Nova Pasta recusada no nível 20 (limite de 20 níveis)](img/CT-45_4.png)
+       *Figura 172 — Upload: Nova Pasta recusada no nível 20 (limite de 20 níveis)*
   4. **Enviar arquivo em disco (quando `ALLOW_UPLOAD = Y`):**
    * Selecione o arquivo no campo **`Arquivo`** (streaming direto para disco respeitando `upload_max_size_mb` (tela **Configurações**), padrão **15 GiB / 15.360 MiB**).
      * Marque **`Substituir se já existir`** somente se desejar sobrescrever um arquivo com o mesmo nome.
@@ -331,17 +433,53 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
 
 ---
 
+![Upload: visão inicial do File Explorer (CARGA_FISCAL)](img/CT-33_1.png)
+*Figura 107 — Upload: visão inicial do File Explorer (CARGA_FISCAL)*
+
+![Upload: navegação em subpasta com Breadcrumb e Subir um nível](img/CT-33_2.png)
+*Figura 108 — Upload: navegação em subpasta com Breadcrumb e Subir um nível*
+
+![Upload: arquivo listado na subpasta](img/CT-33_3.png)
+*Figura 109 — Upload: arquivo listado na subpasta*
+
+![Upload: proteção contra sobrescrita acidental](img/CT-33_4.png)
+*Figura 110 — Upload: proteção contra sobrescrita acidental*
+
+![Upload: confirmação modal antes de substituir arquivo](img/CT-33_5.png)
+*Figura 111 — Upload: confirmação modal antes de substituir arquivo*
+
+![Upload: exclusão de link simbólico preservando o alvo](img/CT-33_6.png)
+*Figura 112 — Upload: exclusão de link simbólico preservando o alvo*
+
+![Log do ticket lendo SSS_UPLOAD_DIRS e SSS_UPLOAD_CARGA_FISCAL_DIR](img/CT-33_7.png)
+*Figura 113 — Log do ticket lendo SSS_UPLOAD_DIRS e SSS_UPLOAD_CARGA_FISCAL_DIR*
+
+![Upload: confirmação modal de exclusão](img/CT-33_8.png)
+*Figura 114 — Upload: confirmação modal de exclusão*
+
+![Auditoria dos envios do módulo Upload](img/CT-33_9.png)
+*Figura 115 — Auditoria dos envios do módulo Upload*
+
 ### 5.2 Tela "Saídas" — Baixando relatórios e pacotes ZIP (Figuras 88 a 90)
 
 * **Objetivo:** localizar e baixar os arquivos gravados pelos scripts em `SSS_OUTPUT_DIR`, navegando diretamente no disco compartilhado (`[storage] output_base_dir`) por ambiente, script, data e ticket (retenção padrão de **730 dias / 2 anos**).
 * **Caminho no Menu:** **`OPERAÇÃO`** → **`Saídas`**
 * **Passo a Passo com Campos:**
   1. Selecione o **`Ambiente`** na lista (Figura 88 — apenas ambientes autorizados ao perfil; mostra quantas saídas existem e a data da última). Caso o diretório base de saídas esteja temporariamente indisponível no servidor Web, a tela exibe um aviso claro sem erro 500.
+
+     ![Saídas: ambientes](img/CT-28_1.png)
+     *Figura 88 — Saídas: ambientes*
   2. Selecione o **`Script`** (pastas históricas de scripts renomeados ou removidos exibem o próprio `<slug>` da pasta como fallback, mantendo a navegação sem erro).
   3. Selecione o **`Dia`** da execução.
   4. Na lista de **`Tickets`** do dia (Figura 89), para cada ticket com arquivos gravados você tem duas ações:
      * **`Baixar zip`** — gera e transfere o `.zip` completo da saída do ticket **em streaming** direto do disco (sem arquivo temporário no banco ou RAM excessiva).
      * **`Ver arquivos`** (ou clique no `#<id>`) — abre a listagem dos arquivos regulares e subpastas existentes em disco dentro da pasta do ticket (Figura 90), permitindo baixar um arquivo individual específico direto do disco via botão **`Baixar`**.
+
+     ![Saídas: tickets do dia](img/CT-28_2.png)
+     *Figura 89 — Saídas: tickets do dia*
+
+       ![Saídas: arquivos em disco](img/CT-28_3.png)
+       *Figura 90 — Saídas: arquivos em disco*
 * **O que esperar na tela:**
   * A barra de navegação (trilha no topo: `Saídas / AMBIENTE / script / DD/MM/AAAA`) permite voltar rapidamente a qualquer nível.
   * Todos os downloads de saída (`.zip` ou arquivo individual) ficam registrados na **Auditoria** (`OUTPUT_DOWNLOAD`: quem baixou, qual ticket e quando).
@@ -370,6 +508,21 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
 
 ---
 
+![Diretórios de Upload: lista inicial](img/CT-29_1.png)
+*Figura 92 — Diretórios de Upload: lista inicial*
+
+![Diretórios de Upload: validação de campos e existência física](img/CT-29_2.png)
+*Figura 93 — Diretórios de Upload: validação de campos e existência física*
+
+![Diretórios de Upload: confirmação de criação física no servidor](img/CT-29_3.png)
+*Figura 94 — Diretórios de Upload: confirmação de criação física no servidor*
+
+![Diretórios de Upload: CARGA_FISCAL cadastrado](img/CT-29_4.png)
+*Figura 95 — Diretórios de Upload: CARGA_FISCAL cadastrado*
+
+![Diretórios de Upload: edição e quadro Registro](img/CT-29_5.png)
+*Figura 96 — Diretórios de Upload: edição e quadro Registro*
+
 ### 5.4 Gestão de Arquivos de Scripts (`ADMINISTRAÇÃO → Arquivos de Scripts`, Figuras 116 a 126)
 
 * **Objetivo:** gerenciar, enviar, visualizar em somente leitura, baixar e restaurar versões anteriores (`.bkp/`) dos scripts em `scripts_ambiente/` diretamente pela interface web, com proteção contra exclusão de arquivos em uso e integração direta com o cadastro de scripts.
@@ -382,6 +535,12 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
      * **Tudo-ou-nada no lote:** se qualquer arquivo do lote já existir no destino sem confirmação de sobrescrita, todo o envio é recusado **sem gravar nenhum outro arquivo do mesmo lote**.
      * Arquivos novos são gravados atomicamente (`.sss_upload_tmp.<uuid>` com `O_EXCL | O_NOFOLLOW` + `os.replace()`) garantindo permissão mínima `0750` (preservando permissões superiores já existentes em caso de sobrescrita).
   3. **Filtrar e visualizar conteúdo:** use o campo de busca instantânea por nome ou marque **"Mostrar apenas não cadastrados"**; clique em **`Visualizar`** para abrir o conteúdo em modal somente leitura (arquivos de texto até **512 KiB**, Figura 173; acima disso o botão não aparece, e arquivo binário mostra "Arquivo binário não pode ser visualizado; use Baixar.", Figura 174: nos dois casos, use **`Baixar`**).
+
+     ![Arquivos de Scripts: arquivo de 512 KiB no visualizador](img/CT-45_5.png)
+     *Figura 173 — Arquivos de Scripts: arquivo de 512 KiB no visualizador*
+
+     ![Arquivos de Scripts: arquivo binário recusado no visualizador](img/CT-45_6.png)
+     *Figura 174 — Arquivos de Scripts: arquivo binário recusado no visualizador*
   4. **Sobrescrita com backup automático (`.bkp/`) e restauração:**
      * Ao confirmar a sobrescrita na modal, a versão anterior é movida automaticamente para `<diretório>/.bkp/<arquivo>.AAAAMMDD_HHMMSS`.
      * Arquivos com histórico exibem o botão **`Versões (N)`**, permitindo listar os backups em `.bkp/`, baixar uma versão antiga ou clicar em **`Restaurar`** (a versão vigente também é preservada em `.bkp/` antes da restauração).
@@ -396,6 +555,39 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
 
 ---
 
+![Arquivos de Scripts: visão inicial (raiz scripts_ambiente)](img/CT-34_1.png)
+*Figura 116 — Arquivos de Scripts: visão inicial (raiz scripts_ambiente)*
+
+![Arquivos de Scripts: após upload múltiplo na subpasta](img/CT-34_2.png)
+*Figura 117 — Arquivos de Scripts: após upload múltiplo na subpasta*
+
+![Arquivos de Scripts: modal de visualização somente texto](img/CT-34_3.png)
+*Figura 118 — Arquivos de Scripts: modal de visualização somente texto*
+
+![Arquivos de Scripts: confirmação modal de backup .bkp/](img/CT-34_4.png)
+*Figura 119 — Arquivos de Scripts: confirmação modal de backup .bkp/*
+
+![Arquivos de Scripts: modal de versões (.bkp/) com histórico](img/CT-34_5.png)
+*Figura 120 — Arquivos de Scripts: modal de versões (.bkp/) com histórico*
+
+![Gestão de Scripts: pré-preenchido via Cadastrar como Script](img/CT-34_6.png)
+*Figura 121 — Gestão de Scripts: pré-preenchido via Cadastrar como Script*
+
+![Arquivos de Scripts: vínculo ativo e botão Excluir bloqueado](img/CT-34_7.png)
+*Figura 122 — Arquivos de Scripts: vínculo ativo e botão Excluir bloqueado*
+
+![Arquivos de Scripts: modal de exclusão com aviso de script inativo](img/CT-34_8.png)
+*Figura 123 — Arquivos de Scripts: modal de exclusão com aviso de script inativo*
+
+![Gestão de Scripts: bloqueio de reativação com arquivo ausente (Decisão 1A)](img/CT-34_9.png)
+*Figura 124 — Gestão de Scripts: bloqueio de reativação com arquivo ausente (Decisão 1A)*
+
+![Arquivos de Scripts: confirmação modal de backup .bkp/](img/CT-34_10.png)
+*Figura 125 — Arquivos de Scripts: confirmação modal de backup .bkp/*
+
+![Auditoria das operações em Arquivos de Scripts (SHA-256 e .bkp/)](img/CT-34_11.png)
+*Figura 126 — Auditoria das operações em Arquivos de Scripts (SHA-256 e .bkp/)*
+
 ## 6. Agendamentos Recorrentes e Agenda
 
 ### Objetivo
@@ -409,8 +601,17 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 
 #### 6.1 Criando ou editando uma regra automática (Figuras 56 a 60)
 1. Em **`Regras de Agendamento`** (Figura 59), clique em **`Nova regra`** (ou **`Editar`** em uma regra existente).
+
+   ![Lista de regras de agendamento](img/CT-17_4.png)
+   *Figura 59 — Lista de regras de agendamento*
 2. **Etapa 1 — Escolha o script (Figura 56):** busque e clique no script que a regra vai rodar.
+
+   ![Nova regra: escolha do script](img/CT-17_1.png)
+   *Figura 56 — Nova regra: escolha do script*
 3. **Etapa 2 — Escolha o ambiente (Figura 57):** selecione o ambiente de execução (se houver só um liberado, a tela avança direto).
+
+   ![Nova regra: escolha do ambiente](img/CT-17_2.png)
+   *Figura 57 — Nova regra: escolha do ambiente*
 4. **Etapa 3 — Defina a recorrência e os parâmetros (Figura 58):**
    * **`Nome da regra`**: identificador descritivo da rotina (até 60 caracteres).
    * **`Tipo de recorrência`**: escolha entre:
@@ -422,8 +623,14 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
    * **`Prioridade`**: prioridade dos tickets gerados pela regra (`1` é a mais alta).
    * **Prévia automática (`Próximas execuções`):** conforme você preenche a recorrência, o quadro calcula e lista automaticamente as próximas datas/horários previstos em texto legível, permitindo conferir antes de salvar (Figura 58).
    * **Cartão `Parâmetros`:** preencha as respostas fixas do questionário que serão usadas em cada execução automática.
+
+   ![Edição de regra com prévia](img/CT-17_3.png)
+   *Figura 58 — Edição de regra com prévia*
 5. Clique em **`Incluir regra`** (ou **`Salvar alterações`** na edição).
 6. **Pausar ou retomar uma regra (Figura 60):** na lista de regras, clique em **`Pausar`** (abre janela de confirmação antes de pausar) ou **`Ativar`** quando quiser reativá-la.
+
+   ![Confirmação de pausa](img/CT-17_5.png)
+   *Figura 60 — Confirmação de pausa*
 
 > **Importante:** Uma regra de agendamento executa sempre com as **permissões do responsável atual**. Se outro usuário editar e salvar a regra, a tela exibe um aviso claro de que ela passará a usar as permissões de quem salvou.
 
@@ -431,12 +638,30 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 1. No menu **`OPERAÇÃO`**, clique em **`Agenda`**.
 2. Filtre por **`Ambiente`** ou **`Script`**, se necessário.
 3. A tela exibe todas as execuções previstas para os **próximos 7 dias**, organizadas cronologicamente com data/hora, regra, script e ambiente (Figura 61).
+
+   ![Agenda dos próximos 7 dias](img/CT-18_1.png)
+   *Figura 61 — Agenda dos próximos 7 dias*
 4. Quando o horário programado chega, o agente gera automaticamente um ticket na fila — identificável na tela **`Tickets`** pelo selo **`agend.`** (Figura 62) e pela origem `Agendamento #<id>` no detalhe.
+
+   ![Ticket criado pela regra de agendamento (selo agend.)](img/CT-18_2.png)
+   *Figura 62 — Ticket criado pela regra de agendamento (selo agend.)*
 
 ### O que esperar na tela
 * Na criação/edição (Figura 58), qualquer erro de horário, data de fim anterior ao início ou sintaxe CRON inválida aparece imediatamente no quadro **`Próximas execuções`** e ao salvar; a regra recusada não é gravada (Figura 165).
+
+  ![Regra recusada: fim antes do início](img/CT-44_1.png)
+  *Figura 165 — Regra recusada: fim antes do início*
 * Na regra **Mensal** num dia que o mês não tem (por exemplo, dia 31), a prévia já mostra a execução no último dia de fevereiro e de abril (Figura 166).
+
+  ![Prévia da regra mensal no dia 31: fevereiro e abril no último dia](img/CT-44_2.png)
+  *Figura 166 — Prévia da regra mensal no dia 31: fevereiro e abril no último dia*
 * A lista de regras mostra o tipo em texto legível e a **próxima execução** de cada regra (Figura 167). Pausa e retomada ficam na trilha da regra (Figura 168); ao retomar, a próxima execução é recalculada.
+
+  ![Lista com uma regra de cada tipo e a próxima execução](img/CT-44_3.png)
+  *Figura 167 — Lista com uma regra de cada tipo e a próxima execução*
+
+  ![Trilha da regra: inclusão, pausa e retomada](img/CT-44_4.png)
+  *Figura 168 — Trilha da regra: inclusão, pausa e retomada*
 * Regras pausadas (Figura 60) deixam de gerar novos tickets, mas permanecem visíveis no histórico e podem ser reativadas a qualquer momento sem perder o questionário preenchido.
 * Na **`Agenda`** (Figura 61), regras pausadas não aparecem como execuções futuras, dando uma visão fiel do que realmente vai rodar nos próximos 7 dias.
 
@@ -446,9 +671,21 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 **Caminho no menu:** `ADMINISTRAÇÃO` → `Parâmetros Compartilhados` (consulta com `VIEW_PARAM_RECORDS`; incluir, editar, ativar, desativar e excluir com `MANAGE_PARAM_RECORDS`).
 
 1. A lista mostra os registros por grupo e ordem, com filtro por **`Grupo`**, **`Situação`** e **`Busca nos valores`**. Um perfil só com `VIEW_PARAM_RECORDS` vê a lista sem as ações de escrita (Figura 127).
+
+   ![Parâmetros Compartilhados: perfil somente leitura com VIEW_PARAM_RECORDS](img/CT-35_1.png)
+   *Figura 127 — Parâmetros Compartilhados: perfil somente leitura com VIEW_PARAM_RECORDS*
 2. Clique em **`Novo parâmetro`** e informe **`Código do grupo`**, **`Ordem de classificação`**, **`Situação`**, **`Descrição`** (opcional) e os valores posicionais `val_01` a `val_10`, até 500 caracteres cada (Figura 128). O cadastro recusa `|`, quebras de linha e caracteres de controle, sem truncar.
+
+   ![Parâmetros Compartilhados: inclusão do registro temporário](img/CT-35_2.png)
+   *Figura 128 — Parâmetros Compartilhados: inclusão do registro temporário*
 3. Edite, desative, reative ou exclua pela lista (Figura 129). Desativados saem do `params.csv` na próxima sincronização e voltam ao reativar. Toda ação é auditada; a reativação registra `ACTIVATE` e a exclusão `DELETE`.
+
+   ![Parâmetros Compartilhados: registro gerenciado pelo administrador](img/CT-35_3.png)
+   *Figura 129 — Parâmetros Compartilhados: registro gerenciado pelo administrador*
 4. O agente lê os registros ativos na subida e a cada `params_sync_interval_seconds` (tela **Configurações**, padrão 30 s) e grava `var/<agente>/params.csv` (UTF-8, `0600`, delimitado por `|`). O caminho chega ao script em `SSS_PARAMS_CSV`, no `sss_context.env` do ticket (Figura 130). A leitura no script está na seção 7.
+
+   ![Ticket com SSS_PARAMS_CSV no sss_context.env](img/CT-35_4.png)
+   *Figura 130 — Ticket com SSS_PARAMS_CSV no sss_context.env*
 
 ### 6.2 Agentes por Ambiente (quais agentes atendem cada ambiente)
 
@@ -456,10 +693,34 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 **Caminho no menu:** `ADMINISTRAÇÃO` → `Agentes por Ambiente` (requer `MANAGE_AGENT_ENVS`, só do `ADMINISTRADOR`; sem ela o item não aparece e a URL responde `403`).
 
 1. A lista mostra cada ambiente com os agentes vinculados e a situação de cada agente (ativo, parado ou nunca subiu), e indica agentes que subiram sem ambiente (Figura 131).
+
+   ![Agentes por Ambiente: lista por ambiente](img/CT-36_1.png)
+   *Figura 131 — Agentes por Ambiente: lista por ambiente*
 2. Clique no ambiente: o formulário traz os agentes vinculados marcados e o campo **`Incluir agentes`**, com sugestões dos agentes conhecidos (Figura 132). Códigos fora do padrão `agente*` são recusados no campo (Figura 133).
+
+   ![Agentes do ambiente CLONE6: formulário](img/CT-36_2.png)
+   *Figura 132 — Agentes do ambiente CLONE6: formulário*
+
+   ![Código de agente inválido recusado](img/CT-36_3.png)
+   *Figura 133 — Código de agente inválido recusado*
 3. Salve. Sem mudança, a tela só avisa **`Nenhuma alteração: a lista de agentes do ambiente já era esta.`** Com mudança, em até um ciclo do agente (cerca de 10 s) o painel **`Agentes`** mostra o ambiente na lista do agente, sem reinício (Figura 134), e a Auditoria registra **Agentes do ambiente** (`AGENT_ENVS_UPDATE`) com a lista antes e depois (Figura 135).
+
+   ![Painel Agentes: agente0001 com CLONE6 publicado sem reiniciar](img/CT-36_4.png)
+   *Figura 134 — Painel Agentes: agente0001 com CLONE6 publicado sem reiniciar*
+
+   ![Auditoria: Agentes do ambiente](img/CT-36_5.png)
+   *Figura 135 — Auditoria: Agentes do ambiente*
 4. Retirar um ambiente de um agente impede novos tickets daquele ambiente nesse agente; o que já está rodando termina normalmente. A antiga chave `[agent] environments` do `config.ini` é recusada na subida: os ambientes vêm só desta tela.
 5. **Ambiente sem agente:** um ambiente ativo sem nenhum agente aparece com **`Nenhum agente: o ambiente não roda scripts`** (Figura 180). Os tickets dele ficam **`Esperando`**, e o painel **`Agentes`** mostra o quadro **`Fila sem atendente`** (Figura 181). Ao vincular um agente, o ticket roda sem reiniciar o agente (Figura 182).
+
+   ![Agentes por Ambiente: ambiente sem agente](img/CT-47_1.png)
+   *Figura 180 — Agentes por Ambiente: ambiente sem agente*
+
+   ![Painel de agentes: fila sem atendente](img/CT-47_2.png)
+   *Figura 181 — Painel de agentes: fila sem atendente*
+
+   ![Ticket do HOMOLOG_C47 concluído depois do vínculo](img/CT-47_3.png)
+   *Figura 182 — Ticket do HOMOLOG_C47 concluído depois do vínculo*
 
 ### 6.3 Configurações (parâmetros do sistema sem editar arquivos)
 
@@ -467,10 +728,25 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 **Caminho no menu:** `ADMINISTRAÇÃO` → `Configurações` (requer `MANAGE_SETTINGS`, só do `ADMINISTRADOR`; sem ela o item não aparece e a URL responde `403`).
 
 1. A tela mostra **todos** os parâmetros configuráveis, num quadro **Global (todos os processos)** e num quadro por agente e por nó web. Cada linha traz o nome, a descrição, o **Padrão do sistema**, o valor **Em vigor**, a **Situação**, a **Faixa aceita** e **Vale a partir de**. Um parâmetro sem cadastro aparece como **`Não configurado: segue o padrão do sistema (<valor>)`** (Figura 140). Para um agente que ainda não subiu, informe o código em **Outro agente ou nó web**.
+
+   ![Configurações: parâmetros com o padrão do sistema](img/CT-39_1.png)
+   *Figura 140 — Configurações: parâmetros com o padrão do sistema*
 2. Clique em **`Editar`**: o formulário mostra o padrão e a faixa ao lado do campo. Um valor fora da faixa é recusado no campo, com o motivo (por exemplo, **`O mínimo é 1 (recebido: 0).`**), e nada é gravado (Figura 141). Salvar o mesmo valor só avisa **`Nenhuma alteração: o valor já era este.`**
+
+   ![Configurações: valor fora da faixa recusado](img/CT-39_2.png)
+   *Figura 141 — Configurações: valor fora da faixa recusado*
 3. Ao salvar, a linha passa a **`Configurado`**, com quem alterou e quando. O novo valor vale sem reiniciar: o servidor web relê a cada 30 segundos e o agente a cada ciclo. Por exemplo, o limite de envio mostrado na tela **Upload** muda em até 30 segundos (Figura 142).
+
+   ![Upload: limite de 7 MiB lido da configuração, sem reiniciar](img/CT-39_3.png)
+   *Figura 142 — Upload: limite de 7 MiB lido da configuração, sem reiniciar*
 4. **`Voltar ao padrão`** apaga o valor cadastrado, e o parâmetro volta a seguir o padrão do sistema. O botão só aparece quando o parâmetro está configurado.
 5. Toda gravação e toda volta ao padrão aparecem na **Auditoria** como **Configurações** (`SETTINGS_UPDATE`), com o valor antes e depois, por exemplo `GLOBAL upload_max_size_mb: padrao (15360) -> 7` (Figura 143). Valores recusados e gravações sem mudança não geram linha. Quem não tem `MANAGE_SETTINGS` recebe **`403`** pela URL (Figura 144).
+
+   ![Auditoria: Configurações (SETTINGS_UPDATE)](img/CT-39_4.png)
+   *Figura 143 — Auditoria: Configurações (SETTINGS_UPDATE)*
+
+   ![Configurações: 403 para o op.prod](img/CT-39_5.png)
+   *Figura 144 — Configurações: 403 para o op.prod*
 6. O quadro **Arquivos (só leitura)** mostra as pastas (`[storage]`), a conexão com o banco (sem a senha) e a pasta base publicada por cada agente: esses valores mudam só nos arquivos do servidor.
 
 ### 6.4 Manual e documentação na tela (menu Ajuda)
@@ -479,8 +755,20 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 **Caminho no menu:** `AJUDA` → `Manual do usuário` (todo usuário autenticado) e `AJUDA` → `Documentação técnica` (requer `VIEW_TECH_DOCS`, só do `ADMINISTRADOR`; sem ela o item não aparece e a URL responde `403`).
 
 1. A página mostra o título do documento e a **Última alteração do arquivo**. À esquerda fica o **Sumário**, com os títulos principais (Figura 145); clique num título para ir à seção (Figura 147). Em telas estreitas, o sumário fica acima do texto.
+
+   ![Manual do usuário na tela, com o sumário](img/CT-40_1.png)
+   *Figura 145 — Manual do usuário na tela, com o sumário*
+
+   ![Manual: seção aberta pelo sumário](img/CT-40_3.png)
+   *Figura 147 — Manual: seção aberta pelo sumário*
 2. Tabelas largas e blocos de código rolam dentro do próprio quadro, sem empurrar a página.
 3. Quem pode abrir mais de um documento vê a barra de botões no topo (**Manual do usuário**, **README (especificação)** e **AGENTS (regras de código)**), com o atual destacado (Figura 146). Sem `VIEW_TECH_DOCS`, o `README` e o `AGENTS` respondem **`403`** pela URL (Figura 148).
+
+   ![README na tela (VIEW_TECH_DOCS)](img/CT-40_2.png)
+   *Figura 146 — README na tela (VIEW_TECH_DOCS)*
+
+   ![README: 403 para o perfil CONSULTA](img/CT-40_4.png)
+   *Figura 148 — README: 403 para o perfil CONSULTA*
 4. O texto é sempre o do arquivo no servidor: quando o documento é atualizado, a próxima abertura já mostra a versão nova, sem reiniciar nada.
 5. Links para sites externos aparecem como texto, com o endereço entre parênteses, e não abrem: o SSS não sai da rede interna. Imagens aparecem pelo texto alternativo.
 6. A leitura não gera linha na **Auditoria**, como as demais consultas.
@@ -491,13 +779,34 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 **Caminho no menu:** `ADMINISTRAÇÃO` → `Grupos de Execução` (cadastro; requer `MANAGE_EXEC_GROUPS`, só do `ADMINISTRADOR`) e `OPERAÇÃO` → `Execuções de Grupos` (disparo e acompanhamento; requer `EXEC_SCRIPT` para disparar ou `VIEW_LOGS` para consultar).
 
 1. **Cadastro.** Em **Grupos de Execução**, clique em **Novo grupo**, informe o nome e salve. Depois, em **Incluir passo**, escolha o script, o ambiente e as respostas fixas (como no disparo de um ticket) e a regra **Se o passo falhar**: **Parar o grupo** (os passos seguintes não rodam) ou **Continuar** (o passo seguinte roda, e o grupo termina com erro no fim). Os botões **Subir**, **Descer** e **Remover** mudam a ordem. **Desativar** impede novos disparos; nada é apagado (Figura 149).
+
+   ![Cadastro do grupo A com três passos](img/CT-41_1.png)
+   *Figura 149 — Cadastro do grupo A com três passos*
 2. **Disparo.** Em **Execuções de Grupos**, clique em **Disparar** no grupo e escolha a prioridade (vale para os tickets de todos os passos). Para disparar, você precisa poder rodar **todos** os passos (script liberado no ambiente e no seu perfil). Um grupo tem no máximo uma execução em andamento.
 3. **Acompanhamento.** O detalhe da execução mostra cada passo com a situação (**Não rodou**; enquanto o ticket do passo existe e não terminou, a situação dele, **Esperando** ou **Rodando**; depois **Deu certo**, **Deu erro** ou **Cancelado**) e o link do ticket e do log. Quando o ticket de um passo termina, o agente cria o do passo seguinte em até um ciclo (cerca de 10 s) ou encerra a execução (Figura 150). No detalhe do ticket, a linha **Grupo de execução** mostra o passo e leva à execução (Figura 152).
+
+   ![Execução do grupo A logo após o disparo](img/CT-41_2.png)
+   *Figura 150 — Execução do grupo A logo após o disparo*
+
+   ![Ticket do passo 2 com a linha do grupo de execução](img/CT-41_4.png)
+   *Figura 152 — Ticket do passo 2 com a linha do grupo de execução*
 4. **Resultado.** A execução **Deu certo** só quando todos os passos deram certo; **Deu erro** quando um passo com **Parar o grupo** falha, ou quando todos rodaram e algum com **Continuar** falhou (Figura 151); **Cancelado** quando o ticket do passo atual é cancelado, qualquer que seja a regra.
+
+   ![Grupo A terminado: passo 2 com erro, passo 3 rodou por causa do Continuar](img/CT-41_3.png)
+   *Figura 151 — Grupo A terminado: passo 2 com erro, passo 3 rodou por causa do Continuar*
 5. **Cancelar execução** cancela o ticket do passo atual (com a mesma regra do cancelamento de tickets); a execução fica **Cancelado** no ciclo seguinte do agente, e os passos seguintes não rodam (Figura 154).
+
+   ![Grupo B cancelado: o passo seguinte não rodou](img/CT-41_6.png)
+   *Figura 154 — Grupo B cancelado: o passo seguinte não rodou*
 6. **Retomar** (execução com erro ou cancelada, grupo ativo) roda de novo do primeiro passo que não deu certo em diante, com as mesmas respostas do disparo. O ticket novo de cada passo aponta o anterior em **Reexecuções** (Figura 153).
+
+   ![Passo 3 refeito com o ticket anterior em Reexecuções](img/CT-41_5.png)
+   *Figura 153 — Passo 3 refeito com o ticket anterior em Reexecuções*
 7. A execução usa os passos e as respostas do momento do disparo: mudar o cadastro depois não altera uma execução em andamento.
 8. Disparo, cancelamento, retomada e encerramento ficam na **Auditoria** (`GROUP_RUN_*`; o encerramento com o ator do agente, `SYSTEM:<agente>`, Figura 155).
+
+   ![Auditoria do encerramento pelo agente (GROUP_RUN_FINISH)](img/CT-41_7.png)
+   *Figura 155 — Auditoria do encerramento pelo agente (GROUP_RUN_FINISH)*
 
 ---
 
