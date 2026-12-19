@@ -85,7 +85,7 @@ O código deve compilar e rodar em **CPython 3.6.0 ou superior**. As versões va
 * **Ativos permitidos:**
   * `src/sss/web/static/bootstrap/` (5.3.8)
   * `src/sss/web/static/js/app/*.js`, com o `dom.js` carregado antes dos demais
-  * `src/sss/web/static/css/*.css` (estilos próprios, sobre o Bootstrap)
+  * `src/sss/web/static/css/*.css` (estilos próprios, sobre o Bootstrap; nenhuma página mais larga que a tela de 360 a 1440 px: tabela larga dentro de `.table-responsive` e texto monoespaçado longo quebrando a linha fora das tabelas, README §2.4)
   * `src/sss/web/static/img/` (inclui sprite SVG local de ícones)
   * `src/sss/web/static/fonts/`
 * **Proibidos:**

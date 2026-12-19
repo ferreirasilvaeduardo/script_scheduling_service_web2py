@@ -279,6 +279,19 @@
   font-size: var(--sss-fs-sm);
 }
 
+/* Caminhos e chaves longos quebram a linha fora das tabelas: em 360 px a tela nao rola para o
+   lado (H7); nas tabelas o texto fica inteiro e a tabela rola dentro do proprio quadro. */
+.sss-main code,
+.sss-main .sss-mono {
+  overflow-wrap: anywhere;
+}
+
+.sss-main td code,
+.sss-main td.sss-mono,
+.sss-main td .sss-mono {
+  overflow-wrap: normal;
+}
+
 /* Acessibilidade: atalho para o conteudo, visivel apenas com foco */
 .sss-skip-link {
   position: absolute;

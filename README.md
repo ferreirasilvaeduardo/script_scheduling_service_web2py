@@ -94,7 +94,7 @@ Os scripts do catálogo não pertencem a um único ambiente. Cada script declara
 #### 2.4.1 Contrato de responsividade
 
 * **Larguras suportadas:** de 360 px (celular) a 1440 px ou mais (desktop), usando os breakpoints do Bootstrap 5.3.8.
-* **Sem rolagem horizontal da página:** em 360, 414, 768, 1024 e 1440 px, nenhuma página pode ficar mais larga que a tela (`scrollWidth <= clientWidth` no documento).
+* **Sem rolagem horizontal da página:** em 360, 414, 768, 1024 e 1440 px, nenhuma página pode ficar mais larga que a tela (`scrollWidth <= clientWidth` no documento). Tabelas largas rolam dentro do próprio quadro (`.table-responsive`), e caminhos e chaves longos em fonte monoespaçada (`code`, `.sss-mono`) quebram a linha fora das tabelas (`overflow-wrap: anywhere`; H7, `CT-46`).
 * **Conteúdo largo rola dentro do próprio container:**
   * tabelas ficam dentro de `.table-responsive`, que é posicionado para conter filhos absolutos, como o `.visually-hidden` dos badges;
   * logs e comandos ficam em `<pre>` com `white-space: pre-wrap` e rolagem própria.

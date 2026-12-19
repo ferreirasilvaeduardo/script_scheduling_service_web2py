@@ -7,7 +7,7 @@
  * e rodada 3 (CR-019 pasta de trabalho e CR-020 telas de Saidas e de Entrada: CT-28 a CT-30).
  *
  * Uso (servidor web do DEV no ar, agente real no ar):
- *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-45, ENCERRAMENTO)
+ *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-46, ENCERRAMENTO)
  *   node capture_evidence.js CT-01 CT-05 -> so os CTs pedidos (o estado fica em <saida>/state.json)
  *
  * Massa propria (depois do 11966d7, seed com ADMINISTRADOR/OPERADOR/CONSULTA e admin/op.prod/consulta): o caso
@@ -5430,10 +5430,200 @@ CTS['CT-45'] = async () => {
     }
 };
 
+// CT-46 (H7 da homologação minuciosa): interface. Telas principais em 360 px sem rolagem horizontal e no tema
+// escuro sem fundo claro esquecido; árvore de Rodar um script com o estado guardado na sessão da aba;
+// ordenação da lista de tickets (aria-sort); painel de agentes com atualização automática e falha simulada.
+const CT46_PAGES = ['/default/index', '/tickets/catalog', '/tickets/index', '/schedules/agenda', '/schedules/index',
+    '/audit/agents', '/audit/index', '/outputs/index', '/upload/index', '/exec_groups/index', '/admin_users/index',
+    '/admin_profiles/index', '/admin_environments/index', '/admin_agent_envs/index', '/admin_scripts/index',
+    '/script_files/index', '/admin_parameters/index', '/admin_param_records/index', '/admin_exec_groups/index',
+    '/admin_upload_dirs/index', '/admin_settings/index', '/docs/manual', '/default/permissions'];
+
+// Largura da página e os elementos que passam da tela (para o detalhe do NAO OK).
+async function ct46Overflow() {
+    return page.evaluate(() => {
+        const vw = document.documentElement.clientWidth;
+        const wide = [];
+        document.querySelectorAll('body *').forEach((e) => {
+            const r = e.getBoundingClientRect();
+            if (r.width > 0 && r.right > vw + 1 && !e.closest('.table-responsive, pre, .sss-scroll-x')) {
+                wide.push((e.tagName + '.' + String(e.className || '').split(' ')[0] + '#' + (e.id || '')).slice(0, 60));
+            }
+        });
+        return { width: document.documentElement.scrollWidth, vw, wide: wide.slice(0, 4) };
+    });
+}
+
+// Tema escuro: fundo da página escuro, texto claro e nenhum bloco visível com fundo branco.
+async function ct46Dark() {
+    return page.evaluate(() => {
+        const lum = (c) => {
+            const m = c.match(/rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)/);
+            if (!m || (m[4] !== undefined && Number(m[4]) === 0)) return null;
+            return (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255;
+        };
+        const body = getComputedStyle(document.body);
+        const light = [];
+        document.querySelectorAll('main *, .sss-card, .table, .form-control, .form-select').forEach((e) => {
+            const r = e.getBoundingClientRect();
+            const l = lum(getComputedStyle(e).backgroundColor);
+            if (r.width > 0 && r.height > 0 && l !== null && l > 0.85 && !e.closest('.alert, .badge, .btn, .sss-env-banner')) {
+                light.push((e.tagName + '.' + String(e.className || '').split(' ')[0]).slice(0, 50));
+            }
+        });
+        return { theme: document.documentElement.getAttribute('data-bs-theme'), bg: lum(body.backgroundColor),
+            fg: lum(body.color), light: Array.from(new Set(light)).slice(0, 4) };
+    });
+}
+
+CTS['CT-46'] = async () => {
+    begin('CT-46', 'Interface (H7): 360 px e tema escuro nas telas principais, árvore de Rodar um script, ordenação e painel de agentes');
+    await login('admin');
+
+    // (1) 360, 414, 768, 1024 e 1440 px (README §2.4): nenhuma tela principal com rolagem horizontal
+    // (tabelas largas rolam dentro do próprio quadro; caminhos longos quebram a linha)
+    for (const w of [1440, 1024, 768, 414, 360]) {
+        if (w === 360) await setViewport('mobile');
+        else await page.setViewport({ width: w, height: 900, isMobile: w < 768, hasTouch: w < 768 });
+        const wideErr = [];
+        for (const p of CT46_PAGES) {
+            await go(p);
+            const o = await ct46Overflow();
+            if (o.width > o.vw) wideErr.push(`${p} ${o.width}px ${o.wide.join(',')}`);
+        }
+        check(`${w} px: ${CT46_PAGES.length} telas principais sem rolagem horizontal`, wideErr.length === 0, wideErr.join(' | '));
+    }
+    await go('/tickets/index');
+    await snap('Lista de tickets em 360 px (tabela rola dentro do quadro)', { full: true });
+
+    // (2) Tema escuro: as mesmas telas com fundo escuro, texto claro e sem bloco branco
+    await setViewport('dark');
+    const darkErr = [];
+    for (const p of CT46_PAGES) {
+        await go(p);
+        const d = await ct46Dark();
+        if (d.theme !== 'dark' || d.bg === null || d.bg > 0.3 || d.fg < 0.6 || d.light.length) {
+            darkErr.push(`${p} tema=${d.theme} fundo=${d.bg && d.bg.toFixed(2)} texto=${d.fg && d.fg.toFixed(2)} ${d.light.join(',')}`);
+        }
+    }
+    check(`Tema escuro: ${CT46_PAGES.length} telas com fundo escuro, texto claro e nenhum bloco branco`, darkErr.length === 0,
+        darkErr.join(' | '));
+    await go('/admin_settings/index');
+    await snap('Tema escuro: tela Configurações', { full: true });
+    await setViewport('desktop');
+
+    // (3) Rodar um script: árvore recolhida, estado aberto guardado na aba (sessionStorage), busca e nova aba
+    await go('/tickets/catalog');
+    const treeState = () => page.evaluate(() => {
+        const lvl1 = Array.from(document.querySelectorAll('.sss-tree-level-1'));
+        const open = (n) => n.querySelector('[data-action="toggleNode"]').getAttribute('aria-expanded') === 'true';
+        const key = Object.keys(sessionStorage).find((k) => k.startsWith('sss_catalog_open_nodes:'));
+        return { total: lvl1.length, open: lvl1.filter(open).map((n) => n.getAttribute('data-node-key')),
+            first: lvl1.length ? lvl1[0].getAttribute('data-node-key') : null,
+            stored: key ? JSON.parse(sessionStorage.getItem(key)) : null,
+            visible: Array.from(document.querySelectorAll('li.sss-card-routine')).filter((c) => c.offsetParent !== null).length };
+    });
+    let ts = await treeState();
+    check('Rodar um script: árvore abre recolhida', ts.total > 0 && ts.open.length === 0, `${ts.total} grupo(s), ${ts.open.length} aberto(s)`);
+    await page.click('.sss-tree-level-1 [data-action="toggleNode"]');
+    await sleep(300);
+    ts = await treeState();
+    check('Abrir o primeiro grupo guarda o estado na sessão da aba',
+        ts.open.length === 1 && ts.open[0] === ts.first && ts.stored && ts.stored[ts.first] === true, JSON.stringify(ts.stored));
+    await page.reload({ waitUntil: 'networkidle0' });
+    ts = await treeState();
+    check('Ao recarregar, o grupo aberto continua aberto', ts.open.length === 1 && ts.open[0] === ts.first, ts.open.join(','));
+    await page.type('#search-routine', 'gerar_hash');
+    await sleep(500);
+    ts = await treeState();
+    check('Busca abre sozinha os grupos com a rotina e esconde as demais', ts.visible >= 1 && ts.visible < 50 &&
+        await page.$eval('[data-ref="noResult"]', (e) => e.hidden), `${ts.visible} rotina(s) visível(is)`);
+    await snap('Rodar um script: busca abre os grupos da rotina encontrada');
+    await page.$eval('#search-routine', (e) => { e.value = ''; });
+    await page.type('#search-routine', 'zz_rotina_inexistente');
+    await sleep(500);
+    check('Busca sem resultado: "Nenhuma rotina corresponde à busca."',
+        await page.$eval('[data-ref="noResult"]', (e) => !e.hidden && e.textContent.includes('Nenhuma rotina corresponde à busca.')));
+    await page.$eval('#search-routine', (e) => { e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); });
+    await sleep(500);
+    ts = await treeState();
+    check('Limpar a busca volta ao estado manual (só o grupo aberto antes)', ts.open.length === 1 && ts.open[0] === ts.first,
+        ts.open.join(','));
+    const tab2 = await browser.newPage();
+    await tab2.setViewport({ width: 1280, height: 900 });
+    await tab2.goto(BASE_URL + '/tickets/catalog', { waitUntil: 'networkidle0' });
+    const open2 = await tab2.$$eval('.sss-tree-level-1 > .sss-tree-node-header [aria-expanded="true"], .sss-tree-level-1 [data-action="toggleNode"][aria-expanded="true"]',
+        (es) => es.length);
+    check('Outra aba abre a árvore recolhida (o estado é só da aba)', open2 === 0, `${open2} aberto(s)`);
+    await tab2.close();
+    await page.click('[data-action="collapseAll"]');
+    await sleep(300);
+    ts = await treeState();
+    check('Recolher tudo fecha os grupos e limpa o estado guardado',
+        ts.open.length === 0 && ts.stored && Object.keys(ts.stored).length === 0, JSON.stringify(ts.stored));
+
+    // (4) Lista de tickets: ordenação por coluna com aria-sort, limpar e manter na atualização automática
+    await go('/tickets/index');
+    const sortInfo = () => page.evaluate(() => ({
+        aria: Array.from(document.querySelectorAll('[data-sss-fragment="tickets"] thead th[aria-sort]')).map((t) => t.getAttribute('aria-sort')),
+        ids: Array.from(document.querySelectorAll('[data-sss-fragment="tickets"] tbody tr td:first-child[data-sort-value]'))
+            .map((td) => Number(td.getAttribute('data-sort-value'))),
+        status: (document.querySelector('[data-ref="sortStatus"]') || {}).textContent || '',
+        reset: !(document.querySelector('[data-ref="resetSort"]') || { hidden: true }).hidden,
+    }));
+    const isSorted = (a, dir) => a.every((v, i) => i === 0 || (dir === 'asc' ? a[i - 1] <= v : a[i - 1] >= v));
+    let si = await sortInfo();
+    const initial = si.ids.slice();
+    check('Tickets: todas as colunas começam com aria-sort="none"', si.aria.length >= 9 && si.aria.every((a) => a === 'none') &&
+        initial.length >= 2, `${si.aria.length} colunas, ${initial.length} linhas`);
+    await page.click('[data-action="sortColumn"][data-sort-col="0"]');
+    si = await sortInfo();
+    check('Clique em #: crescente, aria-sort="ascending", aviso e Limpar ordenação',
+        si.aria[0] === 'ascending' && si.aria.slice(1).every((a) => a === 'none') && isSorted(si.ids, 'asc') &&
+        si.status === 'Ordenado por # (crescente).' && si.reset, si.status);
+    await page.click('[data-action="sortColumn"][data-sort-col="0"]');
+    si = await sortInfo();
+    check('Segundo clique: decrescente, aria-sort="descending"', si.aria[0] === 'descending' && isSorted(si.ids, 'desc') &&
+        si.status === 'Ordenado por # (decrescente).');
+    await page.click('[data-action="sortColumn"][data-sort-col="0"]');
+    await page.select('#auto-refresh', '3');
+    await sleep(4500);
+    si = await sortInfo();
+    check('A atualização automática (3 s) troca a tabela e mantém a ordenação', si.aria[0] === 'ascending' && isSorted(si.ids, 'asc'),
+        si.aria[0]);
+    await snap('Tickets ordenados por # (crescente) com atualização automática');
+    await page.select('#auto-refresh', '0');
+    await page.click('[data-action="resetSort"]');
+    si = await sortInfo();
+    check('Limpar ordenação volta à ordem do servidor e a aria-sort="none"',
+        si.aria.every((a) => a === 'none') && JSON.stringify(si.ids) === JSON.stringify(initial) && !si.reset);
+
+    // (5) Painel de agentes: atualização a cada 15 s mantendo a lista aberta; falha simulada interrompe e avisa
+    await go('/audit/agents');
+    await expectText('Painel de agentes com os agentes do DEV, a legenda e a atualização automática', 'agente0001', 'agente0002',
+        'Legenda de saúde', 'Atualização automática a cada 15 segundos.');
+    await page.$eval('details[data-agent="agente0001"]', (d) => { d.open = true; });
+    await sleep(16500);
+    check('Após a atualização automática: "Atualizado às ..." e a lista do agente0001 continua aberta',
+        await page.$eval('[data-ref="status"]', (e) => /^Atualizado às \d{2}:\d{2}:\d{2}\. /.test(e.textContent)) &&
+        await page.$eval('details[data-agent="agente0001"]', (d) => d.open));
+    await page.setRequestInterception(true);
+    const failLoad = (req) => (req.url().includes('/audit/agents.load') ? req.abort() : req.continue());
+    page.on('request', failLoad);
+    await sleep(16500);
+    await expectText('Falha ao atualizar: o painel para e avisa para recarregar',
+        'Atualização automática interrompida. Recarregue a página.',
+        'Não foi possível atualizar o painel de agentes. Recarregue a página.');
+    await snap('Painel de agentes: falha simulada na atualização');
+    page.off('request', failLoad);
+    await page.setRequestInterception(false);
+    note('Os estados do agente parado, sem sinal e bloqueado (fenced) ficam para as situações do agente (H8).');
+};
+
 const ORDER = ['PREPARO', 'CT-01', 'CT-02', 'CT-03', 'MASSA', 'CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-08', 'CT-09', 'CT-10',
     'CT-11', 'CT-12', 'CT-13', 'CT-14', 'CT-15', 'CT-16', 'CT-17', 'CT-18', 'CT-19', 'CT-20', 'CT-21', 'CT-22',
     'CT-23', 'CT-24', 'CT-25', 'CT-26', 'CT-27', 'CT-28', 'CT-29', 'CT-30', 'CT-31', 'CT-32', 'CT-33',
-    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'CT-41', 'CT-42', 'CT-43', 'CT-44', 'CT-45', 'ENCERRAMENTO'];
+    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'CT-41', 'CT-42', 'CT-43', 'CT-44', 'CT-45', 'CT-46', 'ENCERRAMENTO'];
 
 module.exports = { CTS };
 

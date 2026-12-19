@@ -29,6 +29,8 @@
 
 **Arquivos (H6):** o caso `CT-45` confere o diretório de Upload sem envio, download ou exclusão (os botões somem e a rota responde `403`), cada permissão sozinha, o diretório inativo (fora do seletor e `404` pela URL), o limite de 20 níveis de subpastas no Upload e em **Arquivos de Scripts** (o nível 20 abre; a **Nova Pasta** nele e o nível 21 são recusados com a mensagem do limite) e a visualização acima de 512 KiB e de arquivo binário. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
 
+**Interface (H7):** o caso `CT-46` confere 23 telas principais em 360 px sem rolagem lateral e no tema escuro sem bloco claro, a árvore de **Rodar um script** com o estado guardado só na aba, a ordenação da lista de tickets (`aria-sort`) mantida na atualização automática e o painel de agentes atualizando sozinho, inclusive com uma falha simulada. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
+
 **Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. O módulo foi homologado na rodada de 17/12/2026 (Figuras 125 a 128).
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
@@ -52,7 +54,7 @@
   * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
 * **Convenção de carimbo:** substitua `<AAAAMMDD>` pela data da execução (ex.: `20261207`) e `<HHMM>` pela hora de início (ex.: `1436`).
 
-> **ATENÇÃO — Ordem de Execução:** Execute os **48 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-45` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
+> **ATENÇÃO — Ordem de Execução:** Execute os **49 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-46` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
 
 ---
 
@@ -2203,7 +2205,50 @@ Conferir as regras de disco do módulo **Upload** e de **Arquivos de Scripts** (
 
 ---
 
-## Caso 48 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
+## Caso 48 — `CT-46` — Interface (H7: 360 px, Tema Escuro, Árvore de Rodar um Script, Ordenação e Painel de Agentes)
+
+### 1. Identificador e Título
+`CT-46 — Interface (H7): 360 px e tema escuro nas telas principais, árvore de Rodar um script, ordenação e painel de agentes`
+
+### 2. Objetivo
+Conferir a interface (README §2.4) nas telas principais. O caso confere:
+* 23 telas principais em 360 px sem rolagem lateral (tabelas largas rolam dentro do próprio quadro; caminhos longos quebram a linha);
+* as mesmas telas no tema escuro do sistema, com fundo escuro, texto claro e nenhum bloco branco;
+* a árvore de **Rodar um script**: abre recolhida, guarda os grupos abertos só na aba, a busca abre os grupos sozinha e, ao limpar, volta ao estado manual;
+* a ordenação da lista de tickets por clique no cabeçalho, com `aria-sort`, o aviso "Ordenado por ..." e **Limpar ordenação**, mantida na atualização automática;
+* o painel de agentes: atualização a cada 15 segundos mantendo aberta a lista de tickets do agente e, numa falha simulada, a parada com aviso.
+
+### 3. Pré-requisitos e Ambiente
+* Pelo menos dois tickets na lista (rodadas anteriores) e os agentes `agente0001` e `agente0002` no ar.
+* Navegador com o tema do sistema trocável (claro/escuro) e a largura de 360 px (modo celular das ferramentas do navegador).
+
+### 4. Procedimento Passo a Passo
+1. **360 px.** Como `admin`, abra em 360 px: Painel inicial, Rodar um script, Tickets, Agenda, Regras de Agendamento, Agentes, Auditoria, Saídas, Upload, Execuções de Grupos, os cadastros do menu **Administração**, Configurações, o manual e **O que eu posso fazer**. Nenhuma tela rola para o lado; as tabelas rolam dentro do quadro. (Figura da rodada: `CT-46_1.png`.)
+2. **Tema escuro.** Com o sistema no tema escuro, as mesmas telas ficam com fundo escuro, texto claro e nenhum quadro branco. (Figura da rodada: `CT-46_2.png`.)
+3. **Árvore.** Em **Rodar um script**, a árvore abre recolhida. Abra o primeiro grupo e recarregue: ele continua aberto. Busque `gerar_hash`: o grupo da rotina abre sozinho e as demais somem (Figura da rodada: `CT-46_3.png`); busque um nome que não existe: "Nenhuma rotina corresponde à busca."; limpe a busca: volta só o grupo que estava aberto. Numa aba nova a árvore abre recolhida. **Recolher tudo** fecha os grupos.
+4. **Ordenação.** Em **Tickets**, clique em **#**: crescente, com "Ordenado por # (crescente)." e **Limpar ordenação**; clique de novo: decrescente. Escolha a atualização a cada 3 segundos: a tabela é trocada e a ordenação continua (Figura da rodada: `CT-46_4.png`). **Limpar ordenação** volta à ordem do servidor.
+5. **Painel de agentes.** Em **Agentes**, abra a lista de tickets do `agente0001` e espere 15 segundos: "Atualizado às ..." e a lista continua aberta. Com a rede da página cortada (ferramentas do navegador, modo offline), na próxima atualização o painel mostra "Atualização automática interrompida. Recarregue a página." e o aviso "Não foi possível atualizar o painel de agentes. Recarregue a página.". (Figura da rodada: `CT-46_5.png`.)
+
+### 5. Resultado Esperado
+* Nenhuma tela principal rola para o lado em 360 px, e o tema escuro não deixa bloco branco.
+* A árvore lembra os grupos abertos só na aba.
+* A ordenação é anunciada (`aria-sort`) e sobrevive à atualização automática.
+* O painel de agentes avisa quando para de atualizar. Os estados do agente parado, sem sinal ou bloqueado ficam para as situações do agente (H8).
+
+### 6. Ações de Limpeza / Rollback
+* Nenhuma: o caso só lê. Volte o navegador ao tema claro e à largura normal.
+
+### 7. Evidências
+* `CT-46_1.png` — Lista de tickets em 360 px.
+* `CT-46_2.png` — Tema escuro: tela Configurações.
+* `CT-46_3.png` — Rodar um script: busca abre os grupos da rotina.
+* `CT-46_4.png` — Tickets ordenados por # com atualização automática.
+* `CT-46_5.png` — Painel de agentes: falha simulada na atualização.
+* Os números das figuras são atribuídos na próxima rodada oficial.
+
+---
+
+## Caso 49 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
 
 ### 1. Identificador e Título
 `ENCERRAMENTO — Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado`
