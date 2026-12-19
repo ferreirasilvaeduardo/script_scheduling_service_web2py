@@ -1792,7 +1792,7 @@ Validar a tela **ADMINISTRAÇÃO → Agentes por Ambiente** (`MANAGE_AGENT_ENVS`
 `CT-37 — Segurança transversal: 403 por rota e perfil, 405, CSRF, Origin e cabeçalhos`
 
 ### 2. Objetivo
-Conferir as guardas da aplicação em **todas** as rotas, e não só nas telas visitadas pelos outros casos (README §4.2 e §4.3; AGENTS §2.3). A referência é uma tabela das 106 rotas da aplicação (inclusive as três do CR-043: `docs/manual`, `docs/readme` e `docs/agents`; as nove do cadastro de grupos do CR-042: `admin_exec_groups/*`; e as cinco da operação dos grupos: `exec_groups/*`), com o método aceito e a funcionalidade exigida em cada uma, tirada dos controllers. O caso confere:
+Conferir as guardas da aplicação em **todas** as rotas, e não só nas telas visitadas pelos outros casos (README §4.2 e §4.3; AGENTS §2.3). A referência é uma tabela das 107 rotas da aplicação (inclusive as três do CR-043: `docs/manual`, `docs/readme` e `docs/agents`; a das imagens do manual do CR-044: `docs/image`; as nove do cadastro de grupos do CR-042: `admin_exec_groups/*`; e as cinco da operação dos grupos: `exec_groups/*`), com o método aceito e a funcionalidade exigida em cada uma, tirada dos controllers. O caso confere:
 * `403` por GET e por POST (com token CSRF válido) em toda rota cuja funcionalidade o perfil não tem;
 * `405` para método errado;
 * recusa de POST sem token, com token errado, com Origin de outro site e sem Origin nem Referer;
@@ -1932,7 +1932,8 @@ Conferir a seção **AJUDA** do menu (CR-043, README §2.4.3): o **Manual do usu
 * a conversão (tabelas e blocos de código, nenhum `**` solto fora de código);
 * o HTML do documento como o servidor envia: só as marcas e os atributos da lista fechada, links só internos, sem `<script>` inline, `style=` nem evento;
 * o `HEAD` aceito (`text/html`, `Cache-Control: no-store`), o `POST` recusado com `405` e o documento fora da lista com `404`;
-* o `403` no README e no AGENTS e o menu sem **Documentação técnica** para quem não tem `VIEW_TECH_DOCS`, que continua lendo o manual.
+* o `403` no README e no AGENTS e o menu sem **Documentação técnica** para quem não tem `VIEW_TECH_DOCS`, que continua lendo o manual;
+* as capturas da homologação no manual (CR-044): carregam na tela, vêm só pela rota `/docs/image/<nome>` (README e AGENTS não têm imagem), com `image/png`, `nosniff` e cache privado; nome inválido dá `404`, `POST` dá `405` e, sem sessão, o pedido vai ao login.
 
 ### 3. Pré-requisitos e Ambiente
 * Banco com `VIEW_TECH_DOCS` (20 funcionalidades; num banco criado antes do CR-043, o aditivo `05_add_view_tech_docs`, README §11.1) e o web com o código do CR-043.
@@ -1942,14 +1943,16 @@ Conferir a seção **AJUDA** do menu (CR-043, README §2.4.3): o **Manual do usu
 1. **Menu.** Como `admin`, confira a seção **AJUDA** com **Manual do usuário** e **Documentação técnica**.
 2. **Manual.** Abra **AJUDA** → **Manual do usuário**: título **Manual do usuário**, **Última alteração do arquivo** com data e hora, a barra com os três documentos (o atual destacado) e o **Sumário**. Clique no primeiro título do sumário: a página vai à seção. (Figuras da rodada: `CT-40_1.png` e `CT-40_3.png`.)
 3. **README e AGENTS.** Pela barra, abra **README (especificação)** e **AGENTS (regras de código)**: tabelas e blocos de código formatados, nenhum `**` solto no texto, sumário sem link quebrado. (Figura 146.)
-4. **HTML seguro.** No código-fonte da página (Ctrl+U), dentro de `<article class="sss-card sss-doc">`: só títulos, parágrafos, listas, tabelas, código, citações, ênfase, links internos (`#…` ou `/docs/…`) e `span`; nenhum `<script>`, `style=` nem `on…=`.
+4. **HTML seguro.** No código-fonte da página (Ctrl+U), dentro de `<article class="sss-card sss-doc">`: só títulos, parágrafos, listas, tabelas, código, citações, ênfase, links internos (`#…` ou `/docs/…`), `span` e, só no manual, `img` com `src` em `/docs/image/…` (CR-044); nenhum `<script>`, `style=` nem `on…=`.
 5. **Métodos e rota.** `HEAD /docs/manual` responde `200` com `Cache-Control: no-store`; `POST /docs/manual` com CSRF válido responde `405`; `/docs/inexistente` responde `404`.
-6. **Sem permissão.** Como `op.prod`, `consulta` e `homolog.restrito`: o menu mostra **AJUDA** → **Manual do usuário** e não mostra **Documentação técnica**; o manual abre sem a barra de troca; `/docs/readme` e `/docs/agents` respondem `403` com "Você não tem permissão para abrir esta página." (Figura 148, com o `consulta`.)
+6. **Sem permissão.** Como `op.prod`, `consulta` e `homolog.restrito`: o menu mostra **AJUDA** → **Manual do usuário** e não mostra **Documentação técnica**; o manual abre sem a barra de troca; `/docs/readme` e `/docs/agents` respondem `403` com "Você não tem permissão para abrir esta página." (Figura 148, com o `consulta`.) A imagem do manual continua respondendo `200` para os três.
+7. **Imagens do manual (CR-044).** No manual, role até a primeira figura: a captura aparece, com a legenda **Figura N** abaixo. No código-fonte, toda `<img>` tem `src` em `/docs/image/<nome>.png`, `alt` e `loading="lazy"`. Abra uma imagem direto pelo endereço: `200`, `Content-Type: image/png`, `X-Content-Type-Options: nosniff` e `Cache-Control: private, max-age=3600`. `/docs/image/inexistente.png`, `/docs/image/CT-01_1.jpg` e `/docs/image/` respondem `404`; `POST` na imagem, `405`; numa janela sem sessão, o endereço da imagem leva ao login.
 
 ### 5. Resultado Esperado
 * Todo usuário autenticado lê o manual; só quem tem `VIEW_TECH_DOCS` lê o README e o AGENTS.
 * O documento chega como HTML da lista fechada, sem nada executável, e o sumário leva a seções que existem.
 * Só `GET` e `HEAD`; documento fora da lista dá `404`.
+* O manual mostra as capturas citadas, servidas só pela rota das imagens, com a mesma regra de acesso do manual; nome inválido dá `404`.
 
 ### 6. Ações de Limpeza / Rollback
 * Nenhuma: o caso só lê.

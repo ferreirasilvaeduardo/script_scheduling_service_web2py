@@ -3486,6 +3486,7 @@ const ROUTE_GUARDS = [
     ['/docs/manual', 'GET', [], 'LOGIN'],
     ['/docs/readme', 'GET', ['VIEW_TECH_DOCS'], 'FEAT'],
     ['/docs/agents', 'GET', ['VIEW_TECH_DOCS'], 'FEAT'],
+    ['/docs/image', 'GET', [], 'LOGIN'],
     ['/exec_groups/index', 'GET', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
     ['/exec_groups/run', 'GET', ['EXEC_SCRIPT'], 'FEAT'],
     ['/exec_groups/view', 'GET', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
@@ -4159,9 +4160,39 @@ CTS['CT-39'] = async () => {
 // servidor envia (só as marcas e os atributos da lista fechada, sem script, style= nem evento, links só internos),
 // os métodos (HEAD aceito, POST 405), a rota inexistente (404), o Cache-Control no-store e o 403 sem a
 // funcionalidade. O caso só lê: nenhum arquivo nem registro é alterado.
+// CR-044 (fase I4): o manual traz as capturas da homologação (docs/manual/img/, rota /docs/image/<nome>). O caso
+// confere que a imagem carrega na tela, que todo src aponta para a rota e responde, os cabeçalhos (image/png,
+// nosniff, cache privado), o 404 para nome inválido, o 405 por POST, o login exigido e que README e AGENTS não
+// têm imagem. Sem captura nova: a numeração global das figuras, citada pelo manual, não muda.
 const DOC_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
-    'pre', 'code', 'blockquote', 'hr', 'strong', 'em', 'a', 'span'];
-const DOC_ATTRS = ['id', 'href', 'class'];
+    'pre', 'code', 'blockquote', 'hr', 'strong', 'em', 'a', 'span', 'img'];
+const DOC_ATTRS = ['id', 'href', 'class', 'src', 'alt', 'loading'];
+
+// GET fora do navegador (Node), com ou sem o cookie da sessão, sem seguir redirecionamento.
+async function nodeGet(route, withCookie) {
+    const http = require(BASE_URL.startsWith('https') ? 'https' : 'http');
+    const headers = {};
+    if (withCookie) headers.Cookie = (await page.cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
+    return new Promise((resolve) => {
+        const req = http.request(BASE_URL + route, { method: 'GET', headers }, (res) => {
+            res.resume();
+            res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location || '' }));
+        });
+        req.on('error', (e) => resolve({ status: 'erro ' + e.message, location: '' }));
+        req.end();
+    });
+}
+
+// Pedido de imagem pelo navegador (com a sessão): status, cabeçalhos e tamanho recebido.
+async function imageFetch(url, method) {
+    return page.evaluate(async (u, m) => {
+        const r = await fetch(u, { method: m, credentials: 'same-origin', redirect: 'manual' });
+        const body = m === 'GET' ? (await r.arrayBuffer()).byteLength : 0;
+        const h = (k) => r.headers.get(k) || '';
+        return { status: r.status, type: h('content-type'), nosniff: h('x-content-type-options'), cache: h('cache-control'),
+            length: h('content-length'), disposition: h('content-disposition'), body };
+    }, url, method);
+}
 
 async function docHtmlAudit(route) {
     const html = await page.evaluate(async (u) => (await fetch(u, { credentials: 'same-origin' })).text(), APP_PATH + route);
@@ -4175,12 +4206,14 @@ async function docHtmlAudit(route) {
     }
     const hrefs = Array.from(body.matchAll(/href="([^"]*)"/g)).map((h) => h[1]);
     const outside = hrefs.filter((h) => !h.startsWith('#') && !h.startsWith(APP_PATH + '/docs/'));
+    const imgs = Array.from(body.matchAll(/<img\s[^>]*src="([^"]*)"/g)).map((h) => h[1]);
+    const imgOutside = imgs.filter((h) => !h.startsWith(APP_PATH + '/docs/image/'));
     const inline = {
         script: (html.match(/<script(?![^>]*\bsrc=)[^>]*>\s*\S/gi) || []).length,
         style: (html.match(/<[a-z][^>]*\sstyle\s*=/gi) || []).length,
         event: (html.match(/<[a-z][^>]*\son[a-z]+\s*=/gi) || []).length,
     };
-    return { found: !!m, size: body.length, bad: Array.from(bad), outside, inline };
+    return { found: !!m, size: body.length, bad: Array.from(bad), outside, inline, imgs, imgOutside };
 }
 
 // Âncoras do sumário e do texto: cada href="#x" tem um elemento com id x na página.
@@ -4221,6 +4254,7 @@ CTS['CT-40'] = async () => {
         ['/docs/readme', 'README (especificação)'],
         ['/docs/agents', 'AGENTS (regras de código)'],
     ];
+    let manualImgs = [];
     // (1) admin: menu Ajuda com os dois itens e os três documentos, com a barra de troca
     await login('admin');
     await go('/default/index');
@@ -4240,7 +4274,14 @@ CTS['CT-40'] = async () => {
             h.bad.length ? 'fora da lista: ' + h.bad.join(' ') : `${h.size} caracteres`);
         check(`${route}: links só internos (âncora ou /docs/)`, h.outside.length === 0, h.outside.slice(0, 5).join(' '));
         check(`${route}: sem script inline, style= nem evento inline`, !h.inline.script && !h.inline.style && !h.inline.event, JSON.stringify(h.inline));
-        if (route === '/docs/manual') await snap('Manual do usuário na tela, com o sumário');
+        if (route === '/docs/manual') {
+            check('Manual: capturas da homologação, todas pela rota /docs/image/ (CR-044)', h.imgs.length > 0 && h.imgOutside.length === 0,
+                `${h.imgs.length} imagem(ns)` + (h.imgOutside.length ? '; fora da rota: ' + h.imgOutside.slice(0, 3).join(' ') : ''));
+            manualImgs = Array.from(new Set(h.imgs));
+            await snap('Manual do usuário na tela, com o sumário');
+        } else {
+            check(`${route}: sem imagem (só o manual tem, CR-044)`, h.imgs.length === 0, `${h.imgs.length} imagem(ns)`);
+        }
         if (route === '/docs/readme') {
             check('README: tabelas e blocos de código convertidos', s.tables > 0 && s.pres > 0, `${s.tables} tabela(s), ${s.pres} bloco(s)`);
             await snap('README na tela (VIEW_TECH_DOCS)');
@@ -4269,6 +4310,40 @@ CTS['CT-40'] = async () => {
     check('POST /docs/manual com CSRF válido: 405', post.status === 405, 'HTTP ' + post.status);
     const nf = await go('/docs/inexistente');
     check('Documento fora da lista (/docs/inexistente): 404', nf === 404, 'HTTP ' + nf);
+    // (3b) Imagens do manual (CR-044): carregam na tela, respondem pela rota, com os cabeçalhos certos
+    await go('/docs/manual');
+    const shown = await page.evaluate(async () => {
+        const img = document.querySelector('article.sss-doc img.sss-doc-img');
+        if (!img) return { ok: false, detail: 'nenhuma img.sss-doc-img' };
+        img.scrollIntoView();
+        for (let i = 0; i < 50 && !(img.complete && img.naturalWidth > 0); i++) await new Promise((r) => setTimeout(r, 200));
+        return { ok: img.complete && img.naturalWidth > 0, detail: `${img.getAttribute('src')} ${img.naturalWidth}x${img.naturalHeight}` };
+    });
+    check('Manual: a primeira captura carrega na tela (lazy, depois de rolar até ela)', shown.ok, shown.detail);
+    const failHead = [];
+    for (const src of manualImgs) {
+        const r = await imageFetch(src, 'HEAD');
+        if (r.status !== 200 || !r.type.startsWith('image/png')) failHead.push(`${src} → ${r.status} ${r.type}`);
+    }
+    check(`HEAD nas ${manualImgs.length} imagens citadas pelo manual: 200 e image/png`, manualImgs.length > 0 && failHead.length === 0,
+        failHead.slice(0, 5).join('; '));
+    const first = manualImgs[0] || APP_PATH + '/docs/image/inexistente.png';
+    const g = await imageFetch(first, 'GET');
+    check('GET da imagem: 200, image/png, nosniff, Content-Length e cache privado de 1 hora, sem anexo',
+        g.status === 200 && g.type.startsWith('image/png') && g.nosniff === 'nosniff' && Number(g.length) === g.body && g.body > 0
+        && g.cache.includes('private') && g.cache.includes('max-age=3600') && !g.cache.includes('no-store') && !g.disposition,
+        JSON.stringify(g));
+    const failName = [];
+    for (const bad of ['inexistente.png', 'CT-01_1.jpg', '..%2FMANUAL_DO_USUARIO.md', '.oculta.png', '']) {
+        const r = await imageFetch(APP_PATH + '/docs/image/' + bad, 'GET');
+        if (r.status !== 404) failName.push(`'${bad}' → ${r.status}`);
+    }
+    check('Imagem com nome inválido, ausente ou fora da pasta: 404', failName.length === 0, failName.join('; '));
+    const imgPost = await browserPost(first.slice(APP_PATH.length), 'valid', {});
+    check('POST na imagem com CSRF válido: 405', imgPost.status === 405, 'HTTP ' + imgPost.status);
+    const anon = await nodeGet(first.slice(APP_PATH.length), false);
+    check('Imagem sem sessão: redireciona para o login, sem servir o arquivo', anon.status === 303 && anon.location.includes('/default/login'),
+        `${anon.status} → ${anon.location}`);
     // (4) Perfis sem VIEW_TECH_DOCS: o manual abre, sem barra; README e AGENTS dão 403
     for (const user of ['op.prod', 'consulta', USR_RESTRITO]) {
         await login(user);
@@ -4283,6 +4358,8 @@ CTS['CT-40'] = async () => {
         const r403 = await has('Você não tem permissão');
         const a = await go('/docs/agents');
         check(`${user} sem VIEW_TECH_DOCS: 403 no README e no AGENTS`, r === 403 && r403 && a === 403, `README ${r} / AGENTS ${a}`);
+        const ui = await imageFetch(first, 'HEAD');
+        check(`${user}: imagem do manual responde (200, mesma regra de acesso do manual)`, ui.status === 200, 'HTTP ' + ui.status);
     }
     await login('consulta');
     await go('/docs/readme');
