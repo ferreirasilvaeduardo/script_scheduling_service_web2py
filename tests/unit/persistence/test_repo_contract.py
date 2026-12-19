@@ -148,7 +148,7 @@ class BaseRepoContractTest(object):
 
     Nenhum teste usa nomes ou IDs do seed nem altera cadastros que nao criou. As auditorias sao
     conferidas pela entidade e pelo id do proprio registro (imunes a outros usos do banco) e os nomes
-    de constraint seguem o prefixo configurado.
+    de constraint sao os logicos (tbsss_), qualquer que seja o prefixo fisico.
     """
 
     @property
@@ -158,9 +158,9 @@ class BaseRepoContractTest(object):
         return self._fixtures
 
     def cn(self, kind, entity, suffix):
-        """Nome da constraint/indice/trigger com o prefixo do repositorio em uso (FAKE: tbsss_)."""
-        prefix = getattr(self.obter_repo("catalog"), "_prefixo", None) or "tbsss_"
-        return "%s_%s%s_%s" % (kind, prefix, sql_ident.TABLES[entity]["abrev"], suffix)
+        """Nome lógico da constraint/índice/trigger, sempre com tbsss_ (README §2.5): o RepoViolation dos dois
+        backends traz o nome lógico, qualquer que seja o prefixo físico (sql_ident.LOGICAL_PREFIX)."""
+        return "%s_%s%s_%s" % (kind, sql_ident.LOGICAL_PREFIX, sql_ident.TABLES[entity]["abrev"], suffix)
 
     def aud_total(self, action, entity, entity_id):
         return self.obter_repo("audit").list(

@@ -85,7 +85,7 @@ class TestExpansionOracle(unittest.TestCase):
                          (ok["id"], self.c["login"], "SYSTEM:%s" % self.agent, ok["next_run_at"], "PENDING"))
         snap = json.loads(t["submitted_params"])
         self.assertEqual((snap["version"], snap["path_file"], snap["answers"]),
-                         (7, self.c["scr"]["path_file"], {"a": "valor-a"}))
+                         (7, self.c["scr"]["path_file"], {prm_a: "valor-a", self.c["prm_b"]["code"]: None}))
         self.assertEqual((r_bad["active"], r_bad["pause_reason"], r_bad["updated_by"]),
                          ("N", "INVALID_PARAM", "SYSTEM:%s" % self.agent))
         # A regra ja avancada nao e mais vencida; a pausada tambem nao.

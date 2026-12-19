@@ -42,21 +42,35 @@ class TestStartupOracle(_Base):
 
     def test_subida_real_e_parada(self):
         from sss.persistence import db_conn
-        from sss.persistence.oracle.scheduler_queue import RepoSchedulerQueue
         cfg = self.cfg_real
         seg = sss_config.load_secrets(cfg.secrets.secrets_file, cfg=cfg, role="agent")
         conn = db_conn.connect(cfg, seg, "agent")
         try:
             from sss.persistence import ddl_builder
-            active, _ = RepoSchedulerQueue.from_config(cfg).active_environments(
-                conn, [a[0] for a in ddl_builder.DEFAULT_ENVIRONMENTS])
+            from sss.core import sql_ident
+            names = sorted(a[0] for a in ddl_builder.DEFAULT_ENVIRONMENTS)
+            binds = dict(("n%d" % i, n) for i, n in enumerate(names))
+            cur = conn.cursor()
+            env_table = sql_ident.table(cfg.oracle.owner.strip(), cfg.oracle.table_prefix.strip(), "environments")
+            cur.execute("SELECT id, name FROM " + env_table
+                        + " WHERE active = 'Y' AND name IN (" + ", ".join(":" + b for b in sorted(binds)) + ")"
+                        " ORDER BY NLSSORT(name, 'NLS_SORT=BINARY')", binds)
+            active = cur.fetchall()
         finally:
             conn.close()
         self.assertTrue(active, "o seed precisa de um ambiente ativo")
+        env_id, env_name = active[0]
+        # Etapa 2 (D6): os ambientes do agente vem so do banco. O agente de teste entra no vinculo do ambiente
+        # (expected: sem sobrescrever outra gravacao) e sai na limpeza, sem tocar nos vinculos que ja existiam.
+        from sss.persistence.oracle.agent_envs import RepoAgentEnvsOracle
+        links = RepoAgentEnvsOracle(cfg, seg)
+        before = links.get(env_id)
+        links.save(env_id, before + [self.code], actor=self.code, expected=before)
+        self.addCleanup(lambda: links.save(env_id, [c for c in links.get(env_id) if c != self.code],
+                                           actor=self.code))
         # Revisao do CR-032 (032e) + Fase 2: todas as pastas do agente na pasta temporaria.
         agent = cfg.agent._replace(
             agent_id=self.code,
-            environments=tuple(active[:1]),
             work_dir=self.work,
             output_dir=os.path.join(self.root, "outputs"),
         )
@@ -66,8 +80,7 @@ class TestStartupOracle(_Base):
         with self.assertLogs("sss_scheduler", "INFO"):
             ag.initialize()
         self.assertIsInstance(ag.agent_db_id, int)
-        self.assertIn(ag.supplementary_unit, (1, 2))
-        self.assertEqual(ag.active_environments, list(active[:1]))
+        self.assertEqual(ag.claimable_environments, [env_name])
         # Segunda subida do mesmo agent_id, de outro host, enquanto o primeiro esta ativo: recusada.
         other = sl.Agent(cfg=cfg._replace(agent=agent._replace(work_dir=self.root)), secrets=seg,
                           hostname="outro-host", pid=os.getpid())

@@ -41,7 +41,7 @@ def _long_pids():
 @unittest.skipUnless(os.environ.get("SSS_TEST_ORACLE") == "1", "Testes Oracle reais desligados (SSS_TEST_ORACLE=1)")
 class TestHaTwoAgents(_TwoAgentsBase):
 
-    AGENT_PREFIX = "tst-f84e"
+    AGENT_PREFIX = "agente-t84e"
     CONFIG_EXTRA = {"oracle": {"call_timeout_ms": "5000"}}
     # CR-032: tempos fixos no codigo, reduzidos so nos agentes deste teste pelo lancador do F8.3d.
     FIXED_OVERRIDE = {"agent.orchestrator_interval_s": 1, "agent.cancel_poll_interval_s": 1,

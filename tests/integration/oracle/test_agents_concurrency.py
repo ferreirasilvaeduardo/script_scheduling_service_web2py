@@ -4,15 +4,14 @@
 Com SSS_TEST_ORACLE=1 (README §2.5): esquema validado por prepare_disposable_schema('agent') antes de DML;
 ambiente, perfil, usuario, scripts e tickets so da fixture; cada agente com o proprio config.ini temporario
 (agent_id, work_dir, log_dir e output_dir proprios). Confere: nunca mais de 2 RUNNING do script de teto 2
-(polling no banco), todos SUCCESS, cada ticket executado uma vez, saida DISPONIVEL gravada pelo agente dono,
+(polling no banco), todos SUCCESS, cada ticket executado uma vez, saida em disco na pasta do agente dono,
 cancelamento pela web encerrado pelo agente dono, heartbeat e parada pelo .stop, e nenhum processo orfao.
-Limpa so os IDs criados (tickets, saidas em cascata, cadastros, agentes de teste e a auditoria deles).
+Limpa so os IDs criados (tickets, cadastros, vinculos e agentes de teste e a auditoria deles).
 """
 from tests.support import _testenv  # noqa: F401
 
 import configparser
 import datetime
-import io
 import json
 import os
 import secrets
@@ -22,7 +21,6 @@ import sys
 import tempfile
 import time
 import unittest
-import zipfile
 
 APP = _testenv.APP_DIR
 RUN_SCHEDULER = os.path.join(APP, "scripts", "run_scheduler.py")
@@ -54,7 +52,8 @@ LONG_MARK = 3017  # sleep exclusivo do script longo, para achar orfaos pelo argv
 class _TwoAgentsBase(unittest.TestCase):
     """Fixture de dois agentes reais (F8.3d, reaproveitada no F8.4e por test_ha_real_agents)."""
 
-    AGENT_PREFIX = "tst-f83d"
+    # Fase 2: todo agente se chama agente* (o papel vem do nome, CR-040 C6).
+    AGENT_PREFIX = "agente-t83d"
     CONFIG_EXTRA = {}
     # Valores de sss_config.FIXED trocados so nos agentes deste teste ("secao.chave": valor).
     FIXED_OVERRIDE = {"agent.orchestrator_interval_s": 1, "agent.cancel_poll_interval_s": 1}
@@ -114,6 +113,9 @@ class _TwoAgentsBase(unittest.TestCase):
         self.login = m.usuario(profile["id"], "u")["login"]
         self.usuario_id = [u for u in m.created["users"]][-1]
         self.agents = ["%s-%s-a" % (self.AGENT_PREFIX, m.suf), "%s-%s-b" % (self.AGENT_PREFIX, m.suf)]
+        # Etapa 2 (D6): os ambientes do agente vem so do banco; os dois agentes ficam vinculados ao ambiente do
+        # teste em tbsss_agent_envs, e o vinculo sai na limpeza, antes do ambiente.
+        self.linked = self.obter_repo("agent_envs").save(self.amb["id"], self.agents, actor=m.actor)
 
     def tearDown(self):
         pass  # a limpeza e o _clean_all (addCleanup), depois de derrubar os agentes
@@ -123,6 +125,8 @@ class _TwoAgentsBase(unittest.TestCase):
         self._clean_agents()
         m = self._fixtures
         cat, rbac = self.obter_repo("catalog"), self.obter_repo("rbac")
+        if getattr(self, "linked", None):
+            self.obter_repo("agent_envs").save(self.amb["id"], [], actor=m.actor)
         if self.profile is not None:
             rbac.matrix_save(self.profile["id"], [], [], [], actor=m.actor)
         for sid in m.created["scripts"]:
@@ -164,10 +168,12 @@ class _TwoAgentsBase(unittest.TestCase):
         # CR-032 (D4): o name e o agent_id; work e logs saem de <VAR_DIR>/<name>/ (o lancador aponta para
         # self.root, onde estao as pastas de dirs).
         cp["app"]["name"] = agent
-        cp["agent"].update({"environments": self.amb["name"],
-                            "max_parallel_jobs": "4",
-                            "output_dir": dirs["output"], "input_dir": dirs["input"],
-                            "log_dir_min_free_mb": "0"})
+        # CR-040: sem secao [agent] no arquivo (ambientes no banco, ajustes na tela Configuracoes, com o padrao
+        # do sistema); as pastas vem do [storage], todas na pasta temporaria, nunca no var/ real do DEV.
+        if not cp.has_section("storage"):
+            cp.add_section("storage")
+        cp["storage"].update({"shared_base_dir": dirs["input"], "output_base_dir": dirs["output"],
+                              "log_base_dir": dirs["logs"], "script_base_dir": os.path.join(self.root, "scripts")})
         for section, values in self.CONFIG_EXTRA.items():
             if not cp.has_section(section):
                 cp.add_section(section)
@@ -299,17 +305,16 @@ class TestTwoAgentsConcurrency(_TwoAgentsBase):
         distribution = dict((a, sum(1 for d in owners.values() if d == a)) for a in self.agents)
         print("\n[F8.3d] distribuicao: %s; maximo RUNNING simultaneos: %d" % (distribution, max_running))
 
-        # 3. Saida (CR-012): DISPONIVEL para cada ticket, com o zip do proprio ticket e a pasta removida.
-        self.assertTrue(self._wait(lambda: len(self._query(
-            "SELECT ticket_id FROM {sai} WHERE ticket_id IN (%s) AND state = 'AVAILABLE'"
-            % ", ".join(str(t) for t in short))) == N_TICKETS, 60), "saidas DISPONIVEL")
+        # 3. Saida (CR-012 / Fase 3, README §8.13): fica no disco, em ticket_<id>/ da pasta de saida do agente
+        # dono, sem zip nem registro no banco.
         tickets = self.obter_repo("tickets")
+        outputs = dict((agent, dirs["output"]) for agent, _p, dirs in self.processes)
         for tid in short:
-            meta = tickets.output_get(tid)
-            self.assertEqual((meta["agent_id"], meta["file_count"]), (owners[tid], 1))
-            data = tickets.output_read(tid, 0, meta["size_bytes"])
-            self.assertEqual(zipfile.ZipFile(io.BytesIO(data)).read("resultado.txt"), b"ticket %d\n" % tid)
-        self.assertEqual(self._output_dirs(set(short)), [], "pastas de saida dos curtos removidas")
+            found = self._output_dirs({tid})
+            self.assertEqual(len(found), 1, "uma pasta de saida do ticket %d" % tid)
+            self.assertTrue(found[0].startswith(outputs[owners[tid]] + os.sep), "saida no disco do agente dono")
+            with open(os.path.join(found[0], "resultado.txt"), "rb") as f:
+                self.assertEqual(f.read(), b"ticket %d\n" % tid)
 
         # 4. Cancelamento pela web: o agente dono encerra o ticket longo.
         self.assertTrue(self._wait(lambda: (self._tickets({long}).get(long) or ("",))[0] == "RUNNING"
@@ -320,7 +325,6 @@ class TestTwoAgentsConcurrency(_TwoAgentsBase):
         self.assertEqual(self._tickets({long})[long][1:4], ("CANCEL_USER", -1, owner_long))
         # A saida do longo ficou vazia: nada gravado e a pasta removida (README §8.13).
         self.assertTrue(self._wait(lambda: self._output_dirs({long}) == [], 30), "pasta vazia removida")
-        self.assertIsNone(tickets.output_get(long))
 
         # 5. Heartbeat e configuracao critica iguais nos dois agentes ativos.
         agents = self._query("SELECT code, status, heartbeat_at, critical_config FROM {agt}"
