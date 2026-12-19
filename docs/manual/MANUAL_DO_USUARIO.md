@@ -1,7 +1,7 @@
 # Script Scheduling Service (SSS) — Manual do Usuário e Guia Prático de Operação
 
 > **Público-alvo:** Novos integrantes da equipe e operadores do dia a dia.
-> **Referência visual:** Todas as figuras citadas neste guia correspondem às **134 telas** e **39 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-17.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-17.md`), rodada de 17/12/2026 no DEV com a Etapa 2 (Agentes por Ambiente).
+> **Referência visual:** Todas as figuras citadas neste guia correspondem às **183 telas** e **50 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-19.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-19.md`), rodada oficial de 19/12/2026 no DEV, com a homologação minuciosa (H1 a H8a).
 
 ---
 
@@ -297,7 +297,7 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
 
 ---
 
-### 5.1 Tela "Upload" — Explorador de Arquivos em Disco (`OPERAÇÃO → Upload`, Figuras 105 a 113)
+### 5.1 Tela "Upload" — Explorador de Arquivos em Disco (`OPERAÇÃO → Upload`, Figuras 107 a 115)
 
 * **Objetivo:** navegar, organizar subpastas, enviar arquivos grandes de forma atômica, baixar arquivos individuais ou pastas compactadas em `.zip` e excluir itens diretamente no disco do servidor, com controle de acesso em duas camadas e trilha completa de auditoria.
 * **Caminho no Menu:** **`OPERAÇÃO`** → **`Upload`**
@@ -330,24 +330,24 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
 
 ---
 
-### 5.2 Tela "Saídas" — Baixando relatórios e pacotes ZIP (Figuras 86 a 88)
+### 5.2 Tela "Saídas" — Baixando relatórios e pacotes ZIP (Figuras 88 a 90)
 
 * **Objetivo:** localizar e baixar os arquivos gravados pelos scripts em `SSS_OUTPUT_DIR`, navegando diretamente no disco compartilhado (`[storage] output_base_dir`) por ambiente, script, data e ticket (retenção padrão de **730 dias / 2 anos**).
 * **Caminho no Menu:** **`OPERAÇÃO`** → **`Saídas`**
 * **Passo a Passo com Campos:**
-  1. Selecione o **`Ambiente`** na lista (Figura 86 — apenas ambientes autorizados ao perfil; mostra quantas saídas existem e a data da última). Caso o diretório base de saídas esteja temporariamente indisponível no servidor Web, a tela exibe um aviso claro sem erro 500.
+  1. Selecione o **`Ambiente`** na lista (Figura 88 — apenas ambientes autorizados ao perfil; mostra quantas saídas existem e a data da última). Caso o diretório base de saídas esteja temporariamente indisponível no servidor Web, a tela exibe um aviso claro sem erro 500.
   2. Selecione o **`Script`** (pastas históricas de scripts renomeados ou removidos exibem o próprio `<slug>` da pasta como fallback, mantendo a navegação sem erro).
   3. Selecione o **`Dia`** da execução.
-  4. Na lista de **`Tickets`** do dia (Figura 87), para cada ticket com arquivos gravados você tem duas ações:
+  4. Na lista de **`Tickets`** do dia (Figura 89), para cada ticket com arquivos gravados você tem duas ações:
      * **`Baixar zip`** — gera e transfere o `.zip` completo da saída do ticket **em streaming** direto do disco (sem arquivo temporário no banco ou RAM excessiva).
-     * **`Ver arquivos`** (ou clique no `#<id>`) — abre a listagem dos arquivos regulares e subpastas existentes em disco dentro da pasta do ticket (Figura 88), permitindo baixar um arquivo individual específico direto do disco via botão **`Baixar`**.
+     * **`Ver arquivos`** (ou clique no `#<id>`) — abre a listagem dos arquivos regulares e subpastas existentes em disco dentro da pasta do ticket (Figura 90), permitindo baixar um arquivo individual específico direto do disco via botão **`Baixar`**.
 * **O que esperar na tela:**
   * A barra de navegação (trilha no topo: `Saídas / AMBIENTE / script / DD/MM/AAAA`) permite voltar rapidamente a qualquer nível.
   * Todos os downloads de saída (`.zip` ou arquivo individual) ficam registrados na **Auditoria** (`OUTPUT_DOWNLOAD`: quem baixou, qual ticket e quando).
 
 ---
 
-### 5.3 Cadastro Administrativo — "Diretórios de Upload" (`ADMINISTRAÇÃO → Diretórios de Upload`, Figuras 90 a 94)
+### 5.3 Cadastro Administrativo — "Diretórios de Upload" (`ADMINISTRAÇÃO → Diretórios de Upload`, Figuras 92 a 96)
 
 * **Objetivo:** cadastrar e gerenciar os diretórios físicos disponibilizados para a tela `OPERAÇÃO → Upload` e injetados automaticamente no contexto de execução dos scripts (`SSS_UPLOAD_*`).
 * **Caminho no Menu:** **`ADMINISTRAÇÃO`** → **`Diretórios de Upload`** (exige permissão **`MANAGE_UPLOAD_DIRS`**, concedida por padrão ao perfil `ADMINISTRADOR`).
@@ -369,7 +369,7 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
 
 ---
 
-### 5.4 Gestão de Arquivos de Scripts (`ADMINISTRAÇÃO → Arquivos de Scripts`, Figuras 114 a 124)
+### 5.4 Gestão de Arquivos de Scripts (`ADMINISTRAÇÃO → Arquivos de Scripts`, Figuras 116 a 126)
 
 * **Objetivo:** gerenciar, enviar, visualizar em somente leitura, baixar e restaurar versões anteriores (`.bkp/`) dos scripts em `scripts_ambiente/` diretamente pela interface web, com proteção contra exclusão de arquivos em uso e integração direta com o cadastro de scripts.
 * **Caminho no Menu:** **`ADMINISTRAÇÃO`** → **`Arquivos de Scripts`** (também acessível pelo botão **`Arquivos de Scripts`** no topo de **`Gestão de Scripts`** e pelo botão **`Procurar / Enviar arquivo`** ao lado do campo **`Arquivo do script (path_file)`**; exige permissão **`MANAGE_SCRIPT_FILES`**, atribuída por padrão ao perfil `ADMINISTRADOR` — usuários sem ela recebem **`403 Forbidden`**).
@@ -406,11 +406,11 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
 
 ### Passo a Passo com Campos
 
-#### 6.1 Criando ou editando uma regra automática (Figuras 54 a 58)
-1. Em **`Regras de Agendamento`** (Figura 57), clique em **`Nova regra`** (ou **`Editar`** em uma regra existente).
-2. **Etapa 1 — Escolha o script (Figura 54):** busque e clique no script que a regra vai rodar.
-3. **Etapa 2 — Escolha o ambiente (Figura 55):** selecione o ambiente de execução (se houver só um liberado, a tela avança direto).
-4. **Etapa 3 — Defina a recorrência e os parâmetros (Figura 56):**
+#### 6.1 Criando ou editando uma regra automática (Figuras 56 a 60)
+1. Em **`Regras de Agendamento`** (Figura 59), clique em **`Nova regra`** (ou **`Editar`** em uma regra existente).
+2. **Etapa 1 — Escolha o script (Figura 56):** busque e clique no script que a regra vai rodar.
+3. **Etapa 2 — Escolha o ambiente (Figura 57):** selecione o ambiente de execução (se houver só um liberado, a tela avança direto).
+4. **Etapa 3 — Defina a recorrência e os parâmetros (Figura 58):**
    * **`Nome da regra`**: identificador descritivo da rotina (até 60 caracteres).
    * **`Tipo de recorrência`**: escolha entre:
      * **Execução única** (`ONCE`) — informe **`Data e hora da execução`**.
@@ -419,42 +419,42 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
      * **Mensal** (`MONTHLY`) — informe **`Dia do mês`** (1 a 31; se o mês não tiver o dia, executa no último dia do mês) e **`Horário`**.
      * **Expressão CRON** (`CRON`) — informe os 5 campos (`minuto hora dia_mês mês dia_semana`, ex.: `*/15 8-18 * * 1-5` para rodar a cada 15 min das 8h às 18h, de segunda a sexta; clique em **`Sintaxe suportada`** para ajuda rápida).
    * **`Prioridade`**: prioridade dos tickets gerados pela regra (`1` é a mais alta).
-   * **Prévia automática (`Próximas execuções`):** conforme você preenche a recorrência, o quadro calcula e lista automaticamente as próximas datas/horários previstos em texto legível, permitindo conferir antes de salvar (Figura 56).
+   * **Prévia automática (`Próximas execuções`):** conforme você preenche a recorrência, o quadro calcula e lista automaticamente as próximas datas/horários previstos em texto legível, permitindo conferir antes de salvar (Figura 58).
    * **Cartão `Parâmetros`:** preencha as respostas fixas do questionário que serão usadas em cada execução automática.
 5. Clique em **`Incluir regra`** (ou **`Salvar alterações`** na edição).
-6. **Pausar ou retomar uma regra (Figura 58):** na lista de regras, clique em **`Pausar`** (abre janela de confirmação antes de pausar) ou **`Ativar`** quando quiser reativá-la.
+6. **Pausar ou retomar uma regra (Figura 60):** na lista de regras, clique em **`Pausar`** (abre janela de confirmação antes de pausar) ou **`Ativar`** quando quiser reativá-la.
 
 > **Importante:** Uma regra de agendamento executa sempre com as **permissões do responsável atual**. Se outro usuário editar e salvar a regra, a tela exibe um aviso claro de que ela passará a usar as permissões de quem salvou.
 
-#### 6.2 Consultando a Agenda dos próximos 7 dias (Figuras 59 e 60)
+#### 6.2 Consultando a Agenda dos próximos 7 dias (Figuras 61 e 62)
 1. No menu **`OPERAÇÃO`**, clique em **`Agenda`**.
 2. Filtre por **`Ambiente`** ou **`Script`**, se necessário.
-3. A tela exibe todas as execuções previstas para os **próximos 7 dias**, organizadas cronologicamente com data/hora, regra, script e ambiente (Figura 59).
-4. Quando o horário programado chega, o agente gera automaticamente um ticket na fila — identificável na tela **`Tickets`** pelo selo **`agend.`** (Figura 60) e pela origem `Agendamento #<id>` no detalhe.
+3. A tela exibe todas as execuções previstas para os **próximos 7 dias**, organizadas cronologicamente com data/hora, regra, script e ambiente (Figura 61).
+4. Quando o horário programado chega, o agente gera automaticamente um ticket na fila — identificável na tela **`Tickets`** pelo selo **`agend.`** (Figura 62) e pela origem `Agendamento #<id>` no detalhe.
 
 ### O que esperar na tela
-* Na criação/edição (Figura 56), qualquer erro de horário, data de fim anterior ao início ou sintaxe CRON inválida aparece imediatamente no quadro **`Próximas execuções`** e ao salvar.
-* Regras pausadas (Figura 58) deixam de gerar novos tickets, mas permanecem visíveis no histórico e podem ser reativadas a qualquer momento sem perder o questionário preenchido.
-* Na **`Agenda`** (Figura 59), regras pausadas não aparecem como execuções futuras, dando uma visão fiel do que realmente vai rodar nos próximos 7 dias.
+* Na criação/edição (Figura 58), qualquer erro de horário, data de fim anterior ao início ou sintaxe CRON inválida aparece imediatamente no quadro **`Próximas execuções`** e ao salvar.
+* Regras pausadas (Figura 60) deixam de gerar novos tickets, mas permanecem visíveis no histórico e podem ser reativadas a qualquer momento sem perder o questionário preenchido.
+* Na **`Agenda`** (Figura 61), regras pausadas não aparecem como execuções futuras, dando uma visão fiel do que realmente vai rodar nos próximos 7 dias.
 
 ### 6.1 Parâmetros Compartilhados (`params.csv` para todos os scripts)
 
 **Objetivo:** cadastrar registros entregues aos scripts de todo ticket no arquivo apontado por `SSS_PARAMS_CSV`. Não confundir com a tela **`Parâmetros`**, que define as perguntas respondidas em cada disparo.
 **Caminho no menu:** `ADMINISTRAÇÃO` → `Parâmetros Compartilhados` (consulta com `VIEW_PARAM_RECORDS`; incluir, editar, ativar, desativar e excluir com `MANAGE_PARAM_RECORDS`).
 
-1. A lista mostra os registros por grupo e ordem, com filtro por **`Grupo`**, **`Situação`** e **`Busca nos valores`**. Um perfil só com `VIEW_PARAM_RECORDS` vê a lista sem as ações de escrita (Figura 125).
-2. Clique em **`Novo parâmetro`** e informe **`Código do grupo`**, **`Ordem de classificação`**, **`Situação`**, **`Descrição`** (opcional) e os valores posicionais `val_01` a `val_10`, até 500 caracteres cada (Figura 126). O cadastro recusa `|`, quebras de linha e caracteres de controle, sem truncar.
-3. Edite, desative, reative ou exclua pela lista (Figura 127). Desativados saem do `params.csv` na próxima sincronização e voltam ao reativar. Toda ação é auditada; a reativação registra `ACTIVATE` e a exclusão `DELETE`.
-4. O agente lê os registros ativos na subida e a cada `params_sync_interval_seconds` (tela **Configurações**, padrão 30 s) e grava `var/<agente>/params.csv` (UTF-8, `0600`, delimitado por `|`). O caminho chega ao script em `SSS_PARAMS_CSV`, no `sss_context.env` do ticket (Figura 128). A leitura no script está na seção 7.
+1. A lista mostra os registros por grupo e ordem, com filtro por **`Grupo`**, **`Situação`** e **`Busca nos valores`**. Um perfil só com `VIEW_PARAM_RECORDS` vê a lista sem as ações de escrita (Figura 127).
+2. Clique em **`Novo parâmetro`** e informe **`Código do grupo`**, **`Ordem de classificação`**, **`Situação`**, **`Descrição`** (opcional) e os valores posicionais `val_01` a `val_10`, até 500 caracteres cada (Figura 128). O cadastro recusa `|`, quebras de linha e caracteres de controle, sem truncar.
+3. Edite, desative, reative ou exclua pela lista (Figura 129). Desativados saem do `params.csv` na próxima sincronização e voltam ao reativar. Toda ação é auditada; a reativação registra `ACTIVATE` e a exclusão `DELETE`.
+4. O agente lê os registros ativos na subida e a cada `params_sync_interval_seconds` (tela **Configurações**, padrão 30 s) e grava `var/<agente>/params.csv` (UTF-8, `0600`, delimitado por `|`). O caminho chega ao script em `SSS_PARAMS_CSV`, no `sss_context.env` do ticket (Figura 130). A leitura no script está na seção 7.
 
 ### 6.2 Agentes por Ambiente (quais agentes atendem cada ambiente)
 
 **Objetivo:** definir, por ambiente, quais agentes o atendem. O vínculo fica no banco (`tbsss_agent_envs`) e o agente o relê a cada ciclo, sem reiniciar.
 **Caminho no menu:** `ADMINISTRAÇÃO` → `Agentes por Ambiente` (requer `MANAGE_AGENT_ENVS`, só do `ADMINISTRADOR`; sem ela o item não aparece e a URL responde `403`).
 
-1. A lista mostra cada ambiente com os agentes vinculados e a situação de cada agente (ativo, parado ou nunca subiu), e indica agentes que subiram sem ambiente (Figura 129).
-2. Clique no ambiente: o formulário traz os agentes vinculados marcados e o campo **`Incluir agentes`**, com sugestões dos agentes conhecidos (Figura 130). Códigos fora do padrão `agente*` são recusados no campo (Figura 131).
-3. Salve. Sem mudança, a tela só avisa **`Nenhuma alteração: a lista de agentes do ambiente já era esta.`** Com mudança, em até um ciclo do agente (cerca de 10 s) o painel **`Agentes`** mostra o ambiente na lista do agente, sem reinício (Figura 132), e a Auditoria registra **Agentes do ambiente** (`AGENT_ENVS_UPDATE`) com a lista antes e depois (Figura 133).
+1. A lista mostra cada ambiente com os agentes vinculados e a situação de cada agente (ativo, parado ou nunca subiu), e indica agentes que subiram sem ambiente (Figura 131).
+2. Clique no ambiente: o formulário traz os agentes vinculados marcados e o campo **`Incluir agentes`**, com sugestões dos agentes conhecidos (Figura 132). Códigos fora do padrão `agente*` são recusados no campo (Figura 133).
+3. Salve. Sem mudança, a tela só avisa **`Nenhuma alteração: a lista de agentes do ambiente já era esta.`** Com mudança, em até um ciclo do agente (cerca de 10 s) o painel **`Agentes`** mostra o ambiente na lista do agente, sem reinício (Figura 134), e a Auditoria registra **Agentes do ambiente** (`AGENT_ENVS_UPDATE`) com a lista antes e depois (Figura 135).
 4. Retirar um ambiente de um agente impede novos tickets daquele ambiente nesse agente; o que já está rodando termina normalmente. A antiga chave `[agent] environments` do `config.ini` é recusada na subida: os ambientes vêm só desta tela.
 
 ### 6.3 Configurações (parâmetros do sistema sem editar arquivos)

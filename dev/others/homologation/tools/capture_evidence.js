@@ -5514,8 +5514,12 @@ CTS['CT-46'] = async () => {
     await snap('Tema escuro: tela Configurações', { full: true });
     await setViewport('desktop');
 
-    // (3) Rodar um script: árvore recolhida, estado aberto guardado na aba (sessionStorage), busca e nova aba
+    // (3) Rodar um script: árvore recolhida, estado aberto guardado na aba (sessionStorage), busca e nova aba.
+    // Na rodada completa, casos anteriores já abriram a árvore nesta aba: o estado guardado é limpo antes.
     await go('/tickets/catalog');
+    await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('sss_catalog_open_nodes:'))
+        .forEach((k) => sessionStorage.removeItem(k)));
+    await page.reload({ waitUntil: 'networkidle0' });
     const treeState = () => page.evaluate(() => {
         const lvl1 = Array.from(document.querySelectorAll('.sss-tree-level-1'));
         const open = (n) => n.querySelector('[data-action="toggleNode"]').getAttribute('aria-expanded') === 'true';

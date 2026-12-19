@@ -1253,6 +1253,43 @@ RODADAS["20261217"] = dict(RODADAS["20261215_r2"], **{
         u"permanecem como evidencia.",
     ],
 })
+RODADAS["20261219"] = dict(RODADAS["20261217"], **{
+    "commit": u"b6b4dd0 (homologacao minuciosa H0 a H8b, CR-040 a CR-043) + correcao de roteiro do CT-46, "
+              u"DEV local desta maquina",
+    "instalacao": u"DEV local desta maquina (WSL2) contra o GFPR, prefixo fixo tbsdev_ (24 tabelas, zero LOBs, "
+                  u"20 funcionalidades RBAC, schema_version=1)",
+    "endereco": u"127.0.0.1:18000 (web0001 local)",
+    "web": u"Servidor web web0001 local subido pelo bin/sss-keepalive.sh web0001:18000 (Python 3.6.0, "
+           u"driver_mode=thick), reiniciado na H6 para carregar a correcao da Nova Pasta no nivel 20.",
+    "agente": u"2 agentes locais (vinculo pela tela Agentes por Ambiente em tbsss_agent_envs): "
+              u"agente0001=GFPREPROD e agente0002=CLONE1, CLONE2, CLONE6 e CLONE7, subidos pelo "
+              u"bin/sss-keepalive.sh com Python 3.6.0 e driver_mode=thick (religados pelo ensaio do CT-48).",
+    "ressalva": dict(RODADAS["20261217"]["ressalva"], **{
+        "CT-20": u"Estados Atrasado/Em risco/Offline e quadros de atencao nao reproduziveis com "
+                 u"agentes saudaveis no ar; o Offline, a fila sem atendente e a regra atrasada foram "
+                 u"conferidos no CT-48 (disruptivo, fora da rodada) e nos testes automatizados.",
+    }),
+    "defeitos": [],
+    "observacoes": [
+        u"Rodada oficial da homologacao minuciosa (H0 a H8a: CT-37 a CT-47) no DEV local, com os "
+        u"CR-040 (Configuracoes), CR-041 (ordem dos scripts), CR-042 (grupos de execucao) e CR-043 "
+        u"(documentos na tela). Marca %s." % STAMP,
+        u"Na passada completa (857/861 OK), 4 verificacoes do CT-46 falharam por defeito do roteiro: "
+        u"casos anteriores ja tinham aberto a arvore de Rodar um script na mesma aba, e o estado "
+        u"guardado na sessao (sessionStorage) fazia a arvore abrir expandida. O roteiro passou a "
+        u"limpar esse estado antes do caso; o CT-46 foi repetido na mesma pasta "
+        u"(repeticao_ct46.log: 22/22 OK). Resultado consolidado: 50 casos com 861/861 "
+        u"verificacoes OK.",
+        u"Defeitos do produto achados nos ensaios da homologacao minuciosa e corrigidos antes desta "
+        u"rodada: Nova Pasta no nivel 20 criava pasta que nao abria (4f215ed); mensagens do "
+        u"visualizador sem acento (4f215ed); rolagem lateral em 360 px no Upload, em Arquivos de "
+        u"Scripts e em Configuracoes (5970b39); subtitulo da tela de ambientes (13dff16).",
+        u"O CT-48 (situacoes disruptivas: agentes parados de proposito) fica fora da rodada oficial "
+        u"(decisao H-1) e passou no ensaio dedicado do DEV (24/24).",
+        u"O admin estava na senha inicial do seed, sem SSS_ADMIN_START; com SSS_ADMIN_RESET=seed "
+        u"voltou a ela no encerramento. Registros HOMOLOG_20261219_* permanecem como evidencia.",
+    ],
+})
 # Massa propria do roteiro (decisao 3.a, depois do 11966d7): o seed so tem ADMINISTRADOR, OPERADOR e CONSULTA
 # (admin, op.prod e consulta); o caso PREPARO do capture_evidence.js cria ou reaproveita, pela tela, o perfil
 # HOMOLOG_RESTRITO e o usuario homolog.restrito. As rodadas com "massa_propria": True recebem estes textos por

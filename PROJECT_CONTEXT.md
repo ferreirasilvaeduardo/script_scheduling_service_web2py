@@ -324,5 +324,5 @@ A ordem das camadas é verificada estaticamente por AST em `tests/architecture/t
   * 2 conjuntos (`tbsdev` e `tbsprd`, owner `openrisow`) × 3 arquivos: `01_deploy_sss_<owner>_<prefixo>.sql`, `02_rollback_sss_<owner>_<prefixo>.sql` e `99_validate_deploy_<owner>_<prefixo>.sql` (ex.: `01_deploy_sss_openrisow_tbsdev.sql`), gerados por `make sql-all` em ASCII puro (`UNISTR`). O `make sql-env-seed` grava também em `docs/sql/` o `03_seed_environment_credentials_<owner>_<prefixo>.sql` (usernames e tokens `enc1:`, nunca a chave nem senha em claro); hoje nenhum está no repositório.
 * **Roteiros de Fases e Evidências de Homologação (`docs/prompts/` e `docs/homologation/`):**
   * `docs/prompts/` (`00_INDEX.md`, `F0_1_environment_skeleton.md` a `F9_2_e2e.md`, `UI_FREEZE.md`) — prompts históricos de construção incremental do SSS.
-  * `docs/homologation/*.docx` e `*.md` — relatórios e evidências de homologação automatizada (mais recente: `SSS_Homologation_Evidence_2026-12-15_r2.docx`; o `results.json` da rodada de 16/12/2026 está em `dev/others/homologation/evidence_20261216/`).
+  * `docs/homologation/*.docx` e `*.md` — relatórios e evidências de homologação automatizada (mais recente: `SSS_Homologation_Evidence_2026-12-19.docx`, rodada oficial da homologação minuciosa, 50 casos e 861/861; o `results.json` está em `dev/others/homologation/evidence_20261219/`).
 

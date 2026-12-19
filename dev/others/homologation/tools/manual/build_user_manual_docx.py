@@ -25,10 +25,10 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 from sss.persistence import ddl_builder  # noqa: E402
 
 EVID_DIR = os.environ.get("SSS_MANUAL_EVIDENCE_DIR") or os.path.join(
-    REPO, "dev", "others", "homologation", "evidence_20261217")
+    REPO, "dev", "others", "homologation", "evidence_20261219")
 # Documento de evidencias da rodada usada nas figuras (docs/homologation)
-EVIDENCIA_DOCX = "docs/homologation/SSS_Homologation_Evidence_2026-12-17.docx"
-EVIDENCIA_RESUMO = "39 casos · 509/509 OK · 134 telas · DEV local, Etapa 2"
+EVIDENCIA_DOCX = "docs/homologation/SSS_Homologation_Evidence_2026-12-19.docx"
+EVIDENCIA_RESUMO = "50 casos · 861/861 OK · 183 telas · DEV local, homologação minuciosa"
 N_FEATURES = len(ddl_builder.FEATURE_CATALOG)
 
 

@@ -1,9 +1,9 @@
 # Manual de Casos de Teste Manuais — Roteiro Passo a Passo de Homologação em DEV
 
-**Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev` (Fases 1 a 5 + Arquivos de Scripts, Parâmetros Compartilhados e Agentes por Ambiente da Etapa 2)
-**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (20 tabelas · zero LOBs · 18 funcionalidades RBAC).
+**Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev` (Fases 1 a 5 + Arquivos de Scripts, Parâmetros Compartilhados, Agentes por Ambiente da Etapa 2, Configurações, ordem dos scripts, grupos de execução e documentos na tela)
+**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (24 tabelas · zero LOBs · 20 funcionalidades RBAC).
 **URL Base no Navegador (Google Chrome via túnel):** `http://127.0.0.1:18000/script_scheduling_service/`
-**Evidência de referência:** `docs/homologation/SSS_Homologation_Evidence_2026-12-17.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-17.md` (**39 casos · 509/509 verificações OK · 134 figuras**, DEV local na porta `18003` com `agente0001` e `agente0002` sobre o `tbsdev_` recriado; as figuras citadas em cada caso são as dessa rodada). Valores próprios do 3067 (interpretadores, caminhos) aparecem nos passos; na evidência local valem os equivalentes desta máquina.
+**Evidência de referência:** `docs/homologation/SSS_Homologation_Evidence_2026-12-19.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-19.md` (**50 casos · 861/861 verificações OK · 183 figuras**, DEV local na porta `18000` com `agente0001` e `agente0002` sobre o `tbsdev_`; as figuras citadas em cada caso são as dessa rodada; o `CT-48`, disruptivo, fica fora dela). Valores próprios do 3067 (interpretadores, caminhos) aparecem nos passos; na evidência local valem os equivalentes desta máquina.
 
 ---
 
@@ -11,31 +11,31 @@
 
 **Agentes por Ambiente (Etapa 2):** o caso `CT-36` verifica a tela do vínculo agente ↔ ambiente (`MANAGE_AGENT_ENVS`), a releitura pelo agente sem reiniciar, a auditoria `AGENT_ENVS_UPDATE` e o `403` sem a funcionalidade; o caso devolve o vínculo do seed ao final.
 
-**Segurança transversal (H1):** o caso `CT-37` confere, rota a rota, o `403` sem permissão (GET e POST), o `405` por método errado, a recusa de POST sem token CSRF, com token errado, com Origin externo ou sem Origin, e os cabeçalhos de segurança. Ele entrou depois da rodada de 17/12/2026: o ensaio passou (21/21), e a figura dele recebe número na próxima rodada oficial.
+**Segurança transversal (H1):** o caso `CT-37` confere, rota a rota, o `403` sem permissão (GET e POST), o `405` por método errado, a recusa de POST sem token CSRF, com token errado, com Origin externo ou sem Origin, e os cabeçalhos de segurança. Ele entrou depois da rodada de 17/12/2026. Homologado na rodada oficial de 19/12/2026 (22/22; Figura 136).
 
-**Auditoria minuciosa (H2):** o caso `CT-38` confere, linha a linha, a trilha de login (inclusive bloqueio e desbloqueio), do padrão dos cadastros, dos Parâmetros Compartilhados, das permissões e da subida dos agentes, e que consultas não auditam. Ele mudou a seta do `detail` para `->` em ASCII (decisão D-H2a, 18/12/2026). Entrou depois da rodada de 17/12/2026: o ensaio passou (33/33), e as figuras recebem número na próxima rodada oficial.
+**Auditoria minuciosa (H2):** o caso `CT-38` confere, linha a linha, a trilha de login (inclusive bloqueio e desbloqueio), do padrão dos cadastros, dos Parâmetros Compartilhados, das permissões e da subida dos agentes, e que consultas não auditam. Ele mudou a seta do `detail` para `->` em ASCII (decisão D-H2a, 18/12/2026). Entrou depois da rodada de 17/12/2026. Homologado na rodada oficial de 19/12/2026 (33/33; Figuras 137 a 139).
 
-**Configurações (CR-040):** o caso `CT-39` confere a tela **Configurações** (`MANAGE_SETTINGS`): todos os parâmetros do catálogo com o padrão do sistema, a recusa fora da faixa, a gravação que vale sem reiniciar (limite do Upload em até 30 s), a volta ao padrão, a auditoria `SETTINGS_UPDATE` e o `403` sem a funcionalidade. Ele roda depois da recriação do banco com a tabela `tbsss_settings` (P2); as figuras recebem número na próxima rodada oficial.
+**Configurações (CR-040):** o caso `CT-39` confere a tela **Configurações** (`MANAGE_SETTINGS`): todos os parâmetros do catálogo com o padrão do sistema, a recusa fora da faixa, a gravação que vale sem reiniciar (limite do Upload em até 30 s), a volta ao padrão, a auditoria `SETTINGS_UPDATE` e o `403` sem a funcionalidade. Ele roda depois da recriação do banco com a tabela `tbsss_settings` (P2). Homologado na rodada oficial de 19/12/2026 (31/31; Figuras 140 a 144).
 
-**Documentos na tela (CR-043):** o caso `CT-40` confere o menu **Ajuda**, o manual do usuário para todo usuário autenticado, o `README.md` e o `AGENTS.md` só com `VIEW_TECH_DOCS`, o HTML seguro (só as marcas da lista fechada, sem script, `style=` nem evento), as âncoras do sumário, os métodos (`HEAD` aceito, `POST` `405`), o `404` fora da lista e o `403` sem a funcionalidade. Ele roda depois do aditivo `05_add_view_tech_docs` no banco (P5); o ensaio passou (40/40), e as figuras recebem número na próxima rodada oficial.
+**Documentos na tela (CR-043):** o caso `CT-40` confere o menu **Ajuda**, o manual do usuário para todo usuário autenticado, o `README.md` e o `AGENTS.md` só com `VIEW_TECH_DOCS`, o HTML seguro (só as marcas da lista fechada, sem script, `style=` nem evento), as âncoras do sumário, os métodos (`HEAD` aceito, `POST` `405`), o `404` fora da lista e o `403` sem a funcionalidade. Ele roda depois do aditivo `05_add_view_tech_docs` no banco (P5). Homologado na rodada oficial de 19/12/2026 (40/40; Figuras 145 a 148).
 
-**Grupos de execução (CR-042):** o caso `CT-41` confere o cadastro dos grupos pela tela **Grupos de Execução** (`MANAGE_EXEC_GROUPS`), o disparo e o acompanhamento em **Execuções de Grupos**, o avanço de um passo para o seguinte pelo agente, a regra **Continuar** de um passo que falha, a retomada com os tickets novos ligados aos anteriores, o cancelamento de um passo em andamento, a trilha `GROUP_RUN_*` e a lista para quem só consulta. Ele roda com as tabelas 21 a 24 no banco e os agentes com o código da fase G6; o ensaio passou (26/26), e as figuras recebem número na próxima rodada oficial.
+**Grupos de execução (CR-042):** o caso `CT-41` confere o cadastro dos grupos pela tela **Grupos de Execução** (`MANAGE_EXEC_GROUPS`), o disparo e o acompanhamento em **Execuções de Grupos**, o avanço de um passo para o seguinte pelo agente, a regra **Continuar** de um passo que falha, a retomada com os tickets novos ligados aos anteriores, o cancelamento de um passo em andamento, a trilha `GROUP_RUN_*` e a lista para quem só consulta. Ele roda com as tabelas 21 a 24 no banco e os agentes com o código da fase G6. Homologado na rodada oficial de 19/12/2026 (26/26; Figuras 149 a 155).
 
-**Cadastros (H3):** o caso `CT-42` confere a credencial do ambiente (a senha é cifrada e nunca volta à tela, ao HTML nem à auditoria), as recusas e os limites de cada cadastro sem gravar nada, desativar e reativar parâmetro, o conflito de versão com dois editores em seis cadastros e as listas com página e tamanho fora do padrão. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
+**Cadastros (H3):** o caso `CT-42` confere a credencial do ambiente (a senha é cifrada e nunca volta à tela, ao HTML nem à auditoria), as recusas e os limites de cada cadastro sem gravar nada, desativar e reativar parâmetro, o conflito de versão com dois editores em seis cadastros e as listas com página e tamanho fora do padrão. Homologado na rodada oficial de 19/12/2026 (44/44; Figuras 156 a 160).
 
-**Disparo e tickets (H4):** o caso `CT-43` confere as recusas do disparo (cada tipo de parâmetro, agendamento e prioridade 1), o `403` pela URL (script não homologado, ambiente inativo, script inativo), o parâmetro sigiloso mascarado na confirmação, no detalhe, no log e na auditoria, o ticket sem saída, a reexecução, o cancelamento em cada estado (com o `CONSULTA` sem `CANCEL_TICKET`) e o `/logs/chunk` `400`/`404`. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
+**Disparo e tickets (H4):** o caso `CT-43` confere as recusas do disparo (cada tipo de parâmetro, agendamento e prioridade 1), o `403` pela URL (script não homologado, ambiente inativo, script inativo), o parâmetro sigiloso mascarado na confirmação, no detalhe, no log e na auditoria, o ticket sem saída, a reexecução, o cancelamento em cada estado (com o `CONSULTA` sem `CANCEL_TICKET`) e o `/logs/chunk` `400`/`404`. Homologado na rodada oficial de 19/12/2026 (38/38; Figuras 161 a 164).
 
-**Agendamentos (H5):** o caso `CT-44` confere uma regra de cada tipo com a prévia, a descrição e a próxima execução (inclusive o dia 31 nos meses curtos), as recusas de cada campo sem gravar, pausar e retomar com a trilha e os avisos de repetição, e a política de execução perdida na tela **Configurações**. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
+**Agendamentos (H5):** o caso `CT-44` confere uma regra de cada tipo com a prévia, a descrição e a próxima execução (inclusive o dia 31 nos meses curtos), as recusas de cada campo sem gravar, pausar e retomar com a trilha e os avisos de repetição, e a política de execução perdida na tela **Configurações**. Homologado na rodada oficial de 19/12/2026 (30/30; Figuras 165 a 168).
 
-**Arquivos (H6):** o caso `CT-45` confere o diretório de Upload sem envio, download ou exclusão (os botões somem e a rota responde `403`), cada permissão sozinha, o diretório inativo (fora do seletor e `404` pela URL), o limite de 20 níveis de subpastas no Upload e em **Arquivos de Scripts** (o nível 20 abre; a **Nova Pasta** nele e o nível 21 são recusados com a mensagem do limite) e a visualização acima de 512 KiB e de arquivo binário. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
+**Arquivos (H6):** o caso `CT-45` confere o diretório de Upload sem envio, download ou exclusão (os botões somem e a rota responde `403`), cada permissão sozinha, o diretório inativo (fora do seletor e `404` pela URL), o limite de 20 níveis de subpastas no Upload e em **Arquivos de Scripts** (o nível 20 abre; a **Nova Pasta** nele e o nível 21 são recusados com a mensagem do limite) e a visualização acima de 512 KiB e de arquivo binário. Homologado na rodada oficial de 19/12/2026 (37/37; Figuras 169 a 174).
 
-**Interface (H7):** o caso `CT-46` confere 23 telas principais em 360 px sem rolagem lateral e no tema escuro sem bloco claro, a árvore de **Rodar um script** com o estado guardado só na aba, a ordenação da lista de tickets (`aria-sort`) mantida na atualização automática e o painel de agentes atualizando sozinho, inclusive com uma falha simulada. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
+**Interface (H7):** o caso `CT-46` confere 23 telas principais em 360 px sem rolagem lateral e no tema escuro sem bloco claro, a árvore de **Rodar um script** com o estado guardado só na aba, a ordenação da lista de tickets (`aria-sort`) mantida na atualização automática e o painel de agentes atualizando sozinho, inclusive com uma falha simulada. Homologado na rodada oficial de 19/12/2026 (22/22; Figuras 175 a 179).
 
-**Situações do agente (H8a):** o caso `CT-47` confere, sem parar nenhum processo, o `health` (plugin do Nagios) OK, um ambiente ativo sem agente (aviso na tela e `health` CRITICAL), um ticket que espera na **Fila sem atendente** e o vínculo pela tela, que o agente relê e roda o ticket sem reiniciar. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
+**Situações do agente (H8a):** o caso `CT-47` confere, sem parar nenhum processo, o `health` (plugin do Nagios) OK, um ambiente ativo sem agente (aviso na tela e `health` CRITICAL), um ticket que espera na **Fila sem atendente** e o vínculo pela tela, que o agente relê e roda o ticket sem reiniciar. Homologado na rodada oficial de 19/12/2026 (16/16; Figuras 180 a 182).
 
 **Situações disruptivas (H8b, fora da sequência):** o caso `CT-48` para os agentes de propósito e por isso não entra na rodada padrão: roda à parte, só no DEV local e com `SSS_HOMOLOG_DISRUPTIVE=1` (decisão H-1). Ele confere a parada controlada (pausa no keepalive e `sss-stop`), o painel **Offline**, `AGENT_STOP` e `AGENT_START`, o `health`, a fila sem atendente, a regra atrasada na **Agenda** e a execução perdida rodando uma vez só na volta. Está descrito no fim do documento, antes do anexo; o ensaio passou.
 
-**Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. O módulo foi homologado na rodada de 17/12/2026 (Figuras 125 a 128).
+**Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. O módulo foi homologado na rodada de 17/12/2026 e de novo na de 19/12/2026 (Figuras 127 a 130).
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
 1. Confirme com a equipe que a **Perna 1** está ativa no bastion **Clone 7 (`10.238.10.109`)**, encaminhando a porta `18000` para `127.0.0.1:18000` no servidor destino `10.129.164.55`.
@@ -877,8 +877,8 @@ Validar a obrigatoriedade e o limite de **50 caracteres** de **Grupo** (`script_
 * **Figura 51** (`CT-16_3.png`) — Script salvo com a nota de conferência pelo agente.
 * **Figura 52** (`CT-16_4.png`) — Homologação por ambiente.
 * **Figura 53** (`CT-16_5.png`) — Vínculo de parâmetros.
-* `CT-16_6.png` — Gestão de Scripts: script com a ordem de exibição 10 (CR-041).
-* `CT-16_7.png` — Rodar um script: o script primeiro pela ordem de exibição (CR-041). Os números destas duas figuras são atribuídos na próxima rodada oficial.
+* **Figura 54** (`CT-16_6.png`) — Gestão de Scripts: script com a ordem de exibição 10 (CR-041).
+* **Figura 55** (`CT-16_7.png`) — Rodar um script: o script primeiro pela ordem de exibição (CR-041).
 
 ---
 
@@ -924,11 +924,11 @@ Validar criação de regra de agendamento em etapas (script → ambiente → rec
 * **Deixe a regra ATIVA** para o `CT-18` (ela será pausada definitivamente no `ENCERRAMENTO`).
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 54** (`CT-17_1.png`) — Nova regra: escolha do script.
-* **Figura 55** (`CT-17_2.png`) — Nova regra: escolha do ambiente.
-* **Figura 56** (`CT-17_3.png`) — Edição de regra com prévia.
-* **Figura 57** (`CT-17_4.png`) — Lista de regras de agendamento.
-* **Figura 58** (`CT-17_5.png`) — Confirmação de pausa.
+* **Figura 56** (`CT-17_1.png`) — Nova regra: escolha do script.
+* **Figura 57** (`CT-17_2.png`) — Nova regra: escolha do ambiente.
+* **Figura 58** (`CT-17_3.png`) — Edição de regra com prévia.
+* **Figura 59** (`CT-17_4.png`) — Lista de regras de agendamento.
+* **Figura 60** (`CT-17_5.png`) — Confirmação de pausa.
 
 ---
 
@@ -963,8 +963,8 @@ Validar a tela **OPERAÇÃO** → **Agenda** (`/schedules/agenda`), o link da re
 * Nenhuma agora (a regra permanece ativa até o `CT-24` / `CT-27` e é pausada no `ENCERRAMENTO`).
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 59** (`CT-18_1.png`) — Agenda dos próximos 7 dias.
-* **Figura 60** (`CT-18_2.png`) — Ticket criado pela regra de agendamento (selo `agend.`).
+* **Figura 61** (`CT-18_1.png`) — Agenda dos próximos 7 dias.
+* **Figura 62** (`CT-18_2.png`) — Ticket criado pela regra de agendamento (selo `agend.`).
 
 ---
 
@@ -999,10 +999,10 @@ Validar a tela **ADMINISTRAÇÃO** → **Auditoria** (`/audit/index`) separada d
 * Nenhuma (caso somente leitura).
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 61** (`CT-19_1.png`) — Trilha de auditoria.
-* **Figura 62** (`CT-19_2.png`) — Filtro por ação `TICKET_CANCEL`.
-* **Figura 63** (`CT-19_3.png`) — Período acima do limite.
-* **Figura 64** (`CT-19_4.png`) — Exportação registrada na trilha.
+* **Figura 63** (`CT-19_1.png`) — Trilha de auditoria.
+* **Figura 64** (`CT-19_2.png`) — Filtro por ação `TICKET_CANCEL`.
+* **Figura 65** (`CT-19_3.png`) — Período acima do limite.
+* **Figura 66** (`CT-19_4.png`) — Exportação registrada na trilha.
 
 ---
 
@@ -1033,7 +1033,7 @@ Validar a tela dedicada **OPERAÇÃO** → **Agentes** (`/audit/agents`), exibin
 * Nenhuma (caso somente leitura).
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 65** (`CT-20_1.png`) — Painel de agentes.
+* **Figura 67** (`CT-20_1.png`) — Painel de agentes.
 
 ---
 
@@ -1076,7 +1076,7 @@ Garantir que a autorização RBAC é aplicada estritamente no servidor (não ape
 * Nenhuma (caso somente leitura).
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 66** (`CT-21_1.png`) — Erro `404` em ticket fora do escopo.
+* **Figura 68** (`CT-21_1.png`) — Erro `404` em ticket fora do escopo.
 
 ---
 
@@ -1107,10 +1107,10 @@ Validar a adaptação automática ao tema escuro (`prefers-color-scheme: dark`),
 * Feche o modo responsivo / emulação no DevTools do Chrome.
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 67** (`CT-22_1.png`) — Tema escuro (detalhe do ticket).
-* **Figura 68** (`CT-22_2.png`) — Tema escuro (histórico com gráfico).
-* **Figura 69** (`CT-22_3.png`) — Painel inicial em `360 px`.
-* **Figura 70** (`CT-22_4.png`) — `Rodar um script` em `360 px`.
+* **Figura 69** (`CT-22_1.png`) — Tema escuro (detalhe do ticket).
+* **Figura 70** (`CT-22_2.png`) — Tema escuro (histórico com gráfico).
+* **Figura 71** (`CT-22_3.png`) — Painel inicial em `360 px`.
+* **Figura 72** (`CT-22_4.png`) — `Rodar um script` em `360 px`.
 
 ---
 
@@ -1143,9 +1143,9 @@ Validar as colunas de registro (`CR-006`) exibidas no quadro **Registro** nas te
 * Nenhuma (caso somente leitura).
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 71** (`CT-23_1.png`) — Perfil nunca alterado (`CONSULTA`).
-* **Figura 72** (`CT-23_2.png`) — Ambiente alterado pela tela.
-* **Figura 73** (`CT-23_3.png`) — Quadro `Registro` no detalhe do ticket.
+* **Figura 73** (`CT-23_1.png`) — Perfil nunca alterado (`CONSULTA`).
+* **Figura 74** (`CT-23_2.png`) — Ambiente alterado pela tela.
+* **Figura 75** (`CT-23_3.png`) — Quadro `Registro` no detalhe do ticket.
 
 ---
 
@@ -1194,9 +1194,9 @@ Validar as proteções anti-ReDoS no Dicionário de Parâmetros, a irreversibili
 * Garanta que a regra `HOMOLOG_<AAAAMMDD>_DIARIA_<HHMM>` foi **reativada** ao final do Passo 4 (necessária ativa para os testes de aviso do `CT-27`).
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 74** (`CT-24_1.png`) — Regex recusada no Dicionário de Parâmetros.
-* **Figura 75** (`CT-24_2.png`) — Quadro `Registro` visto pelo perfil `consulta`.
-* **Figura 76** (`CT-24_3.png`) — Quadros de atenção da tela de agentes.
+* **Figura 76** (`CT-24_1.png`) — Regex recusada no Dicionário de Parâmetros.
+* **Figura 77** (`CT-24_2.png`) — Quadro `Registro` visto pelo perfil `consulta`.
+* **Figura 78** (`CT-24_3.png`) — Quadros de atenção da tela de agentes.
 
 ---
 
@@ -1241,8 +1241,8 @@ Validar que um usuário não administrador com `MANAGE_USERS` não pode atribuir
 * **Obrigatório:** confirmar que `MANAGE_USERS` foi removida do perfil `OPERADOR` e que a senha de `op.prod` permanece como `<SENHA_INICIAL>`.
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 77** (`CT-25_1.png`) — Redefinição de senha de administrador recusada.
-* **Figura 78** (`CT-25_2.png`) — Solicitante mascarado para o perfil `consulta`.
+* **Figura 79** (`CT-25_1.png`) — Redefinição de senha de administrador recusada.
+* **Figura 80** (`CT-25_2.png`) — Solicitante mascarado para o perfil `consulta`.
 
 ---
 
@@ -1282,8 +1282,8 @@ Validar que um perfil com `EXEC_SCRIPT` mas sem `VIEW_LOGS` continua vendo o ite
 * **Obrigatórios:** (1) devolver `VIEW_LOGS` ao perfil `HOMOLOG_RESTRITO` e (2) restaurar a homologação de `limpar_linhas_vazias` nos 5 ambientes.
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 79** (`CT-26_1.png`) — Menu de quem só dispara scripts.
-* **Figura 80** (`CT-26_2.png`) — Disparo direto nas perguntas (um ambiente só).
+* **Figura 81** (`CT-26_1.png`) — Menu de quem só dispara scripts.
+* **Figura 82** (`CT-26_2.png`) — Disparo direto nas perguntas (um ambiente só).
 
 ---
 
@@ -1332,11 +1332,11 @@ Validar que um usuário com `CANCEL_TICKET` sem `VIEW_LOGS` não enxerga nem can
 * **Obrigatórios:** (1) `VIEW_LOGS` devolvido ao `HOMOLOG_RESTRITO`, (2) regex de `caminho_arquivo` limpa, (3) `path_file` de `contar_linhas_arquivo` restaurado para `utilitarios/contar_linhas_arquivo.sh` e (4) ticket `#<id_fila>` cancelado.
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 81** (`CT-27_1.png`) — Ticket de outra pessoa sem `Consultar Tickets`: `404`.
-* **Figura 82** (`CT-27_2.png`) — Próprio ticket cancelado sem `Consultar Tickets`.
-* **Figura 83** (`CT-27_3.png`) — Parâmetro usado por regra ativa: aviso no formulário.
-* **Figura 84** (`CT-27_4.png`) — Aviso ao salvar: regra que vai ser pausada.
-* **Figura 85** (`CT-27_5.png`) — Aviso ao trocar o arquivo do script: tickets na fila.
+* **Figura 83** (`CT-27_1.png`) — Ticket de outra pessoa sem `Consultar Tickets`: `404`.
+* **Figura 84** (`CT-27_2.png`) — Próprio ticket cancelado sem `Consultar Tickets`.
+* **Figura 85** (`CT-27_3.png`) — Parâmetro usado por regra ativa: aviso no formulário.
+* **Figura 86** (`CT-27_4.png`) — Aviso ao salvar: regra que vai ser pausada.
+* **Figura 87** (`CT-27_5.png`) — Aviso ao trocar o arquivo do script: tickets na fila.
 
 ---
 
@@ -1388,10 +1388,10 @@ Validar a gravação e preservação dos arquivos deixados pelo script em `SSS_O
 * **Obrigatório (Passo 4):** **desativar** o script `diag_gerar_saida` ao final do teste para não alterar a contagem dos 14 utilitários do catálogo.
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 86** (`CT-28_1.png`) — `Saídas`: ambientes.
-* **Figura 87** (`CT-28_2.png`) — `Saídas`: tickets do dia.
-* **Figura 88** (`CT-28_3.png`) — `Saídas`: arquivos em disco compartilhado.
-* **Figura 89** (`CT-28_4.png`) — Auditoria dos downloads de saída.
+* **Figura 88** (`CT-28_1.png`) — `Saídas`: ambientes.
+* **Figura 89** (`CT-28_2.png`) — `Saídas`: tickets do dia.
+* **Figura 90** (`CT-28_3.png`) — `Saídas`: arquivos em disco compartilhado.
+* **Figura 91** (`CT-28_4.png`) — Auditoria dos downloads de saída.
 
 ---
 
@@ -1444,11 +1444,11 @@ Validar o CRUD administrativo **`ADMINISTRAÇÃO → Diretórios de Upload`** (`
 * Desative o diretório temporário `HOMOLOG_CONFIRM_CRIACAO_AUTOMATICA_<AAAAMMDD>` e mantenha `CARGA_FISCAL` ativo para o `CT-33`.
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 90** (`CT-29_1.png`) — Diretórios de Upload: lista inicial.
-* **Figura 91** (`CT-29_2.png`) — Diretórios de Upload: validação de campos e existência física.
-* **Figura 92** (`CT-29_3.png`) — Diretórios de Upload: confirmação de criação física no servidor (`confirm_create`).
-* **Figura 93** (`CT-29_4.png`) — Diretórios de Upload: `CARGA_FISCAL` cadastrado.
-* **Figura 94** (`CT-29_5.png`) — Diretórios de Upload: edição e quadro Registro.
+* **Figura 92** (`CT-29_1.png`) — Diretórios de Upload: lista inicial.
+* **Figura 93** (`CT-29_2.png`) — Diretórios de Upload: validação de campos e existência física.
+* **Figura 94** (`CT-29_3.png`) — Diretórios de Upload: confirmação de criação física no servidor (`confirm_create`).
+* **Figura 95** (`CT-29_4.png`) — Diretórios de Upload: `CARGA_FISCAL` cadastrado.
+* **Figura 96** (`CT-29_5.png`) — Diretórios de Upload: edição e quadro Registro.
 
 ---
 
@@ -1487,7 +1487,7 @@ Validar que, na Fase 2, `SSS_WORK_DIR` está unificado em `var/agente0001/works/
 * **Obrigatório (Passo 6):** **desativar** o script `diag_pasta_trabalho` ao final do teste.
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 95** (`CT-30_1.png`) — Log do ticket com `SSS_WORK_DIR` persistente (e `sss_context.env` `0600` preservado no disco).
+* **Figura 97** (`CT-30_1.png`) — Log do ticket com `SSS_WORK_DIR` persistente (e `sss_context.env` `0600` preservado no disco).
 
 ---
 
@@ -1521,9 +1521,9 @@ Confirmar a exibição da pasta base (`scripts_ambiente`) no painel **Agentes**,
 * **Obrigatório (Passo 4):** **desativar** o script `diag_nao_existe` ao final do teste.
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 96** (`CT-31_1.png`) — Painel de agentes com a pasta base dos scripts.
-* **Figura 97** (`CT-31_2.png`) — Detalhe do ticket com o caminho executado.
-* **Figura 98** (`CT-31_3.png`) — Caminho relativo para arquivo ausente (`PRECHECK_FAILED`).
+* **Figura 98** (`CT-31_1.png`) — Painel de agentes com a pasta base dos scripts.
+* **Figura 99** (`CT-31_2.png`) — Detalhe do ticket com o caminho executado.
+* **Figura 100** (`CT-31_3.png`) — Caminho relativo para arquivo ausente (`PRECHECK_FAILED`).
 
 ---
 
@@ -1573,12 +1573,12 @@ Validar os 4 nomes de interpretador do cadastro (`python3`, `python`, `bash`, `s
 * **Obrigatório (Passo 6):** **desativar os 5 scripts temporários** (`diag_interp_py36`, `diag_interp_info`, `diag_interp_sem_shebang`, `diag_interp_env`, `diag_interp_shebang_ausente`) ao final.
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 99** (`CT-32_1.png`) — Disparo com o interpretador informado (caminho completo).
-* **Figura 100** (`CT-32_2.png`) — Detalhe: `#!` do Python da pasta base, nada digitado (`3.6.0` na evidência local; `3.8.5` no 3067).
-* **Figura 101** (`CT-32_3.png`) — Detalhe: nome digitado que não existe (pulado, vale o cadastro).
-* **Figura 102** (`CT-32_4.png`) — Detalhe: o digitado vence o `#!` existente.
-* **Figura 103** (`CT-32_5.png`) — Detalhe: `#!` inexistente ignorado, vale o cadastro (`python3`).
-* **Figura 104** (`CT-32_6.png`) — Detalhe: digitado inexistente, vale o `#!`.
+* **Figura 101** (`CT-32_1.png`) — Disparo com o interpretador informado (caminho completo).
+* **Figura 102** (`CT-32_2.png`) — Detalhe: `#!` do Python da pasta base, nada digitado (`3.6.0` na evidência local; `3.8.5` no 3067).
+* **Figura 103** (`CT-32_3.png`) — Detalhe: nome digitado que não existe (pulado, vale o cadastro).
+* **Figura 104** (`CT-32_4.png`) — Detalhe: o digitado vence o `#!` existente.
+* **Figura 105** (`CT-32_5.png`) — Detalhe: `#!` inexistente ignorado, vale o cadastro (`python3`).
+* **Figura 106** (`CT-32_6.png`) — Detalhe: digitado inexistente, vale o `#!`.
 
 ---
 
@@ -1636,15 +1636,15 @@ Validar o ciclo completo do módulo **Upload** (`/upload/index`), 100% em disco 
 * **Obrigatório (Passo 7):** **desativar** `diag_upload_dirs` ao final da bateria (o diretório `SSS_ENTRADA_DIAG_UPLOAD_DIRS` é desativado automaticamente junto).
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 105** (`CT-33_1.png`) — Upload: visão inicial do File Explorer (`CARGA_FISCAL`).
-* **Figura 106** (`CT-33_2.png`) — Upload: navegação em subpasta com Breadcrumb e Subir um nível.
-* **Figura 107** (`CT-33_3.png`) — Upload: arquivo listado na subpasta.
-* **Figura 108** (`CT-33_4.png`) — Upload: proteção contra sobrescrita acidental.
-* **Figura 109** (`CT-33_5.png`) — Upload: confirmação modal antes de substituir arquivo.
-* **Figura 110** (`CT-33_6.png`) — Upload: exclusão de link simbólico preservando o alvo.
-* **Figura 111** (`CT-33_7.png`) — Log do ticket lendo `SSS_UPLOAD_DIRS` e `SSS_UPLOAD_CARGA_FISCAL_DIR`.
-* **Figura 112** (`CT-33_8.png`) — Upload: confirmação modal de exclusão.
-* **Figura 113** (`CT-33_9.png`) — Auditoria dos envios do módulo Upload.
+* **Figura 107** (`CT-33_1.png`) — Upload: visão inicial do File Explorer (`CARGA_FISCAL`).
+* **Figura 108** (`CT-33_2.png`) — Upload: navegação em subpasta com Breadcrumb e Subir um nível.
+* **Figura 109** (`CT-33_3.png`) — Upload: arquivo listado na subpasta.
+* **Figura 110** (`CT-33_4.png`) — Upload: proteção contra sobrescrita acidental.
+* **Figura 111** (`CT-33_5.png`) — Upload: confirmação modal antes de substituir arquivo.
+* **Figura 112** (`CT-33_6.png`) — Upload: exclusão de link simbólico preservando o alvo.
+* **Figura 113** (`CT-33_7.png`) — Log do ticket lendo `SSS_UPLOAD_DIRS` e `SSS_UPLOAD_CARGA_FISCAL_DIR`.
+* **Figura 114** (`CT-33_8.png`) — Upload: confirmação modal de exclusão.
+* **Figura 115** (`CT-33_9.png`) — Auditoria dos envios do módulo Upload.
 
 ---
 
@@ -1691,17 +1691,17 @@ Validar ponta a ponta o módulo **`ADMINISTRAÇÃO → Arquivos de Scripts`** (`
 * Subpasta `homolog_sf_<AAAAMMDD>` já excluída no Passo 5 e script temporário `diag_sf_<AAAAMMDD>` mantido **`Inativo`**.
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 114** (`CT-34_1.png`) — Arquivos de Scripts: visão inicial (raiz `scripts_ambiente`).
-* **Figura 115** (`CT-34_2.png`) — Arquivos de Scripts: após upload múltiplo na subpasta.
-* **Figura 116** (`CT-34_3.png`) — Arquivos de Scripts: modal de visualização somente texto.
-* **Figura 117** (`CT-34_4.png`) — Arquivos de Scripts: confirmação modal de backup `.bkp/`.
-* **Figura 118** (`CT-34_5.png`) — Arquivos de Scripts: modal de versões (`.bkp/`) com histórico.
-* **Figura 119** (`CT-34_6.png`) — Gestão de Scripts: pré-preenchido via `Cadastrar como Script`.
-* **Figura 120** (`CT-34_7.png`) — Arquivos de Scripts: vínculo ativo e botão `Excluir` bloqueado.
-* **Figura 121** (`CT-34_8.png`) — Arquivos de Scripts: modal de exclusão com aviso de script inativo.
-* **Figura 122** (`CT-34_9.png`) — Gestão de Scripts: bloqueio de reativação com arquivo ausente (Decisão 1A).
-* **Figura 123** (`CT-34_10.png`) — Arquivos de Scripts: confirmação modal de backup `.bkp/` (symlink / Decisão 3A).
-* **Figura 124** (`CT-34_11.png`) — Auditoria das operações em Arquivos de Scripts (SHA-256 e `.bkp/`).
+* **Figura 116** (`CT-34_1.png`) — Arquivos de Scripts: visão inicial (raiz `scripts_ambiente`).
+* **Figura 117** (`CT-34_2.png`) — Arquivos de Scripts: após upload múltiplo na subpasta.
+* **Figura 118** (`CT-34_3.png`) — Arquivos de Scripts: modal de visualização somente texto.
+* **Figura 119** (`CT-34_4.png`) — Arquivos de Scripts: confirmação modal de backup `.bkp/`.
+* **Figura 120** (`CT-34_5.png`) — Arquivos de Scripts: modal de versões (`.bkp/`) com histórico.
+* **Figura 121** (`CT-34_6.png`) — Gestão de Scripts: pré-preenchido via `Cadastrar como Script`.
+* **Figura 122** (`CT-34_7.png`) — Arquivos de Scripts: vínculo ativo e botão `Excluir` bloqueado.
+* **Figura 123** (`CT-34_8.png`) — Arquivos de Scripts: modal de exclusão com aviso de script inativo.
+* **Figura 124** (`CT-34_9.png`) — Gestão de Scripts: bloqueio de reativação com arquivo ausente (Decisão 1A).
+* **Figura 125** (`CT-34_10.png`) — Arquivos de Scripts: confirmação modal de backup `.bkp/` (symlink / Decisão 3A).
+* **Figura 126** (`CT-34_11.png`) — Auditoria das operações em Arquivos de Scripts (SHA-256 e `.bkp/`).
 
 ---
 
@@ -1738,10 +1738,10 @@ Validar consulta com `VIEW_PARAM_RECORDS`, bloqueio de escrita sem `MANAGE_PARAM
 * Obrigatório: excluir o registro temporário, confirmar sua remoção de `params.csv` e restaurar a matriz original de `CONSULTA`.
 
 ### 7. Evidências
-* **Figura 125** (`CT-35_1.png`) — Parâmetros Compartilhados: perfil somente leitura com `VIEW_PARAM_RECORDS`.
-* **Figura 126** (`CT-35_2.png`) — Parâmetros Compartilhados: inclusão do registro temporário.
-* **Figura 127** (`CT-35_3.png`) — Parâmetros Compartilhados: registro gerenciado pelo administrador.
-* **Figura 128** (`CT-35_4.png`) — Ticket com `SSS_PARAMS_CSV` no `sss_context.env`.
+* **Figura 127** (`CT-35_1.png`) — Parâmetros Compartilhados: perfil somente leitura com `VIEW_PARAM_RECORDS`.
+* **Figura 128** (`CT-35_2.png`) — Parâmetros Compartilhados: inclusão do registro temporário.
+* **Figura 129** (`CT-35_3.png`) — Parâmetros Compartilhados: registro gerenciado pelo administrador.
+* **Figura 130** (`CT-35_4.png`) — Ticket com `SSS_PARAMS_CSV` no `sss_context.env`.
 
 ---
 
@@ -1759,14 +1759,14 @@ Validar a tela **ADMINISTRAÇÃO → Agentes por Ambiente** (`MANAGE_AGENT_ENVS`
 * O caso devolve o vínculo do seed ao final, mesmo se um passo falhar.
 
 ### 4. Procedimento Passo a Passo
-1. Como `admin`, abra **ADMINISTRAÇÃO → Agentes por Ambiente**. Confira os 5 ambientes com os agentes do seed e a situação `Ativo` de cada um (Figura 129).
-2. Abra **Editar** do `CLONE6`: o `agente0002` aparece marcado (Figura 130).
-3. Em **Incluir agentes**, informe `Agente X!` e salve: o campo é recusado com "Código de agente inválido" (Figura 131).
+1. Como `admin`, abra **ADMINISTRAÇÃO → Agentes por Ambiente**. Confira os 5 ambientes com os agentes do seed e a situação `Ativo` de cada um (Figura 131).
+2. Abra **Editar** do `CLONE6`: o `agente0002` aparece marcado (Figura 132).
+3. Em **Incluir agentes**, informe `Agente X!` e salve: o campo é recusado com "Código de agente inválido" (Figura 133).
 4. Salve sem mudar nada: aparece "Nenhuma alteração: a lista de agentes do ambiente já era esta.".
 5. Informe `agente0001` em **Incluir agentes** e salve: "Agentes do ambiente salvos com sucesso."; na lista, o `CLONE6` mostra `agente0001` e `agente0002`.
-6. Abra **Agentes** e aguarde até 90 s: o cartão do `agente0001` passa a publicar `CLONE6` em **Ambientes**, com o mesmo **Iniciado em** de antes (Figura 132).
+6. Abra **Agentes** e aguarde até 90 s: o cartão do `agente0001` passa a publicar `CLONE6` em **Ambientes**, com o mesmo **Iniciado em** de antes (Figura 134).
 7. No `CLONE6`, desmarque o `agente0001` e salve: o painel volta a mostrar só `GFPREPROD` no `agente0001`, e a lista do `CLONE6` só o `agente0002`.
-8. Em **Auditoria**, filtre a ação `AGENT_ENVS_UPDATE`: as duas alterações aparecem como "Agentes do ambiente" (Figura 133).
+8. Em **Auditoria**, filtre a ação `AGENT_ENVS_UPDATE`: as duas alterações aparecem como "Agentes do ambiente" (Figura 135).
 9. Como `op.prod`, `consulta` e `homolog.restrito`, abra `/admin_agent_envs/index` pela URL: `403`; o `op.prod` não vê o item no menu.
 
 ### 5. Resultado Esperado
@@ -1778,11 +1778,11 @@ Validar a tela **ADMINISTRAÇÃO → Agentes por Ambiente** (`MANAGE_AGENT_ENVS`
 * Obrigatório: o `CLONE6` de volta só com o `agente0002` (o roteiro faz isso no `finally`).
 
 ### 7. Evidências
-* **Figura 129** (`CT-36_1.png`) — Agentes por Ambiente: lista por ambiente.
-* **Figura 130** (`CT-36_2.png`) — Agentes do ambiente CLONE6: formulário.
-* **Figura 131** (`CT-36_3.png`) — Código de agente inválido recusado.
-* **Figura 132** (`CT-36_4.png`) — Painel Agentes: agente0001 com CLONE6 publicado sem reiniciar.
-* **Figura 133** (`CT-36_5.png`) — Auditoria: Agentes do ambiente.
+* **Figura 131** (`CT-36_1.png`) — Agentes por Ambiente: lista por ambiente.
+* **Figura 132** (`CT-36_2.png`) — Agentes do ambiente CLONE6: formulário.
+* **Figura 133** (`CT-36_3.png`) — Código de agente inválido recusado.
+* **Figura 134** (`CT-36_4.png`) — Painel Agentes: agente0001 com CLONE6 publicado sem reiniciar.
+* **Figura 135** (`CT-36_5.png`) — Auditoria: Agentes do ambiente.
 
 ---
 
@@ -1805,7 +1805,7 @@ Nenhum POST grava: a guarda recusa antes da ação.
 * Ferramenta para enviar POST com cabeçalhos escolhidos (o roteiro usa o próprio navegador e, para o Origin, uma requisição fora dele com o cookie da sessão).
 
 ### 4. Procedimento Passo a Passo
-1. Como `op.prod`, `consulta` e `homolog.restrito`, abra pela URL cada rota GET sem a funcionalidade do perfil: todas respondem `403` com "Você não tem permissão para abrir esta página." (Figura da rodada: `CT-37_1.png`, `/admin_users/index` com o `op.prod`).
+1. Como `op.prod`, `consulta` e `homolog.restrito`, abra pela URL cada rota GET sem a funcionalidade do perfil: todas respondem `403` com "Você não tem permissão para abrir esta página." (Figura 136, `/admin_users/index` com o `op.prod`).
 2. Com os mesmos usuários, envie POST com o token CSRF da página a cada rota de escrita sem a funcionalidade: todas respondem `403`.
 3. Como `admin`, tire temporariamente `VIEW_LOGS` e `EXEC_SCRIPT` do `HOMOLOG_RESTRITO`. Como `homolog.restrito`, abra as rotas de consulta (`/tickets/index`, `/tickets/detail`, `/tickets/output`, `/tickets/output_file`, `/logs/chunk`, `/logs/download`): `403`. Devolva a matriz do perfil.
 4. Como `admin`, abra por GET cada rota de escrita: `405`. Envie POST com token válido a `/admin_users/index`: `405`.
@@ -1823,7 +1823,7 @@ Nenhum POST grava: a guarda recusa antes da ação.
 * Obrigatório: a matriz do `HOMOLOG_RESTRITO` de volta, com `VIEW_LOGS` e `EXEC_SCRIPT` (o roteiro faz isso no `finally` e confere).
 
 ### 7. Evidências
-* `CT-37_1.png` — Acesso direto a uma tela de administração sem permissão: `403`. O número da figura é atribuído na próxima rodada oficial (a rodada de 17/12/2026 termina na Figura 134, do `ENCERRAMENTO`).
+* **Figura 136** (`CT-37_1.png`) — Acesso direto a uma tela de administração sem permissão: `403`.
 
 ---
 
@@ -1848,9 +1848,9 @@ A seta do `detail` é `->`, em ASCII (decisão D-H2a, 18/12/2026, README §2.2):
 * Funcionalidades `MANAGE_PARAMETERS`, `MANAGE_PARAM_RECORDS`, `MANAGE_USERS`, `MANAGE_PROFILES` e `VIEW_AUDIT` no `admin`.
 
 ### 4. Procedimento Passo a Passo
-1. **Login.** Como `homolog.restrito`, entre e saia; depois tente uma senha errada. Tente também um login que não existe (até 30 caracteres, por exemplo `hml0810.inexistente`). Como `admin`, filtre a auditoria por ator `homolog.restrito`, entidade Usuários e data de hoje: confira `LOGIN_OK`, `LOGOUT` e `LOGIN_FAILED` nessa ordem, com o ID do usuário, e o `detail` "Falha de login: senha incorreta (tentativa n de 5)", sem a senha digitada. O login inexistente aparece com ID `-` e "usuario inexistente". Erre a senha do `homolog.restrito` mais 5 vezes: as falhas e um `LOGIN_LOCKED` ("Conta bloqueada por 5 falhas consecutivas"). Desbloqueie pelo `admin` em **Gestão de Usuários** (`UPDATE` com "desbloqueado") e entre de novo com a senha certa. (Figura da rodada: `CT-38_1.png`.)
-2. **Cadastro (Gestão de Parâmetros).** Crie um parâmetro `homolog_<rodada>_aud_<hhmm>` só com código, rótulo e tipo `TEXT`: o `CREATE` não traz `description`, `default_value`, `validation_regex` nem `options_json`. Altere só o rótulo: `UPDATE` exatamente `label: <antigo> -> <novo>`. Grave de novo sem mudar nada: nenhuma linha nova. Desative (`DEACTIVATE` com `active: Y -> N`) e reative (`UPDATE` com `active: N -> Y`). Filtre por entidade Parâmetros e pelo ID: só as linhas do parâmetro, com o ID levando a `/admin_parameters/form/<id>`, e nenhum `¿` no detalhe. (Figura da rodada: `CT-38_2.png`.)
-3. **Parâmetros Compartilhados.** Crie o registro `HOMOLOG_<rodada>_AUD_<hhmm>` e, pela lista, desative, reative e exclua. A auditoria mostra `CREATE`, `DEACTIVATE`, `ACTIVATE` e `DELETE` nessa ordem, com o resumo do registro ("… cadastrado", "… desativado", "… reativado", "… excluido"). (Figura da rodada: `CT-38_3.png`.)
+1. **Login.** Como `homolog.restrito`, entre e saia; depois tente uma senha errada. Tente também um login que não existe (até 30 caracteres, por exemplo `hml0810.inexistente`). Como `admin`, filtre a auditoria por ator `homolog.restrito`, entidade Usuários e data de hoje: confira `LOGIN_OK`, `LOGOUT` e `LOGIN_FAILED` nessa ordem, com o ID do usuário, e o `detail` "Falha de login: senha incorreta (tentativa n de 5)", sem a senha digitada. O login inexistente aparece com ID `-` e "usuario inexistente". Erre a senha do `homolog.restrito` mais 5 vezes: as falhas e um `LOGIN_LOCKED` ("Conta bloqueada por 5 falhas consecutivas"). Desbloqueie pelo `admin` em **Gestão de Usuários** (`UPDATE` com "desbloqueado") e entre de novo com a senha certa. (Figura 137.)
+2. **Cadastro (Gestão de Parâmetros).** Crie um parâmetro `homolog_<rodada>_aud_<hhmm>` só com código, rótulo e tipo `TEXT`: o `CREATE` não traz `description`, `default_value`, `validation_regex` nem `options_json`. Altere só o rótulo: `UPDATE` exatamente `label: <antigo> -> <novo>`. Grave de novo sem mudar nada: nenhuma linha nova. Desative (`DEACTIVATE` com `active: Y -> N`) e reative (`UPDATE` com `active: N -> Y`). Filtre por entidade Parâmetros e pelo ID: só as linhas do parâmetro, com o ID levando a `/admin_parameters/form/<id>`, e nenhum `¿` no detalhe. (Figura 138.)
+3. **Parâmetros Compartilhados.** Crie o registro `HOMOLOG_<rodada>_AUD_<hhmm>` e, pela lista, desative, reative e exclua. A auditoria mostra `CREATE`, `DEACTIVATE`, `ACTIVATE` e `DELETE` nessa ordem, com o resumo do registro ("… cadastrado", "… desativado", "… reativado", "… excluido"). (Figura 139.)
 4. **Permissões.** Em **Gestão de Perfis**, tire `UPLOAD_ACCESS` do `HOMOLOG_RESTRITO` e devolva: dois `PERM_UPDATE`, com `-UPLOAD_ACCESS` e `+UPLOAD_ACCESS`.
 5. **Agentes.** Filtre por ação `AGENT_START` e ator `SYSTEM:<agente>` desde 80 dias atrás: ao menos uma linha de cada agente do DEV, na entidade Agentes, com "Agente iniciado em <host> (pid …, versao …)".
 6. **Consultas.** Conte as linhas do `admin` no dia, abra seis telas de consulta (Gestão de Usuários, Gestão de Parâmetros, Tickets, Agenda, Agentes e Parâmetros Compartilhados) e a própria Auditoria, e conte de novo: o número não muda.
@@ -1865,10 +1865,10 @@ A seta do `detail` é `->`, em ASCII (decisão D-H2a, 18/12/2026, README §2.2):
 * O parâmetro do caso fica desativado; o registro compartilhado é excluído; `UPLOAD_ACCESS` volta ao `HOMOLOG_RESTRITO`; o `homolog.restrito` termina desbloqueado (o roteiro faz isso no `finally`).
 
 ### 7. Evidências
-* `CT-38_1.png` — Auditoria do `homolog.restrito`: entrada, saída e senha errada.
-* `CT-38_2.png` — Auditoria do parâmetro: inclusão, alteração, desativação e reativação, com a seta `->`.
-* `CT-38_3.png` — Auditoria dos Parâmetros Compartilhados: `ACTIVATE` e `DELETE` próprios.
-* Os números das figuras são atribuídos na próxima rodada oficial. Ensaio de 18/12/2026: 33/33 no caso.
+* **Figura 137** (`CT-38_1.png`) — Auditoria do `homolog.restrito`: entrada, saída e senha errada.
+* **Figura 138** (`CT-38_2.png`) — Auditoria do parâmetro: inclusão, alteração, desativação e reativação, com a seta `->`.
+* **Figura 139** (`CT-38_3.png`) — Auditoria dos Parâmetros Compartilhados: `ACTIVATE` e `DELETE` próprios.
+* Ensaio de 18/12/2026: 33/33 no caso; rodada oficial de 19/12/2026: 33/33.
 
 ---
 
@@ -1894,14 +1894,14 @@ Conferir a tela **ADMINISTRAÇÃO** → **Configurações** (`/admin_settings/in
 * Diretório de Upload `CARGA_FISCAL` (do `CT-29`) e usuários `op.prod`, `consulta` e `homolog.restrito` ativos.
 
 ### 4. Procedimento Passo a Passo
-1. **Lista.** Como `admin`, abra **ADMINISTRAÇÃO** → **Configurações**: o texto da tela diz que o parâmetro não configurado segue o padrão do sistema; o quadro **Global (todos os processos)** traz todas as chaves globais do catálogo e o quadro **Agente agente0001** as chaves por agente. `upload_max_size_mb` aparece com **Em vigor** `15360` e **`Não configurado: segue o padrão do sistema (15360)`**. Em **OPERAÇÃO** → **Upload**, no `CARGA_FISCAL`, o campo de envio mostra **`limite: 15360 MiB`**. (Figura da rodada: `CT-39_1.png`.)
-2. **Fora da faixa.** Edite `upload_max_size_mb` com `0` e salve: o campo é recusado com **`O mínimo é 1 (recebido: 0).`**, e o formulário mostra a faixa e o padrão. Nada é gravado. (Figura da rodada: `CT-39_2.png`.)
-3. **Gravação.** Grave `7`: **`Configuração salva com sucesso.`**, e a linha passa a **`Configurado`**, por `admin`. Volte ao **Upload** do `CARGA_FISCAL` e recarregue: em até 30 segundos (o roteiro espera até 45 s) aparece **`limite: 7 MiB`**, sem reiniciar o web. (Figura da rodada: `CT-39_3.png`.)
+1. **Lista.** Como `admin`, abra **ADMINISTRAÇÃO** → **Configurações**: o texto da tela diz que o parâmetro não configurado segue o padrão do sistema; o quadro **Global (todos os processos)** traz todas as chaves globais do catálogo e o quadro **Agente agente0001** as chaves por agente. `upload_max_size_mb` aparece com **Em vigor** `15360` e **`Não configurado: segue o padrão do sistema (15360)`**. Em **OPERAÇÃO** → **Upload**, no `CARGA_FISCAL`, o campo de envio mostra **`limite: 15360 MiB`**. (Figura 140.)
+2. **Fora da faixa.** Edite `upload_max_size_mb` com `0` e salve: o campo é recusado com **`O mínimo é 1 (recebido: 0).`**, e o formulário mostra a faixa e o padrão. Nada é gravado. (Figura 141.)
+3. **Gravação.** Grave `7`: **`Configuração salva com sucesso.`**, e a linha passa a **`Configurado`**, por `admin`. Volte ao **Upload** do `CARGA_FISCAL` e recarregue: em até 30 segundos (o roteiro espera até 45 s) aparece **`limite: 7 MiB`**, sem reiniciar o web. (Figura 142.)
 4. **Sem mudança.** Grave `7` de novo: **`Nenhuma alteração: o valor já era este.`**
 5. **Chave por agente.** Edite `max_parallel_jobs` no quadro **Agente agente0001** e grave `4`.
 6. **Voltar ao padrão.** No formulário de cada chave, clique em **`Voltar ao padrão`**: **`O parâmetro voltou ao padrão do sistema.`**; as duas linhas voltam a **`Não configurado`**, o formulário deixa de oferecer o botão, e o **Upload** volta a **`limite: 15360 MiB`** em até 30 segundos.
-7. **Auditoria.** Em **Auditoria**, filtre por ação `SETTINGS_UPDATE`, entidade Configurações e data de hoje: exatamente quatro linhas novas, do `admin`: `GLOBAL upload_max_size_mb: padrao (15360) -> 7`, `agente0001 max_parallel_jobs: padrao (8) -> 4`, `GLOBAL upload_max_size_mb: 7 -> padrao (15360)` e `agente0001 max_parallel_jobs: 4 -> padrao (8)`. A recusa e a gravação sem mudança não geram linha; nenhum `¿` nem `enc1:`. (Figura da rodada: `CT-39_4.png`.)
-8. **Sem permissão.** Como `op.prod`, `consulta` e `homolog.restrito`: o menu não tem **Configurações**, `/admin_settings/index` responde `403`, e um POST em `/admin_settings/save` com CSRF válido também responde `403`, sem gravar. (Figura da rodada: `CT-39_5.png`.)
+7. **Auditoria.** Em **Auditoria**, filtre por ação `SETTINGS_UPDATE`, entidade Configurações e data de hoje: exatamente quatro linhas novas, do `admin`: `GLOBAL upload_max_size_mb: padrao (15360) -> 7`, `agente0001 max_parallel_jobs: padrao (8) -> 4`, `GLOBAL upload_max_size_mb: 7 -> padrao (15360)` e `agente0001 max_parallel_jobs: 4 -> padrao (8)`. A recusa e a gravação sem mudança não geram linha; nenhum `¿` nem `enc1:`. (Figura 143.)
+8. **Sem permissão.** Como `op.prod`, `consulta` e `homolog.restrito`: o menu não tem **Configurações**, `/admin_settings/index` responde `403`, e um POST em `/admin_settings/save` com CSRF válido também responde `403`, sem gravar. (Figura 144.)
 
 ### 5. Resultado Esperado
 * A tela lista todos os parâmetros do catálogo, com o padrão do sistema dos não configurados.
@@ -1913,12 +1913,11 @@ Conferir a tela **ADMINISTRAÇÃO** → **Configurações** (`/admin_settings/in
 * As duas chaves voltam ao padrão (o roteiro faz isso no `finally`, mesmo com falha no meio do caso).
 
 ### 7. Evidências
-* `CT-39_1.png` — Configurações: parâmetros com o padrão do sistema.
-* `CT-39_2.png` — Configurações: valor fora da faixa recusado.
-* `CT-39_3.png` — Upload: limite de 7 MiB lido da configuração, sem reiniciar.
-* `CT-39_4.png` — Auditoria: Configurações (`SETTINGS_UPDATE`).
-* `CT-39_5.png` — Configurações: `403` para o `op.prod`.
-* Os números das figuras são atribuídos na próxima rodada oficial.
+* **Figura 140** (`CT-39_1.png`) — Configurações: parâmetros com o padrão do sistema.
+* **Figura 141** (`CT-39_2.png`) — Configurações: valor fora da faixa recusado.
+* **Figura 142** (`CT-39_3.png`) — Upload: limite de 7 MiB lido da configuração, sem reiniciar.
+* **Figura 143** (`CT-39_4.png`) — Auditoria: Configurações (`SETTINGS_UPDATE`).
+* **Figura 144** (`CT-39_5.png`) — Configurações: `403` para o `op.prod`.
 
 ---
 
@@ -1942,10 +1941,10 @@ Conferir a seção **AJUDA** do menu (CR-043, README §2.4.3): o **Manual do usu
 ### 4. Procedimento Passo a Passo
 1. **Menu.** Como `admin`, confira a seção **AJUDA** com **Manual do usuário** e **Documentação técnica**.
 2. **Manual.** Abra **AJUDA** → **Manual do usuário**: título **Manual do usuário**, **Última alteração do arquivo** com data e hora, a barra com os três documentos (o atual destacado) e o **Sumário**. Clique no primeiro título do sumário: a página vai à seção. (Figuras da rodada: `CT-40_1.png` e `CT-40_3.png`.)
-3. **README e AGENTS.** Pela barra, abra **README (especificação)** e **AGENTS (regras de código)**: tabelas e blocos de código formatados, nenhum `**` solto no texto, sumário sem link quebrado. (Figura da rodada: `CT-40_2.png`.)
+3. **README e AGENTS.** Pela barra, abra **README (especificação)** e **AGENTS (regras de código)**: tabelas e blocos de código formatados, nenhum `**` solto no texto, sumário sem link quebrado. (Figura 146.)
 4. **HTML seguro.** No código-fonte da página (Ctrl+U), dentro de `<article class="sss-card sss-doc">`: só títulos, parágrafos, listas, tabelas, código, citações, ênfase, links internos (`#…` ou `/docs/…`) e `span`; nenhum `<script>`, `style=` nem `on…=`.
 5. **Métodos e rota.** `HEAD /docs/manual` responde `200` com `Cache-Control: no-store`; `POST /docs/manual` com CSRF válido responde `405`; `/docs/inexistente` responde `404`.
-6. **Sem permissão.** Como `op.prod`, `consulta` e `homolog.restrito`: o menu mostra **AJUDA** → **Manual do usuário** e não mostra **Documentação técnica**; o manual abre sem a barra de troca; `/docs/readme` e `/docs/agents` respondem `403` com "Você não tem permissão para abrir esta página." (Figura da rodada: `CT-40_4.png`, com o `consulta`.)
+6. **Sem permissão.** Como `op.prod`, `consulta` e `homolog.restrito`: o menu mostra **AJUDA** → **Manual do usuário** e não mostra **Documentação técnica**; o manual abre sem a barra de troca; `/docs/readme` e `/docs/agents` respondem `403` com "Você não tem permissão para abrir esta página." (Figura 148, com o `consulta`.)
 
 ### 5. Resultado Esperado
 * Todo usuário autenticado lê o manual; só quem tem `VIEW_TECH_DOCS` lê o README e o AGENTS.
@@ -1956,11 +1955,10 @@ Conferir a seção **AJUDA** do menu (CR-043, README §2.4.3): o **Manual do usu
 * Nenhuma: o caso só lê.
 
 ### 7. Evidências
-* `CT-40_1.png` — Manual do usuário na tela, com o sumário.
-* `CT-40_2.png` — README na tela (`VIEW_TECH_DOCS`).
-* `CT-40_3.png` — Manual: seção aberta pelo sumário.
-* `CT-40_4.png` — README: `403` para o perfil CONSULTA.
-* Os números das figuras são atribuídos na próxima rodada oficial.
+* **Figura 145** (`CT-40_1.png`) — Manual do usuário na tela, com o sumário.
+* **Figura 146** (`CT-40_2.png`) — README na tela (`VIEW_TECH_DOCS`).
+* **Figura 147** (`CT-40_3.png`) — Manual: seção aberta pelo sumário.
+* **Figura 148** (`CT-40_4.png`) — README: `403` para o perfil CONSULTA.
 
 ---
 
@@ -1987,13 +1985,13 @@ Conferir os grupos de execução de ponta a ponta (CR-042, README §5.14 e §8.1
 
 ### 4. Procedimento Passo a Passo
 1. **Scripts de diagnóstico.** Como `admin`, em **Gestão de Scripts**, cadastre e libere em `GFPREPROD`: `diag_grupo_ok` (`diagnostico/gerar_saida.sh`, `sh`), `diag_grupo_falha` (`diagnostico/nao_existe_grupo.sh`, arquivo que não existe) e `diag_grupo_espera` (`diagnostico/esperar.sh`).
-2. **Grupo A.** Em **Grupos de Execução**, clique em **Novo grupo**, informe `HOMOLOG_<AAAAMMDD>_GRUPO_A` e salve. Em **Incluir passo**, inclua, todos em `GFPREPROD`: `diag_grupo_ok` (**Parar o grupo**), `diag_grupo_falha` (**Continuar**) e `diag_grupo_ok` (**Parar o grupo**). (Figura da rodada: `CT-41_1.png`.)
-3. **Disparo.** Em **Execuções de Grupos**, dispare o grupo A com prioridade 2: o detalhe mostra **Passo 1 de 3** e o passo 1 com a situação do ticket dele (**Esperando** ou, se o agente já o pegou, **Rodando**). (Figura da rodada: `CT-41_2.png`.)
-4. **Avanço.** Acompanhe sem recarregar mais que o necessário: em cerca de um ciclo do agente (10 s) depois do fim de cada passo, o passo seguinte ganha ticket. Resultado: passo 1 **Deu certo**, passo 2 **Deu erro**, passo 3 **Deu certo** e a execução **Deu erro**. (Figura da rodada: `CT-41_3.png`.)
-5. **Ticket do passo.** Abra o ticket do passo 2: **Grupo de execução** mostra "Passo 2 de 3 do grupo HOMOLOG_<AAAAMMDD>_GRUPO_A (execução #N)" e a situação `FAILED / PRECHECK_FAILED`. (Figura da rodada: `CT-41_4.png`.)
-6. **Retomada.** Na execução do grupo A, clique em **Retomar** e confirme: a execução volta a **Rodando** no **Passo 2 de 3**, o passo 1 mantém o ticket, e os passos 2 e 3 rodam com tickets novos. No ticket novo de cada um, **Reexecuções** → **Ticket original** aponta o ticket anterior do passo. A execução termina de novo com erro (o arquivo do passo 2 continua ausente). (Figura da rodada: `CT-41_5.png`.)
-7. **Cancelamento.** Cadastre `HOMOLOG_<AAAAMMDD>_GRUPO_B` com `diag_grupo_espera` (**Continuar**) e `diag_grupo_ok` (**Parar o grupo**), em `GFPREPROD`, e dispare. Com o ticket do passo 1 **Rodando**, clique em **Cancelar execução** e confirme: aparece "Cancelamento pedido ao agente". Em seguida, a execução fica **Cancelado**, o passo 1 **Cancelado** e o passo 2 **Não rodou**. (Figura da rodada: `CT-41_6.png`.)
-8. **Trilha.** Em **Auditoria**, filtre por ação: `GROUP_RUN_CREATE`, `GROUP_RUN_CANCEL` e `GROUP_RUN_RESUME` com o ator `admin`; `GROUP_RUN_FINISH` com o ator `SYSTEM:<agente>` e os detalhes `... passo 3 de 3 SUCCESS -> FAILED` (grupo A) e `... passo 1 de 2 CANCELLED -> CANCELLED` (grupo B). (Figura da rodada: `CT-41_7.png`.)
+2. **Grupo A.** Em **Grupos de Execução**, clique em **Novo grupo**, informe `HOMOLOG_<AAAAMMDD>_GRUPO_A` e salve. Em **Incluir passo**, inclua, todos em `GFPREPROD`: `diag_grupo_ok` (**Parar o grupo**), `diag_grupo_falha` (**Continuar**) e `diag_grupo_ok` (**Parar o grupo**). (Figura 149.)
+3. **Disparo.** Em **Execuções de Grupos**, dispare o grupo A com prioridade 2: o detalhe mostra **Passo 1 de 3** e o passo 1 com a situação do ticket dele (**Esperando** ou, se o agente já o pegou, **Rodando**). (Figura 150.)
+4. **Avanço.** Acompanhe sem recarregar mais que o necessário: em cerca de um ciclo do agente (10 s) depois do fim de cada passo, o passo seguinte ganha ticket. Resultado: passo 1 **Deu certo**, passo 2 **Deu erro**, passo 3 **Deu certo** e a execução **Deu erro**. (Figura 151.)
+5. **Ticket do passo.** Abra o ticket do passo 2: **Grupo de execução** mostra "Passo 2 de 3 do grupo HOMOLOG_<AAAAMMDD>_GRUPO_A (execução #N)" e a situação `FAILED / PRECHECK_FAILED`. (Figura 152.)
+6. **Retomada.** Na execução do grupo A, clique em **Retomar** e confirme: a execução volta a **Rodando** no **Passo 2 de 3**, o passo 1 mantém o ticket, e os passos 2 e 3 rodam com tickets novos. No ticket novo de cada um, **Reexecuções** → **Ticket original** aponta o ticket anterior do passo. A execução termina de novo com erro (o arquivo do passo 2 continua ausente). (Figura 153.)
+7. **Cancelamento.** Cadastre `HOMOLOG_<AAAAMMDD>_GRUPO_B` com `diag_grupo_espera` (**Continuar**) e `diag_grupo_ok` (**Parar o grupo**), em `GFPREPROD`, e dispare. Com o ticket do passo 1 **Rodando**, clique em **Cancelar execução** e confirme: aparece "Cancelamento pedido ao agente". Em seguida, a execução fica **Cancelado**, o passo 1 **Cancelado** e o passo 2 **Não rodou**. (Figura 154.)
+8. **Trilha.** Em **Auditoria**, filtre por ação: `GROUP_RUN_CREATE`, `GROUP_RUN_CANCEL` e `GROUP_RUN_RESUME` com o ator `admin`; `GROUP_RUN_FINISH` com o ator `SYSTEM:<agente>` e os detalhes `... passo 3 de 3 SUCCESS -> FAILED` (grupo A) e `... passo 1 de 2 CANCELLED -> CANCELLED` (grupo B). (Figura 155.)
 9. **Só consulta.** Como `consulta`: **Execuções de Grupos** lista as execuções; o detalhe abre sem **Retomar** nem **Cancelar execução**; `/exec_groups/run/<id do grupo A>` responde `403`.
 
 ### 5. Resultado Esperado
@@ -2006,14 +2004,13 @@ Conferir os grupos de execução de ponta a ponta (CR-042, README §5.14 e §8.1
 * Desative os grupos `HOMOLOG_<AAAAMMDD>_GRUPO_A` e `_B` (**Desativar**) e os três scripts `diag_grupo_*`. As execuções e os tickets ficam como evidência.
 
 ### 7. Evidências
-* `CT-41_1.png` — Cadastro do grupo A com três passos.
-* `CT-41_2.png` — Execução do grupo A logo após o disparo.
-* `CT-41_3.png` — Grupo A terminado: passo 2 com erro, passo 3 rodou por causa do Continuar.
-* `CT-41_4.png` — Ticket do passo 2 com a linha do grupo de execução.
-* `CT-41_5.png` — Passo 3 refeito com o ticket anterior em Reexecuções.
-* `CT-41_6.png` — Grupo B cancelado: o passo seguinte não rodou.
-* `CT-41_7.png` — Auditoria do encerramento pelo agente (`GROUP_RUN_FINISH`).
-* Os números das figuras são atribuídos na próxima rodada oficial.
+* **Figura 149** (`CT-41_1.png`) — Cadastro do grupo A com três passos.
+* **Figura 150** (`CT-41_2.png`) — Execução do grupo A logo após o disparo.
+* **Figura 151** (`CT-41_3.png`) — Grupo A terminado: passo 2 com erro, passo 3 rodou por causa do Continuar.
+* **Figura 152** (`CT-41_4.png`) — Ticket do passo 2 com a linha do grupo de execução.
+* **Figura 153** (`CT-41_5.png`) — Passo 3 refeito com o ticket anterior em Reexecuções.
+* **Figura 154** (`CT-41_6.png`) — Grupo B cancelado: o passo seguinte não rodou.
+* **Figura 155** (`CT-41_7.png`) — Auditoria do encerramento pelo agente (`GROUP_RUN_FINISH`).
 
 ---
 
@@ -2038,13 +2035,13 @@ Conferir as regras comuns dos cadastros da **ADMINISTRAÇÃO** (README §4.1, §
 
 ### 4. Procedimento Passo a Passo
 1. **Recusas do ambiente.** Como `admin`, em **Ambientes** → **Novo ambiente**, tente gravar, um por vez: nome `homolog_<aaaammdd>_env` (minúsculas); nome `INTERNAL`; nome `GFPREPROD` (já existe); DSN `usr/<senha>@db01.local:1521/svc`; DSN com mais de 250 caracteres; usuário `app_homolog` sem senha; usuário com a senha `abc`. Cada tentativa mostra a mensagem do campo e nada é gravado; a senha digitada no DSN não volta na página.
-2. **Credencial.** Grave `HOMOLOG_<AAAAMMDD>_ENV` com DSN `db01.local:1521/svc`, usuário `app_homolog` e uma senha. A lista de ambientes explica que a senha fica cifrada no cadastro. Ao reabrir: o usuário aparece, o campo de senha vem vazio, e o código-fonte da página não tem a senha nem `enc1:`; aparece a opção **Remover credencial do cadastro**. (Figura da rodada: `CT-42_1.png`.)
+2. **Credencial.** Grave `HOMOLOG_<AAAAMMDD>_ENV` com DSN `db01.local:1521/svc`, usuário `app_homolog` e uma senha. A lista de ambientes explica que a senha fica cifrada no cadastro. Ao reabrir: o usuário aparece, o campo de senha vem vazio, e o código-fonte da página não tem a senha nem `enc1:`; aparece a opção **Remover credencial do cadastro**. (Figura 156.)
 3. **Manter, trocar e remover.** Grave só a descrição, com a senha vazia: a credencial continua. Troque o usuário sem senha: "Ao trocar o usuário, informe a senha do novo usuário."; com a senha nova, grava. Marque **Remover credencial** com a senha preenchida: "Para remover a credencial, deixe a senha vazia e use a opção de remoção."; com a senha vazia, a credencial sai.
-4. **Trilha.** Em **Auditoria**, filtre pela entidade **Ambientes** e o ID do ambiente: a inclusão e as alterações aparecem (a credencial como `environment_credential: updated` ou `removed`), sem a senha nem `enc1:`. (Figura da rodada: `CT-42_2.png`.)
-5. **Validações.** Sem gravar nada: login `Maria Silva`; login `admin` (repetido); nome do usuário com 61 caracteres; confirmação diferente da senha; perfil `homolog ct42`; perfil `OPERADOR` (repetido); descrição do perfil com 101 caracteres; código de parâmetro `Data Ref`; parâmetro sem rótulo; código de parâmetro repetido; rótulo com 61 caracteres; script com nome repetido (a recusa pode vir pelo diretório automático de Upload do mesmo nome, conferido antes); script sem grupo. (Figura da rodada: `CT-42_3.png`.)
+4. **Trilha.** Em **Auditoria**, filtre pela entidade **Ambientes** e o ID do ambiente: a inclusão e as alterações aparecem (a credencial como `environment_credential: updated` ou `removed`), sem a senha nem `enc1:`. (Figura 157.)
+5. **Validações.** Sem gravar nada: login `Maria Silva`; login `admin` (repetido); nome do usuário com 61 caracteres; confirmação diferente da senha; perfil `homolog ct42`; perfil `OPERADOR` (repetido); descrição do perfil com 101 caracteres; código de parâmetro `Data Ref`; parâmetro sem rótulo; código de parâmetro repetido; rótulo com 61 caracteres; script com nome repetido (a recusa pode vir pelo diretório automático de Upload do mesmo nome, conferido antes); script sem grupo. (Figura 158.)
 6. **Parâmetro.** Desative e reative o parâmetro `homolog_<aaaammdd>_ct42`.
-7. **Dois editores.** Para cada cadastro (usuário `homolog.restrito`, perfil `HOMOLOG_RESTRITO`, o ambiente, o parâmetro, o script `diag_ct42` e o grupo `HOMOLOG_<AAAAMMDD>_GRUPO_C42`), abra o formulário em duas abas. Na aba B, mude a descrição (ou o nome, no usuário; o rótulo, no parâmetro) e grave. Na aba A, mude o mesmo campo e grave: aparece "Outra pessoa mudou este registro enquanto você editava." e, ao reabrir, fica o valor da aba B. Devolva o valor original. (Figura da rodada: `CT-42_4.png`.)
-8. **Listas.** Abra cada lista (usuários, perfis, ambientes, scripts, parâmetros, Parâmetros Compartilhados, diretórios de Upload, Agentes por Ambiente, grupos, agendamentos, tickets, execuções de grupos e auditoria) com `?page=0&size=9999`, `?page=abc&size=-5` e `?page=999999&size=20`: todas abrem sem erro. A auditoria com `?page=0&size=9999` mostra a página 1 com 20 linhas. (Figura da rodada: `CT-42_5.png`.)
+7. **Dois editores.** Para cada cadastro (usuário `homolog.restrito`, perfil `HOMOLOG_RESTRITO`, o ambiente, o parâmetro, o script `diag_ct42` e o grupo `HOMOLOG_<AAAAMMDD>_GRUPO_C42`), abra o formulário em duas abas. Na aba B, mude a descrição (ou o nome, no usuário; o rótulo, no parâmetro) e grave. Na aba A, mude o mesmo campo e grave: aparece "Outra pessoa mudou este registro enquanto você editava." e, ao reabrir, fica o valor da aba B. Devolva o valor original. (Figura 159.)
+8. **Listas.** Abra cada lista (usuários, perfis, ambientes, scripts, parâmetros, Parâmetros Compartilhados, diretórios de Upload, Agentes por Ambiente, grupos, agendamentos, tickets, execuções de grupos e auditoria) com `?page=0&size=9999`, `?page=abc&size=-5` e `?page=999999&size=20`: todas abrem sem erro. A auditoria com `?page=0&size=9999` mostra a página 1 com 20 linhas. (Figura 160.)
 
 ### 5. Resultado Esperado
 * A senha do ambiente só entra; nunca sai pela tela, pelo HTML nem pela auditoria.
@@ -2057,12 +2054,11 @@ Conferir as regras comuns dos cadastros da **ADMINISTRAÇÃO** (README §4.1, §
 * Desative o ambiente `HOMOLOG_<AAAAMMDD>_ENV`, o parâmetro `homolog_<aaaammdd>_ct42`, o grupo `HOMOLOG_<AAAAMMDD>_GRUPO_C42` e o script `diag_ct42`. O roteiro também desativa o ambiente de teste de uma rodada anterior interrompida.
 
 ### 7. Evidências
-* `CT-42_1.png` — Ambiente com credencial: a senha não reaparece e há a opção de remover.
-* `CT-42_2.png` — Trilha do ambiente sem senha nem token.
-* `CT-42_3.png` — Validação no cadastro de scripts: nada é gravado.
-* `CT-42_4.png` — Conflito de versão: o segundo editor recebe o aviso e nada é gravado.
-* `CT-42_5.png` — Lista com página e tamanho fora do padrão: página 1, 20 por página.
-* Os números das figuras são atribuídos na próxima rodada oficial.
+* **Figura 156** (`CT-42_1.png`) — Ambiente com credencial: a senha não reaparece e há a opção de remover.
+* **Figura 157** (`CT-42_2.png`) — Trilha do ambiente sem senha nem token.
+* **Figura 158** (`CT-42_3.png`) — Validação no cadastro de scripts: nada é gravado.
+* **Figura 159** (`CT-42_4.png`) — Conflito de versão: o segundo editor recebe o aviso e nada é gravado.
+* **Figura 160** (`CT-42_5.png`) — Lista com página e tamanho fora do padrão: página 1, 20 por página.
 
 ---
 
@@ -2088,11 +2084,11 @@ Conferir as regras do disparo e da vida do ticket (README §5.4 a §5.6, §6 e �
 
 ### 4. Procedimento Passo a Passo
 1. **Massa.** Como `admin`, em **Gestão de Parâmetros**, cadastre (ou reative) `hml_ct43_texto` (TEXT, flag `--texto`, expressão `^[A-Z]{3}$`), `hml_ct43_numero` (NUMBER, `--numero`), `hml_ct43_data` (DATE, `--data`), `hml_ct43_opcao` (SELECT, `--opcao`, opções A e B) e `hml_ct43_sigilo` (TEXT sigiloso). Cadastre `diag_ct43` (`diagnostico/eco_parametros.sh`), liberado só em `GFPREPROD`, e vincule os cinco, com o texto obrigatório.
-2. **Recusas.** No disparo do `diag_ct43` em `GFPREPROD`, envie o texto vazio, o número `doze`, a data `2026-02-30`, uma opção fora da lista e o sigiloso `abc`: as cinco mensagens aparecem juntas, o campo sigiloso volta vazio e nada é criado. (Figura da rodada: `CT-43_1.png`.) Depois: texto `abc` com agendamento em 2020 ("não está no formato esperado" e "O horário escolhido já passou."); agendamento em 2099 ("Escolha uma data até ..."); agendamento `31/12/2026 10:00` ("Informe uma data e hora válidas para o agendamento.").
+2. **Recusas.** No disparo do `diag_ct43` em `GFPREPROD`, envie o texto vazio, o número `doze`, a data `2026-02-30`, uma opção fora da lista e o sigiloso `abc`: as cinco mensagens aparecem juntas, o campo sigiloso volta vazio e nada é criado. (Figura 161.) Depois: texto `abc` com agendamento em 2020 ("não está no formato esperado" e "O horário escolhido já passou."); agendamento em 2099 ("Escolha uma data até ..."); agendamento `31/12/2026 10:00` ("Informe uma data e hora válidas para o agendamento.").
 3. **Acesso pela URL.** `/tickets/new?script_id=<diag_ct43>&environment=CLONE1` responde `403`. Libere o script também em `HOMOLOG_CT43_ENV` (ambiente sem agente): o disparo abre; desative o ambiente e a mesma URL responde `403`; devolva a liberação só ao `GFPREPROD`. Cadastre e desative `diag_ct43_inativo`: a URL do disparo e um `POST` em `/tickets/create` respondem `403`.
 4. **Prioridade 1.** Como `op.prod`, no disparo de `gerar_hash_arquivo`, force a prioridade 1 (a lista não a oferece): "A prioridade 1 é exclusiva de administradores." e nada é criado.
-5. **Sigiloso.** Como `admin`, dispare `diag_ct43` com `ABC`, `12.5`, `2026-12-31`, `B` e um sigiloso. A confirmação mostra o sigiloso como `****`. (Figura da rodada: `CT-43_2.png`.) O ticket termina **Deu certo**; o detalhe mostra `****`; o log mostra `argumentos=--texto ABC --numero 12.5 --data 2026-12-31 --opcao B` e `SSS_PARAM_HML_CT43_SIGILO=****`. (Figura da rodada: `CT-43_3.png`.) O detalhe não tem o quadro **Saída**, e `/tickets/output/<id>` responde `404`.
-6. **Reexecução.** Clique em **Rodar de novo** e confirme: o ticket novo roda com o mesmo sigiloso, mascarado no log. Em **Auditoria**, a ação `TICKET_RERUN` aponta o ticket novo e o original, e nem ela nem a `TICKET_CREATE` mostram o sigiloso. (Figura da rodada: `CT-43_4.png`.)
+5. **Sigiloso.** Como `admin`, dispare `diag_ct43` com `ABC`, `12.5`, `2026-12-31`, `B` e um sigiloso. A confirmação mostra o sigiloso como `****`. (Figura 162.) O ticket termina **Deu certo**; o detalhe mostra `****`; o log mostra `argumentos=--texto ABC --numero 12.5 --data 2026-12-31 --opcao B` e `SSS_PARAM_HML_CT43_SIGILO=****`. (Figura 163.) O detalhe não tem o quadro **Saída**, e `/tickets/output/<id>` responde `404`.
+6. **Reexecução.** Clique em **Rodar de novo** e confirme: o ticket novo roda com o mesmo sigiloso, mascarado no log. Em **Auditoria**, a ação `TICKET_RERUN` aponta o ticket novo e o original, e nem ela nem a `TICKET_CREATE` mostram o sigiloso. (Figura 164.)
 7. **Cancelamento.** Agende o `diag_ct43` para amanhã. Como `consulta`, o ticket aparece **Esperando** sem **Cancelar este pedido**, e um `POST` em `/tickets/cancel` responde `403`. Como `admin`, cancele: "Ticket cancelado." e **Cancelado**; pedir de novo: "O ticket já estava encerrado.". Dispare `diag_ct43_espera` (`esperar.sh`) e, com ele **Rodando**, cancele: "Cancelamento solicitado ao agente; ele vai encerrar a execução."; pedir de novo: "O cancelamento já havia sido solicitado." (ou já encerrado); o agente o encerra **Cancelado**. No ticket que deu certo, não há o botão, e o `POST` só avisa "O ticket já estava encerrado.", sem mudar a situação.
 8. **Log.** `/logs/chunk` com `offset=abc` ou `offset=-1` responde `400`; com `ticket_id` inexistente, inválido ou ausente, `404`.
 
@@ -2106,11 +2102,10 @@ Conferir as regras do disparo e da vida do ticket (README §5.4 a §5.6, §6 e �
 * Desative `diag_ct43` e `diag_ct43_espera` (`diag_ct43_inativo` já fica inativo). Os parâmetros `hml_ct43_*` e o ambiente inativo `HOMOLOG_CT43_ENV` ficam para a próxima rodada; os tickets ficam como evidência.
 
 ### 7. Evidências
-* `CT-43_1.png` — Disparo recusado: cada campo com a sua mensagem.
-* `CT-43_2.png` — Confirmação do disparo com o parâmetro sigiloso mascarado.
-* `CT-43_3.png` — Log do ticket com o parâmetro sigiloso mascarado.
-* `CT-43_4.png` — Auditoria da reexecução (`TICKET_RERUN`).
-* Os números das figuras são atribuídos na próxima rodada oficial.
+* **Figura 161** (`CT-43_1.png`) — Disparo recusado: cada campo com a sua mensagem.
+* **Figura 162** (`CT-43_2.png`) — Confirmação do disparo com o parâmetro sigiloso mascarado.
+* **Figura 163** (`CT-43_3.png`) — Log do ticket com o parâmetro sigiloso mascarado.
+* **Figura 164** (`CT-43_4.png`) — Auditoria da reexecução (`TICKET_RERUN`).
 
 ---
 
@@ -2133,16 +2128,16 @@ Conferir as regras de agendamento (README §7.2 a §7.7). O caso confere:
 
 ### 4. Procedimento Passo a Passo
 1. **Script.** Como `admin`, cadastre `diag_ct44` (`diagnostico/gerar_saida.sh`), liberado em `GFPREPROD`, e abra **Regras de Agendamento** → nova regra para ele em `GFPREPROD`.
-2. **Recusas.** Tente gravar, uma por vez: sem nome ("Informe o nome da regra."); sem tipo ("Selecione o tipo de recorrência."); **Única** sem data ("Informe a data e hora da execução."); início `2027-01-01T08:00:30` ou `01/01/2027 08:00` ("Informe uma data e hora válidas."); fim antes do início ("A data de fim não pode ser anterior à de início."); horário `25:00` ("Horário inválido; use HH:MM (00:00 a 23:59)."); **Semanal** sem dias ("Campo obrigatório para recorrência ..."); **Mensal** no dia 32 ("Dia do mês deve estar entre 1 e 31."); **Diária** às 06:00 com início 01/01/2027 10:00 e fim 01/01/2027 11:00 ("A regra não tem próxima execução."). Nada é gravado. (Figura da rodada: `CT-44_1.png`.)
+2. **Recusas.** Tente gravar, uma por vez: sem nome ("Informe o nome da regra."); sem tipo ("Selecione o tipo de recorrência."); **Única** sem data ("Informe a data e hora da execução."); início `2027-01-01T08:00:30` ou `01/01/2027 08:00` ("Informe uma data e hora válidas."); fim antes do início ("A data de fim não pode ser anterior à de início."); horário `25:00` ("Horário inválido; use HH:MM (00:00 a 23:59)."); **Semanal** sem dias ("Campo obrigatório para recorrência ..."); **Mensal** no dia 32 ("Dia do mês deve estar entre 1 e 31."); **Diária** às 06:00 com início 01/01/2027 10:00 e fim 01/01/2027 11:00 ("A regra não tem próxima execução."). Nada é gravado. (Figura 165.)
 3. **Uma regra de cada tipo.** Preencha e confira a prévia antes de gravar:
    * **Única** em 15/01/2027 09:45: "Uma vez, em 15/01/2027 09:45";
    * **Diária** às 06:00 desde 01/01/2027: de 01/01 a 05/01/2027 às 06:00;
    * **Semanal** às 07:30, seg, qua e sex, desde 04/01/2027: 04, 06, 08, 11 e 13/01/2027;
-   * **Mensal** às 08:00 no dia 31, desde 01/01/2027: 31/01, 28/02, 31/03, 30/04 e 31/05/2027 (Figura da rodada: `CT-44_2.png`);
+   * **Mensal** às 08:00 no dia 31, desde 01/01/2027: 31/01, 28/02, 31/03, 30/04 e 31/05/2027 (Figura 166);
    * **Expressão CRON** `*/15 8-18 * * 1-5` desde 04/01/2027: 08:00, 08:15, 08:30, 08:45 e 09:00 de 04/01/2027.
-   Grave cada uma: a lista mostra a descrição e, como próxima execução, a primeira data da prévia. Na **Única**, o campo **Fim** fica vazio. (Figura da rodada: `CT-44_3.png`.)
+   Grave cada uma: a lista mostra a descrição e, como próxima execução, a primeira data da prévia. Na **Única**, o campo **Fim** fica vazio. (Figura 167.)
 4. **Pausar e retomar.** Na regra semanal, clique em **Pausar** e confirme: "Regra ... pausada." e **Pausado**; pausar de novo: "A regra já está pausada.". Clique em **Retomar** e confirme: "Regra ... retomada.", ativa, com a próxima execução 04/01/2027 07:30; retomar de novo: "A regra já está ativa.".
-5. **Trilha.** Em **Auditoria**, filtre a entidade **Regras de agendamento** e o ID da regra: a inclusão (`CREATE`), a pausa (`SCHEDULE_PAUSE`, `active: Y -> N`, `MANUAL`) e a retomada (`UPDATE`, `active: N -> Y`). (Figura da rodada: `CT-44_4.png`.)
+5. **Trilha.** Em **Auditoria**, filtre a entidade **Regras de agendamento** e o ID da regra: a inclusão (`CREATE`), a pausa (`SCHEDULE_PAUSE`, `active: Y -> N`, `MANUAL`) e a retomada (`UPDATE`, `active: N -> Y`). (Figura 168.)
 6. **Execução perdida.** Em **Configurações**, a linha **Execução perdida dos agendamentos** mostra a política em vigor (`RUN_ONCE` ou `SKIP`) e a explicação.
 
 ### 5. Resultado Esperado
@@ -2155,11 +2150,10 @@ Conferir as regras de agendamento (README §7.2 a §7.7). O caso confere:
 * Pause as regras `HOMOLOG_<AAAAMMDD>_C44_*` (ficam como evidência; o roteiro também pausa as de uma rodada anterior interrompida) e desative `diag_ct44`.
 
 ### 7. Evidências
-* `CT-44_1.png` — Regra recusada: fim antes do início.
-* `CT-44_2.png` — Prévia da regra mensal no dia 31: fevereiro e abril no último dia.
-* `CT-44_3.png` — Lista com uma regra de cada tipo e a próxima execução.
-* `CT-44_4.png` — Trilha da regra: inclusão, pausa e retomada.
-* Os números das figuras são atribuídos na próxima rodada oficial.
+* **Figura 165** (`CT-44_1.png`) — Regra recusada: fim antes do início.
+* **Figura 166** (`CT-44_2.png`) — Prévia da regra mensal no dia 31: fevereiro e abril no último dia.
+* **Figura 167** (`CT-44_3.png`) — Lista com uma regra de cada tipo e a próxima execução.
+* **Figura 168** (`CT-44_4.png`) — Trilha da regra: inclusão, pausa e retomada.
 
 ---
 
@@ -2182,12 +2176,12 @@ Conferir as regras de disco do módulo **Upload** e de **Arquivos de Scripts** (
 
 ### 4. Procedimento Passo a Passo
 1. **Diretório.** Como `admin`, em **Diretórios de Upload**, cadastre `HOMOLOG_C45` com o caminho `homolog_c45` (confirme a criação da pasta) e marque envio, download e exclusão. Como `homolog.restrito`, em **Upload**, crie a pasta `pasta_a`; ponha um arquivo `amostra.txt` na pasta. Com tudo liberado aparecem **Nova Pasta**, o envio, **Baixar**, **Baixar .zip** e **Excluir**.
-2. **Sem permissões.** Como `admin`, desmarque envio, download e exclusão (o diretório segue **Ativo**). Como `homolog.restrito`, o arquivo e a pasta continuam na lista, mas nenhum botão de ação aparece. (Figura da rodada: `CT-45_1.png`.) Pela rota, com o token da sessão, Nova Pasta, envio, download, download `.zip` e exclusão respondem `403`, e nada muda no disco.
-3. **Cada permissão sozinha.** Só download: **Baixar** e **Baixar .zip** aparecem, e o arquivo baixa. Só envio: **Nova Pasta** e o envio aparecem, sem **Baixar** nem **Excluir** (Figura da rodada: `CT-45_2.png`). Só exclusão: só **Excluir** aparece.
-4. **Diretório inativo.** Como `admin`, desmarque **Ativo**: a lista mostra **Inativo**. Como `homolog.restrito`, o diretório some do seletor do **Upload**; pela URL (`/upload/index?dir_id=<id>`) a tela responde `404` (Figura da rodada: `CT-45_3.png`), e o download e a Nova Pasta pela rota também respondem `404`, sem criar nada.
-5. **Limite de 20 níveis no Upload.** Reative o diretório e crie as pastas `n01/n02/…/n20`. O nível 20 abre, com o caminho no breadcrumb. Nele, **Nova Pasta** `n21` é recusada: "O limite é de 20 níveis de subpastas; não dá para abrir nem criar pasta além dele." (Figura da rodada: `CT-45_4.png`.) Um caminho de 21 níveis pela URL mostra a mesma mensagem.
+2. **Sem permissões.** Como `admin`, desmarque envio, download e exclusão (o diretório segue **Ativo**). Como `homolog.restrito`, o arquivo e a pasta continuam na lista, mas nenhum botão de ação aparece. (Figura 169.) Pela rota, com o token da sessão, Nova Pasta, envio, download, download `.zip` e exclusão respondem `403`, e nada muda no disco.
+3. **Cada permissão sozinha.** Só download: **Baixar** e **Baixar .zip** aparecem, e o arquivo baixa. Só envio: **Nova Pasta** e o envio aparecem, sem **Baixar** nem **Excluir** (Figura 170). Só exclusão: só **Excluir** aparece.
+4. **Diretório inativo.** Como `admin`, desmarque **Ativo**: a lista mostra **Inativo**. Como `homolog.restrito`, o diretório some do seletor do **Upload**; pela URL (`/upload/index?dir_id=<id>`) a tela responde `404` (Figura 171), e o download e a Nova Pasta pela rota também respondem `404`, sem criar nada.
+5. **Limite de 20 níveis no Upload.** Reative o diretório e crie as pastas `n01/n02/…/n20`. O nível 20 abre, com o caminho no breadcrumb. Nele, **Nova Pasta** `n21` é recusada: "O limite é de 20 níveis de subpastas; não dá para abrir nem criar pasta além dele." (Figura 172.) Um caminho de 21 níveis pela URL mostra a mesma mensagem.
 6. **Limite de 20 níveis em Arquivos de Scripts.** Como `admin`, crie `homolog_c45/n02/…/n20` em `scripts_ambiente/`. O nível 20 abre; a **Nova Pasta** nele e o caminho de 21 níveis mostram a mesma mensagem, sem criar nada.
-7. **Visualização.** Em `scripts_ambiente/homolog_c45/`, ponha `no_limite.txt` (512 KiB), `acima.txt` (600 KiB) e `binario.dat` (com um byte zero). **Visualizar** aparece para `no_limite.txt` e abre o conteúdo com o tamanho de 524288 bytes (Figura da rodada: `CT-45_5.png`); para `acima.txt` o botão não aparece, só **Baixar**, que entrega o arquivo inteiro, e a rota de visualização responde `415` com "Arquivo acima do limite de visualização (512 KiB); use Baixar.". Em `binario.dat`, o visualizador mostra "Arquivo binário não pode ser visualizado; use Baixar." (Figura da rodada: `CT-45_6.png`.)
+7. **Visualização.** Em `scripts_ambiente/homolog_c45/`, ponha `no_limite.txt` (512 KiB), `acima.txt` (600 KiB) e `binario.dat` (com um byte zero). **Visualizar** aparece para `no_limite.txt` e abre o conteúdo com o tamanho de 524288 bytes (Figura 173); para `acima.txt` o botão não aparece, só **Baixar**, que entrega o arquivo inteiro, e a rota de visualização responde `415` com "Arquivo acima do limite de visualização (512 KiB); use Baixar.". Em `binario.dat`, o visualizador mostra "Arquivo binário não pode ser visualizado; use Baixar." (Figura 174.)
 
 ### 5. Resultado Esperado
 * O que a permissão não libera não aparece na tela e é recusado com `403` pela rota.
@@ -2199,13 +2193,12 @@ Conferir as regras de disco do módulo **Upload** e de **Arquivos de Scripts** (
 * Apague as pastas criadas em `var/shared/homolog_c45/` e `scripts_ambiente/homolog_c45/` e deixe `HOMOLOG_C45` inativo (o roteiro faz isso no fim, mesmo se o caso falhar no meio).
 
 ### 7. Evidências
-* `CT-45_1.png` — Upload: diretório sem envio, download nem exclusão (só navegação).
-* `CT-45_2.png` — Upload: diretório só com envio.
-* `CT-45_3.png` — Upload: diretório inativo responde 404 pela URL.
-* `CT-45_4.png` — Upload: Nova Pasta recusada no nível 20.
-* `CT-45_5.png` — Arquivos de Scripts: arquivo de 512 KiB no visualizador.
-* `CT-45_6.png` — Arquivos de Scripts: arquivo binário recusado no visualizador.
-* Os números das figuras são atribuídos na próxima rodada oficial.
+* **Figura 169** (`CT-45_1.png`) — Upload: diretório sem envio, download nem exclusão (só navegação).
+* **Figura 170** (`CT-45_2.png`) — Upload: diretório só com envio.
+* **Figura 171** (`CT-45_3.png`) — Upload: diretório inativo responde 404 pela URL.
+* **Figura 172** (`CT-45_4.png`) — Upload: Nova Pasta recusada no nível 20.
+* **Figura 173** (`CT-45_5.png`) — Arquivos de Scripts: arquivo de 512 KiB no visualizador.
+* **Figura 174** (`CT-45_6.png`) — Arquivos de Scripts: arquivo binário recusado no visualizador.
 
 ---
 
@@ -2227,11 +2220,11 @@ Conferir a interface (README §2.4) nas telas principais. O caso confere:
 * Navegador com o tema do sistema trocável (claro/escuro) e a largura de 360 px (modo celular das ferramentas do navegador).
 
 ### 4. Procedimento Passo a Passo
-1. **360 px.** Como `admin`, abra em 360 px: Painel inicial, Rodar um script, Tickets, Agenda, Regras de Agendamento, Agentes, Auditoria, Saídas, Upload, Execuções de Grupos, os cadastros do menu **Administração**, Configurações, o manual e **O que eu posso fazer**. Nenhuma tela rola para o lado; as tabelas rolam dentro do quadro. (Figura da rodada: `CT-46_1.png`.)
-2. **Tema escuro.** Com o sistema no tema escuro, as mesmas telas ficam com fundo escuro, texto claro e nenhum quadro branco. (Figura da rodada: `CT-46_2.png`.)
-3. **Árvore.** Em **Rodar um script**, a árvore abre recolhida. Abra o primeiro grupo e recarregue: ele continua aberto. Busque `gerar_hash`: o grupo da rotina abre sozinho e as demais somem (Figura da rodada: `CT-46_3.png`); busque um nome que não existe: "Nenhuma rotina corresponde à busca."; limpe a busca: volta só o grupo que estava aberto. Numa aba nova a árvore abre recolhida. **Recolher tudo** fecha os grupos.
-4. **Ordenação.** Em **Tickets**, clique em **#**: crescente, com "Ordenado por # (crescente)." e **Limpar ordenação**; clique de novo: decrescente. Escolha a atualização a cada 3 segundos: a tabela é trocada e a ordenação continua (Figura da rodada: `CT-46_4.png`). **Limpar ordenação** volta à ordem do servidor.
-5. **Painel de agentes.** Em **Agentes**, abra a lista de tickets do `agente0001` e espere 15 segundos: "Atualizado às ..." e a lista continua aberta. Com a rede da página cortada (ferramentas do navegador, modo offline), na próxima atualização o painel mostra "Atualização automática interrompida. Recarregue a página." e o aviso "Não foi possível atualizar o painel de agentes. Recarregue a página.". (Figura da rodada: `CT-46_5.png`.)
+1. **360 px.** Como `admin`, abra em 360 px: Painel inicial, Rodar um script, Tickets, Agenda, Regras de Agendamento, Agentes, Auditoria, Saídas, Upload, Execuções de Grupos, os cadastros do menu **Administração**, Configurações, o manual e **O que eu posso fazer**. Nenhuma tela rola para o lado; as tabelas rolam dentro do quadro. (Figura 175.)
+2. **Tema escuro.** Com o sistema no tema escuro, as mesmas telas ficam com fundo escuro, texto claro e nenhum quadro branco. (Figura 176.)
+3. **Árvore.** Em **Rodar um script**, a árvore abre recolhida. Abra o primeiro grupo e recarregue: ele continua aberto. Busque `gerar_hash`: o grupo da rotina abre sozinho e as demais somem (Figura 177); busque um nome que não existe: "Nenhuma rotina corresponde à busca."; limpe a busca: volta só o grupo que estava aberto. Numa aba nova a árvore abre recolhida. **Recolher tudo** fecha os grupos.
+4. **Ordenação.** Em **Tickets**, clique em **#**: crescente, com "Ordenado por # (crescente)." e **Limpar ordenação**; clique de novo: decrescente. Escolha a atualização a cada 3 segundos: a tabela é trocada e a ordenação continua (Figura 178). **Limpar ordenação** volta à ordem do servidor.
+5. **Painel de agentes.** Em **Agentes**, abra a lista de tickets do `agente0001` e espere 15 segundos: "Atualizado às ..." e a lista continua aberta. Com a rede da página cortada (ferramentas do navegador, modo offline), na próxima atualização o painel mostra "Atualização automática interrompida. Recarregue a página." e o aviso "Não foi possível atualizar o painel de agentes. Recarregue a página.". (Figura 179.)
 
 ### 5. Resultado Esperado
 * Nenhuma tela principal rola para o lado em 360 px, e o tema escuro não deixa bloco branco.
@@ -2243,12 +2236,11 @@ Conferir a interface (README §2.4) nas telas principais. O caso confere:
 * Nenhuma: o caso só lê. Volte o navegador ao tema claro e à largura normal.
 
 ### 7. Evidências
-* `CT-46_1.png` — Lista de tickets em 360 px.
-* `CT-46_2.png` — Tema escuro: tela Configurações.
-* `CT-46_3.png` — Rodar um script: busca abre os grupos da rotina.
-* `CT-46_4.png` — Tickets ordenados por # com atualização automática.
-* `CT-46_5.png` — Painel de agentes: falha simulada na atualização.
-* Os números das figuras são atribuídos na próxima rodada oficial.
+* **Figura 175** (`CT-46_1.png`) — Lista de tickets em 360 px.
+* **Figura 176** (`CT-46_2.png`) — Tema escuro: tela Configurações.
+* **Figura 177** (`CT-46_3.png`) — Rodar um script: busca abre os grupos da rotina.
+* **Figura 178** (`CT-46_4.png`) — Tickets ordenados por # com atualização automática.
+* **Figura 179** (`CT-46_5.png`) — Painel de agentes: falha simulada na atualização.
 
 ---
 
@@ -2271,9 +2263,9 @@ Conferir, sem parar nenhum processo, como o SSS mostra um ambiente que nenhum ag
 
 ### 4. Procedimento Passo a Passo
 1. **health.** No servidor, rode `python3 scripts/health.py --name agente0001`: "SSS OK - 0 problemas", código 0.
-2. **Ambiente sem agente.** Como `admin`, cadastre (ou reative) o ambiente `HOMOLOG_C47` sem nenhum agente. Em **Agentes por Ambiente**, a linha dele mostra "Nenhum agente: o ambiente não roda scripts", e o formulário avisa "Nenhum agente atende este ambiente: os tickets dele ficam na fila até um agente ser vinculado." (Figura da rodada: `CT-47_1.png`.) O `health` responde `CRITICAL`, código 2: "ambiente HOMOLOG_C47 ativo sem nenhum agente saudavel".
-3. **Fila sem atendente.** Cadastre `diag_ct47` (`diagnostico/gerar_saida.sh`), libere-o em `GFPREPROD` e `HOMOLOG_C47` e rode-o no `HOMOLOG_C47`. Depois de 15 segundos o ticket continua **Esperando**. Em **Agentes**, o quadro **Fila sem atendente** mostra "Há pedidos vencidos sem servidor disponível para o ambiente." com o `HOMOLOG_C47` (Figura da rodada: `CT-47_2.png`); o `health` acrescenta "fila sem atendente: 1 tickets de HOMOLOG_C47/sh".
-4. **Vínculo.** Em **Agentes por Ambiente**, inclua o agente do `GFPREPROD` no `HOMOLOG_C47`. Sem reiniciar nada, o agente relê o vínculo e o ticket termina em **Deu certo**, com o ambiente e o agente no detalhe (Figura da rodada: `CT-47_3.png`). O **Iniciado em** do agente no painel não muda, o quadro **Fila sem atendente** some e o `health` volta a `SSS OK`.
+2. **Ambiente sem agente.** Como `admin`, cadastre (ou reative) o ambiente `HOMOLOG_C47` sem nenhum agente. Em **Agentes por Ambiente**, a linha dele mostra "Nenhum agente: o ambiente não roda scripts", e o formulário avisa "Nenhum agente atende este ambiente: os tickets dele ficam na fila até um agente ser vinculado." (Figura 180.) O `health` responde `CRITICAL`, código 2: "ambiente HOMOLOG_C47 ativo sem nenhum agente saudavel".
+3. **Fila sem atendente.** Cadastre `diag_ct47` (`diagnostico/gerar_saida.sh`), libere-o em `GFPREPROD` e `HOMOLOG_C47` e rode-o no `HOMOLOG_C47`. Depois de 15 segundos o ticket continua **Esperando**. Em **Agentes**, o quadro **Fila sem atendente** mostra "Há pedidos vencidos sem servidor disponível para o ambiente." com o `HOMOLOG_C47` (Figura 181); o `health` acrescenta "fila sem atendente: 1 tickets de HOMOLOG_C47/sh".
+4. **Vínculo.** Em **Agentes por Ambiente**, inclua o agente do `GFPREPROD` no `HOMOLOG_C47`. Sem reiniciar nada, o agente relê o vínculo e o ticket termina em **Deu certo**, com o ambiente e o agente no detalhe (Figura 182). O **Iniciado em** do agente no painel não muda, o quadro **Fila sem atendente** some e o `health` volta a `SSS OK`.
 
 ### 5. Resultado Esperado
 * Ambiente ativo sem agente é avisado na tela e no `health`; o ticket dele espera sem erro.
@@ -2284,10 +2276,9 @@ Conferir, sem parar nenhum processo, como o SSS mostra um ambiente que nenhum ag
 * Tire o agente do `HOMOLOG_C47`, desative o ambiente e o `diag_ct47` e confira o `health` em `SSS OK` (o roteiro faz isso no fim, mesmo se o caso falhar no meio).
 
 ### 7. Evidências
-* `CT-47_1.png` — Agentes por Ambiente: ambiente sem agente.
-* `CT-47_2.png` — Painel de agentes: fila sem atendente.
-* `CT-47_3.png` — Ticket do HOMOLOG_C47 concluído depois do vínculo.
-* Os números das figuras são atribuídos na próxima rodada oficial.
+* **Figura 180** (`CT-47_1.png`) — Agentes por Ambiente: ambiente sem agente.
+* **Figura 181** (`CT-47_2.png`) — Painel de agentes: fila sem atendente.
+* **Figura 182** (`CT-47_3.png`) — Ticket do HOMOLOG_C47 concluído depois do vínculo.
 
 ---
 
@@ -2330,7 +2321,7 @@ Deixar o ambiente DEV do servidor 3067 limpo, seguro e pronto para operação no
 * Este caso **é** a etapa final de limpeza da rodada. Os registros `HOMOLOG_<AAAAMMDD>_*` (tickets, ambiente inativo, perfil temporário inativo, regras pausadas e trilha de auditoria) permanecem no banco como evidência auditável. Ao encerrar o dia, pode fechar o terminal do túnel SSH (`Ctrl+C`) na sua estação.
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 134** (`ENCERRAMENTO_1.png`) — Regras da homologação pausadas ao final.
+* **Figura 183** (`ENCERRAMENTO_1.png`) — Regras da homologação pausadas ao final.
 
 ---
 
@@ -2352,9 +2343,9 @@ Conferir o que acontece quando os agentes param de propósito e voltam (README �
 
 ### 4. Procedimento Passo a Passo
 1. **Script e regra.** Como `admin`, cadastre `diag_ct48` (`diagnostico/gerar_saida.sh`), liberado em `GFPREPROD` e `CLONE1`, e uma regra **Única** `HOMOLOG_<data>_C48_FILA` no `CLONE1` para daqui a 2 minutos.
-2. **Parada de um agente.** No servidor: `bin/sss-keepalive.sh --pause agente0002` e `bin/sss-stop.sh agente0002`; o processo sai. Rodar `bin/sss-keepalive.sh agente0002` não o religa. Em **Agentes**, o `agente0002` aparece **Offline** (Figura da rodada: `CT-48_1.png`); em **Auditoria**, "Agente parado"; o `health` acusa `CLONE1` (e os demais do agente) "ativo sem nenhum agente saudavel".
-3. **Fila sem atendente.** Passado o horário, o `agente0001` desdobra a regra: o ticket é criado e fica **Esperando**, e o painel mostra a **Fila sem atendente** com o `CLONE1` (Figura da rodada: `CT-48_2.png`).
-4. **Todos parados.** Cadastre `HOMOLOG_<data>_C48_ATRASADA` (Única no `CLONE1`, daqui a 2 minutos) e pare também o `agente0001` (pausa e `sss-stop`); o `health` mostra `healthy_agents=0`. Um minuto depois do horário, a **Agenda** mostra a regra no quadro **Atrasado** com "deveria ter rodado às HH:MM; vai rodar assim que o servidor puder." (Figura da rodada: `CT-48_3.png`.)
+2. **Parada de um agente.** No servidor: `bin/sss-keepalive.sh --pause agente0002` e `bin/sss-stop.sh agente0002`; o processo sai. Rodar `bin/sss-keepalive.sh agente0002` não o religa. Em **Agentes**, o `agente0002` aparece **Offline** (Figura do ensaio: `CT-48_1.png`); em **Auditoria**, "Agente parado"; o `health` acusa `CLONE1` (e os demais do agente) "ativo sem nenhum agente saudavel".
+3. **Fila sem atendente.** Passado o horário, o `agente0001` desdobra a regra: o ticket é criado e fica **Esperando**, e o painel mostra a **Fila sem atendente** com o `CLONE1` (Figura do ensaio: `CT-48_2.png`).
+4. **Todos parados.** Cadastre `HOMOLOG_<data>_C48_ATRASADA` (Única no `CLONE1`, daqui a 2 minutos) e pare também o `agente0001` (pausa e `sss-stop`); o `health` mostra `healthy_agents=0`. Um minuto depois do horário, a **Agenda** mostra a regra no quadro **Atrasado** com "deveria ter rodado às HH:MM; vai rodar assim que o servidor puder." (Figura do ensaio: `CT-48_3.png`.)
 5. **Volta.** `bin/sss-keepalive.sh --resume <agente>` e `bin/sss-keepalive.sh <agente>` para cada um: os processos sobem, o painel mostra um novo **Iniciado em**, a trilha registra "Agente iniciado", o ticket que esperava dá certo, a regra atrasada roda uma vez (um ticket só, que dá certo) e fica **Concluída**, e o `health` volta a `SSS OK`.
 
 ### 5. Resultado Esperado
