@@ -11,7 +11,7 @@ Roteiro passo a passo, auditável, para instalar o Script Scheduling Service num
 
 ## 0. Valores da implantação (`sss_vars.sh`)
 
-Na máquina de origem, crie o arquivo e preencha cada `<...>` (o Apêndice A tem um exemplo completo). Na origem, ele também pode ficar na raiz do repositório (`./sss_vars.sh`, ignorado pelo git, `0600`), que o `make package` usa antes do de `~/sss_pacote` (passo 4.2). A parte de baixo (Python e cliente Oracle) é preenchida depois da pré-checagem no servidor (passo 3).
+Na máquina de origem, crie o arquivo e preencha cada `<...>` (o Apêndice A tem um exemplo completo). Na origem, ele também pode ficar na raiz do repositório (`./sss_vars.sh`, versionado e sem senhas), que o `make package` usa antes do de `~/sss_pacote` (passo 4.2). A parte de baixo (Python e cliente Oracle) é preenchida depois da pré-checagem no servidor (passo 3).
 
 ```bash
 mkdir -m 0700 -p ~/sss_pacote && cat > ~/sss_pacote/sss_vars.sh <<'EOF'
@@ -212,7 +212,7 @@ done
 
 ### 4.2 Pacote
 
-Um comando gera os seis arquivos do passo 5 (com o `sss_vars.sh` do primeiro que existir: o de `SSS_VARS=<arquivo>`, o `./sss_vars.sh` da raiz (fora do git) ou o de `~/sss_pacote`):
+Um comando gera os seis arquivos do passo 5 (com o `sss_vars.sh` do primeiro que existir: o de `SSS_VARS=<arquivo>`, o `./sss_vars.sh` da raiz (versionado, sem senhas) ou o de `~/sss_pacote`):
 
 ```bash
 cd "$ORIGEM"
