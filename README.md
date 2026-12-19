@@ -787,7 +787,7 @@ O campo `detail` nunca contém segredos nem valores de parâmetros sensíveis.
 | Inclusão | `CREATE` | `campo: valor` **somente dos campos preenchidos**: campos vazios são omitidos. Todos os campos do formulário entram, inclusive `description` (parâmetros e scripts), `stage` e `sort_order` (scripts). Referências aparecem pelo nome, e o campo pelo nome técnico, em inglês: `profile: OPERADOR` |
 | Alteração | `UPDATE` | `campo: antigo -> novo` (seta em ASCII, §2.2), só dos campos que mudaram (salvar sem mudança não audita) |
 | Desativação | `DEACTIVATE` | `active: Y -> N`, mais o impacto (ex.: `agendamentos ativos afetados: 2`) |
-| Reativação | `UPDATE` | `active: N -> Y` (não existe ação de reativação própria, salvo a exceção abaixo) |
+| Reativação | `UPDATE` | `active: N -> Y` (não existe ação de reativação própria, salvo nos Parâmetros Compartilhados, exceção abaixo, e nos grupos de execução, que gravam `ACTIVATE`, CR-042) |
 
 **Exceção: Parâmetros Compartilhados** (`tbsss_param_records`, §5.13; decisão H-2 de 17/12/2026). É o único cadastro com exclusão física, e as ações próprias deixam a trilha da tela mais clara: a reativação grava `ACTIVATE` e a exclusão grava `DELETE`; inclusão, alteração e desativação seguem `CREATE`, `UPDATE` e `DEACTIVATE`. O `detail` é um resumo do registro, e não a lista `campo: antigo -> novo`: `Registro de parametro compartilhado cadastrado (group=…, order=…, active=…)` na inclusão, `… atualizado (group=…, order=…, active=…)` na gravação do formulário (que também usa `ACTIVATE` ou `DEACTIVATE` quando a situação muda), `… desativado` ou `… reativado (id=…, group=…)` e `… excluido (id=…, group=…, order=…)`. A entidade é `tbsss_param_records`, com o id do registro.
 

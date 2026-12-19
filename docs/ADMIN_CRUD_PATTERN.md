@@ -31,6 +31,14 @@ As entidades mestras nunca são excluídas, apenas desativadas (README §10).
 
 **Variação: Agentes por Ambiente (Etapa 2, `admin_agent_envs`).** A tela edita uma associação, não uma entidade mestra: o service expõe só `list_page`, `form` e `save` (sem `toggle_active`), o `form/<id>` é sempre de um ambiente existente (não há inclusão) e o `save` substitui a lista de agentes do ambiente por diferença (insere e exclui em `tbsss_agent_envs`, nunca altera), com versão otimista própria calculada da lista lida e auditoria `AGENT_ENVS_UPDATE` na entidade `tbsss_environments`, sem carimbar `updated_*` do ambiente (README §2.4.3 e §10, tabela 19).
 
+**Variação: Diretórios de Upload (Fase 2, `admin_upload_dirs`).** Sem `toggle_active`: `active` é um campo do formulário, e o `save` audita `DEACTIVATE` quando ele passa de `Y` para `N` (a reativação é `UPDATE`). Ao salvar, o service resolve o `path` relativo contra `[storage] shared_base_dir`, confere a pasta no disco (`isdir`, permissões de SO por `os.access`) e, com a pasta ainda inexistente, só a cria depois da confirmação explícita (`confirm_create`, README §5.11).
+
+**Variação: Parâmetros Compartilhados (`admin_param_records`, decisão H-2).** É o único cadastro com exclusão física: além de `index`, `form` e `save`, tem `toggle` (ativa e desativa, auditando `DEACTIVATE` ou `ACTIVATE`) e `delete` (auditando `DELETE`), ambos com `MANAGE_PARAM_RECORDS`; a consulta aceita também `VIEW_PARAM_RECORDS`. O detalhe da auditoria é um resumo do registro, e não a lista `campo: antigo -> novo` (README §4.4 e §5.13).
+
+**Variação: Grupos de Execução (CR-042, `admin_exec_groups`).** O `form` edita só o cabeçalho (nome e descrição) e mostra os passos; cada passo tem o seu formulário em etapas (`step_form` e `save_step`, decisão D-G11) e as ações `step_up`, `step_down` e `step_remove` (esta com confirmação), todas auditadas como `UPDATE` do grupo com o detalhe do passo. O `toggle_active` segue o padrão, mas a reativação audita `ACTIVATE` (README §2.4.3 e §4.4).
+
+**Variação: Configurações (CR-040, `admin_settings`).** Não é cadastro de entidade: a lista mostra todas as chaves do catálogo (`settings_catalog`) de cada escopo (Global, cada `agente*` e cada `web*`), inclusive as não configuradas, que seguem o padrão do sistema. O `form/<escopo>/<chave>` edita um valor, validado pela função única do catálogo, e o `reset` ("Voltar ao padrão") apaga a linha; não há `toggle_active`. A versão otimista é própria (hash do valor lido ou da ausência de linha), e a auditoria é `SETTINGS_UPDATE` na entidade `tbsss_settings`, com `entity_id` nulo e o detalhe `<escopo> <chave>: <antes> -> <depois>` (README §4.3.D e §4.4).
+
 ## Texto dos campos (CR-003)
 
 | Tipo de campo | Função | Regra |
@@ -67,7 +75,7 @@ As entidades mestras nunca são excluídas, apenas desativadas (README §10).
 | Inclusão | `CREATE` | `campo: valor` somente dos campos preenchidos (vazios omitidos), com todos os campos do formulário e referências pelo nome (ex.: `profile: OPERADOR`; o nome do campo é o técnico, em inglês) |
 | Alteração | `UPDATE` | `campo: antigo -> novo` (seta em ASCII, README §2.2), só dos campos que mudaram. Se nada mudou, nada é gravado nem auditado. |
 | Desativação | `DEACTIVATE` | `active: Y -> N` mais o impacto (por exemplo, `agendamentos ativos afetados: 2`) |
-| Reativação | `UPDATE` | `active: N -> Y` |
+| Reativação | `UPDATE` | `active: N -> Y` (exceções: `ACTIVATE` nos Parâmetros Compartilhados e nos Grupos de Execução) |
 
 O detalhe passa sempre pelo `masking` (segredos registrados e senha em connect string), inclusive em vínculos, homologação e matriz, e é limitado a 1.000 caracteres (`VARCHAR2(1000 CHAR)`). A linha é gravada pelo repositório, na mesma operação da ação.
 
