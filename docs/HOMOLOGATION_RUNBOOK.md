@@ -184,7 +184,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 
 ## 7. Ordem dos casos
 
-`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-46 → ENCERRAMENTO` (49 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
+`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-47 → ENCERRAMENTO` (50 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
 
 | Caso | O que confere |
 |---|---|
@@ -217,6 +217,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 | CT-44 | Agendamentos (H5): `diag_ct44` e regras `HOMOLOG_<data>_C44_*` com início em janeiro de 2027 (nenhuma roda); única, diária, semanal, mensal no dia 31 e CRON com a prévia data a data, a descrição e a próxima execução na lista; dez recusas sem gravar (nome, tipo, data da única, segundos, formato, fim antes do início, horário, dias, dia 32, sem próxima execução); pausar e retomar com "já pausada"/"já ativa" e a trilha `SCHEDULE_PAUSE`/`UPDATE`; `misfire_policy` em Configurações; regras pausadas no fim, inclusive as de rodada interrompida |
 | CT-45 | Arquivos (H6): diretório `HOMOLOG_C45` (`var/shared/homolog_c45`, reaproveitado e inativo no fim) sem envio, download ou exclusão (botões ocultos e `403` pela rota, sem tocar no disco), cada permissão sozinha, inativo (fora do seletor e `404`); limite de 20 níveis no Upload e em Arquivos de Scripts (`scripts_ambiente/homolog_c45`: o nível 20 abre, a Nova Pasta nele e o nível 21 são recusados); visualização até 512 KiB, acima disso sem **Visualizar** e `415`, binário recusado; pastas apagadas no fim |
 | CT-46 | Interface (H7): 23 telas principais em 360 px sem rolagem lateral e no tema escuro sem bloco claro; árvore de Rodar um script recolhida, com os grupos abertos guardados só na aba (`sessionStorage`), busca e Recolher tudo; ordenação dos tickets com `aria-sort` mantida na atualização automática; painel de agentes atualizando a cada 15 s com a lista aberta e falha simulada (só lê, sem limpeza) |
+| CT-47 | Situações do agente (H8a), sem parar processo: `scripts/health.py` (`SSS OK`, depois `CRITICAL` código 2); ambiente `HOMOLOG_C47` (reaproveitado) ativo sem agente, com o aviso em Agentes por Ambiente; `diag_ct47` rodado nele fica Esperando e aparece na Fila sem atendente; o vínculo do agente do `GFPREPROD` pela tela é relido sem reiniciar (mesmo Iniciado em) e o ticket dá certo; no fim, sem agente, ambiente inativo e `health` OK. No 3067, informe o Python em `SSS_PYTHON` |
 | ENCERRAMENTO | Regras `HOMOLOG_*` pausadas (ficam como evidência); `homolog.restrito` desativado; com `SSS_ADMIN_RESET=seed`, admin de volta à senha inicial e login conferido |
 
 ---
@@ -228,7 +229,7 @@ cd /portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/dev/others/homologati
 E=../evidence_20261030_3067_dev_r4
 echo "OK=$(grep -c '\[OK\]' $E/execucao.log) NAO_OK=$(grep -c '\[NAO OK\]' $E/execucao.log)"
 awk '/^=== /{ct=$2} /\[NAO OK\]/{print ct": "substr($0,1,170)}' $E/execucao.log    # o que falhou, por caso
-grep -c '^=== ' $E/execucao.log                                                     # esperado: 49 casos
+grep -c '^=== ' $E/execucao.log                                                     # esperado: 50 casos
 tail -5 $E/execucao.log                                                             # ENCERRAMENTO no fim
 ```
 

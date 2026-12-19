@@ -31,6 +31,8 @@
 
 **Interface (H7):** o caso `CT-46` confere 23 telas principais em 360 px sem rolagem lateral e no tema escuro sem bloco claro, a árvore de **Rodar um script** com o estado guardado só na aba, a ordenação da lista de tickets (`aria-sort`) mantida na atualização automática e o painel de agentes atualizando sozinho, inclusive com uma falha simulada. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
 
+**Situações do agente (H8a):** o caso `CT-47` confere, sem parar nenhum processo, o `health` (plugin do Nagios) OK, um ambiente ativo sem agente (aviso na tela e `health` CRITICAL), um ticket que espera na **Fila sem atendente** e o vínculo pela tela, que o agente relê e roda o ticket sem reiniciar. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
+
 **Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. O módulo foi homologado na rodada de 17/12/2026 (Figuras 125 a 128).
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
@@ -54,7 +56,7 @@
   * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
 * **Convenção de carimbo:** substitua `<AAAAMMDD>` pela data da execução (ex.: `20261207`) e `<HHMM>` pela hora de início (ex.: `1436`).
 
-> **ATENÇÃO — Ordem de Execução:** Execute os **49 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-46` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
+> **ATENÇÃO — Ordem de Execução:** Execute os **50 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-47` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
 
 ---
 
@@ -2248,7 +2250,46 @@ Conferir a interface (README §2.4) nas telas principais. O caso confere:
 
 ---
 
-## Caso 49 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
+## Caso 49 — `CT-47` — Situações do Agente (H8a: Health, Ambiente sem Agente, Fila sem Atendente e Vínculo Relido sem Reiniciar)
+
+### 1. Identificador e Título
+`CT-47 — Situações do agente (H8a): health, ambiente sem agente, fila sem atendente e vínculo relido sem reiniciar`
+
+### 2. Objetivo
+Conferir, sem parar nenhum processo, como o SSS mostra um ambiente que nenhum agente atende (README §8.12, §12.1 e §13). O caso confere:
+* o `health` (`scripts/health.py`, plugin do Nagios) com o DEV como está: `SSS OK`, código 0;
+* um ambiente ativo sem agente: o aviso em **Agentes por Ambiente** e o `health` em `CRITICAL` (código 2);
+* um ticket nesse ambiente, que fica **Esperando** e aparece na **Fila sem atendente** do painel de agentes e no `health`;
+* o vínculo pela tela: o agente relê, roda o ticket e não reinicia; o painel e o `health` voltam ao normal.
+
+### 3. Pré-requisitos e Ambiente
+* `PREPARO` feito; agentes no ar e saudáveis; arquivo `scripts_ambiente/diagnostico/gerar_saida.sh`.
+* Acesso ao servidor para rodar o `health` na raiz da instalação: `python3 scripts/health.py --name <agente>`.
+* O ambiente `HOMOLOG_C47` é cadastrado na primeira rodada e reaproveitado nas seguintes; fica sem agente e inativo ao final.
+
+### 4. Procedimento Passo a Passo
+1. **health.** No servidor, rode `python3 scripts/health.py --name agente0001`: "SSS OK - 0 problemas", código 0.
+2. **Ambiente sem agente.** Como `admin`, cadastre (ou reative) o ambiente `HOMOLOG_C47` sem nenhum agente. Em **Agentes por Ambiente**, a linha dele mostra "Nenhum agente: o ambiente não roda scripts", e o formulário avisa "Nenhum agente atende este ambiente: os tickets dele ficam na fila até um agente ser vinculado." (Figura da rodada: `CT-47_1.png`.) O `health` responde `CRITICAL`, código 2: "ambiente HOMOLOG_C47 ativo sem nenhum agente saudavel".
+3. **Fila sem atendente.** Cadastre `diag_ct47` (`diagnostico/gerar_saida.sh`), libere-o em `GFPREPROD` e `HOMOLOG_C47` e rode-o no `HOMOLOG_C47`. Depois de 15 segundos o ticket continua **Esperando**. Em **Agentes**, o quadro **Fila sem atendente** mostra "Há pedidos vencidos sem servidor disponível para o ambiente." com o `HOMOLOG_C47` (Figura da rodada: `CT-47_2.png`); o `health` acrescenta "fila sem atendente: 1 tickets de HOMOLOG_C47/sh".
+4. **Vínculo.** Em **Agentes por Ambiente**, inclua o agente do `GFPREPROD` no `HOMOLOG_C47`. Sem reiniciar nada, o agente relê o vínculo e o ticket termina em **Deu certo**, com o ambiente e o agente no detalhe (Figura da rodada: `CT-47_3.png`). O **Iniciado em** do agente no painel não muda, o quadro **Fila sem atendente** some e o `health` volta a `SSS OK`.
+
+### 5. Resultado Esperado
+* Ambiente ativo sem agente é avisado na tela e no `health`; o ticket dele espera sem erro.
+* O vínculo pela tela vale sem reiniciar o agente, e o ticket que esperava roda.
+* Os estados de agente parado, sem sinal ou bloqueado ficam para as situações disruptivas (H8b, só com `SSS_HOMOLOG_DISRUPTIVE=1`).
+
+### 6. Ações de Limpeza / Rollback
+* Tire o agente do `HOMOLOG_C47`, desative o ambiente e o `diag_ct47` e confira o `health` em `SSS OK` (o roteiro faz isso no fim, mesmo se o caso falhar no meio).
+
+### 7. Evidências
+* `CT-47_1.png` — Agentes por Ambiente: ambiente sem agente.
+* `CT-47_2.png` — Painel de agentes: fila sem atendente.
+* `CT-47_3.png` — Ticket do HOMOLOG_C47 concluído depois do vínculo.
+* Os números das figuras são atribuídos na próxima rodada oficial.
+
+---
+
+## Caso 50 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
 
 ### 1. Identificador e Título
 `ENCERRAMENTO — Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado`

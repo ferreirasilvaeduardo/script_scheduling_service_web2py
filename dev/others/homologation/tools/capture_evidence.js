@@ -7,7 +7,7 @@
  * e rodada 3 (CR-019 pasta de trabalho e CR-020 telas de Saidas e de Entrada: CT-28 a CT-30).
  *
  * Uso (servidor web do DEV no ar, agente real no ar):
- *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-46, ENCERRAMENTO)
+ *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-47, ENCERRAMENTO)
  *   node capture_evidence.js CT-01 CT-05 -> so os CTs pedidos (o estado fica em <saida>/state.json)
  *
  * Massa propria (depois do 11966d7, seed com ADMINISTRADOR/OPERADOR/CONSULTA e admin/op.prod/consulta): o caso
@@ -30,6 +30,7 @@
  *   chave; SSS_APP_ROOT e a raiz no servidor e SSS_BASE_URL chega ao web (ex.: um tunel). Os interpretadores
  *   do CT-32 vem de SSS_HOM_* (ver HOM abaixo).
  * Agente de cada ambiente (Etapa 2): o seed DEFAULT_AGENT_ENVS; vinculo mudado na tela vai em SSS_AGENT_BY_ENV.
+ * health do CT-47: SSS_PYTHON (padrao python3) roda scripts/health.py na raiz da instalacao.
  */
 const fs = require('fs');
 const os = require('os');
@@ -5620,10 +5621,114 @@ CTS['CT-46'] = async () => {
     note('Os estados do agente parado, sem sinal e bloqueado (fenced) ficam para as situações do agente (H8).');
 };
 
+// CT-47 (H8a da homologação minuciosa): situações do agente sem parar nada. health (plugin do Nagios) OK; um
+// ambiente sem agente (aviso na tela e health CRITICAL); um ticket nele espera na Fila sem atendente; o vínculo
+// pela tela faz o agente reler e rodar o ticket sem reiniciar. O ambiente HOMOLOG_C47 é reaproveitado entre
+// rodadas e fica sem agente e inativo ao final.
+const C47_ENV = 'HOMOLOG_C47';
+
+// Roda scripts/health.py (só leitura no banco) e devolve a linha do plugin e o código de saída.
+function ct47Health() {
+    const py = process.env.SSS_PYTHON || 'python3';
+    const cmd = `cd ${shq(APP)} && ${py} -W ignore scripts/health.py --name ${shq(AGENT_ID)} 2>/dev/null; echo "rc=$?"`;
+    const out = (REMOTE_HOST ? remoteSh(cmd) : execFileSync('bash', ['-c', cmd])).toString().trim().split('\n');
+    const rc = Number((out.pop() || '').replace('rc=', ''));
+    return { rc, text: out.join(' ') };
+}
+
+CTS['CT-47'] = async () => {
+    begin('CT-47', 'Situações do agente (H8a): health, ambiente sem agente, fila sem atendente e vínculo relido sem reiniciar');
+    const agent = agentOf('GFPREPROD');
+    let envId = null;
+    let agentEnvId = null;
+    let sid = null;
+    let tid = null;
+    try {
+        // (1) health com o DEV como está: OK, com os agentes saudáveis
+        let h = ct47Health();
+        check('health: SSS OK (código 0) com os agentes saudáveis', h.rc === 0 && h.text.startsWith('SSS OK'), h.text);
+
+        // (2) Ambiente HOMOLOG_C47 ativo e sem agente
+        await login('admin');
+        envId = await idFromList(`/admin_environments/index?name=${C47_ENV}`, C47_ENV, '/admin_environments/form/');
+        if (!envId) {
+            await go('/admin_environments/form');
+            await fill('#field-name', C47_ENV);
+            await fill('#field-description', 'Ambiente sem agente da homologacao (CT-47)');
+            await submit('/admin_environments/save');
+            envId = await idFromList(`/admin_environments/index?name=${C47_ENV}`, C47_ENV, '/admin_environments/form/');
+        }
+        if (envId) {
+            await go(`/admin_environments/form/${envId}`);
+            if (await clickText('button', 'Reativar')) await confirmModal();
+        }
+        await go(`/admin_environments/index?name=${C47_ENV}`);
+        check(`Ambiente ${C47_ENV} cadastrado e ativo`, !!envId && await has(C47_ENV, 'Ativo'), envId ? '#' + envId : 'ausente');
+        agentEnvId = await idFromList(`/admin_agent_envs/index?name=${C47_ENV}`, C47_ENV, '/admin_agent_envs/form/');
+        if (agentEnvId) await saveAgentEnvs(agentEnvId, [], '');
+        const row = await agentEnvsRow(C47_ENV);
+        check('Agentes por Ambiente: "Nenhum agente: o ambiente não roda scripts"',
+            row === 'Nenhum agente: o ambiente não roda scripts', row);
+        await go(`/admin_agent_envs/form/${agentEnvId}`);
+        await expectText('Formulário avisa que os tickets ficam na fila até um agente ser vinculado',
+            'Nenhum agente atende este ambiente: os tickets dele ficam na fila até um agente ser vinculado.');
+        await snap('Agentes por Ambiente: ambiente sem agente', { full: true });
+        h = ct47Health();
+        check(`health: CRITICAL (código 2) com "${C47_ENV} ativo sem nenhum agente"`,
+            h.rc === 2 && h.text.includes(`ambiente ${C47_ENV} ativo sem nenhum agente`), h.text);
+
+        // (3) Ticket no ambiente sem agente: fica Esperando e aparece na Fila sem atendente
+        sid = await diagScript('diag_ct47', path.join(DIAG, 'gerar_saida.sh'), 'Diagnostico do CT-47 (ambiente sem agente)');
+        await setHomologation(sid, ['GFPREPROD', C47_ENV]);
+        tid = await runDirect(sid, C47_ENV, {});
+        await sleep(15000);
+        const waiting = await ticketState(tid);
+        check(`Ticket #${tid} no ${C47_ENV} continua Esperando (nenhum agente o pega)`, waiting === 'Esperando', waiting);
+        await go('/audit/agents');
+        await expectText('Painel de agentes: "Fila sem atendente" com o ambiente e o interpretador',
+            'Fila sem atendente', 'Há pedidos vencidos sem servidor disponível para o ambiente.', C47_ENV);
+        await snap('Painel de agentes: fila sem atendente', { full: true });
+        h = ct47Health();
+        check(`health: CRITICAL com a fila sem atendente de ${C47_ENV}`,
+            h.rc === 2 && h.text.includes('fila sem atendente') && h.text.includes(C47_ENV), h.text);
+
+        // (4) Vínculo pela tela: o agente relê, pega o ticket e não reinicia
+        const before = await agentPanelInfo(agent);
+        await saveAgentEnvs(agentEnvId, [], agent);
+        await expectText(`${agent} vinculado ao ${C47_ENV}`, 'Agentes do ambiente salvos com sucesso.');
+        const fim = await waitStatus(tid, ['Deu certo', 'Deu erro'], 150);
+        check(`Ticket #${tid} roda depois do vínculo, sem reiniciar o agente: Deu certo`, fim.includes('Deu certo'), fim);
+        await go(`/tickets/detail/${tid}`);
+        await expectText(`Detalhe do ticket mostra o ${C47_ENV} e o ${agent}`, C47_ENV, agent);
+        await snap(`Ticket do ${C47_ENV} concluído depois do vínculo`, { full: true });
+        const after = await agentPanelInfo(agent);
+        check(`${agent} não reiniciou (mesmo "Iniciado em")`, before && after && before['Iniciado em'] === after['Iniciado em'],
+            `${before && before['Iniciado em']} → ${after && after['Iniciado em']}`);
+        await go('/audit/agents');
+        await expectNoText('A fila sem atendente sumiu do painel', 'Fila sem atendente');
+        h = ct47Health();
+        check('health volta a SSS OK com o ambiente atendido', h.rc === 0 && h.text.startsWith('SSS OK'), h.text);
+    } finally {
+        // (5) Limpeza: sem agente, ambiente inativo, script desativado; health OK de novo
+        await login('admin');
+        if (agentEnvId) await saveAgentEnvs(agentEnvId, [], '');
+        if (envId) {
+            await go(`/admin_environments/form/${envId}`);
+            if (await clickText('button', 'Desativar')) await confirmModal();
+        }
+        if (sid) check('Script diag_ct47 desativado ao final', await deactivateScript(sid));
+        const back = await waitAgentEnvironments(agent, (envs) => !envs.includes(C47_ENV), 90);
+        const h = ct47Health();
+        check(`Limpeza: ${C47_ENV} sem agente e inativo, ${agent} sem ele e health OK`,
+            (await agentEnvsRow(C47_ENV)) !== null && back && !back['Ambientes'].includes(C47_ENV) &&
+            h.rc === 0 && h.text.startsWith('SSS OK'), h.text);
+    }
+};
+
 const ORDER = ['PREPARO', 'CT-01', 'CT-02', 'CT-03', 'MASSA', 'CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-08', 'CT-09', 'CT-10',
     'CT-11', 'CT-12', 'CT-13', 'CT-14', 'CT-15', 'CT-16', 'CT-17', 'CT-18', 'CT-19', 'CT-20', 'CT-21', 'CT-22',
     'CT-23', 'CT-24', 'CT-25', 'CT-26', 'CT-27', 'CT-28', 'CT-29', 'CT-30', 'CT-31', 'CT-32', 'CT-33',
-    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'CT-41', 'CT-42', 'CT-43', 'CT-44', 'CT-45', 'CT-46', 'ENCERRAMENTO'];
+    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'CT-41', 'CT-42', 'CT-43', 'CT-44', 'CT-45', 'CT-46', 'CT-47', 'ENCERRAMENTO'];
 
 module.exports = { CTS };
 
