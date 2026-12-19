@@ -7,7 +7,7 @@
  * e rodada 3 (CR-019 pasta de trabalho e CR-020 telas de Saidas e de Entrada: CT-28 a CT-30).
  *
  * Uso (servidor web do DEV no ar, agente real no ar):
- *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-42, ENCERRAMENTO)
+ *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-43, ENCERRAMENTO)
  *   node capture_evidence.js CT-01 CT-05 -> so os CTs pedidos (o estado fica em <saida>/state.json)
  *
  * Massa propria (depois do 11966d7, seed com ADMINISTRADOR/OPERADOR/CONSULTA e admin/op.prod/consulta): o caso
@@ -4761,10 +4761,268 @@ CTS['CT-42'] = async () => {
     }
 };
 
+// CT-43 (H4 da homologação minuciosa): disparo e tickets. Script de diagnóstico próprio (eco_parametros.sh) com um
+// parâmetro de cada tipo (TEXT com regex e obrigatório, NUMBER, DATE, SELECT e sigiloso); recusas do disparo pelo
+// formulário real; script não homologado, ambiente inativo e script inativo pela URL; sigiloso mascarado no modal,
+// no detalhe, no log e na auditoria; ticket sem saída; reexecução na auditoria; cancelamento em cada estado e
+// perfil sem CANCEL_TICKET; /logs/chunk 400 e 404. Parâmetros hml_ct43_* e o ambiente HOMOLOG_CT43_ENV são
+// reaproveitados de uma rodada para a outra.
+const CT43_PARAMS = [
+    { code: 'hml_ct43_texto', label: 'Texto CT-43', kind: 'TEXT', flag: '--texto', regex: '^[A-Z]{3}$', required: true },
+    { code: 'hml_ct43_numero', label: 'Número CT-43', kind: 'NUMBER', flag: '--numero' },
+    { code: 'hml_ct43_data', label: 'Data CT-43', kind: 'DATE', flag: '--data' },
+    { code: 'hml_ct43_opcao', label: 'Opção CT-43', kind: 'SELECT', flag: '--opcao', options: { A: 'Opção A', B: 'Opção B' } },
+    { code: 'hml_ct43_sigilo', label: 'Sigilo CT-43', kind: 'TEXT', sensitive: true },
+];
+
+async function ct43Parameter(p) {
+    let pid = await idFromList(`/admin_parameters/index?code=${p.code}`, p.code, '/admin_parameters/form/');
+    if (!pid) {
+        await go('/admin_parameters/form');
+        await fill('#field-code', p.code);
+        await fill('#field-label', p.label);
+        await fill('#field-component_type', p.kind);
+        if (p.flag) await fill('#field-param_flag', p.flag);
+        if (p.regex) await fill('#field-validation_regex', p.regex);
+        if (p.options) await page.$eval('input[name="options_json"]', (e, v) => { e.value = v; }, JSON.stringify(p.options));
+        if (p.sensitive) await page.$eval('#field-sensitive', (e) => { e.checked = true; });
+        await submit('/admin_parameters/save');
+        pid = await idFromList(`/admin_parameters/index?code=${p.code}`, p.code, '/admin_parameters/form/');
+    } else {
+        await go(`/admin_parameters/form/${pid}`);
+        if (await hasButton('Reativar')) { await clickText('button', 'Reativar'); await confirmModal(); }
+    }
+    return pid;
+}
+
+// Abre o disparo e envia o formulário real com valores que o navegador não deixaria passar (tipo trocado para
+// texto, opção inventada na lista, validação do navegador desligada): quem recusa é o servidor.
+async function dispatchRaw(sid, env, values) {
+    await go(`/tickets/new?script_id=${sid}&environment=${env}`);
+    await page.evaluate((vals) => {
+        const form = document.querySelector('#form-ticket');
+        form.noValidate = true;
+        const set = (el, v) => {
+            if (el.tagName === 'SELECT') {
+                if (!Array.from(el.options).some((x) => x.value === v)) {
+                    const op = document.createElement('option'); op.value = v; op.textContent = v; el.appendChild(op);
+                }
+            } else if (el.type !== 'checkbox') {
+                el.type = 'text';
+            }
+            el.value = v;
+        };
+        for (const [name, v] of Object.entries(vals)) {
+            const el = form.querySelector(`[name="${name}"]`);
+            if (el) set(el, v);
+        }
+    }, values);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.$eval('#form-ticket', (f) => f.submit())]);
+    return text();
+}
+
+CTS['CT-43'] = async () => {
+    begin('CT-43', 'Disparo e tickets (H4): validações do disparo, acesso pela URL, sigiloso mascarado, cancelamento em cada estado e log');
+    await login('admin');
+    const secret = 'Sg#' + require('crypto').randomBytes(10).toString('hex');
+    const pids = {};
+    for (const p of CT43_PARAMS) pids[p.code] = await ct43Parameter(p);
+    check('Parâmetros hml_ct43_* (TEXT com regex, NUMBER, DATE, SELECT e sigiloso) cadastrados',
+        CT43_PARAMS.every((p) => pids[p.code]), CT43_PARAMS.map((p) => `${p.code}=#${pids[p.code]}`).join(', '));
+    const sid = await diagScript('diag_ct43', path.join(DIAG, 'eco_parametros.sh'), 'Diagnostico do CT-43 (disparo e tickets)');
+    await go(`/admin_scripts/parameters/${sid}`);
+    const links = CT43_PARAMS.map((p) => ({ parameter_id: pids[p.code], required: !!p.required, default_value_override: '', keep_secret: false }));
+    await page.$eval('input[name="links_json"]', (e, v) => { e.value = v; }, JSON.stringify(links));
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.$eval('form[action*="save_parameters"]', (f) => f.submit())]);
+    const linked = await page.$eval('[data-links]', (e) => JSON.parse(e.getAttribute('data-links')).map((l) => l.code)).catch(() => []);
+    check('Os cinco parâmetros vinculados ao diag_ct43 (texto obrigatório)', CT43_PARAMS.every((p) => linked.includes(p.code)), linked.join(','));
+
+    // (1) Recusas do disparo: nada é criado, cada campo com a sua mensagem
+    let t = await dispatchRaw(sid, 'GFPREPROD', { p_hml_ct43_texto: '', p_hml_ct43_numero: 'doze', p_hml_ct43_data: '2026-02-30',
+        p_hml_ct43_opcao: 'ZZZ', p_hml_ct43_sigilo: 'abc' });
+    const expected = ['O campo "Texto CT-43" é obrigatório.', 'O campo "Número CT-43" deve ser um número',
+        'O campo "Data CT-43" deve ser uma data válida no formato AAAA-MM-DD.', 'Selecione uma opção válida para "Opção CT-43".',
+        'O valor sigiloso precisa ter pelo menos 4 caracteres.'];
+    const missing = expected.filter((m) => !t.includes(m));
+    check('Obrigatório vazio, NUMBER, DATE e SELECT inválidos e sigiloso curto: cinco mensagens juntas, sem ticket',
+        missing.length === 0 && !page.url().includes('/tickets/detail/'), missing.join(' | '));
+    check('O valor sigiloso digitado não volta no formulário recusado', !(await page.content()).includes('value="abc"') &&
+        (await page.$eval('[name="p_hml_ct43_sigilo"]', (e) => e.value).catch(() => '')) === '');
+    await snap('Disparo recusado: cada campo com a sua mensagem', { full: true });
+    t = await dispatchRaw(sid, 'GFPREPROD', { p_hml_ct43_texto: 'abc', scheduled_at: '2020-01-01T10:00' });
+    check('Texto fora da regex e agendamento no passado: recusados', t.includes('O campo "Texto CT-43" não está no formato esperado.') &&
+        t.includes('O horário escolhido já passou.'));
+    t = await dispatchRaw(sid, 'GFPREPROD', { p_hml_ct43_texto: 'ABC', scheduled_at: '2099-01-01T10:00' });
+    check('Agendamento além de 366 dias: recusado', t.includes('Escolha uma data até'));
+    t = await dispatchRaw(sid, 'GFPREPROD', { p_hml_ct43_texto: 'ABC', scheduled_at: '31/12/2026 10:00' });
+    check('Agendamento em formato inválido: recusado', t.includes('Informe uma data e hora válidas para o agendamento.'));
+
+    // (2) Acesso pela URL: script não homologado no ambiente, ambiente inativo e script inativo
+    let st = await go(`/tickets/new?script_id=${sid}&environment=CLONE1`);
+    check('Script não homologado no ambiente (CLONE1) pela URL: 403', st === 403 && await has('Você não tem permissão para abrir esta página.'), 'status ' + st);
+    await go(`/tickets/new?script_id=${sid}`);
+    const envOpts = await page.$$eval('[name="environment"]', (els) => els.map((e) => e.value || e.getAttribute('value'))).catch(() => []);
+    check('A escolha de ambiente do diag_ct43 só oferece GFPREPROD', !(await text()).includes('CLONE1'), envOpts.join(','));
+    const envName = 'HOMOLOG_CT43_ENV';
+    let eid = await idFromList(`/admin_environments/index?name=${envName}`, envName, '/admin_environments/form/');
+    if (!eid) {
+        await go('/admin_environments/form');
+        await fill('#field-name', envName);
+        await fill('#field-description', 'Ambiente da homologacao do CT-43 (sem agente; fica inativo)');
+        await fill('#field-connection', 'db01.local:1521/svc');
+        await submit('/admin_environments/save');
+        eid = await idFromList(`/admin_environments/index?name=${envName}`, envName, '/admin_environments/form/');
+    } else {
+        await go(`/admin_environments/form/${eid}`);
+        if (await hasButton('Reativar')) { await clickText('button', 'Reativar'); await confirmModal(); }
+    }
+    await setHomologation(sid, ['GFPREPROD', envName]);
+    st = await go(`/tickets/new?script_id=${sid}&environment=${envName}`);
+    const okActive = st === 200 && !!(await page.$('[name="p_hml_ct43_texto"]'));
+    await go(`/admin_environments/form/${eid}`);
+    if (await hasButton('Desativar')) { await clickText('button', 'Desativar'); await confirmModal(); }
+    st = await go(`/tickets/new?script_id=${sid}&environment=${envName}`);
+    check(`Ambiente ${envName}: abre o disparo ativo e, inativo, a mesma URL responde 403`, okActive && st === 403, 'status ' + st);
+    await setHomologation(sid, ['GFPREPROD']);
+    const sidOff = await diagScript('diag_ct43_inativo', path.join(DIAG, 'gerar_saida.sh'), 'Diagnostico do CT-43 (script inativo)');
+    await deactivateScript(sidOff);
+    st = await go(`/tickets/new?script_id=${sidOff}&environment=GFPREPROD`);
+    check('Script inativo pela URL: 403', st === 403, 'status ' + st);
+    await go(`/tickets/new?script_id=${sid}&environment=GFPREPROD`);
+    const post = await browserPost('/tickets/create', 'valid', { script_id: String(sidOff), environment: 'GFPREPROD', priority: '2' });
+    check('Script inativo por POST direto em /tickets/create: 403', post.status === 403, 'status ' + post.status);
+
+    // (3) Prioridade 1 por quem não é administrador (op.prod, script do seed liberado ao OPERADOR)
+    const seedSid = (state.scripts && state.scripts.gerar_hash_arquivo) ||
+        await idFromList('/admin_scripts/index?name=gerar_hash_arquivo', 'gerar_hash_arquivo', '/admin_scripts/form/');
+    await login('op.prod');
+    t = await dispatchRaw(seedSid, 'GFPREPROD', { priority: '1' });
+    check('op.prod com prioridade 1 forçada no formulário: "A prioridade 1 é exclusiva de administradores."',
+        t.includes('A prioridade 1 é exclusiva de administradores.') && !page.url().includes('/tickets/detail/'));
+    await login('admin');
+
+    // (4) Ticket válido com sigiloso: mascarado no modal, no detalhe, no log e na auditoria; sem saída
+    await go(`/tickets/new?script_id=${sid}&environment=GFPREPROD`);
+    await fill('[name="p_hml_ct43_texto"]', 'ABC');
+    await fill('[name="p_hml_ct43_numero"]', '12.5');
+    await fill('[name="p_hml_ct43_data"]', '2026-12-31');
+    await fill('[name="p_hml_ct43_opcao"]', 'B');
+    await fill('[name="p_hml_ct43_sigilo"]', secret);
+    await clickText('[data-component="ticketTrigger"] [data-action="open"]', 'Criar ticket', { wait: 1500 });
+    const modal = await page.$$eval('.modal', (ms) => ms.filter((m) => m.getBoundingClientRect().width > 0).map((m) => m.innerText).join('\n'));
+    check('Modal de confirmação: sigiloso como ****, sem o valor', modal.includes('****') && !modal.includes(secret) &&
+        modal.includes('--texto ABC'), modal.replace(/\s+/g, ' ').slice(0, 160));
+    await snap('Confirmação do disparo com o parâmetro sigiloso mascarado', { full: true });
+    await confirmModal();
+    const okId = await ticketFromUrl();
+    const fin = okId ? await waitStatus(okId, ['Deu certo', 'Deu erro'], 120) : '';
+    check(`Ticket #${okId} com os cinco parâmetros rodou até Deu certo`, fin === 'Deu certo', fin);
+    await go(`/tickets/detail/${okId}`);
+    let html = await page.content();
+    check('Detalhe: sigiloso como ****, sem o valor no HTML', html.includes('****') && !html.includes(secret));
+    const log = okId ? await fetchJson(`/logs/chunk?ticket_id=${okId}&offset=0`) : { data: null };
+    const logText = (log.data && log.data.text) || '';
+    check('Log: argumentos de cada tipo e SSS_PARAM_HML_CT43_SIGILO=****, sem o valor',
+        logText.includes('--texto ABC') && logText.includes('--numero 12.5') && logText.includes('--data 2026-12-31') &&
+        logText.includes('--opcao B') && logText.includes('SSS_PARAM_HML_CT43_SIGILO=****') && !logText.includes(secret),
+        logText.split('\n').filter((l) => /argumentos=|SSS_PARAM_/.test(l)).join(' | ').slice(0, 200));
+    await snap('Log do ticket com o parâmetro sigiloso mascarado', { full: true });
+    check('Ticket sem saída: detalhe sem o quadro Saída', !(await has('Baixar tudo (.zip)')));
+    st = await go(`/tickets/output/${okId}`);
+    check('Ticket sem saída: /tickets/output responde 404', st === 404, 'status ' + st);
+
+    // (5) Reexecução: o sigiloso segue mascarado e a trilha registra TICKET_RERUN
+    await go(`/tickets/detail/${okId}`);
+    await clickText('button', 'Rodar de novo');
+    await confirmModal();
+    const rerunId = await ticketFromUrl();
+    check(`Reexecução #${rerunId} do ticket #${okId} criada`, !!rerunId && rerunId !== okId && await has(`criado como reexecução do ticket #${okId}`));
+    const fin2 = rerunId ? await waitStatus(rerunId, ['Deu certo', 'Deu erro'], 120) : '';
+    const log2 = rerunId ? await fetchJson(`/logs/chunk?ticket_id=${rerunId}&offset=0`) : { data: null };
+    const log2Text = (log2.data && log2.data.text) || '';
+    check('Reexecução rodou com o mesmo sigiloso, mascarado no log', fin2 === 'Deu certo' &&
+        log2Text.includes('SSS_PARAM_HML_CT43_SIGILO=****') && !log2Text.includes(secret), fin2);
+    await go('/audit/index?action=TICKET_RERUN');
+    let trail = await page.$eval('table tbody', (b) => b.textContent).catch(() => '');
+    check('Auditoria: TICKET_RERUN do ticket novo apontando o original, sem o sigiloso',
+        trail.includes(String(rerunId)) && trail.includes(String(okId)) && !trail.includes(secret));
+    await snap('Auditoria da reexecução (TICKET_RERUN)', { full: true });
+    await go('/audit/index?action=TICKET_CREATE');
+    trail = await page.$eval('table tbody', (b) => b.textContent).catch(() => '');
+    check('Auditoria: TICKET_CREATE sem o sigiloso', trail.includes(String(okId)) && !trail.includes(secret));
+
+    // (6) Cancelamento em cada estado
+    // Esperando: ticket agendado para amanhã
+    await go(`/tickets/new?script_id=${sid}&environment=GFPREPROD`);
+    await fill('[name="p_hml_ct43_texto"]', 'XYZ');
+    const tomorrow = new Date(Date.now() + 26 * 3600 * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    await fill('#field-scheduled_at', `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}T10:00`);
+    await clickText('[data-component="ticketTrigger"] [data-action="open"]', 'Criar ticket', { wait: 1500 });
+    await confirmModal();
+    const flash = (await text()).match(/Ticket #(\d+) criado com sucesso\./);
+    const pendId = flash ? parseInt(flash[1], 10) : null;
+    check('Ticket agendado para amanhã criado (vai para a lista)', !!pendId && (await ticketState(pendId)) === 'Esperando', '#' + pendId);
+    // consulta não tem CANCEL_TICKET: sem o botão e POST recusado
+    await login('consulta');
+    await go(`/tickets/detail/${pendId}`);
+    const consultaSees = await has(`#${pendId}`);
+    check('consulta (sem CANCEL_TICKET) vê o ticket Esperando sem o botão Cancelar este pedido',
+        consultaSees && !(await has('Cancelar este pedido')));
+    const denied = await browserPost('/tickets/cancel', 'valid', { ticket_id: String(pendId) });
+    check('consulta: POST em /tickets/cancel com CSRF válido responde 403 e o ticket continua Esperando',
+        denied.status === 403 && (await ticketState(pendId)) === 'Esperando', 'status ' + denied.status);
+    await login('admin');
+    await go(`/tickets/detail/${pendId}`);
+    await clickText('button', 'Cancelar este pedido');
+    await confirmModal();
+    await expectText('Esperando: cancelado na hora ("Ticket cancelado.")', 'Ticket cancelado.');
+    check('Ticket esperando passa a Cancelado', (await ticketState(pendId)) === 'Cancelado');
+    await browserPost('/tickets/cancel', 'valid', { ticket_id: String(pendId) });
+    await go(`/tickets/detail/${pendId}`);
+    await expectText('Cancelar de novo um ticket encerrado: "O ticket já estava encerrado."', 'O ticket já estava encerrado.');
+    // Rodando: script que espera até ser cancelado
+    const sidWait = await diagScript('diag_ct43_espera', path.join(DIAG, 'esperar.sh'), 'Diagnostico do CT-43 (fica rodando)');
+    const runId = await runDirect(sidWait, 'GFPREPROD', {});
+    const running = runId ? await waitStatus(runId, ['Rodando'], 90) : '';
+    check(`Ticket #${runId} rodando`, running === 'Rodando', running);
+    await go(`/tickets/detail/${runId}`);
+    await clickText('button', 'Cancelar este pedido');
+    await confirmModal();
+    await expectText('Rodando: "Cancelamento solicitado ao agente; ele vai encerrar a execução."',
+        'Cancelamento solicitado ao agente; ele vai encerrar a execução.');
+    await browserPost('/tickets/cancel', 'valid', { ticket_id: String(runId) });
+    await go(`/tickets/detail/${runId}`);
+    const again = await text();
+    check('Pedir de novo: "O cancelamento já havia sido solicitado." (ou já encerrado, se o agente foi mais rápido)',
+        again.includes('O cancelamento já havia sido solicitado.') || again.includes('O ticket já estava encerrado.'));
+    const endRun = await waitStatus(runId, ['Cancelado'], 90);
+    check('O agente encerra o ticket rodando como Cancelado', endRun === 'Cancelado', endRun);
+    // Encerrado com sucesso: sem botão e o POST só avisa
+    await go(`/tickets/detail/${okId}`);
+    check(`Ticket #${okId} encerrado (Deu certo) sem o botão Cancelar este pedido`, !(await has('Cancelar este pedido')));
+    await browserPost('/tickets/cancel', 'valid', { ticket_id: String(okId) });
+    await go(`/tickets/detail/${okId}`);
+    await expectText('POST de cancelamento num ticket que deu certo: "O ticket já estava encerrado."', 'O ticket já estava encerrado.');
+    check(`Ticket #${okId} continua Deu certo`, (await ticketState(okId)) === 'Deu certo');
+
+    // (7) /logs/chunk: 400 para offset inválido, 404 para ticket inexistente
+    const bad = [];
+    for (const [q, want] of [[`ticket_id=${okId}&offset=abc`, 400], [`ticket_id=${okId}&offset=-1`, 400],
+        ['ticket_id=999999999&offset=0', 404], ['ticket_id=abc&offset=0', 404], ['offset=0', 404]]) {
+        const r = await fetchJson(`/logs/chunk?${q}`);
+        if (r.status !== want) bad.push(`${q} -> ${r.status} (esperado ${want})`);
+    }
+    check('/logs/chunk: offset abc e -1 respondem 400; ticket inexistente, inválido ou ausente responde 404', bad.length === 0, bad.join(' | '));
+
+    // (8) Limpeza: scripts de diagnóstico desativados (parâmetros e ambiente reaproveitados na próxima rodada)
+    check('Scripts diag_ct43 e diag_ct43_espera desativados ao final', (await deactivateScript(sid)) && (await deactivateScript(sidWait)));
+};
+
 const ORDER = ['PREPARO', 'CT-01', 'CT-02', 'CT-03', 'MASSA', 'CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-08', 'CT-09', 'CT-10',
     'CT-11', 'CT-12', 'CT-13', 'CT-14', 'CT-15', 'CT-16', 'CT-17', 'CT-18', 'CT-19', 'CT-20', 'CT-21', 'CT-22',
     'CT-23', 'CT-24', 'CT-25', 'CT-26', 'CT-27', 'CT-28', 'CT-29', 'CT-30', 'CT-31', 'CT-32', 'CT-33',
-    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'CT-41', 'CT-42', 'ENCERRAMENTO'];
+    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'CT-41', 'CT-42', 'CT-43', 'ENCERRAMENTO'];
 
 module.exports = { CTS };
 

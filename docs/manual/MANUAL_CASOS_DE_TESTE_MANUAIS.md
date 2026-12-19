@@ -23,6 +23,8 @@
 
 **Cadastros (H3):** o caso `CT-42` confere a credencial do ambiente (a senha é cifrada e nunca volta à tela, ao HTML nem à auditoria), as recusas e os limites de cada cadastro sem gravar nada, desativar e reativar parâmetro, o conflito de versão com dois editores em seis cadastros e as listas com página e tamanho fora do padrão. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
 
+**Disparo e tickets (H4):** o caso `CT-43` confere as recusas do disparo (cada tipo de parâmetro, agendamento e prioridade 1), o `403` pela URL (script não homologado, ambiente inativo, script inativo), o parâmetro sigiloso mascarado na confirmação, no detalhe, no log e na auditoria, o ticket sem saída, a reexecução, o cancelamento em cada estado (com o `CONSULTA` sem `CANCEL_TICKET`) e o `/logs/chunk` `400`/`404`. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
+
 **Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. O módulo foi homologado na rodada de 17/12/2026 (Figuras 125 a 128).
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
@@ -46,7 +48,7 @@
   * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
 * **Convenção de carimbo:** substitua `<AAAAMMDD>` pela data da execução (ex.: `20261207`) e `<HHMM>` pela hora de início (ex.: `1436`).
 
-> **ATENÇÃO — Ordem de Execução:** Execute os **45 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-42` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
+> **ATENÇÃO — Ordem de Execução:** Execute os **46 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-43` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
 
 ---
 
@@ -2054,7 +2056,55 @@ Conferir as regras comuns dos cadastros da **ADMINISTRAÇÃO** (README §4.1, §
 
 ---
 
-## Caso 45 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
+## Caso 45 — `CT-43` — Disparo e Tickets (H4: Validações, Acesso pela URL, Sigiloso, Cancelamento e Log)
+
+### 1. Identificador e Título
+`CT-43 — Disparo e tickets (H4): validações do disparo, acesso pela URL, sigiloso mascarado, cancelamento em cada estado e log`
+
+### 2. Objetivo
+Conferir as regras do disparo e da vida do ticket (README §5.4 a §5.6, §6 e §8.6). O caso confere:
+* as recusas do disparo, cada campo com a sua mensagem e sem ticket: obrigatório vazio, texto fora da expressão regular, número, data e opção inválidos, valor sigiloso curto, agendamento no passado, além de 366 dias ou em formato inválido, e a prioridade 1 pedida por quem não é administrador;
+* o acesso pela URL: script não homologado no ambiente, ambiente inativo e script inativo respondem `403`, inclusive por `POST` direto;
+* o parâmetro sigiloso: aparece como `****` na confirmação, no detalhe, no log e na auditoria, e não volta ao formulário recusado;
+* o ticket sem saída: sem o quadro **Saída** e `404` no download;
+* a reexecução com o mesmo sigiloso, mascarado, e a trilha `TICKET_RERUN`;
+* o cancelamento em cada estado: **Esperando** (na hora), **Rodando** (pedido ao agente) e encerrado (só avisa); o perfil `CONSULTA`, sem `CANCEL_TICKET`, não vê o botão e o `POST` responde `403`;
+* o `/logs/chunk`: `400` para posição inválida e `404` para ticket inexistente.
+
+### 3. Pré-requisitos e Ambiente
+* `PREPARO` feito; agente do `GFPREPROD` no ar.
+* Arquivos `scripts_ambiente/diagnostico/eco_parametros.sh` (mostra no log os argumentos e os `SSS_PARAM_*`, sem gravar saída), `gerar_saida.sh` e `esperar.sh`.
+* O valor sigiloso é inventado na hora e não é anotado em lugar nenhum.
+
+### 4. Procedimento Passo a Passo
+1. **Massa.** Como `admin`, em **Gestão de Parâmetros**, cadastre (ou reative) `hml_ct43_texto` (TEXT, flag `--texto`, expressão `^[A-Z]{3}$`), `hml_ct43_numero` (NUMBER, `--numero`), `hml_ct43_data` (DATE, `--data`), `hml_ct43_opcao` (SELECT, `--opcao`, opções A e B) e `hml_ct43_sigilo` (TEXT sigiloso). Cadastre `diag_ct43` (`diagnostico/eco_parametros.sh`), liberado só em `GFPREPROD`, e vincule os cinco, com o texto obrigatório.
+2. **Recusas.** No disparo do `diag_ct43` em `GFPREPROD`, envie o texto vazio, o número `doze`, a data `2026-02-30`, uma opção fora da lista e o sigiloso `abc`: as cinco mensagens aparecem juntas, o campo sigiloso volta vazio e nada é criado. (Figura da rodada: `CT-43_1.png`.) Depois: texto `abc` com agendamento em 2020 ("não está no formato esperado" e "O horário escolhido já passou."); agendamento em 2099 ("Escolha uma data até ..."); agendamento `31/12/2026 10:00` ("Informe uma data e hora válidas para o agendamento.").
+3. **Acesso pela URL.** `/tickets/new?script_id=<diag_ct43>&environment=CLONE1` responde `403`. Libere o script também em `HOMOLOG_CT43_ENV` (ambiente sem agente): o disparo abre; desative o ambiente e a mesma URL responde `403`; devolva a liberação só ao `GFPREPROD`. Cadastre e desative `diag_ct43_inativo`: a URL do disparo e um `POST` em `/tickets/create` respondem `403`.
+4. **Prioridade 1.** Como `op.prod`, no disparo de `gerar_hash_arquivo`, force a prioridade 1 (a lista não a oferece): "A prioridade 1 é exclusiva de administradores." e nada é criado.
+5. **Sigiloso.** Como `admin`, dispare `diag_ct43` com `ABC`, `12.5`, `2026-12-31`, `B` e um sigiloso. A confirmação mostra o sigiloso como `****`. (Figura da rodada: `CT-43_2.png`.) O ticket termina **Deu certo**; o detalhe mostra `****`; o log mostra `argumentos=--texto ABC --numero 12.5 --data 2026-12-31 --opcao B` e `SSS_PARAM_HML_CT43_SIGILO=****`. (Figura da rodada: `CT-43_3.png`.) O detalhe não tem o quadro **Saída**, e `/tickets/output/<id>` responde `404`.
+6. **Reexecução.** Clique em **Rodar de novo** e confirme: o ticket novo roda com o mesmo sigiloso, mascarado no log. Em **Auditoria**, a ação `TICKET_RERUN` aponta o ticket novo e o original, e nem ela nem a `TICKET_CREATE` mostram o sigiloso. (Figura da rodada: `CT-43_4.png`.)
+7. **Cancelamento.** Agende o `diag_ct43` para amanhã. Como `consulta`, o ticket aparece **Esperando** sem **Cancelar este pedido**, e um `POST` em `/tickets/cancel` responde `403`. Como `admin`, cancele: "Ticket cancelado." e **Cancelado**; pedir de novo: "O ticket já estava encerrado.". Dispare `diag_ct43_espera` (`esperar.sh`) e, com ele **Rodando**, cancele: "Cancelamento solicitado ao agente; ele vai encerrar a execução."; pedir de novo: "O cancelamento já havia sido solicitado." (ou já encerrado); o agente o encerra **Cancelado**. No ticket que deu certo, não há o botão, e o `POST` só avisa "O ticket já estava encerrado.", sem mudar a situação.
+8. **Log.** `/logs/chunk` com `offset=abc` ou `offset=-1` responde `400`; com `ticket_id` inexistente, inválido ou ausente, `404`.
+
+### 5. Resultado Esperado
+* Nenhuma recusa cria ticket; cada uma mostra a mensagem do campo.
+* O sigiloso só entra: sai como `****` na tela, no log e na auditoria.
+* Quem não pode disparar ou cancelar recebe `403`, pela tela ou por `POST` direto.
+* O cancelamento respeita o estado: na hora, pedido ao agente ou só aviso.
+
+### 6. Ações de Limpeza / Rollback
+* Desative `diag_ct43` e `diag_ct43_espera` (`diag_ct43_inativo` já fica inativo). Os parâmetros `hml_ct43_*` e o ambiente inativo `HOMOLOG_CT43_ENV` ficam para a próxima rodada; os tickets ficam como evidência.
+
+### 7. Evidências
+* `CT-43_1.png` — Disparo recusado: cada campo com a sua mensagem.
+* `CT-43_2.png` — Confirmação do disparo com o parâmetro sigiloso mascarado.
+* `CT-43_3.png` — Log do ticket com o parâmetro sigiloso mascarado.
+* `CT-43_4.png` — Auditoria da reexecução (`TICKET_RERUN`).
+* Os números das figuras são atribuídos na próxima rodada oficial.
+
+---
+
+## Caso 46 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
 
 ### 1. Identificador e Título
 `ENCERRAMENTO — Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado`
