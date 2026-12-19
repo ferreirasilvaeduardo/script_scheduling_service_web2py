@@ -22,7 +22,6 @@ __pycache__/
 !/instance/exemplos/
 /instance/common.ini
 /instance/env.sh
-/sss_vars.sh
 secrets.cfg
 .env
 *.env
