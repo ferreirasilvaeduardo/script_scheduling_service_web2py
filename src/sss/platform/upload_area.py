@@ -67,6 +67,10 @@ class TooLarge(AreaError):
     """Arquivo excedeu o limite configurado (upload_max_size_mb)."""
 
 
+class DepthExceeded(AreaError):
+    """Caminho ou pasta nova alem de MAX_SUBPATH_DEPTH niveis de subpastas."""
+
+
 def _inside(path: str, folder: str) -> bool:
     """True se path e a propria pasta ou esta abaixo dela (por componente)."""
     try:
@@ -235,7 +239,7 @@ def normalize_subpath(subpath: Optional[str]) -> Tuple[str, ...]:
             raise AreaError("subpath invalido")
         parts.append(validate_entry_name(seg))
     if len(parts) > MAX_SUBPATH_DEPTH:
-        raise AreaError("profundidade maxima de subpastas excedida")
+        raise DepthExceeded("profundidade maxima de subpastas excedida")
     return tuple(parts)
 
 
@@ -288,7 +292,9 @@ def list_dir(root: str, subpath: Optional[str] = None) -> Tuple[List[Entry], Lis
 def create_folder(root: str, subpath: Optional[str], name: str) -> str:
     """Cria subpasta segura dentro de root/subpath."""
     clean = validate_entry_name(name)
-    parent, _parts = resolve_target(root, subpath)
+    parent, parts = resolve_target(root, subpath)
+    if len(parts) >= MAX_SUBPATH_DEPTH:
+        raise DepthExceeded("pasta nova passaria do limite de subpastas")
     if not os.path.isdir(parent):
         raise PathNotFound("pasta pai nao encontrada")
     if not os.access(parent, os.W_OK | os.X_OK):

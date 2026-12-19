@@ -311,7 +311,7 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
      * Clique em qualquer **subpasta** para abri-la.
      * Use a barra de **Breadcrumb** clicável no topo (ex.: `Carga Fiscal / 2026 / lote_12`) para saltar direto a qualquer nível anterior, ou clique no botão **`Subir um nível`**.
   3. **Criar subpasta (`Nova Pasta`, quando `ALLOW_UPLOAD = Y`):**
-     * No bloco **`Nova pasta`**, informe o nome desejado (sem `/`, `\` ou `..`) e clique em **`Nova Pasta`**. A pasta é criada dentro do nível atual.
+     * No bloco **`Nova pasta`**, informe o nome desejado (sem `/`, `\` ou `..`) e clique em **`Nova Pasta`**. A pasta é criada dentro do nível atual. O limite é de **20 níveis** de subpastas: dentro de uma pasta que já está no nível 20, a criação é recusada com a mensagem do limite.
   4. **Enviar arquivo em disco (quando `ALLOW_UPLOAD = Y`):**
    * Selecione o arquivo no campo **`Arquivo`** (streaming direto para disco respeitando `upload_max_size_mb` (tela **Configurações**), padrão **15 GiB / 15.360 MiB**).
      * Marque **`Substituir se já existir`** somente se desejar sobrescrever um arquivo com o mesmo nome.
@@ -375,12 +375,12 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
 * **Caminho no Menu:** **`ADMINISTRAÇÃO`** → **`Arquivos de Scripts`** (também acessível pelo botão **`Arquivos de Scripts`** no topo de **`Gestão de Scripts`** e pelo botão **`Procurar / Enviar arquivo`** ao lado do campo **`Arquivo do script (path_file)`**; exige permissão **`MANAGE_SCRIPT_FILES`**, atribuída por padrão ao perfil `ADMINISTRADOR` — usuários sem ela recebem **`403 Forbidden`**).
 * **Armazenamento e Regras em Disco:** opera **100% em disco** sob `[storage] script_base_dir` (padrão `scripts_ambiente/`, zero tabelas extras no Oracle), aceitando subpastas, links simbólicos válidos e qualquer extensão de arquivo (respeitando o teto `script_upload_max_size_mb` (tela **Configurações**), padrão **1024 MiB / 1 GB**; arquivos temporários `.sss_upload_tmp.*` e a pasta `.bkp` ficam ocultos da listagem principal).
 * **Passo a Passo com Campos:**
-  1. **Navegar e criar subpastas (`Nova Pasta`):** clique nas subpastas ou use o **Breadcrumb** e **`Subir um nível`**; clique em **`Nova Pasta`** para criar um novo diretório com permissão `0750`.
+  1. **Navegar e criar subpastas (`Nova Pasta`):** clique nas subpastas ou use o **Breadcrumb** e **`Subir um nível`**; clique em **`Nova Pasta`** para criar um novo diretório com permissão `0750` (até **20 níveis** de subpastas, como no `Upload`).
   2. **Enviar um ou mais arquivos (upload múltiplo atômico — Decisão 2A):**
      * Selecione um ou vários arquivos e clique em **`Enviar arquivo(s)`**.
      * **Tudo-ou-nada no lote:** se qualquer arquivo do lote já existir no destino sem confirmação de sobrescrita, todo o envio é recusado **sem gravar nenhum outro arquivo do mesmo lote**.
      * Arquivos novos são gravados atomicamente (`.sss_upload_tmp.<uuid>` com `O_EXCL | O_NOFOLLOW` + `os.replace()`) garantindo permissão mínima `0750` (preservando permissões superiores já existentes em caso de sobrescrita).
-  3. **Filtrar e visualizar conteúdo:** use o campo de busca instantânea por nome ou marque **"Mostrar apenas não cadastrados"**; clique em **`Visualizar`** para abrir o conteúdo em modal somente leitura (arquivos de texto até **512 KiB**).
+  3. **Filtrar e visualizar conteúdo:** use o campo de busca instantânea por nome ou marque **"Mostrar apenas não cadastrados"**; clique em **`Visualizar`** para abrir o conteúdo em modal somente leitura (arquivos de texto até **512 KiB**; acima disso o botão não aparece, e arquivo binário mostra "Arquivo binário não pode ser visualizado; use Baixar.": nos dois casos, use **`Baixar`**).
   4. **Sobrescrita com backup automático (`.bkp/`) e restauração:**
      * Ao confirmar a sobrescrita na modal, a versão anterior é movida automaticamente para `<diretório>/.bkp/<arquivo>.AAAAMMDD_HHMMSS`.
      * Arquivos com histórico exibem o botão **`Versões (N)`**, permitindo listar os backups em `.bkp/`, baixar uma versão antiga ou clicar em **`Restaurar`** (a versão vigente também é preservada em `.bkp/` antes da restauração).

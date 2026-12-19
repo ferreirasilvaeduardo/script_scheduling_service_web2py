@@ -7,7 +7,7 @@
  * e rodada 3 (CR-019 pasta de trabalho e CR-020 telas de Saidas e de Entrada: CT-28 a CT-30).
  *
  * Uso (servidor web do DEV no ar, agente real no ar):
- *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-44, ENCERRAMENTO)
+ *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-45, ENCERRAMENTO)
  *   node capture_evidence.js CT-01 CT-05 -> so os CTs pedidos (o estado fica em <saida>/state.json)
  *
  * Massa propria (depois do 11966d7, seed com ADMINISTRADOR/OPERADOR/CONSULTA e admin/op.prod/consulta): o caso
@@ -5186,10 +5186,254 @@ CTS['CT-44'] = async () => {
     check('Script diag_ct44 desativado ao final', await deactivateScript(sid));
 };
 
+// CT-45 (H6 da homologação minuciosa): arquivos. Diretório de Upload sem envio, download ou exclusão (botões
+// ocultos e rota recusada), diretório inativo, limite de 20 níveis de subpastas (inclusive na Nova Pasta) e
+// visualização acima de 512 KiB em Arquivos de Scripts. O diretório HOMOLOG_C45 é reaproveitado entre rodadas
+// e fica inativo ao final; as pastas criadas no disco são apagadas.
+const C45_CODE = 'HOMOLOG_C45';
+const C45_DEEP_MSG = 'O limite é de 20 níveis de subpastas; não dá para abrir nem criar pasta além dele.';
+
+// Envio de arquivo (multipart) pela sessão do navegador, com o token CSRF da página.
+async function browserUpload(route, fields, fileName, content) {
+    return page.evaluate(async (url, extra, fname, body) => {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        const token = meta ? meta.content : '';
+        const fd = new FormData();
+        Object.keys(extra).forEach((k) => fd.append(k, extra[k]));
+        fd.append('_csrf', token);
+        fd.append('file', new Blob([body]), fname);
+        const r = await fetch(url, { method: 'POST', credentials: 'same-origin', body: fd, redirect: 'manual',
+            headers: { 'X-CSRF-Token': token } });
+        return { status: r.status };
+    }, APP_PATH + route, fields, fileName, content);
+}
+
+// Grava as permissões e a situação do HOMOLOG_C45 pela tela de cadastro.
+async function ct45Flags(dirId, up, dl, del, active) {
+    await go(`/admin_upload_dirs/form/${dirId}`);
+    for (const [fid, v] of [['#field-allow_upload', up], ['#field-allow_download', dl], ['#field-allow_delete', del],
+        ['#field-active', active]]) {
+        await page.$eval(fid, (e, val) => { e.checked = val; }, v);
+    }
+    await submit('/admin_upload_dirs/save');
+    return has('Diretório de Upload salvo com sucesso.');
+}
+
+// Botões e formulários de ação visíveis no File Explorer.
+async function ct45Buttons() {
+    return page.evaluate(() => ({
+        mkdir: !!document.querySelector('[data-action="open-mkdir"]'),
+        send: !!document.querySelector('form[action*="/upload/send"]'),
+        download: document.querySelectorAll('a[href*="/upload/download?"]').length,
+        zip: document.querySelectorAll('a[href*="/upload/download_zip"]').length,
+        del: document.querySelectorAll('[data-action="open-delete"]').length,
+    }));
+}
+
+CTS['CT-45'] = async () => {
+    begin('CT-45', 'Arquivos (H6): diretório sem envio, download ou exclusão, diretório inativo, limite de 20 níveis e visualização acima de 512 KiB');
+    const rel = 'homolog_c45';
+    const dirDisk = path.join(SHARED_BASE, rel);
+    const sfFolder = 'homolog_c45';
+    const sfDisk = path.join(SCRIPT_BASE, sfFolder);
+    const levels = Array.from({ length: 20 }, (_, i) => `n${String(i + 1).padStart(2, '0')}`);
+    const deep = levels.join('/');
+    let dirId = null;
+    try {
+        // (0) Diretório HOMOLOG_C45 com tudo liberado, pasta limpa, um arquivo e uma subpasta
+        await login('admin');
+        dirId = await idFromList(`/admin_upload_dirs/index?code=${C45_CODE}`, C45_CODE, '/admin_upload_dirs/form/');
+        if (!dirId) {
+            await go('/admin_upload_dirs/form');
+            await fill('#field-code', C45_CODE);
+            await fill('#field-name', 'Homologacao CT-45');
+            await fill('#field-path', rel);
+            for (const fid of ['#field-allow_upload', '#field-allow_download', '#field-allow_delete']) {
+                await page.$eval(fid, (e) => { e.checked = true; });
+            }
+            await submit('/admin_upload_dirs/save');
+            if (await page.$('button[name="confirm_create"][value="Y"]')) {
+                await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+                    page.click('button[name="confirm_create"][value="Y"]')]);
+            }
+            dirId = await idFromList(`/admin_upload_dirs/index?code=${C45_CODE}`, C45_CODE, '/admin_upload_dirs/form/');
+        }
+        check(`Diretório ${C45_CODE} cadastrado (${rel} em var/shared)`, !!dirId, dirId ? '#' + dirId : 'ausente');
+        if (!dirId) return;
+        check('Diretório liberado para envio, download e exclusão', await ct45Flags(dirId, true, true, true, true));
+        for (const n of dfs.readdirSync(dirDisk)) dfs.rmRfSync(path.join(dirDisk, n));
+        dfs.writeFileSync(path.join(dirDisk, 'amostra.txt'), 'linha-homolog-ct45\n');
+        await login(USR_RESTRITO);
+        await go(`/upload/index?dir_id=${dirId}`);
+        await browserPost('/upload/mkdir', 'valid', { dir_id: dirId, subpath: '', folder_name: 'pasta_a' });
+        await go(`/upload/index?dir_id=${dirId}`);
+        const all = await ct45Buttons();
+        check('Tudo liberado: Nova Pasta, envio, Baixar, Baixar .zip e Excluir aparecem',
+            all.mkdir && all.send && all.download === 1 && all.zip === 2 && all.del === 2, JSON.stringify(all));
+
+        // (1) Envio, download e exclusão = N: botões somem e as rotas recusam com 403, sem tocar no disco
+        await login('admin');
+        check('Permissões de envio, download e exclusão desligadas', await ct45Flags(dirId, false, false, false, true));
+        await go(`/admin_upload_dirs/index?code=${C45_CODE}`);
+        await expectText('Lista mostra o diretório ativo sem operações liberadas', C45_CODE, 'Ativo');
+        await login(USR_RESTRITO);
+        await go(`/upload/index?dir_id=${dirId}`);
+        await expectText('A navegação continua: o arquivo e a subpasta aparecem', 'amostra.txt', 'pasta_a');
+        const none = await ct45Buttons();
+        check('Sem permissões: nenhum botão de Nova Pasta, envio, Baixar, Baixar .zip ou Excluir',
+            !none.mkdir && !none.send && none.download === 0 && none.zip === 0 && none.del === 0, JSON.stringify(none));
+        await snap('Upload: diretório sem envio, download nem exclusão (só navegação)', { full: true });
+        const mk = await browserPost('/upload/mkdir', 'valid', { dir_id: dirId, subpath: '', folder_name: 'proibida' });
+        check('Nova Pasta pela rota: 403 e nada criado', mk.status === 403 && !dfs.existsSync(path.join(dirDisk, 'proibida')),
+            'status ' + mk.status);
+        const up = await browserUpload('/upload/send', { dir_id: dirId, subpath: '' }, 'proibido.txt', 'x\n');
+        check('Envio pela rota: 403 e nada gravado', up.status === 403 && !dfs.existsSync(path.join(dirDisk, 'proibido.txt')),
+            'status ' + up.status);
+        const dl = await fetchInfo(`/upload/download?dir_id=${dirId}&subpath=&name=amostra.txt`);
+        const zp = await fetchInfo(`/upload/download_zip?dir_id=${dirId}&subpath=pasta_a`);
+        check('Download e download .zip pela rota: 403', dl.status === 403 && zp.status === 403, `${dl.status} ${zp.status}`);
+        const rm = await browserPost('/upload/delete', 'valid', { dir_id: dirId, subpath: '', name: 'amostra.txt' });
+        check('Exclusão pela rota: 403 e o arquivo continua no disco',
+            rm.status === 403 && dfs.existsSync(path.join(dirDisk, 'amostra.txt')), 'status ' + rm.status);
+
+        // (2) Cada permissão sozinha mostra só os botões dela
+        await login('admin');
+        await ct45Flags(dirId, false, true, false, true);
+        await login(USR_RESTRITO);
+        await go(`/upload/index?dir_id=${dirId}`);
+        const onlyDl = await ct45Buttons();
+        check('Só download: Baixar e Baixar .zip aparecem; Nova Pasta, envio e Excluir não',
+            !onlyDl.mkdir && !onlyDl.send && onlyDl.download === 1 && onlyDl.zip === 2 && onlyDl.del === 0,
+            JSON.stringify(onlyDl));
+        const dlOk = await fetchInfo(`/upload/download?dir_id=${dirId}&subpath=&name=amostra.txt`);
+        check('Só download: o arquivo baixa (200, conteúdo certo)', dlOk.status === 200 && dlOk.text.startsWith('linha-homolog-ct45'),
+            'status ' + dlOk.status);
+        await login('admin');
+        await ct45Flags(dirId, true, false, false, true);
+        await login(USR_RESTRITO);
+        await go(`/upload/index?dir_id=${dirId}`);
+        const onlyUp = await ct45Buttons();
+        check('Só envio: Nova Pasta e envio aparecem; Baixar e Excluir não',
+            onlyUp.mkdir && onlyUp.send && onlyUp.download === 0 && onlyUp.zip === 0 && onlyUp.del === 0, JSON.stringify(onlyUp));
+        await snap('Upload: diretório só com envio (sem Baixar nem Excluir)', { full: true });
+        await login('admin');
+        await ct45Flags(dirId, false, false, true, true);
+        await login(USR_RESTRITO);
+        await go(`/upload/index?dir_id=${dirId}`);
+        const onlyDel = await ct45Buttons();
+        check('Só exclusão: Excluir aparece; Nova Pasta, envio e Baixar não',
+            !onlyDel.mkdir && !onlyDel.send && onlyDel.download === 0 && onlyDel.zip === 0 && onlyDel.del === 2,
+            JSON.stringify(onlyDel));
+
+        // (3) Diretório inativo: some do seletor e as rotas respondem 404
+        await login('admin');
+        check('Diretório desativado com tudo liberado', await ct45Flags(dirId, true, true, true, false));
+        await go(`/admin_upload_dirs/index?code=${C45_CODE}`);
+        await expectText('Lista mostra o diretório inativo', C45_CODE, 'Inativo');
+        await login(USR_RESTRITO);
+        await go('/upload/index');
+        const options = await page.$$eval('#upload-dir-select option', (os) => os.map((o) => o.value));
+        check('Diretório inativo fora do seletor do File Explorer', !options.includes(String(dirId)), options.join(','));
+        check('Diretório inativo pela URL: 404', (await go(`/upload/index?dir_id=${dirId}`)) === 404);
+        await snap('Upload: diretório inativo responde 404 pela URL');
+        await go('/upload/index');  // página com o token CSRF (a de erro 404 não tem)
+        const dlOff = await fetchInfo(`/upload/download?dir_id=${dirId}&subpath=&name=amostra.txt`);
+        const mkOff = await browserPost('/upload/mkdir', 'valid', { dir_id: dirId, subpath: '', folder_name: 'inativo' });
+        check('Diretório inativo: download e Nova Pasta pela rota respondem 404, sem criar nada',
+            dlOff.status === 404 && mkOff.status === 404 && !dfs.existsSync(path.join(dirDisk, 'inativo')),
+            `${dlOff.status} ${mkOff.status}`);
+
+        // (4) Limite de 20 níveis no Upload: o nível 20 abre; Nova Pasta nele e o nível 21 são recusados
+        await login('admin');
+        await ct45Flags(dirId, true, true, true, true);
+        await login(USR_RESTRITO);
+        await go(`/upload/index?dir_id=${dirId}`);
+        for (let i = 0; i < levels.length; i++) {
+            await browserPost('/upload/mkdir', 'valid', { dir_id: dirId, subpath: levels.slice(0, i).join('/'),
+                folder_name: levels[i] });
+        }
+        check('20 níveis de subpastas criados pela rota Nova Pasta', dfs.existsSync(path.join(dirDisk, ...levels)));
+        await go(`/upload/index?dir_id=${dirId}&subpath=${encodeURIComponent(deep)}`);
+        await expectText('O nível 20 abre, com o caminho no breadcrumb e Subir um nível', 'n19', 'n20', 'Subir um nível',
+            'Esta pasta está vazia.');
+        await page.click('[data-action="open-mkdir"]');
+        await sleep(400);
+        await fill('#mkdir-name', 'n21');
+        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+            page.click('form[action*="/upload/mkdir"] button[type="submit"]')]);
+        await expectText('Nova Pasta no nível 20 recusada com a mensagem do limite', C45_DEEP_MSG);
+        check('Pasta do nível 21 não foi criada no disco', !dfs.existsSync(path.join(dirDisk, ...levels, 'n21')));
+        await snap('Upload: Nova Pasta recusada no nível 20 (limite de 20 níveis)', { full: true });
+        await go(`/upload/index?dir_id=${dirId}&subpath=${encodeURIComponent(deep + '/n21')}`);
+        await expectText('Caminho com 21 níveis pela URL: a tela explica o limite', C45_DEEP_MSG);
+
+        // (5) Limite de 20 níveis em Arquivos de Scripts
+        await login('admin');
+        dfs.rmRfSync(sfDisk);
+        await go('/script_files/index');
+        const sfLevels = [sfFolder].concat(levels.slice(1));
+        for (let i = 0; i < sfLevels.length; i++) {
+            await browserPost('/script_files/mkdir', 'valid', { subpath: sfLevels.slice(0, i).join('/'), folder_name: sfLevels[i] });
+        }
+        check('Arquivos de Scripts: 20 níveis criados pela rota Nova Pasta', dfs.existsSync(path.join(SCRIPT_BASE, ...sfLevels)));
+        await go(`/script_files/index?subpath=${encodeURIComponent(sfLevels.join('/'))}`);
+        await expectText('Arquivos de Scripts: o nível 20 abre', 'n20', 'Subir um nível');
+        const sfMk = await browserPost('/script_files/mkdir', 'valid', { subpath: sfLevels.join('/'), folder_name: 'n21' });
+        await go(`/script_files/index?subpath=${encodeURIComponent(sfLevels.join('/'))}`);
+        await expectText('Arquivos de Scripts: Nova Pasta no nível 20 recusada com a mensagem do limite', C45_DEEP_MSG);
+        check('Arquivos de Scripts: pasta do nível 21 não foi criada no disco',
+            !dfs.existsSync(path.join(SCRIPT_BASE, ...sfLevels, 'n21')), 'status ' + sfMk.status);
+        await go(`/script_files/index?subpath=${encodeURIComponent(sfLevels.join('/') + '/n21')}`);
+        await expectText('Arquivos de Scripts: caminho com 21 níveis pela URL explica o limite', C45_DEEP_MSG);
+        dfs.rmRfSync(path.join(sfDisk, 'n02'));
+
+        // (6) Visualização: até 512 KiB abre; acima disso o botão some e a rota responde 415; binário é recusado
+        const limit = 512 * 1024;
+        dfs.writeFileSync(path.join(sfDisk, 'no_limite.txt'), 'a'.repeat(limit - 1) + '\n');
+        dfs.writeFileSync(path.join(sfDisk, 'acima.txt'), 'b'.repeat(600 * 1024));
+        dfs.writeFileSync(path.join(sfDisk, 'binario.dat'), Buffer.from([0x61, 0x00, 0x62, 0x0a]));
+        await go(`/script_files/index?subpath=${sfFolder}`);
+        const viewBtns = await page.$$eval('button[data-action="open-view"]', (bs) => bs.map((b) => b.getAttribute('data-name')));
+        check('Visualizar aparece para o arquivo de 512 KiB e some para o de 600 KiB',
+            viewBtns.includes('no_limite.txt') && !viewBtns.includes('acima.txt'), viewBtns.join(','));
+        check('O arquivo de 600 KiB continua com Baixar',
+            !!(await page.$(`a[href*="/script_files/download?"][href*="name=acima.txt"]`)));
+        await page.click('button[data-action="open-view"][data-name="no_limite.txt"]');
+        await sleep(1500);
+        await expectText('Arquivo de exatamente 512 KiB abre no visualizador', `${sfFolder}/no_limite.txt (${limit} bytes)`);
+        await snap('Arquivos de Scripts: arquivo de 512 KiB no visualizador');
+        await page.click('[data-action="close-view"]');
+        await sleep(300);
+        const big = await fetchJson(`/script_files/view?subpath=${sfFolder}&name=acima.txt`);
+        check('Rota de visualização do arquivo de 600 KiB: 415 com mensagem acentuada',
+            big.status === 415 && big.data && big.data.error === 'Arquivo acima do limite de visualização (512 KiB); use Baixar.',
+            `${big.status} ${big.data && big.data.error}`);
+        await page.click('button[data-action="open-view"][data-name="binario.dat"]');
+        await sleep(1500);
+        await expectText('Arquivo binário: o visualizador explica e manda baixar', 'Arquivo binário não pode ser visualizado; use Baixar.');
+        await snap('Arquivos de Scripts: arquivo binário recusado no visualizador');
+        await page.click('[data-action="close-view"]');
+        const bigDl = await fetchInfo(`/script_files/download?subpath=${sfFolder}&name=acima.txt`);
+        check('Download do arquivo de 600 KiB: 200 com o tamanho inteiro', bigDl.status === 200 && bigDl.len === 600 * 1024,
+            `${bigDl.status} ${bigDl.len} bytes`);
+    } finally {
+        // (7) Limpeza: pastas apagadas do disco e HOMOLOG_C45 inativo (reaproveitado na próxima rodada)
+        dfs.rmRfSync(sfDisk);
+        if (dfs.existsSync(dirDisk)) for (const n of dfs.readdirSync(dirDisk)) dfs.rmRfSync(path.join(dirDisk, n));
+        if (dirId) {
+            await login('admin');
+            await ct45Flags(dirId, true, true, true, false);
+            await go(`/admin_upload_dirs/index?code=${C45_CODE}`);
+            check(`Limpeza: pastas do caso apagadas e ${C45_CODE} inativo`,
+                !dfs.existsSync(sfDisk) && dfs.readdirSync(dirDisk).length === 0 && await has(C45_CODE, 'Inativo'));
+        }
+    }
+};
+
 const ORDER = ['PREPARO', 'CT-01', 'CT-02', 'CT-03', 'MASSA', 'CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-08', 'CT-09', 'CT-10',
     'CT-11', 'CT-12', 'CT-13', 'CT-14', 'CT-15', 'CT-16', 'CT-17', 'CT-18', 'CT-19', 'CT-20', 'CT-21', 'CT-22',
     'CT-23', 'CT-24', 'CT-25', 'CT-26', 'CT-27', 'CT-28', 'CT-29', 'CT-30', 'CT-31', 'CT-32', 'CT-33',
-    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'CT-41', 'CT-42', 'CT-43', 'CT-44', 'ENCERRAMENTO'];
+    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'CT-41', 'CT-42', 'CT-43', 'CT-44', 'CT-45', 'ENCERRAMENTO'];
 
 module.exports = { CTS };
 

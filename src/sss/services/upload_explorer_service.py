@@ -24,6 +24,10 @@ FEATURE = "UPLOAD_ACCESS"
 SEND_BYTES = 262144
 _MTIME_MIN = 315705600
 _ZIP64_FROM = 1 << 30
+MSG_TOO_DEEP = (
+    u"O limite é de %d níveis de subpastas; não dá para abrir nem criar pasta além dele."
+    % upload_area.MAX_SUBPATH_DEPTH
+)
 
 
 class UploadError(Exception):
@@ -204,6 +208,8 @@ class UploadExplorerService(object):
             parts = ()
             raw_folders, raw_files = [], []
             dir_error = u"Sem permissão de leitura no diretório físico (%s)." % root
+        except upload_area.DepthExceeded:
+            raise UploadError("TOO_DEEP", MSG_TOO_DEEP, 400)
         except upload_area.AreaError:
             raise UploadError(
                 "INVALID_PATH", u"Caminho inválido ou fora do diretório autorizado.", 400
@@ -277,6 +283,8 @@ class UploadExplorerService(object):
             )
         except upload_area.PermissionDenied:
             raise UploadError("NO_WRITE", u"Sem permissão de escrita no sistema de arquivos.", 403)
+        except upload_area.DepthExceeded:
+            raise UploadError("TOO_DEEP", MSG_TOO_DEEP, 400)
         except upload_area.AreaError:
             raise UploadError(
                 "INVALID_PATH", u"Caminho inválido ou fora do diretório autorizado.", 400

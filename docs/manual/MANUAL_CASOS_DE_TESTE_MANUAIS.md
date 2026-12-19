@@ -27,6 +27,8 @@
 
 **Agendamentos (H5):** o caso `CT-44` confere uma regra de cada tipo com a prévia, a descrição e a próxima execução (inclusive o dia 31 nos meses curtos), as recusas de cada campo sem gravar, pausar e retomar com a trilha e os avisos de repetição, e a política de execução perdida na tela **Configurações**. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
 
+**Arquivos (H6):** o caso `CT-45` confere o diretório de Upload sem envio, download ou exclusão (os botões somem e a rota responde `403`), cada permissão sozinha, o diretório inativo (fora do seletor e `404` pela URL), o limite de 20 níveis de subpastas no Upload e em **Arquivos de Scripts** (o nível 20 abre; a **Nova Pasta** nele e o nível 21 são recusados com a mensagem do limite) e a visualização acima de 512 KiB e de arquivo binário. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
+
 **Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. O módulo foi homologado na rodada de 17/12/2026 (Figuras 125 a 128).
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
@@ -50,7 +52,7 @@
   * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
 * **Convenção de carimbo:** substitua `<AAAAMMDD>` pela data da execução (ex.: `20261207`) e `<HHMM>` pela hora de início (ex.: `1436`).
 
-> **ATENÇÃO — Ordem de Execução:** Execute os **47 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-44` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
+> **ATENÇÃO — Ordem de Execução:** Execute os **48 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-45` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
 
 ---
 
@@ -2155,7 +2157,53 @@ Conferir as regras de agendamento (README §7.2 a §7.7). O caso confere:
 
 ---
 
-## Caso 47 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
+## Caso 47 — `CT-45` — Arquivos (H6: Permissões do Diretório de Upload, Diretório Inativo, Limite de 20 Níveis e Visualização acima de 512 KiB)
+
+### 1. Identificador e Título
+`CT-45 — Arquivos (H6): diretório sem envio, download ou exclusão, diretório inativo, limite de 20 níveis e visualização acima de 512 KiB`
+
+### 2. Objetivo
+Conferir as regras de disco do módulo **Upload** e de **Arquivos de Scripts** (README §5.10 a §5.12). O caso confere:
+* o diretório de Upload sem envio, download ou exclusão: os botões somem e a rota responde `403`, sem tocar no disco;
+* cada permissão sozinha, que mostra só os botões dela;
+* o diretório inativo, fora do seletor e com `404` pela URL e pela rota;
+* o limite de 20 níveis de subpastas, no Upload e em **Arquivos de Scripts**: o nível 20 abre, mas a **Nova Pasta** nele e um caminho de 21 níveis são recusados com a mensagem do limite;
+* a visualização: até 512 KiB abre; acima disso o botão **Visualizar** some e a rota responde `415`; arquivo binário é recusado com mensagem própria.
+
+### 3. Pré-requisitos e Ambiente
+* `PREPARO` feito (usuário `homolog.restrito` com `UPLOAD_ACCESS`).
+* O diretório `HOMOLOG_C45` (pasta `var/shared/homolog_c45`) é cadastrado na primeira rodada e reaproveitado nas seguintes; fica inativo ao final.
+
+### 4. Procedimento Passo a Passo
+1. **Diretório.** Como `admin`, em **Diretórios de Upload**, cadastre `HOMOLOG_C45` com o caminho `homolog_c45` (confirme a criação da pasta) e marque envio, download e exclusão. Como `homolog.restrito`, em **Upload**, crie a pasta `pasta_a`; ponha um arquivo `amostra.txt` na pasta. Com tudo liberado aparecem **Nova Pasta**, o envio, **Baixar**, **Baixar .zip** e **Excluir**.
+2. **Sem permissões.** Como `admin`, desmarque envio, download e exclusão (o diretório segue **Ativo**). Como `homolog.restrito`, o arquivo e a pasta continuam na lista, mas nenhum botão de ação aparece. (Figura da rodada: `CT-45_1.png`.) Pela rota, com o token da sessão, Nova Pasta, envio, download, download `.zip` e exclusão respondem `403`, e nada muda no disco.
+3. **Cada permissão sozinha.** Só download: **Baixar** e **Baixar .zip** aparecem, e o arquivo baixa. Só envio: **Nova Pasta** e o envio aparecem, sem **Baixar** nem **Excluir** (Figura da rodada: `CT-45_2.png`). Só exclusão: só **Excluir** aparece.
+4. **Diretório inativo.** Como `admin`, desmarque **Ativo**: a lista mostra **Inativo**. Como `homolog.restrito`, o diretório some do seletor do **Upload**; pela URL (`/upload/index?dir_id=<id>`) a tela responde `404` (Figura da rodada: `CT-45_3.png`), e o download e a Nova Pasta pela rota também respondem `404`, sem criar nada.
+5. **Limite de 20 níveis no Upload.** Reative o diretório e crie as pastas `n01/n02/…/n20`. O nível 20 abre, com o caminho no breadcrumb. Nele, **Nova Pasta** `n21` é recusada: "O limite é de 20 níveis de subpastas; não dá para abrir nem criar pasta além dele." (Figura da rodada: `CT-45_4.png`.) Um caminho de 21 níveis pela URL mostra a mesma mensagem.
+6. **Limite de 20 níveis em Arquivos de Scripts.** Como `admin`, crie `homolog_c45/n02/…/n20` em `scripts_ambiente/`. O nível 20 abre; a **Nova Pasta** nele e o caminho de 21 níveis mostram a mesma mensagem, sem criar nada.
+7. **Visualização.** Em `scripts_ambiente/homolog_c45/`, ponha `no_limite.txt` (512 KiB), `acima.txt` (600 KiB) e `binario.dat` (com um byte zero). **Visualizar** aparece para `no_limite.txt` e abre o conteúdo com o tamanho de 524288 bytes (Figura da rodada: `CT-45_5.png`); para `acima.txt` o botão não aparece, só **Baixar**, que entrega o arquivo inteiro, e a rota de visualização responde `415` com "Arquivo acima do limite de visualização (512 KiB); use Baixar.". Em `binario.dat`, o visualizador mostra "Arquivo binário não pode ser visualizado; use Baixar." (Figura da rodada: `CT-45_6.png`.)
+
+### 5. Resultado Esperado
+* O que a permissão não libera não aparece na tela e é recusado com `403` pela rota.
+* O diretório inativo some do seletor e responde `404`.
+* Nenhuma pasta passa de 20 níveis, nem pela Nova Pasta.
+* O limite de visualização vale para a tela e para a rota, com mensagens acentuadas.
+
+### 6. Ações de Limpeza / Rollback
+* Apague as pastas criadas em `var/shared/homolog_c45/` e `scripts_ambiente/homolog_c45/` e deixe `HOMOLOG_C45` inativo (o roteiro faz isso no fim, mesmo se o caso falhar no meio).
+
+### 7. Evidências
+* `CT-45_1.png` — Upload: diretório sem envio, download nem exclusão (só navegação).
+* `CT-45_2.png` — Upload: diretório só com envio.
+* `CT-45_3.png` — Upload: diretório inativo responde 404 pela URL.
+* `CT-45_4.png` — Upload: Nova Pasta recusada no nível 20.
+* `CT-45_5.png` — Arquivos de Scripts: arquivo de 512 KiB no visualizador.
+* `CT-45_6.png` — Arquivos de Scripts: arquivo binário recusado no visualizador.
+* Os números das figuras são atribuídos na próxima rodada oficial.
+
+---
+
+## Caso 48 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
 
 ### 1. Identificador e Título
 `ENCERRAMENTO — Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado`

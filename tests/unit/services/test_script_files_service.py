@@ -96,6 +96,43 @@ class TestScriptFilesService(unittest.TestCase):
         with self.assertRaises(admin_crud.AccessDenied):
             self.svc.delete_entry(denied, "127.0.0.1", None, "a.py")
 
+    def test_limite_de_20_niveis_e_visualizacao_acima_de_512_kib(self) -> None:
+        limit = svc_mod.script_area.MAX_SUBPATH_DEPTH
+        deep = "/".join("n%d" % i for i in range(limit))
+        os.makedirs(os.path.join(self.area, *deep.split("/")))
+        self.assertEqual(self.svc.browse(self.ctx, deep)["subpath"], deep)
+        with self.assertRaises(svc_mod.ScriptFileError) as mk_ctx:
+            self.svc.create_folder(self.ctx, "127.0.0.1", deep, "nivel21")
+        self.assertEqual((mk_ctx.exception.code, mk_ctx.exception.http_status), ("TOO_DEEP", 400))
+        self.assertIn(u"20 níveis", mk_ctx.exception.message)
+        with self.assertRaises(svc_mod.ScriptFileError) as nav_ctx:
+            self.svc.browse(self.ctx, deep + "/nivel21")
+        self.assertEqual(nav_ctx.exception.code, "TOO_DEEP")
+
+        view_max = svc_mod.script_area.VIEW_MAX_BYTES
+        with open(os.path.join(self.area, "no_limite.txt"), "wb") as handle:
+            handle.write(b"a" * view_max)
+        with open(os.path.join(self.area, "acima.txt"), "wb") as handle:
+            handle.write(b"a" * (view_max + 1))
+        with open(os.path.join(self.area, "binario.dat"), "wb") as handle:
+            handle.write(b"a\x00b")
+        files = {f["name"]: f for f in self.svc.browse(self.ctx)["files"]}
+        self.assertTrue(files["no_limite.txt"]["can_view"])
+        self.assertFalse(files["acima.txt"]["can_view"])
+        self.assertEqual(self.svc.view_file(self.ctx, None, "no_limite.txt")["size"], view_max)
+        with self.assertRaises(svc_mod.ScriptFileError) as big_ctx:
+            self.svc.view_file(self.ctx, None, "acima.txt")
+        self.assertEqual(big_ctx.exception.http_status, 415)
+        self.assertEqual(
+            big_ctx.exception.message,
+            u"Arquivo acima do limite de visualização (512 KiB); use Baixar.",
+        )
+        with self.assertRaises(svc_mod.ScriptFileError) as bin_ctx:
+            self.svc.view_file(self.ctx, None, "binario.dat")
+        self.assertEqual(
+            bin_ctx.exception.message, u"Arquivo binário não pode ser visualizado; use Baixar."
+        )
+
     def test_browse_cruza_vinculos_ativos_inativos_e_nao_cadastrados(self) -> None:
         self.svc.create_folder(self.ctx, "127.0.0.1", None, "fiscal")
         self.svc.upload_files(

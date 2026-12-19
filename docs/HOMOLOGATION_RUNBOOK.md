@@ -184,7 +184,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 
 ## 7. Ordem dos casos
 
-`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-44 → ENCERRAMENTO` (47 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
+`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-45 → ENCERRAMENTO` (48 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
 
 | Caso | O que confere |
 |---|---|
@@ -215,6 +215,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 | CT-42 | Cadastros (H3): ambiente `HOMOLOG_<data>_ENV` com usuário e senha (senha gerada na hora, nunca impressa); recusas do ambiente (minúsculas, `INTERNAL`, nome repetido, DSN com credencial ou acima de 250 caracteres, usuário sem senha, senha curta); a senha não volta ao formulário, ao HTML nem à trilha (nem `enc1:`); senha vazia mantém, troca de usuário exige senha, remoção exige senha vazia; validações e limites de usuários, perfis, parâmetros e scripts sem gravar; parâmetro desativado e reativado; conflito de versão com duas abas em usuário, perfil, ambiente, parâmetro, script e grupo; 13 listas com `page`/`size` fora do padrão sem erro, auditoria com 20 linhas; massa desativada no fim |
 | CT-43 | Disparo e tickets (H4): `diag_ct43` (`eco_parametros.sh`) com `hml_ct43_*` (TEXT com regex e obrigatório, NUMBER, DATE, SELECT, sigiloso); recusas do disparo pelo formulário real (cinco mensagens juntas, regex, agendamento no passado, além de 366 dias e em formato inválido, prioridade 1 do `op.prod`); `403` pela URL e por `POST` (script não homologado, `HOMOLOG_CT43_ENV` inativo, script inativo); sigiloso `****` na confirmação, no detalhe, no log (`SSS_PARAM_HML_CT43_SIGILO=****`) e na auditoria; ticket sem saída (`404` no zip); reexecução e `TICKET_RERUN`; cancelamento Esperando, Rodando e encerrado, `consulta` sem botão e `403` no `POST`; `/logs/chunk` `400`/`404` |
 | CT-44 | Agendamentos (H5): `diag_ct44` e regras `HOMOLOG_<data>_C44_*` com início em janeiro de 2027 (nenhuma roda); única, diária, semanal, mensal no dia 31 e CRON com a prévia data a data, a descrição e a próxima execução na lista; dez recusas sem gravar (nome, tipo, data da única, segundos, formato, fim antes do início, horário, dias, dia 32, sem próxima execução); pausar e retomar com "já pausada"/"já ativa" e a trilha `SCHEDULE_PAUSE`/`UPDATE`; `misfire_policy` em Configurações; regras pausadas no fim, inclusive as de rodada interrompida |
+| CT-45 | Arquivos (H6): diretório `HOMOLOG_C45` (`var/shared/homolog_c45`, reaproveitado e inativo no fim) sem envio, download ou exclusão (botões ocultos e `403` pela rota, sem tocar no disco), cada permissão sozinha, inativo (fora do seletor e `404`); limite de 20 níveis no Upload e em Arquivos de Scripts (`scripts_ambiente/homolog_c45`: o nível 20 abre, a Nova Pasta nele e o nível 21 são recusados); visualização até 512 KiB, acima disso sem **Visualizar** e `415`, binário recusado; pastas apagadas no fim |
 | ENCERRAMENTO | Regras `HOMOLOG_*` pausadas (ficam como evidência); `homolog.restrito` desativado; com `SSS_ADMIN_RESET=seed`, admin de volta à senha inicial e login conferido |
 
 ---
@@ -226,7 +227,7 @@ cd /portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/dev/others/homologati
 E=../evidence_20261030_3067_dev_r4
 echo "OK=$(grep -c '\[OK\]' $E/execucao.log) NAO_OK=$(grep -c '\[NAO OK\]' $E/execucao.log)"
 awk '/^=== /{ct=$2} /\[NAO OK\]/{print ct": "substr($0,1,170)}' $E/execucao.log    # o que falhou, por caso
-grep -c '^=== ' $E/execucao.log                                                     # esperado: 47 casos
+grep -c '^=== ' $E/execucao.log                                                     # esperado: 48 casos
 tail -5 $E/execucao.log                                                             # ENCERRAMENTO no fim
 ```
 

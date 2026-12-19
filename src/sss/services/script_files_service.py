@@ -261,6 +261,13 @@ class ScriptFilesService(object):
             )
         if isinstance(exc, script_area.NotTextFile):
             return ScriptFileError("NOT_TEXT", str(exc), 415)
+        if isinstance(exc, script_area.DepthExceeded):
+            return ScriptFileError(
+                "TOO_DEEP",
+                u"O limite é de %d níveis de subpastas; não dá para abrir nem criar pasta "
+                u"além dele." % script_area.MAX_SUBPATH_DEPTH,
+                400,
+            )
         if isinstance(exc, script_area.FileExists):
             if exc.is_link:
                 return ScriptFileError(

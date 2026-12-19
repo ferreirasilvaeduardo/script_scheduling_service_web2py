@@ -95,6 +95,27 @@ class TestUploadExplorerService(unittest.TestCase):
         with self.assertRaises(admin_crud.AccessDenied):
             self.svc.download_zip(ctx, "127.0.0.1", self.dir_nodl["id"], "")
 
+    def test_limite_de_20_niveis_na_navegacao_e_na_nova_pasta(self) -> None:
+        ctx = _ctx()
+        did = self.dir_full["id"]
+        limit = exp_mod.upload_area.MAX_SUBPATH_DEPTH
+        deep = "/".join("n%d" % i for i in range(limit))
+        os.makedirs(os.path.join(self.area, *deep.split("/")))
+        view = self.svc.browse(ctx, dir_id=did, subpath=deep)
+        self.assertEqual(view["subpath"], deep)
+        self.assertEqual(
+            self.svc.create_folder(ctx, "127.0.0.1", did, deep.rsplit("/", 1)[0], "irma"),
+            deep.rsplit("/", 1)[0] + "/irma",
+        )
+        with self.assertRaises(exp_mod.UploadError) as mk_ctx:
+            self.svc.create_folder(ctx, "127.0.0.1", did, deep, "nivel21")
+        self.assertEqual((mk_ctx.exception.code, mk_ctx.exception.http_status), ("TOO_DEEP", 400))
+        self.assertIn(u"20 níveis", mk_ctx.exception.message)
+        self.assertFalse(os.path.exists(os.path.join(self.area, *deep.split("/"), "nivel21")))
+        with self.assertRaises(exp_mod.UploadError) as nav_ctx:
+            self.svc.browse(ctx, dir_id=did, subpath=deep + "/nivel21")
+        self.assertEqual(nav_ctx.exception.code, "TOO_DEEP")
+
     def test_fluxo_completo_explorer_mkdir_upload_zip_delete_e_auditoria(self) -> None:
         ctx = _ctx()
         did = self.dir_full["id"]

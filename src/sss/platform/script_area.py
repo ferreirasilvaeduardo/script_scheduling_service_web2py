@@ -92,6 +92,10 @@ class NotTextFile(ScriptAreaError):
     """Arquivo binario ou fora dos limites da visualizacao somente leitura."""
 
 
+class DepthExceeded(ScriptAreaError):
+    """Caminho ou pasta nova alem de MAX_SUBPATH_DEPTH niveis de subpastas."""
+
+
 def _inside(path: str, folder: str) -> bool:
     """True se path e a propria pasta ou esta abaixo dela (por componente)."""
     try:
@@ -200,7 +204,7 @@ def normalize_subpath(subpath: Optional[str]) -> Tuple[str, ...]:
             raise ScriptAreaError("subpath invalido")
         parts.append(validate_entry_name(seg))
     if len(parts) > MAX_SUBPATH_DEPTH:
-        raise ScriptAreaError("profundidade maxima de subpastas excedida")
+        raise DepthExceeded("profundidade maxima de subpastas excedida")
     return tuple(parts)
 
 
@@ -298,7 +302,9 @@ def list_dir(
 def create_folder(root: str, subpath: Optional[str], name: str) -> str:
     """Cria subpasta segura dentro de root/subpath com permissao 0o750."""
     clean = validate_entry_name(name)
-    parent, _parts = resolve_target(root, subpath)
+    parent, parts = resolve_target(root, subpath)
+    if len(parts) >= MAX_SUBPATH_DEPTH:
+        raise DepthExceeded("pasta nova passaria do limite de subpastas")
     if not os.access(parent, os.W_OK | os.X_OK):
         raise PermissionDenied("sem permissao de escrita na pasta")
     dest = os.path.join(parent, clean)
@@ -677,7 +683,7 @@ def read_text_preview(
     try:
         if size > max_bytes:
             raise NotTextFile(
-                "arquivo acima do limite de visualizacao (%d KiB); use Baixar"
+                u"Arquivo acima do limite de visualização (%d KiB); use Baixar."
                 % (max_bytes // 1024)
             )
         raw = handle.read(max_bytes + 1)
@@ -685,11 +691,11 @@ def read_text_preview(
         handle.close()
     if len(raw) > max_bytes:
         raise NotTextFile(
-            "arquivo acima do limite de visualizacao (%d KiB); use Baixar"
+            u"Arquivo acima do limite de visualização (%d KiB); use Baixar."
             % (max_bytes // 1024)
         )
     if b"\x00" in raw:
-        raise NotTextFile("arquivo binario nao pode ser visualizado; use Baixar")
+        raise NotTextFile(u"Arquivo binário não pode ser visualizado; use Baixar.")
     return {
         "name": clean,
         "rel_path": join_rel_path(parts, clean),
