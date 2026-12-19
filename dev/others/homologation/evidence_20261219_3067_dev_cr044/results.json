@@ -1,0 +1,403 @@
+{
+  "PREPARO": {
+    "title": "Preparação: perfil restrito e usuário de teste da homologação (massa própria, pela tela)",
+    "checks": [
+      {
+        "desc": "Perfil HOMOLOG_RESTRITO cadastrado",
+        "ok": true,
+        "detail": "#4"
+      },
+      {
+        "desc": "HOMOLOG_RESTRITO ativo e não administrativo",
+        "ok": true
+      },
+      {
+        "desc": "Scripts do seed lidos da matriz do OPERADOR (os 14 utilitários presentes)",
+        "ok": true,
+        "detail": "14 script(s): compactar_targz, contar_linhas_arquivo, converter_encoding, descompactar_targz, descompactar_zip, filtrar_linhas, gerar_hash_arquivo, juntar_arquivos, limpar_linhas_vazias, ordenar_arquivo, quebrar_arquivo, remover_duplicadas, substituir_texto, zipar_arquivos"
+      },
+      {
+        "desc": "HOMOLOG_RESTRITO: as 5 funcionalidades de operação (Fase 2), sem as de administração",
+        "ok": true,
+        "detail": "CANCEL_TICKET, DOWNLOAD_OUTPUT, EXEC_SCRIPT, UPLOAD_ACCESS, VIEW_LOGS"
+      },
+      {
+        "desc": "HOMOLOG_RESTRITO: ambientes CLONE6, CLONE7 e GFPREPROD (CLONE1 e CLONE2 fora)",
+        "ok": true,
+        "detail": "CLONE6, CLONE7, GFPREPROD"
+      },
+      {
+        "desc": "HOMOLOG_RESTRITO: os mesmos scripts do OPERADOR",
+        "ok": true,
+        "detail": "14 script(s)"
+      },
+      {
+        "desc": "Senha do homolog.restrito redefinida para a senha inicial documentada (tentativas e bloqueio zerados)",
+        "ok": true
+      },
+      {
+        "desc": "Usuário homolog.restrito cadastrado",
+        "ok": true,
+        "detail": "#4"
+      },
+      {
+        "desc": "homolog.restrito no perfil HOMOLOG_RESTRITO",
+        "ok": true
+      },
+      {
+        "desc": "homolog.restrito entra com a senha inicial documentada",
+        "ok": true
+      },
+      {
+        "desc": "homolog.restrito: sem Administração",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "PREPARO_1.png",
+        "caption": "Matriz do perfil restrito HOMOLOG_RESTRITO (aba Ambientes)",
+        "url": "/admin_profiles/matrix/4",
+        "at": "2026-12-19T21:31:43.915Z"
+      },
+      {
+        "n": 2,
+        "file": "PREPARO_2.png",
+        "caption": "Usuário de teste homolog.restrito no perfil restrito",
+        "url": "/admin_users/index?login=homolog.restrito",
+        "at": "2026-12-19T21:31:52.841Z"
+      }
+    ],
+    "notes": [
+      "Perfil HOMOLOG_RESTRITO já cadastrado (rodada anterior): reaproveitado, com a matriz devolvida ao escopo abaixo.",
+      "Usuário homolog.restrito de rodada anterior reativado pela tela.",
+      "Usuário homolog.restrito já cadastrado (rodada anterior): reaproveitado."
+    ],
+    "started_at": "2026-12-19T21:31:27.276Z",
+    "finished_at": "2026-12-19T21:31:59.229Z"
+  },
+  "CT-40": {
+    "title": "Documentos na tela (CR-043): manual para todos, README e AGENTS com VIEW_TECH_DOCS, HTML seguro e 403",
+    "checks": [
+      {
+        "desc": "Menu Ajuda do admin com Manual do usuário e Documentação técnica",
+        "ok": true
+      },
+      {
+        "desc": "admin abre /docs/manual: 200, título \"Manual do usuário\" e data do arquivo",
+        "ok": true,
+        "detail": "200 | Manual do usuário | Última alteração do arquivo: 31/12/2025 21:00:00"
+      },
+      {
+        "desc": "/docs/manual: barra com os 3 documentos e o atual marcado",
+        "ok": true,
+        "detail": "Manual do usuário, README (especificação), AGENTS (regras de código) | atual: Manual do usuário"
+      },
+      {
+        "desc": "/docs/manual: sumário com entradas e nenhuma âncora quebrada",
+        "ok": true,
+        "detail": "48 no sumário, 64 links internos"
+      },
+      {
+        "desc": "/docs/manual: texto fora de código sem ** solto (ênfase convertida)",
+        "ok": true,
+        "detail": "0 ocorrência(s)"
+      },
+      {
+        "desc": "/docs/manual: HTML do documento só com marcas e atributos da lista fechada",
+        "ok": true,
+        "detail": "111545 caracteres"
+      },
+      {
+        "desc": "/docs/manual: links só internos (âncora ou /docs/)",
+        "ok": true
+      },
+      {
+        "desc": "/docs/manual: sem script inline, style= nem evento inline",
+        "ok": true,
+        "detail": "{\"script\":0,\"style\":0,\"event\":0}"
+      },
+      {
+        "desc": "Manual: capturas da homologação, todas pela rota /docs/image/ (CR-044)",
+        "ok": true,
+        "detail": "103 imagem(ns)"
+      },
+      {
+        "desc": "admin abre /docs/readme: 200, título \"README (especificação)\" e data do arquivo",
+        "ok": true,
+        "detail": "200 | README (especificação) | Última alteração do arquivo: 31/12/2025 21:00:00"
+      },
+      {
+        "desc": "/docs/readme: barra com os 3 documentos e o atual marcado",
+        "ok": true,
+        "detail": "Manual do usuário, README (especificação), AGENTS (regras de código) | atual: README (especificação)"
+      },
+      {
+        "desc": "/docs/readme: sumário com entradas e nenhuma âncora quebrada",
+        "ok": true,
+        "detail": "104 no sumário, 104 links internos"
+      },
+      {
+        "desc": "/docs/readme: texto fora de código sem ** solto (ênfase convertida)",
+        "ok": true,
+        "detail": "0 ocorrência(s)"
+      },
+      {
+        "desc": "/docs/readme: HTML do documento só com marcas e atributos da lista fechada",
+        "ok": true,
+        "detail": "570497 caracteres"
+      },
+      {
+        "desc": "/docs/readme: links só internos (âncora ou /docs/)",
+        "ok": true
+      },
+      {
+        "desc": "/docs/readme: sem script inline, style= nem evento inline",
+        "ok": true,
+        "detail": "{\"script\":0,\"style\":0,\"event\":0}"
+      },
+      {
+        "desc": "/docs/readme: sem imagem (só o manual tem, CR-044)",
+        "ok": true,
+        "detail": "0 imagem(ns)"
+      },
+      {
+        "desc": "README: tabelas e blocos de código convertidos",
+        "ok": true,
+        "detail": "37 tabela(s), 38 bloco(s)"
+      },
+      {
+        "desc": "admin abre /docs/agents: 200, título \"AGENTS (regras de código)\" e data do arquivo",
+        "ok": true,
+        "detail": "200 | AGENTS (regras de código) | Última alteração do arquivo: 31/12/2025 21:00:00"
+      },
+      {
+        "desc": "/docs/agents: barra com os 3 documentos e o atual marcado",
+        "ok": true,
+        "detail": "Manual do usuário, README (especificação), AGENTS (regras de código) | atual: AGENTS (regras de código)"
+      },
+      {
+        "desc": "/docs/agents: sumário com entradas e nenhuma âncora quebrada",
+        "ok": true,
+        "detail": "17 no sumário, 17 links internos"
+      },
+      {
+        "desc": "/docs/agents: texto fora de código sem ** solto (ênfase convertida)",
+        "ok": true,
+        "detail": "0 ocorrência(s)"
+      },
+      {
+        "desc": "/docs/agents: HTML do documento só com marcas e atributos da lista fechada",
+        "ok": true,
+        "detail": "200226 caracteres"
+      },
+      {
+        "desc": "/docs/agents: links só internos (âncora ou /docs/)",
+        "ok": true
+      },
+      {
+        "desc": "/docs/agents: sem script inline, style= nem evento inline",
+        "ok": true,
+        "detail": "{\"script\":0,\"style\":0,\"event\":0}"
+      },
+      {
+        "desc": "/docs/agents: sem imagem (só o manual tem, CR-044)",
+        "ok": true,
+        "detail": "0 imagem(ns)"
+      },
+      {
+        "desc": "AGENTS: tabelas convertidas",
+        "ok": true,
+        "detail": "4 tabela(s)"
+      },
+      {
+        "desc": "Clique no sumário do manual leva à seção",
+        "ok": true,
+        "detail": "#sumario"
+      },
+      {
+        "desc": "HEAD /docs/manual: 200, text/html e Cache-Control no-store",
+        "ok": true,
+        "detail": "{\"status\":200,\"cache\":\"no-store\",\"type\":\"text/html; charset=utf-8\"}"
+      },
+      {
+        "desc": "POST /docs/manual com CSRF válido: 405",
+        "ok": true,
+        "detail": "HTTP 405"
+      },
+      {
+        "desc": "Documento fora da lista (/docs/inexistente): 404",
+        "ok": true,
+        "detail": "HTTP 404"
+      },
+      {
+        "desc": "Manual: a primeira captura carrega na tela (lazy, depois de rolar até ela)",
+        "ok": true,
+        "detail": "/script_scheduling_service/docs/image/CT-01_1.png 1280x900"
+      },
+      {
+        "desc": "HEAD nas 103 imagens citadas pelo manual: 200 e image/png",
+        "ok": true
+      },
+      {
+        "desc": "GET da imagem: 200, image/png, nosniff, Content-Length e cache privado de 1 hora, sem anexo",
+        "ok": true,
+        "detail": "{\"status\":200,\"type\":\"image/png\",\"nosniff\":\"nosniff\",\"cache\":\"private, max-age=3600\",\"length\":\"24379\",\"disposition\":\"\",\"body\":24379}"
+      },
+      {
+        "desc": "Imagem com nome inválido, ausente ou fora da pasta: 404",
+        "ok": true
+      },
+      {
+        "desc": "POST na imagem com CSRF válido: 405",
+        "ok": true,
+        "detail": "HTTP 405"
+      },
+      {
+        "desc": "Imagem sem sessão: redireciona para o login, sem servir o arquivo",
+        "ok": true,
+        "detail": "303 → /script_scheduling_service/default/login?next=%2Fscript_scheduling_service%2Fdocs%2Fimage%2FCT-01_1.png"
+      },
+      {
+        "desc": "op.prod: menu Ajuda com Manual do usuário",
+        "ok": true
+      },
+      {
+        "desc": "op.prod: sem o item Documentação técnica",
+        "ok": true
+      },
+      {
+        "desc": "op.prod abre o manual (200), sem a barra de troca",
+        "ok": true,
+        "detail": "200 | barra: 0"
+      },
+      {
+        "desc": "op.prod sem VIEW_TECH_DOCS: 403 no README e no AGENTS",
+        "ok": true,
+        "detail": "README 403 / AGENTS 403"
+      },
+      {
+        "desc": "op.prod: imagem do manual responde (200, mesma regra de acesso do manual)",
+        "ok": true,
+        "detail": "HTTP 200"
+      },
+      {
+        "desc": "consulta: menu Ajuda com Manual do usuário",
+        "ok": true
+      },
+      {
+        "desc": "consulta: sem o item Documentação técnica",
+        "ok": true
+      },
+      {
+        "desc": "consulta abre o manual (200), sem a barra de troca",
+        "ok": true,
+        "detail": "200 | barra: 0"
+      },
+      {
+        "desc": "consulta sem VIEW_TECH_DOCS: 403 no README e no AGENTS",
+        "ok": true,
+        "detail": "README 403 / AGENTS 403"
+      },
+      {
+        "desc": "consulta: imagem do manual responde (200, mesma regra de acesso do manual)",
+        "ok": true,
+        "detail": "HTTP 200"
+      },
+      {
+        "desc": "homolog.restrito: menu Ajuda com Manual do usuário",
+        "ok": true
+      },
+      {
+        "desc": "homolog.restrito: sem o item Documentação técnica",
+        "ok": true
+      },
+      {
+        "desc": "homolog.restrito abre o manual (200), sem a barra de troca",
+        "ok": true,
+        "detail": "200 | barra: 0"
+      },
+      {
+        "desc": "homolog.restrito sem VIEW_TECH_DOCS: 403 no README e no AGENTS",
+        "ok": true,
+        "detail": "README 403 / AGENTS 403"
+      },
+      {
+        "desc": "homolog.restrito: imagem do manual responde (200, mesma regra de acesso do manual)",
+        "ok": true,
+        "detail": "HTTP 200"
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "CT-40_1.png",
+        "caption": "Manual do usuário na tela, com o sumário",
+        "url": "/docs/manual",
+        "at": "2026-12-19T21:32:06.605Z"
+      },
+      {
+        "n": 2,
+        "file": "CT-40_2.png",
+        "caption": "README na tela (VIEW_TECH_DOCS)",
+        "url": "/docs/readme",
+        "at": "2026-12-19T21:32:09.121Z"
+      },
+      {
+        "n": 3,
+        "file": "CT-40_3.png",
+        "caption": "Manual: seção aberta pelo sumário",
+        "url": "/docs/manual#sumario",
+        "at": "2026-12-19T21:32:12.964Z"
+      },
+      {
+        "n": 4,
+        "file": "CT-40_4.png",
+        "caption": "README: 403 para o perfil CONSULTA",
+        "url": "/docs/readme",
+        "at": "2026-12-19T21:33:15.251Z"
+      }
+    ],
+    "notes": [
+      "Os documentos são lidos do disco a cada pedido, com cache invalidado quando o arquivo muda (data, tamanho e inode): uma atualização do arquivo aparece sem reiniciar o web. A leitura não é auditada, como as demais consultas."
+    ],
+    "started_at": "2026-12-19T21:31:59.230Z",
+    "finished_at": "2026-12-19T21:33:15.252Z"
+  },
+  "ENCERRAMENTO": {
+    "title": "Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado",
+    "checks": [
+      {
+        "desc": "Regras HOMOLOG_20261219R3_* pausadas (0 nesta etapa)",
+        "ok": true,
+        "detail": "0 ativa(s) restante(s)"
+      },
+      {
+        "desc": "Usuário de teste homolog.restrito desativado ao final (o PREPARO da próxima rodada o reativa)",
+        "ok": true,
+        "detail": "#4"
+      },
+      {
+        "desc": "Nenhum script de diagnóstico (diag_*) permanece ativo ao final",
+        "ok": true
+      },
+      {
+        "desc": "Nenhum diretório automático de diagnóstico (SSS_ENTRADA_DIAG_*) permanece ativo ao final",
+        "ok": true
+      }
+    ],
+    "figures": [
+      {
+        "n": 1,
+        "file": "ENCERRAMENTO_1.png",
+        "caption": "Regras da homologação pausadas ao final",
+        "url": "/schedules/index?name=HOMOLOG_20261219R3",
+        "at": "2026-12-19T21:33:20.935Z"
+      }
+    ],
+    "notes": [],
+    "started_at": "2026-12-19T21:33:15.255Z",
+    "finished_at": "2026-12-19T21:33:27.212Z"
+  }
+}

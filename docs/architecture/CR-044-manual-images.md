@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **Em andamento** desde 2026-12-19: fases I0 (este documento), I1 (conversor), I2 (serviço e rota), I3 (ferramenta e imagens) e o roteiro da I4 feitos; falta o ensaio do `CT-40` (§9) |
+| Status | **Concluído** em 2026-12-19 (I0 a I4; ensaio do `CT-40` no DEV do 3067 em 19/12/2026 (pacote `2612191828`, `PREPARO CT-40 ENCERRAMENTO`: 11/11, 52/52 e 4/4; `evidence_20261219_3067_dev_cr044`)). Este documento é histórico: valem o README e o AGENTS |
 | Origem | Pedido do responsável pelo produto (19/12/2026): colocar as capturas da homologação no `docs/manual/MANUAL_DO_USUARIO.md` e mostrá-las também na tela do SSS (menu AJUDA → Manual do usuário). Muda a regra do CR-043 §4, em que imagem vira o texto alternativo |
 | Decisões | D-I1 a D-I5 = opção recomendada (19/12/2026, autorização contínua; §1) |
 | Precedência | Enquanto o CR-044 estiver em andamento, o README e o AGENTS descrevem o **código atual**. Cada fase leva a sua parte deste documento para o README e o AGENTS no mesmo commit do código (§9). Ao fim da I4, este documento vira histórico |
@@ -86,6 +86,6 @@ Regras de desenho:
 | I1 (feita) | Conversor (§3), testes e mutantes do conversor (27 mutantes, 27 mortos) | AGENTS §4.21 (lista de marcas) e tabela de testes |
 | I2 (feita) | Serviço e rota (§4), CSS (§5), testes e mutantes (40 mutantes, 40 mortos); exceção ao `no-store` por `response.private_cache_s` no `after_request` | README §2.4.3 (rota nova); AGENTS §4.21 |
 | I3 (feita) | Ferramenta (§6), imagens em `docs/manual/img/` e o `.md` com as figuras; gerador do `.docx` sem mudança | README §2.4.3 (manual com figuras); runbook (passo da ferramenta depois de cada rodada oficial) |
-| I4 (roteiro feito; ensaio pendente pela R-23) | `CT-40` confere a imagem na tela (carrega, 404 para nome inválido, login exigido); ensaio no DEV quando a R-23 permitir | runbook e manual de casos; AGENTS §4.21 (fim do CR-044) |
+| I4 (feita; ensaio do `CT-40` no DEV do 3067 em 19/12/2026 (pacote `2612191828`, `PREPARO CT-40 ENCERRAMENTO`: 11/11, 52/52 e 4/4; `evidence_20261219_3067_dev_cr044`)) | `CT-40` confere a imagem na tela (carrega, 404 para nome inválido, login exigido); ensaio no DEV quando a R-23 permitir | runbook e manual de casos; AGENTS §4.21 (fim do CR-044) |
 
 Commit e push por fase (autorização contínua). Nenhuma escrita em banco nem no 3067/PROD.
