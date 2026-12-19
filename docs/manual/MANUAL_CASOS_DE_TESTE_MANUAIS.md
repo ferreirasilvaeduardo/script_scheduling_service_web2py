@@ -21,6 +21,8 @@
 
 **Grupos de execução (CR-042):** o caso `CT-41` confere o cadastro dos grupos pela tela **Grupos de Execução** (`MANAGE_EXEC_GROUPS`), o disparo e o acompanhamento em **Execuções de Grupos**, o avanço de um passo para o seguinte pelo agente, a regra **Continuar** de um passo que falha, a retomada com os tickets novos ligados aos anteriores, o cancelamento de um passo em andamento, a trilha `GROUP_RUN_*` e a lista para quem só consulta. Ele roda com as tabelas 21 a 24 no banco e os agentes com o código da fase G6; o ensaio passou (26/26), e as figuras recebem número na próxima rodada oficial.
 
+**Cadastros (H3):** o caso `CT-42` confere a credencial do ambiente (a senha é cifrada e nunca volta à tela, ao HTML nem à auditoria), as recusas e os limites de cada cadastro sem gravar nada, desativar e reativar parâmetro, o conflito de versão com dois editores em seis cadastros e as listas com página e tamanho fora do padrão. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
+
 **Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. O módulo foi homologado na rodada de 17/12/2026 (Figuras 125 a 128).
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
@@ -44,7 +46,7 @@
   * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
 * **Convenção de carimbo:** substitua `<AAAAMMDD>` pela data da execução (ex.: `20261207`) e `<HHMM>` pela hora de início (ex.: `1436`).
 
-> **ATENÇÃO — Ordem de Execução:** Execute os **44 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-41` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
+> **ATENÇÃO — Ordem de Execução:** Execute os **45 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-42` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
 
 ---
 
@@ -2003,7 +2005,56 @@ Conferir os grupos de execução de ponta a ponta (CR-042, README §5.14 e §8.1
 
 ---
 
-## Caso 44 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
+## Caso 44 — `CT-42` — Cadastros (H3: Credenciais de Ambiente, Conflito de Versão, Validações, Limites e Listas)
+
+### 1. Identificador e Título
+`CT-42 — Cadastros (H3): credenciais de ambiente, conflito de versão, validações, limites e listas saneadas`
+
+### 2. Objetivo
+Conferir as regras comuns dos cadastros da **ADMINISTRAÇÃO** (README §4.1, §6 e §7). O caso confere:
+* a credencial do ambiente (usuário e senha do banco): a senha é cifrada no cadastro e nunca volta à tela, ao HTML nem à auditoria; gravar com a senha vazia mantém a credencial; trocar o usuário exige a senha nova; remover exige a senha vazia;
+* as recusas do ambiente: nome em minúsculas, `INTERNAL`, nome repetido, DSN com usuário e senha, DSN acima de 250 caracteres, usuário sem senha e senha com menos de 4 caracteres;
+* as validações e os limites de usuários, perfis, parâmetros e scripts, sem gravar nada;
+* desativar e reativar um parâmetro;
+* o conflito de versão com dois editores: o segundo a gravar recebe "Outra pessoa mudou este registro enquanto você editava." e fica a gravação do primeiro, em usuários, perfis, ambientes, parâmetros, scripts e grupos de execução;
+* as listas com página e tamanho fora do padrão (`page=0`, `page=abc`, `page=999999`, `size=9999`, `size=-5`): abrem a página 1 com 20 por página, sem erro.
+
+### 3. Pré-requisitos e Ambiente
+* `PREPARO` feito (perfil `HOMOLOG_RESTRITO` e usuário `homolog.restrito`).
+* Arquivo `scripts_ambiente/diagnostico/gerar_saida.sh`.
+* A senha do ambiente de teste é inventada na hora e não é anotada em lugar nenhum; o ambiente de teste não tem agente.
+
+### 4. Procedimento Passo a Passo
+1. **Recusas do ambiente.** Como `admin`, em **Ambientes** → **Novo ambiente**, tente gravar, um por vez: nome `homolog_<aaaammdd>_env` (minúsculas); nome `INTERNAL`; nome `GFPREPROD` (já existe); DSN `usr/<senha>@db01.local:1521/svc`; DSN com mais de 250 caracteres; usuário `app_homolog` sem senha; usuário com a senha `abc`. Cada tentativa mostra a mensagem do campo e nada é gravado; a senha digitada no DSN não volta na página.
+2. **Credencial.** Grave `HOMOLOG_<AAAAMMDD>_ENV` com DSN `db01.local:1521/svc`, usuário `app_homolog` e uma senha. A lista de ambientes explica que a senha fica cifrada no cadastro. Ao reabrir: o usuário aparece, o campo de senha vem vazio, e o código-fonte da página não tem a senha nem `enc1:`; aparece a opção **Remover credencial do cadastro**. (Figura da rodada: `CT-42_1.png`.)
+3. **Manter, trocar e remover.** Grave só a descrição, com a senha vazia: a credencial continua. Troque o usuário sem senha: "Ao trocar o usuário, informe a senha do novo usuário."; com a senha nova, grava. Marque **Remover credencial** com a senha preenchida: "Para remover a credencial, deixe a senha vazia e use a opção de remoção."; com a senha vazia, a credencial sai.
+4. **Trilha.** Em **Auditoria**, filtre pela entidade **Ambientes** e o ID do ambiente: a inclusão e as alterações aparecem (a credencial como `environment_credential: updated` ou `removed`), sem a senha nem `enc1:`. (Figura da rodada: `CT-42_2.png`.)
+5. **Validações.** Sem gravar nada: login `Maria Silva`; login `admin` (repetido); nome do usuário com 61 caracteres; confirmação diferente da senha; perfil `homolog ct42`; perfil `OPERADOR` (repetido); descrição do perfil com 101 caracteres; código de parâmetro `Data Ref`; parâmetro sem rótulo; código de parâmetro repetido; rótulo com 61 caracteres; script com nome repetido (a recusa pode vir pelo diretório automático de Upload do mesmo nome, conferido antes); script sem grupo. (Figura da rodada: `CT-42_3.png`.)
+6. **Parâmetro.** Desative e reative o parâmetro `homolog_<aaaammdd>_ct42`.
+7. **Dois editores.** Para cada cadastro (usuário `homolog.restrito`, perfil `HOMOLOG_RESTRITO`, o ambiente, o parâmetro, o script `diag_ct42` e o grupo `HOMOLOG_<AAAAMMDD>_GRUPO_C42`), abra o formulário em duas abas. Na aba B, mude a descrição (ou o nome, no usuário; o rótulo, no parâmetro) e grave. Na aba A, mude o mesmo campo e grave: aparece "Outra pessoa mudou este registro enquanto você editava." e, ao reabrir, fica o valor da aba B. Devolva o valor original. (Figura da rodada: `CT-42_4.png`.)
+8. **Listas.** Abra cada lista (usuários, perfis, ambientes, scripts, parâmetros, Parâmetros Compartilhados, diretórios de Upload, Agentes por Ambiente, grupos, agendamentos, tickets, execuções de grupos e auditoria) com `?page=0&size=9999`, `?page=abc&size=-5` e `?page=999999&size=20`: todas abrem sem erro. A auditoria com `?page=0&size=9999` mostra a página 1 com 20 linhas. (Figura da rodada: `CT-42_5.png`.)
+
+### 5. Resultado Esperado
+* A senha do ambiente só entra; nunca sai pela tela, pelo HTML nem pela auditoria.
+* Toda recusa mostra a mensagem do campo e não grava nada.
+* O segundo editor nunca apaga a gravação do primeiro.
+* Página e tamanho inválidos viram página 1 e 20 por página.
+* Agentes por Ambiente e Configurações também gravam com versão; ficam fora deste caso porque a mudança afeta os agentes no ar (testes automatizados, `CT-36` e `CT-39`). O `toggle` e o `delete` negados nos Parâmetros Compartilhados estão no `CT-37`.
+
+### 6. Ações de Limpeza / Rollback
+* Desative o ambiente `HOMOLOG_<AAAAMMDD>_ENV`, o parâmetro `homolog_<aaaammdd>_ct42`, o grupo `HOMOLOG_<AAAAMMDD>_GRUPO_C42` e o script `diag_ct42`. O roteiro também desativa o ambiente de teste de uma rodada anterior interrompida.
+
+### 7. Evidências
+* `CT-42_1.png` — Ambiente com credencial: a senha não reaparece e há a opção de remover.
+* `CT-42_2.png` — Trilha do ambiente sem senha nem token.
+* `CT-42_3.png` — Validação no cadastro de scripts: nada é gravado.
+* `CT-42_4.png` — Conflito de versão: o segundo editor recebe o aviso e nada é gravado.
+* `CT-42_5.png` — Lista com página e tamanho fora do padrão: página 1, 20 por página.
+* Os números das figuras são atribuídos na próxima rodada oficial.
+
+---
+
+## Caso 45 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
 
 ### 1. Identificador e Título
 `ENCERRAMENTO — Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado`

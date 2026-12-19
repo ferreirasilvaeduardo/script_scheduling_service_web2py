@@ -7,7 +7,7 @@
  * e rodada 3 (CR-019 pasta de trabalho e CR-020 telas de Saidas e de Entrada: CT-28 a CT-30).
  *
  * Uso (servidor web do DEV no ar, agente real no ar):
- *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-41, ENCERRAMENTO)
+ *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-42, ENCERRAMENTO)
  *   node capture_evidence.js CT-01 CT-05 -> so os CTs pedidos (o estado fica em <saida>/state.json)
  *
  * Massa propria (depois do 11966d7, seed com ADMINISTRADOR/OPERADOR/CONSULTA e admin/op.prod/consulta): o caso
@@ -4477,10 +4477,294 @@ CTS['CT-41'] = async () => {
         + 'mais o claim. Qualquer agente avança qualquer execução (D-G2); o avanço está nos testes automatizados de ponta a ponta.');
 };
 
+// CT-42 (H3 da homologação minuciosa): cadastros. Credenciais de ambiente (a senha é cifrada, nunca volta à tela,
+// à auditoria nem ao HTML), conflito de versão com dois editores (duas abas da mesma sessão) em cada cadastro com
+// versão, validações e limites de cada cadastro (nada é gravado), desativar e reativar parâmetro e listas com
+// página e tamanho saneados. Massa própria com o carimbo da rodada (ambiente, parâmetro, script de diagnóstico e
+// grupo), desativada no fim. O "toggle" e o "delete" negados nos Parâmetros Compartilhados estão no CT-37.
+const CONFLICT_MSG = 'Outra pessoa mudou este registro enquanto você editava.';
+
+// Dois editores: a aba B grava primeiro; a aba A, com a versão antiga, recebe o conflito e nada dela é gravado.
+async function twoEditors(label, formPath, action, selector, valueB, valueA) {
+    const p2 = await browser.newPage();
+    let savedB = '';
+    try {
+        await go(formPath);
+        await p2.goto(BASE_URL + formPath, { waitUntil: 'networkidle0' });
+        await p2.$eval(selector, (e, v) => { e.value = v; }, valueB);
+        const form2 = await p2.$(`form[action$="${action}"]`);
+        if (form2) await form2.evaluate((f) => { f.noValidate = true; });
+        const btn2 = form2 && await form2.$('button[type="submit"]:not([formaction])');
+        if (btn2) await Promise.all([p2.waitForNavigation({ waitUntil: 'networkidle0' }), btn2.click()]);
+        savedB = await p2.evaluate(() => document.body.innerText);
+    } finally {
+        await p2.close();
+    }
+    await fill(selector, valueA);
+    const form = await page.$(`form[action$="${action}"]`);
+    // Desliga a validação do navegador (pattern, required, maxlength): quem valida aqui é o servidor.
+    if (form) await form.evaluate((f) => { f.noValidate = true; });
+    const btn = form && await form.$('button[type="submit"]:not([formaction])');
+    if (btn) await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), btn.click()]);
+    const conflict = await has(CONFLICT_MSG);
+    if (conflict && label.startsWith('Usuário')) await snap('Conflito de versão: o segundo editor recebe o aviso e nada é gravado', { full: true });
+    await go(formPath);
+    const kept = await page.$eval(selector, (e) => e.value);
+    check(`${label}: dois editores, o segundo recebe "${CONFLICT_MSG}" e fica a gravação do primeiro`,
+        !savedB.includes(CONFLICT_MSG) && conflict && kept === valueB, `aviso=${conflict} | valor atual: ${kept}`);
+}
+
+// Formulário novo com valores inválidos: a mensagem (ou uma das mensagens, se vier uma lista) aparece e nenhum
+// registro com o nome é criado.
+async function rejectNew(label, formPath, action, values, message, list) {
+    await go(formPath);
+    for (const [sel, val] of values) await fill(sel, val);
+    const form = await page.$(`form[action$="${action}"]`);
+    // Desliga a validação do navegador (pattern, required, maxlength): quem valida aqui é o servidor.
+    if (form) await form.evaluate((f) => { f.noValidate = true; });
+    const btn = form && await form.$('button[type="submit"]:not([formaction])');
+    if (btn) await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), btn.click()]);
+    const messages = Array.isArray(message) ? message : [message];
+    const pageText = await text();
+    const shown = messages.some((m) => pageText.includes(m));
+    let created = null;
+    if (list) created = await idFromList(list[0], list[1], list[2]);
+    let shownErrors = '';
+    if (!shown) {
+        shownErrors = (await page.$$eval('.invalid-feedback, .alert, [role="alert"]', (els) => els
+            .map((e) => e.innerText.trim()).filter((t) => t))).join(' | ').slice(0, 300);
+    }
+    check(`${label}: recusado com "${messages.join('" ou "')}"${list ? ' e nada gravado' : ''}`, shown && !created,
+        created ? `gravou #${created}` : shownErrors);
+}
+
+CTS['CT-42'] = async () => {
+    begin('CT-42', 'Cadastros (H3): credenciais de ambiente, conflito de versão, validações, limites e listas saneadas');
+    await login('admin');
+    const envName = `${STAMP}_ENV`;
+    const pcode = `${STAMP.toLowerCase()}_ct42`;
+    const envPass = 'Hml#' + require('crypto').randomBytes(12).toString('hex');
+    const envPass2 = 'Hml#' + require('crypto').randomBytes(12).toString('hex');
+    const listEnv = [`/admin_environments/index?name=${envName}`, envName, '/admin_environments/form/'];
+
+    // (1) Ambiente: validações e limites (nada gravado)
+    const envNew = '/admin_environments/form';
+    await rejectNew('Ambiente com nome em minúsculas', envNew, '/admin_environments/save',
+        [['#field-name', envName.toLowerCase()], ['#field-connection', 'db01.local:1521/svc']],
+        'Use de 1 a 30 caracteres: letras maiúsculas, dígitos e _', [`/admin_environments/index?name=${envName.toLowerCase()}`, envName.toLowerCase(), '/admin_environments/form/']);
+    await rejectNew('Ambiente INTERNAL', envNew, '/admin_environments/save', [['#field-name', 'INTERNAL'], ['#field-connection', 'db01.local:1521/svc']],
+        'O nome INTERNAL é reservado', null);
+    await rejectNew('Ambiente com nome repetido (GFPREPROD)', envNew, '/admin_environments/save',
+        [['#field-name', 'GFPREPROD'], ['#field-connection', 'db01.local:1521/svc']], 'Já existe um ambiente com este nome.', null);
+    await rejectNew('DSN com usuário e senha', envNew, '/admin_environments/save',
+        [['#field-name', envName], ['#field-connection', 'usr/' + envPass + '@db01.local:1521/svc']], 'Informe apenas o DSN, sem usuário e senha.', listEnv);
+    check('A senha digitada no DSN recusado não volta na página', !(await page.content()).includes(envPass));
+    await rejectNew('DSN acima de 250 caracteres', envNew, '/admin_environments/save',
+        [['#field-name', envName], ['#field-connection', 'db01.local:1521/' + 's'.repeat(240)]], 'O DSN deve ter no máximo 250 caracteres.', listEnv);
+    await rejectNew('Usuário do ambiente sem senha', envNew, '/admin_environments/save',
+        [['#field-name', envName], ['#field-connection', 'db01.local:1521/svc'], ['#field-environment_user', 'app_homolog']],
+        'Informe uma senha com pelo menos 4 caracteres para salvar o usuário.', listEnv);
+    await rejectNew('Senha do ambiente com 3 caracteres', envNew, '/admin_environments/save',
+        [['#field-name', envName], ['#field-connection', 'db01.local:1521/svc'], ['#field-environment_user', 'app_homolog'],
+            ['#field-environment_password', 'abc']], 'A senha do ambiente deve ter de 4 a', listEnv);
+
+    // (2) Ambiente com credencial: a senha é cifrada e nunca reaparece
+    let eid = await idFromList(...listEnv);
+    if (!eid) {
+        await go(envNew);
+        await fill('#field-name', envName);
+        await fill('#field-description', 'Ambiente da homologacao do CT-42 (sem agente)');
+        await fill('#field-connection', 'db01.local:1521/svc');
+        await fill('#field-environment_user', 'app_homolog');
+        await fill('#field-environment_password', envPass);
+        await submit('/admin_environments/save');
+        eid = await idFromList(...listEnv);
+    } else {
+        await go(`/admin_environments/form/${eid}`);
+        if (await hasButton('Reativar')) { await clickText('button', 'Reativar'); await confirmModal(); }
+        await go(`/admin_environments/form/${eid}`);
+        await fill('#field-environment_user', 'app_homolog');
+        await fill('#field-environment_password', envPass);
+        await submit('/admin_environments/save');
+    }
+    check(`Ambiente ${envName} gravado com usuário e senha`, !!eid, eid ? '#' + eid : 'não encontrado');
+    await go('/admin_environments/index');
+    await expectText('Lista de ambientes explica que a senha fica cifrada no cadastro', 'com a senha cifrada, que nunca reaparece na tela');
+    await go(`/admin_environments/form/${eid}`);
+    let html = await page.content();
+    const pwdValue = await page.$eval('#field-environment_password', (e) => e.value);
+    check('Formulário do ambiente: usuário de volta, campo de senha vazio, senha e enc1: fora do HTML',
+        (await page.$eval('#field-environment_user', (e) => e.value)) === 'app_homolog' && pwdValue === '' &&
+        !html.includes(envPass) && !/enc1:/.test(html), `senha no campo: ${pwdValue ? 'preenchida' : 'vazia'}`);
+    check('Opção "Remover credencial do cadastro" presente com credencial gravada', !!(await page.$('#field-remove_environment_credential')));
+    await snap('Ambiente com credencial: a senha não reaparece e há a opção de remover', { full: true });
+    await fill('#field-description', 'Ambiente da homologacao do CT-42 (senha mantida)');
+    await submit('/admin_environments/save');
+    await go(`/admin_environments/form/${eid}`);
+    check('Gravar com a senha vazia mantém a credencial', !!(await page.$('#field-remove_environment_credential')));
+    await fill('#field-environment_user', 'app_homolog2');
+    await submit('/admin_environments/save');
+    await expectText('Trocar o usuário sem informar a senha: recusado', 'Ao trocar o usuário, informe a senha do novo usuário.');
+    await go(`/admin_environments/form/${eid}`);
+    await fill('#field-environment_user', 'app_homolog2');
+    await fill('#field-environment_password', envPass2);
+    await submit('/admin_environments/save');
+    await go(`/admin_environments/form/${eid}`);
+    check('Usuário trocado com a senha nova', (await page.$eval('#field-environment_user', (e) => e.value)) === 'app_homolog2');
+    await page.$eval('#field-remove_environment_credential', (e) => { e.checked = true; });
+    await fill('#field-environment_password', envPass2);
+    await submit('/admin_environments/save');
+    await expectText('Remover a credencial com senha preenchida: recusado', 'Para remover a credencial, deixe a senha vazia e use a opção de remoção.');
+    await go(`/admin_environments/form/${eid}`);
+    await page.$eval('#field-remove_environment_credential', (e) => { e.checked = true; });
+    await submit('/admin_environments/save');
+    await go(`/admin_environments/form/${eid}`);
+    check('Credencial removida: usuário vazio e sem a opção de remover',
+        (await page.$eval('#field-environment_user', (e) => e.value)) === '' && !(await page.$('#field-remove_environment_credential')));
+    await go(`/audit/index?entity=tbsss_environments&entity_id=${eid}`);
+    const trail = await page.$eval('table tbody', (t) => t.textContent);
+    check('Trilha do ambiente com as gravações, sem a senha nem enc1:', trail.includes(envName) &&
+        !trail.includes(envPass) && !trail.includes(envPass2) && !/enc1:/.test(trail));
+    await snap('Trilha do ambiente sem senha nem token', { full: true });
+
+    // (3) Usuários, perfis, parâmetros e scripts: validações e limites
+    await rejectNew('Login com espaço e maiúsculas', '/admin_users/form', '/admin_users/save',
+        [['#field-login', 'Maria Silva'], ['#field-name', 'Teste'], ['#field-password', SEED_PASS], ['#field-confirmation', SEED_PASS]],
+        'Use de 3 a 30 caracteres: letras minúsculas', null);
+    const prfId = (state.restrito && state.restrito.profile) || await idFromList(`/admin_profiles/index?name=${PRF_RESTRITO}`, PRF_RESTRITO, '/admin_profiles/form/');
+    await rejectNew('Login repetido (admin)', '/admin_users/form', '/admin_users/save',
+        [['#field-login', 'admin'], ['#field-name', 'Outro admin'], ['#field-profile_id', String(prfId)], ['#field-password', SEED_PASS],
+            ['#field-confirmation', SEED_PASS]], 'Já existe um usuário com este login.', null);
+    await rejectNew('Nome do usuário acima de 60 caracteres', '/admin_users/form', '/admin_users/save',
+        [['#field-login', 'homolog.ct42'], ['#field-name', 'N'.repeat(61)], ['#field-profile_id', String(prfId)], ['#field-password', SEED_PASS],
+            ['#field-confirmation', SEED_PASS]], 'O nome deve ter no máximo 60 caracteres.',
+        ['/admin_users/index?login=homolog.ct42', 'homolog.ct42', '/admin_users/form/']);
+    await rejectNew('Confirmação diferente da senha', '/admin_users/form', '/admin_users/save',
+        [['#field-login', 'homolog.ct42'], ['#field-name', 'Teste'], ['#field-profile_id', String(prfId)], ['#field-password', SEED_PASS],
+            ['#field-confirmation', SEED_PASS + 'x']], 'A confirmação não confere com a nova senha.',
+        ['/admin_users/index?login=homolog.ct42', 'homolog.ct42', '/admin_users/form/']);
+    await rejectNew('Perfil com minúsculas', '/admin_profiles/form', '/admin_profiles/save', [['#field-name', 'homolog ct42']],
+        'Use de 1 a 30 caracteres: letras maiúsculas, dígitos e _', null);
+    await rejectNew('Perfil repetido (OPERADOR)', '/admin_profiles/form', '/admin_profiles/save', [['#field-name', 'OPERADOR']],
+        'Já existe um perfil com este nome.', null);
+    await rejectNew('Descrição do perfil acima de 100 caracteres', '/admin_profiles/form', '/admin_profiles/save',
+        [['#field-name', `${STAMP}_P42`], ['#field-description', 'd'.repeat(101)]], 'A descrição deve ter no máximo 100 caracteres.',
+        [`/admin_profiles/index?name=${STAMP}_P42`, `${STAMP}_P42`, '/admin_profiles/form/']);
+    await rejectNew('Código de parâmetro com espaço e maiúsculas', '/admin_parameters/form', '/admin_parameters/save',
+        [['#field-code', 'Data Ref'], ['#field-label', 'Teste'], ['#field-component_type', 'TEXT']],
+        'Use de 1 a 100 caracteres: letras minúsculas, dígitos e _', null);
+    await rejectNew('Parâmetro sem rótulo', '/admin_parameters/form', '/admin_parameters/save',
+        [['#field-code', pcode], ['#field-label', ''], ['#field-component_type', 'TEXT']], 'Informe o rótulo exibido ao usuário.',
+        [`/admin_parameters/index?code=${pcode}`, pcode, '/admin_parameters/form/']);
+    let pid = await idFromList(`/admin_parameters/index?code=${pcode}`, pcode, '/admin_parameters/form/');
+    if (!pid) {
+        await go('/admin_parameters/form');
+        await fill('#field-code', pcode);
+        await fill('#field-label', 'Cadastro CT-42');
+        await fill('#field-component_type', 'TEXT');
+        await submit('/admin_parameters/save');
+        pid = await idFromList(`/admin_parameters/index?code=${pcode}`, pcode, '/admin_parameters/form/');
+    }
+    await rejectNew('Código de parâmetro repetido', '/admin_parameters/form', '/admin_parameters/save',
+        [['#field-code', pcode], ['#field-label', 'Outro'], ['#field-component_type', 'TEXT']], 'Já existe um parâmetro com este código.', null);
+    await rejectNew('Rótulo do parâmetro acima de 60 caracteres', '/admin_parameters/form', '/admin_parameters/save',
+        [['#field-code', pcode + '_x'], ['#field-label', 'r'.repeat(61)], ['#field-component_type', 'TEXT']], 'O rótulo deve ter no máximo 60 caracteres.',
+        [`/admin_parameters/index?code=${pcode}_x`, pcode + '_x', '/admin_parameters/form/']);
+    const sid = await diagScript('diag_ct42', path.join(DIAG, 'gerar_saida.sh'), 'Diagnostico do CT-42 (cadastros)');
+    await rejectNew('Script com nome repetido', '/admin_scripts/form', '/admin_scripts/save',
+        [['#field-name', 'diag_ct42'], ['#field-interpreter', 'sh'], ['#field-path_file', path.join(DIAG, 'gerar_saida.sh')],
+            ['#field-script_group', 'HOMOLOGACAO'], ['#field-category', 'DIAGNOSTICO'], ['#field-stage', 'EXECUCAO']],
+        // O diretório automático de Upload do script tem o mesmo nome e é conferido antes da chave única do banco.
+        ['Já existe um script com este nome.', 'Já existe um diretório de Upload cadastrado com o mesmo nome do script'], null);
+    await rejectNew('Script sem grupo', '/admin_scripts/form', '/admin_scripts/save',
+        [['#field-name', 'diag_ct42_sem_grupo'], ['#field-interpreter', 'sh'], ['#field-path_file', path.join(DIAG, 'gerar_saida.sh')],
+            ['#field-script_group', ''], ['#field-category', 'DIAGNOSTICO'], ['#field-stage', 'EXECUCAO']],
+        'Informe o grupo do script.', ['/admin_scripts/index?name=diag_ct42_sem_grupo', 'diag_ct42_sem_grupo', '/admin_scripts/form/']);
+    await snap('Validação no cadastro de scripts: nada é gravado', { full: true });
+
+    // (4) Parâmetro: desativar e reativar pela tela
+    await go(`/admin_parameters/form/${pid}`);
+    if (await clickText('button', 'Desativar')) await confirmModal();
+    await go(`/admin_parameters/form/${pid}`);
+    const off = await hasButton('Reativar');
+    if (off) { await clickText('button', 'Reativar'); await confirmModal(); }
+    await go(`/admin_parameters/form/${pid}`);
+    check('Parâmetro desativado e reativado pela tela', off && await hasButton('Desativar'));
+
+    // (5) Conflito de versão com dois editores, em cada cadastro com versão
+    const usr = (state.restrito && state.restrito.user) || await idFromList(`/admin_users/index?login=${USR_RESTRITO}`, USR_RESTRITO, '/admin_users/form/');
+    const gres = await groupWithSteps(`${STAMP}_GRUPO_C42`, [[sid, 'GFPREPROD', 'STOP']]);
+    const editors = [
+        ['Usuário homolog.restrito', `/admin_users/form/${usr}`, '/admin_users/save', '#field-name'],
+        [`Perfil ${PRF_RESTRITO}`, `/admin_profiles/form/${prfId}`, '/admin_profiles/save', '#field-description'],
+        [`Ambiente ${envName}`, `/admin_environments/form/${eid}`, '/admin_environments/save', '#field-description'],
+        [`Parâmetro ${pcode}`, `/admin_parameters/form/${pid}`, '/admin_parameters/save', '#field-label'],
+        ['Script diag_ct42', `/admin_scripts/form/${sid}`, '/admin_scripts/save', '#field-description'],
+        [`Grupo ${STAMP}_GRUPO_C42`, `/admin_exec_groups/form/${gres.gid}`, '/admin_exec_groups/save', '#field-description'],
+    ];
+    for (const [label, formPath, action, sel] of editors) {
+        await go(formPath);
+        const original = await page.$eval(sel, (e) => e.value).catch(() => null);
+        if (original === null) { check(`${label}: formulário com o campo ${sel}`, false, formPath); continue; }
+        await twoEditors(label, formPath, action, sel, `${original.slice(0, 40)} (aba B)`, `${original.slice(0, 40)} (aba A)`);
+        await go(formPath);
+        await fill(sel, original);
+        await submit(action);
+    }
+    note('Agentes por Ambiente e Configurações também gravam com versão; ficam fora deste caso porque mudar o vínculo '
+        + 'ou um parâmetro do agente afeta os agentes no ar (cobertos pelos testes automatizados e pelos CT-36 e CT-39).');
+
+    // (6) Listas com página e tamanho saneados (fora do padrão vira página 1 e 20 por página)
+    const lists = ['/admin_users/index', '/admin_profiles/index', '/admin_environments/index', '/admin_scripts/index',
+        '/admin_parameters/index', '/admin_param_records/index', '/admin_upload_dirs/index', '/admin_agent_envs/index',
+        '/admin_exec_groups/index', '/schedules/index', '/tickets/index', '/exec_groups/index', '/audit/index'];
+    const bad = [];
+    for (const l of lists) {
+        for (const q of ['?page=0&size=9999', '?page=abc&size=-5', '?page=999999&size=20']) {
+            const st = await go(l + q);
+            const t = await text();
+            if (st !== 200 || /Erro interno|Traceback|Internal Server Error/.test(t)) bad.push(`${l}${q} -> ${st}`);
+            if (q.startsWith('?page=0') && /Página 0\b|Página -/.test(t)) bad.push(`${l}${q} -> página fora da faixa exibida`);
+        }
+    }
+    check(`${lists.length} listas com page=0, page=abc, size=9999, size=-5 e page=999999: 200, sem erro`, bad.length === 0, bad.join(' | '));
+    // A auditoria tem bem mais de 20 linhas: size=9999 tem de mostrar exatamente a página padrão de 20.
+    await go('/audit/index?page=0&size=9999');
+    const sizeShown = await page.$$eval('table tbody tr', (r) => r.length);
+    check('Auditoria com page=0 e size=9999: página 1 com as 20 linhas do tamanho padrão', sizeShown === 20 &&
+        await has('Página 1'), `${sizeShown} linha(s)`);
+    await snap('Lista com página e tamanho fora do padrão: página 1, 20 por página', { full: true });
+
+    // (7) Limpeza: massa própria desativada (fica como evidência)
+    for (const [formPath, label] of [[`/admin_environments/form/${eid}`, `Ambiente ${envName}`], [`/admin_parameters/form/${pid}`, `Parâmetro ${pcode}`],
+        [`/admin_exec_groups/form/${gres.gid}`, `Grupo ${STAMP}_GRUPO_C42`]]) {
+        await go(formPath);
+        if (await hasButton('Desativar')) { await clickText('button', 'Desativar'); await confirmModal(); }
+        await go(formPath);
+        check(`${label} desativado ao final`, await hasButton('Reativar'));
+    }
+    check('Script diag_ct42 desativado ao final', await deactivateScript(sid));
+    // Rodada anterior interrompida: o ambiente de teste dela também é desativado (o vínculo de agente nunca existe)
+    await go('/admin_environments/index?size=100');
+    const leftovers = await page.$$eval('table tbody tr', (trs) => trs.map((tr) => {
+        const a = Array.from(tr.querySelectorAll('a')).find((x) => /\/admin_environments\/form\/\d+/.test(x.getAttribute('href')));
+        const named = Array.from(tr.querySelectorAll('td')).some((td) => /^HOMOLOG_\d+R\d+_ENV$/.test(td.innerText.trim()));
+        return a && named ? parseInt(a.getAttribute('href').match(/form\/(\d+)/)[1], 10) : null;
+    }).filter((x) => x));
+    for (const old of leftovers) {
+        await go(`/admin_environments/form/${old}`);
+        if (await hasButton('Desativar')) {
+            await clickText('button', 'Desativar');
+            await confirmModal();
+            note(`Ambiente de teste #${old} de rodada anterior interrompida desativado.`);
+        }
+    }
+};
+
 const ORDER = ['PREPARO', 'CT-01', 'CT-02', 'CT-03', 'MASSA', 'CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-08', 'CT-09', 'CT-10',
     'CT-11', 'CT-12', 'CT-13', 'CT-14', 'CT-15', 'CT-16', 'CT-17', 'CT-18', 'CT-19', 'CT-20', 'CT-21', 'CT-22',
     'CT-23', 'CT-24', 'CT-25', 'CT-26', 'CT-27', 'CT-28', 'CT-29', 'CT-30', 'CT-31', 'CT-32', 'CT-33',
-    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'CT-41', 'ENCERRAMENTO'];
+    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'CT-41', 'CT-42', 'ENCERRAMENTO'];
 
 module.exports = { CTS };
 

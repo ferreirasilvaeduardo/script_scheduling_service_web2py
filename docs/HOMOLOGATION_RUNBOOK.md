@@ -184,7 +184,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 
 ## 7. Ordem dos casos
 
-`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-41 → ENCERRAMENTO` (44 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
+`PREPARO → CT-01 → CT-02 → CT-03 → MASSA → CT-04 … CT-42 → ENCERRAMENTO` (45 casos). Cada caso depende do estado deixado pelos anteriores, guardado no `state.json`.
 
 | Caso | O que confere |
 |---|---|
@@ -212,6 +212,7 @@ SSS_HOM_VENV=/home/mastersafgf/.sss_homolog_venv \
 | CT-39 | Configurações (CR-040, `MANAGE_SETTINGS`): todas as chaves do catálogo no quadro Global e no do agente, com o padrão do sistema dos não configurados; valor fora da faixa recusado sem gravar; `upload_max_size_mb` gravado e lido pelo web sem reiniciar (a tela Upload mostra o limite novo em até 45 s; decisão D-C7c); gravação sem mudança só avisa; `max_parallel_jobs` do agente do `GFPREPROD`; Voltar ao padrão nas duas chaves (sempre, no `finally`); exatamente 4 `SETTINGS_UPDATE` com `padrao (<valor>)` e a seta `->`; `403` por GET e por POST para `op.prod`, `consulta` e `homolog.restrito`, sem o item no menu. Só mexe em chaves sem cadastro; usa o diretório `CARGA_FISCAL` do CT-29 |
 | CT-40 | Documentos na tela (CR-043): menu AJUDA; manual (`/docs/manual`) para `admin`, `op.prod`, `consulta` e `homolog.restrito`; README e AGENTS só para o `admin` (`VIEW_TECH_DOCS`), com a barra de troca; título, data do arquivo e sumário sem âncora quebrada; tabelas e código convertidos, sem `**` solto fora de código; HTML do documento só com marcas e atributos da lista fechada, links internos e nada inline; `HEAD` `200` com `no-store`, `POST` `405`, `/docs/inexistente` `404`; `403` no README e no AGENTS e menu sem Documentação técnica para os outros três. Só lê; exige o aditivo `05_add_view_tech_docs` num banco anterior ao CR-043 |
 | CT-41 | Grupos de execução (CR-042): três scripts de diagnóstico próprios (`diag_grupo_ok`, `diag_grupo_falha` com arquivo ausente e `diag_grupo_espera`, que fica rodando) e dois grupos `HOMOLOG_<data>_GRUPO_A` e `_B` cadastrados pela tela, em `GFPREPROD`; grupo A (ok/Parar → falha/Continuar → ok/Parar): os três passos rodam, avançados pelo agente, e a execução termina com erro; detalhe do ticket com a linha do grupo e `PRECHECK_FAILED`; retomada do passo 2 em diante com os tickets novos ligados aos anteriores em Reexecuções (D-G10); grupo B: Cancelar execução com o passo 1 rodando encerra a execução como cancelada, mesmo com Continuar, e o passo 2 não roda; trilha `GROUP_RUN_CREATE`, `_CANCEL`, `_RESUME` e `_FINISH` (este com ator `SYSTEM:<agente>` e o resultado); `consulta` vê a lista e o detalhe sem os botões e recebe `403` no disparo; grupos e scripts desativados ao final. Exige as tabelas 21 a 24 (aditivo `04_add_exec_groups` num banco de 20 tabelas) e os agentes com o código da fase G6 |
+| CT-42 | Cadastros (H3): ambiente `HOMOLOG_<data>_ENV` com usuário e senha (senha gerada na hora, nunca impressa); recusas do ambiente (minúsculas, `INTERNAL`, nome repetido, DSN com credencial ou acima de 250 caracteres, usuário sem senha, senha curta); a senha não volta ao formulário, ao HTML nem à trilha (nem `enc1:`); senha vazia mantém, troca de usuário exige senha, remoção exige senha vazia; validações e limites de usuários, perfis, parâmetros e scripts sem gravar; parâmetro desativado e reativado; conflito de versão com duas abas em usuário, perfil, ambiente, parâmetro, script e grupo; 13 listas com `page`/`size` fora do padrão sem erro, auditoria com 20 linhas; massa desativada no fim |
 | ENCERRAMENTO | Regras `HOMOLOG_*` pausadas (ficam como evidência); `homolog.restrito` desativado; com `SSS_ADMIN_RESET=seed`, admin de volta à senha inicial e login conferido |
 
 ---
@@ -223,7 +224,7 @@ cd /portaloptrib/TESHUVA/SSS/DEV/script_scheduling_service/dev/others/homologati
 E=../evidence_20261030_3067_dev_r4
 echo "OK=$(grep -c '\[OK\]' $E/execucao.log) NAO_OK=$(grep -c '\[NAO OK\]' $E/execucao.log)"
 awk '/^=== /{ct=$2} /\[NAO OK\]/{print ct": "substr($0,1,170)}' $E/execucao.log    # o que falhou, por caso
-grep -c '^=== ' $E/execucao.log                                                     # esperado: 44 casos
+grep -c '^=== ' $E/execucao.log                                                     # esperado: 45 casos
 tail -5 $E/execucao.log                                                             # ENCERRAMENTO no fim
 ```
 
