@@ -31,6 +31,7 @@
  *   do CT-32 vem de SSS_HOM_* (ver HOM abaixo).
  * Agente de cada ambiente (Etapa 2): o seed DEFAULT_AGENT_ENVS; vinculo mudado na tela vai em SSS_AGENT_BY_ENV.
  * health do CT-47: SSS_PYTHON (padrao python3) roda scripts/health.py na raiz da instalacao.
+ * CT-48 (disruptivo, fora da ordem): so no DEV local com SSS_HOMOLOG_DISRUPTIVE=1; para e religa os agentes.
  */
 const fs = require('fs');
 const os = require('os');
@@ -5722,6 +5723,161 @@ CTS['CT-47'] = async () => {
         check(`Limpeza: ${C47_ENV} sem agente e inativo, ${agent} sem ele e health OK`,
             (await agentEnvsRow(C47_ENV)) !== null && back && !back['Ambientes'].includes(C47_ENV) &&
             h.rc === 0 && h.text.startsWith('SSS OK'), h.text);
+    }
+};
+
+// CT-48 (H8b da homologação minuciosa): situações disruptivas, fora da ordem padrão. Só com
+// SSS_HOMOLOG_DISRUPTIVE=1 e só no DEV local (decisão H-1). (A) Para o agente do CLONE1 de propósito (pausa no
+// keepalive + sss-stop): painel Offline, AGENT_STOP e health; a regra que vence é desdobrada pelo outro agente e
+// o ticket espera na Fila sem atendente. (B) Para todos os agentes: a regra que vence fica atrasada na Agenda.
+// Na volta (pausa retirada, keepalive), AGENT_START, o ticket que esperava roda e a regra atrasada roda uma vez
+// (misfire RUN_ONCE). O finally sempre devolve os agentes ao ar.
+function ct48Sh(cmd) {
+    return execFileSync('bash', ['-c', `cd ${shq(APP)} && ${cmd} 2>&1; echo "rc=$?"`]).toString().trim();
+}
+
+function ct48Pid(agentName) {
+    const out = ct48Sh(`pgrep -f ${shq('scripts/run_scheduler.py --name ' + agentName + '$')} || true`);
+    return out.split('\n').filter((l) => /^\d+$/.test(l.trim()))[0] || null;
+}
+
+async function ct48WaitPid(agentName, wantRunning, timeoutS) {
+    const until = Date.now() + timeoutS * 1000;
+    while (Date.now() < until) {
+        if (!!ct48Pid(agentName) === wantRunning) return true;
+        await sleep(2000);
+    }
+    return false;
+}
+
+// Para um agente de propósito: pausa no keepalive e sss-stop; devolve se o processo saiu.
+async function ct48Stop(agentName) {
+    const pause = ct48Sh(`bin/sss-keepalive.sh --pause ${agentName}`);
+    const stop = ct48Sh(`bin/sss-stop.sh ${agentName}`);
+    return pause.includes(`pausa: ${agentName}`) && stop.endsWith('rc=0') && ct48WaitPid(agentName, false, 120);
+}
+
+// Regra Única para daqui a `minutes` minutos; devolve [nome, horário ISO local].
+async function ct48Rule(sid, env, suffix, minutes) {
+    const name = `${STAMP}_C48_${suffix}`;
+    const when = localIso(minutes);
+    await go(`/schedules/form?script_id=${sid}&environment=${env}`);
+    await fillRule({ type: 'ONCE', start: when }, name);
+    await saveRule();
+    return [name, when, await ruleIdByName(name)];
+}
+
+// A Agenda trunca o agora nos minutos: a regra só conta como atrasada a partir do minuto seguinte ao horário.
+async function ct48WaitPast(when) {
+    const due = new Date(when + ':00').getTime() + 75000;
+    if (Date.now() < due) await sleep(due - Date.now());
+}
+
+CTS['CT-48'] = async () => {
+    begin('CT-48', 'Situações disruptivas (H8b): parada controlada dos agentes, pausa no keepalive, AGENT_STOP/AGENT_START, fila sem atendente e regra atrasada');
+    if (process.env.SSS_HOMOLOG_DISRUPTIVE !== '1' || REMOTE_HOST) {
+        note('Caso disruptivo pulado: só roda no DEV local com SSS_HOMOLOG_DISRUPTIVE=1 (decisão H-1).');
+        return;
+    }
+    const env = 'CLONE1';
+    const agent = agentOf(env);
+    const agents = Array.from(new Set(Object.values(AGENT_BY_ENV).concat([AGENT_ID]))).sort();
+    const others = agents.filter((a) => a !== agent);
+    let sid = null;
+    try {
+        await login('admin');
+        const before = {};
+        for (const a of agents) before[a] = await agentPanelInfo(a);
+        check(`Agentes no ar antes das paradas: ${agents.join(', ')}`, agents.every((a) => !!ct48Pid(a) && !!before[a]));
+        sid = await diagScript('diag_ct48', path.join(DIAG, 'gerar_saida.sh'), 'Diagnostico do CT-48 (situacoes disruptivas)');
+        await setHomologation(sid, ['GFPREPROD', env]);
+        const ticketIds = async () => {
+            await go(`/tickets/index?script=${sid}`);
+            return page.$$eval('[data-sss-fragment="tickets"] tbody td:first-child[data-sort-value]', (tds) => tds.map((t) => t.getAttribute('data-sort-value')));
+        };
+        const idsBefore = await ticketIds();
+
+        // (A) Só o agente do CLONE1 parado
+        const [ruleA, whenA, idA] = await ct48Rule(sid, env, 'FILA', 2);
+        check(`Regra Única ${ruleA} gravada para ${whenA.replace('T', ' ')}`, !!idA, idA ? '#' + idA : 'ausente');
+        check(`Parada controlada de ${agent} (pausa no keepalive + sss-stop)`, await ct48Stop(agent));
+        ct48Sh(`bin/sss-keepalive.sh ${agent}`);
+        await sleep(5000);
+        check('Com a pausa, o keepalive não religa o agente', !ct48Pid(agent));
+        await go('/audit/agents');
+        await expectText(`Painel de agentes: ${agent} Offline`, agent, 'Offline');
+        await snap(`Painel de agentes: ${agent} parado de propósito`, { selector: `article[aria-labelledby="agent-${agent}"]` });
+        await go('/audit/index?action=AGENT_STOP');
+        await expectText('Auditoria registra AGENT_STOP (Agente parado)', 'Agente parado', agent);
+        let h = ct47Health();
+        check(`health: CRITICAL com ${env} sem agente saudável`, h.rc === 2 && h.text.includes(`ambiente ${env} ativo sem nenhum agente`), h.text);
+        await ct48WaitPast(whenA);
+        let ticketA = null;
+        for (let i = 0; i < 20 && !ticketA; i++) {
+            ticketA = (await ticketIds()).filter((t) => !idsBefore.includes(t))[0] || null;
+            if (!ticketA) await sleep(3000);
+        }
+        check(`Outro agente (${others.join(', ')}) desdobra a regra: ticket criado no horário`, !!ticketA, ticketA ? '#' + ticketA : 'nenhum');
+        const stA = ticketA ? await ticketState(ticketA) : '';
+        check(`Ticket #${ticketA} fica Esperando (o ${env} está sem agente)`, stA === 'Esperando', stA);
+        await go('/audit/agents');
+        await expectText('Painel de agentes: Fila sem atendente com o CLONE1', 'Fila sem atendente', env);
+        await snap('Painel de agentes: fila sem atendente com o agente parado', { full: true });
+
+        // (B) Todos os agentes parados: a regra que vence fica atrasada na Agenda
+        const [ruleB, whenB, idB] = await ct48Rule(sid, env, 'ATRASADA', 2);
+        check(`Regra Única ${ruleB} gravada para ${whenB.replace('T', ' ')}`, !!idB, idB ? '#' + idB : 'ausente');
+        for (const a of others) check(`Parada controlada de ${a}`, await ct48Stop(a));
+        h = ct47Health();
+        check('health: CRITICAL sem nenhum agente saudável', h.rc === 2 && h.text.includes('healthy_agents=0'), h.text);
+        await ct48WaitPast(whenB);
+        await go('/schedules/agenda');
+        await expectText('Agenda: regra atrasada com a frase da política RUN_ONCE', ruleB,
+            `deveria ter rodado às ${whenB.slice(11, 16)}; vai rodar assim que o servidor puder.`);
+        await snap('Agenda: regra atrasada com todos os agentes parados', { full: true });
+
+        // (C) Volta: pausa retirada e keepalive; AGENT_START, o ticket da fila roda e a atrasada roda uma vez
+        for (const a of agents) {
+            ct48Sh(`bin/sss-keepalive.sh --resume ${a}`);
+            ct48Sh(`bin/sss-keepalive.sh ${a}`);
+        }
+        for (const a of agents) check(`O keepalive religa ${a}`, await ct48WaitPid(a, true, 60), 'pid ' + ct48Pid(a));
+        const after = await waitAgentEnvironments(agent, (envs) => envs.includes(env), 120);
+        check(`${agent} volta ao painel com ${env} e novo "Iniciado em"`,
+            after && before[agent] && after['Iniciado em'] !== before[agent]['Iniciado em'], after && after['Iniciado em']);
+        await go('/audit/index?action=AGENT_START');
+        await expectText('Auditoria registra AGENT_START (Agente iniciado)', 'Agente iniciado', agent);
+        if (ticketA) {
+            const fimA = await waitStatus(ticketA, ['Deu certo', 'Deu erro'], 150);
+            check(`Ticket #${ticketA}, que esperava na fila, roda com o agente de volta: Deu certo`, fimA.includes('Deu certo'), fimA);
+        }
+        let row = '';
+        for (let i = 0; i < 40; i++) {
+            await go(`/schedules/index?name=${encodeURIComponent(ruleB)}`);
+            row = await scheduleRow(ruleB);
+            if (/Concluíd/i.test(row)) break;
+            await sleep(3000);
+        }
+        check('A regra atrasada roda com os agentes de volta e fica concluída', /Concluíd/i.test(row), row.replace(/\s+/g, ' '));
+        const tidsB = (await ticketIds()).filter((t) => !idsBefore.includes(t) && t !== ticketA);
+        check('Exatamente um ticket da regra atrasada (RUN_ONCE coalesce a execução perdida)', tidsB.length === 1, tidsB.join(','));
+        if (tidsB.length) {
+            const fimB = await waitStatus(tidsB[0], ['Deu certo', 'Deu erro'], 150);
+            check(`Ticket #${tidsB[0]} da regra atrasada: Deu certo`, fimB.includes('Deu certo'), fimB);
+        }
+        h = ct47Health();
+        check('health volta a SSS OK', h.rc === 0 && h.text.startsWith('SSS OK'), h.text);
+    } finally {
+        // (D) Os agentes sempre voltam ao ar, sem pausa; script desativado
+        for (const a of agents) {
+            ct48Sh(`bin/sss-keepalive.sh --resume ${a}`);
+            if (!ct48Pid(a)) ct48Sh(`bin/sss-keepalive.sh ${a}`);
+        }
+        let up = true;
+        for (const a of agents) up = (await ct48WaitPid(a, true, 60)) && up;
+        if (sid) await deactivateScript(sid);
+        check(`Fim: ${agents.join(', ')} no ar e sem pausa no keepalive`,
+            up && agents.every((a) => !dfs.existsSync(path.join(APP, 'var', a, 'keepalive.pause'))));
     }
 };
 

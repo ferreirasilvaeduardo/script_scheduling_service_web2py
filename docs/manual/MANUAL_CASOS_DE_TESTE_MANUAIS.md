@@ -33,6 +33,8 @@
 
 **Situações do agente (H8a):** o caso `CT-47` confere, sem parar nenhum processo, o `health` (plugin do Nagios) OK, um ambiente ativo sem agente (aviso na tela e `health` CRITICAL), um ticket que espera na **Fila sem atendente** e o vínculo pela tela, que o agente relê e roda o ticket sem reiniciar. O ensaio passou, e as figuras recebem número na próxima rodada oficial.
 
+**Situações disruptivas (H8b, fora da sequência):** o caso `CT-48` para os agentes de propósito e por isso não entra na rodada padrão: roda à parte, só no DEV local e com `SSS_HOMOLOG_DISRUPTIVE=1` (decisão H-1). Ele confere a parada controlada (pausa no keepalive e `sss-stop`), o painel **Offline**, `AGENT_STOP` e `AGENT_START`, o `health`, a fila sem atendente, a regra atrasada na **Agenda** e a execução perdida rodando uma vez só na volta. Está descrito no fim do documento, antes do anexo; o ensaio passou.
+
 **Parâmetros Compartilhados:** o caso `CT-35` verifica consulta com `VIEW_PARAM_RECORDS`, alterações apenas com `MANAGE_PARAM_RECORDS`, rejeição de `|`/CR/LF/controles, propagação, backup e retenção em `params.csv`, além de `SSS_PARAMS_CSV`. O módulo foi homologado na rodada de 17/12/2026 (Figuras 125 a 128).
 
 ### 1. Conexão e Acesso pelo Navegador (Túnel SSH em Duas Pernas)
@@ -2329,6 +2331,46 @@ Deixar o ambiente DEV do servidor 3067 limpo, seguro e pronto para operação no
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
 * **Figura 134** (`ENCERRAMENTO_1.png`) — Regras da homologação pausadas ao final.
+
+---
+
+## Caso Extra — `CT-48` — Situações Disruptivas (H8b: Parada dos Agentes, Pausa no Keepalive, Fila sem Atendente e Regra Atrasada) — Fora da Sequência
+
+### 1. Identificador e Título
+`CT-48 — Situações disruptivas (H8b): parada controlada dos agentes, pausa no keepalive, AGENT_STOP/AGENT_START, fila sem atendente e regra atrasada`
+
+### 2. Objetivo
+Conferir o que acontece quando os agentes param de propósito e voltam (README §7.5, §8.11, §12.2 e §13). O caso confere:
+* a parada controlada de um agente: pausa no keepalive (que deixa de religá-lo) e `sss-stop`; o painel mostra **Offline**, a trilha registra `AGENT_STOP` e o `health` acusa os ambientes sem agente;
+* com só esse agente parado, o outro agente continua desdobrando as regras: a regra que vence vira ticket, que espera na **Fila sem atendente**;
+* com todos os agentes parados, a regra que vence fica atrasada na **Agenda**, com a frase da política de execução perdida;
+* na volta (pausa retirada e keepalive), `AGENT_START`, o ticket que esperava roda e a regra atrasada roda uma vez só (`RUN_ONCE`).
+
+### 3. Pré-requisitos e Ambiente
+* **Só no DEV local**, nunca no 3067 nem no PROD; o roteiro só roda o caso com `SSS_HOMOLOG_DISRUPTIVE=1` (`node capture_evidence.js PREPARO CT-48 ENCERRAMENTO`). Sem a variável, o caso é pulado com uma nota.
+* Agentes no ar; política de execução perdida `RUN_ONCE` (tela **Configurações**); arquivo `scripts_ambiente/diagnostico/gerar_saida.sh`.
+
+### 4. Procedimento Passo a Passo
+1. **Script e regra.** Como `admin`, cadastre `diag_ct48` (`diagnostico/gerar_saida.sh`), liberado em `GFPREPROD` e `CLONE1`, e uma regra **Única** `HOMOLOG_<data>_C48_FILA` no `CLONE1` para daqui a 2 minutos.
+2. **Parada de um agente.** No servidor: `bin/sss-keepalive.sh --pause agente0002` e `bin/sss-stop.sh agente0002`; o processo sai. Rodar `bin/sss-keepalive.sh agente0002` não o religa. Em **Agentes**, o `agente0002` aparece **Offline** (Figura da rodada: `CT-48_1.png`); em **Auditoria**, "Agente parado"; o `health` acusa `CLONE1` (e os demais do agente) "ativo sem nenhum agente saudavel".
+3. **Fila sem atendente.** Passado o horário, o `agente0001` desdobra a regra: o ticket é criado e fica **Esperando**, e o painel mostra a **Fila sem atendente** com o `CLONE1` (Figura da rodada: `CT-48_2.png`).
+4. **Todos parados.** Cadastre `HOMOLOG_<data>_C48_ATRASADA` (Única no `CLONE1`, daqui a 2 minutos) e pare também o `agente0001` (pausa e `sss-stop`); o `health` mostra `healthy_agents=0`. Um minuto depois do horário, a **Agenda** mostra a regra no quadro **Atrasado** com "deveria ter rodado às HH:MM; vai rodar assim que o servidor puder." (Figura da rodada: `CT-48_3.png`.)
+5. **Volta.** `bin/sss-keepalive.sh --resume <agente>` e `bin/sss-keepalive.sh <agente>` para cada um: os processos sobem, o painel mostra um novo **Iniciado em**, a trilha registra "Agente iniciado", o ticket que esperava dá certo, a regra atrasada roda uma vez (um ticket só, que dá certo) e fica **Concluída**, e o `health` volta a `SSS OK`.
+
+### 5. Resultado Esperado
+* A pausa no keepalive segura o agente parado; o `sss-stop` para sem sinal e fica na trilha.
+* Um agente parado não para o desdobro: o ticket espera na fila até um agente do ambiente voltar.
+* Só com todos parados a regra fica atrasada na Agenda (a partir do minuto seguinte ao horário: a Agenda conta o agora em minutos).
+* Na volta, a execução perdida roda uma vez só (`RUN_ONCE`).
+
+### 6. Ações de Limpeza / Rollback
+* Retire a pausa e religue todos os agentes (o roteiro faz isso no fim, mesmo se o caso falhar no meio) e desative `diag_ct48`. As regras `_C48_` ficam concluídas.
+
+### 7. Evidências
+* `CT-48_1.png` — Painel de agentes: agente parado de propósito.
+* `CT-48_2.png` — Painel de agentes: fila sem atendente com o agente parado.
+* `CT-48_3.png` — Agenda: regra atrasada com todos os agentes parados.
+* Caso fora da rodada oficial: as figuras ficam na pasta do ensaio disruptivo.
 
 ---
 
