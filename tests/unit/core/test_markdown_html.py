@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Conversor Markdown -> HTML seguro (CR-043, §4 e §8 da especificação)."""
+"""Conversor Markdown -> HTML seguro (CR-043, §4 e §8; imagens do CR-044, §3 e §7)."""
 import os
 import unittest
 from html.parser import HTMLParser
@@ -15,6 +15,10 @@ LINKS = {
 }
 REAL_DOCS = (("docs/manual/MANUAL_DO_USUARIO.md", "docs/manual"), ("README.md", ""),
              ("AGENTS.md", ""))
+IMAGES = ("docs/manual/img", "/sss/docs/image/")
+# Só o manual recebe a pasta de imagens (CR-044, D-I4).
+DOC_IMAGES = {"docs/manual/MANUAL_DO_USUARIO.md": IMAGES}
+_VOID = frozenset(["hr", "img"])
 
 
 def _html(text, base_dir=""):
@@ -38,7 +42,7 @@ class _Collector(HTMLParser):
         for name, value in attrs:
             self.attributes.add(name)
             self.values.append((tag, name, value))
-        if tag != "hr":
+        if tag not in _VOID:
             self.stack.append(tag)
 
     def handle_endtag(self, tag):
@@ -181,6 +185,65 @@ class LinksTest(unittest.TestCase):
         self.assertNotIn("href", _html("[a](HTTPS://e.com) <https://e.com>"))
 
 
+def _manual(text, base_dir="docs/manual"):
+    return markdown_html.convert(text, LINKS, base_dir, IMAGES)[0]
+
+
+class ImagesTest(unittest.TestCase):
+    """CR-044 §3: imagem só da pasta do manual, com nome de lista fechada; o resto vira texto."""
+
+    def test_imagem_da_pasta_vira_img_com_a_rota(self):
+        self.assertEqual(
+            _manual("![Tela de login](img/CT-01_1.png)"),
+            '<p><img src="/sss/docs/image/CT-01_1.png" alt="Tela de login" class="sss-doc-img" '
+            'loading="lazy"></p>')
+
+    def test_caminho_equivalente_dentro_da_pasta(self):
+        self.assertIn('src="/sss/docs/image/a.png"', _manual("![x](./img/../img/a.png)"))
+        self.assertIn('src="/sss/docs/image/a.png"', _manual("![x](img/a.png)", "docs/manual"))
+
+    def test_sem_images_continua_texto_alternativo(self):
+        self.assertEqual(_html("![Tela](img/CT-01_1.png)", "docs/manual"), "<p>Tela</p>")
+        self.assertEqual(markdown_html.convert("![Tela](img/a.png)", LINKS, "docs/manual")[0],
+                         "<p>Tela</p>")
+
+    def test_destinos_recusados_viram_texto(self):
+        for destination in ("https://e.com/a.png", "http://e.com/a.png", "//e.com/a.png",
+                            "data:image/png;base64,AAAA", "javascript:alert(1)",
+                            "JaVaScRiPt:alert(1)", "../img/a.png", "img/../a.png",
+                            "../../README.md", "/docs/manual/img/a.png", "outra/a.png",
+                            "img/sub/a.png", "img/a.jpg", "img/a.PNG", "img/a.png.svg",
+                            "img/a b.png", "img/a.png?x=1", "img/a.png#x", "img/.png",
+                            "img/%s.png" % ("a" * 61), "img/", "", "img/a%2e.png",
+                            "img/a\\b.png", "img/<a>.png", "img/a\".png"):
+            with self.subTest(destination=destination):
+                html_text = _manual("![alt](%s)" % destination)
+                self.assertNotIn("<img", html_text)
+                self.assertNotIn("src=", html_text)
+
+    def test_nome_no_limite_de_60(self):
+        self.assertIn("<img", _manual("![x](img/%s.png)" % ("a" * 60)))
+
+    def test_alt_escapado_e_sem_marcacao(self):
+        html_text = _manual('![a" onerror="x <b>**n**](img/a.png)')
+        collector = _collect(html_text)
+        self.assertEqual(collector.tags, {"p", "img"})
+        self.assertEqual(collector.attributes, {"src", "alt", "class", "loading"})
+        self.assertIn(("img", "alt", 'a" onerror="x <b>**n**'), collector.values)
+        self.assertIn("&quot; onerror=&quot;", html_text)
+
+    def test_destino_com_aspas_nao_quebra_atributo(self):
+        collector = _collect(_manual('![x](<img/a.png" onerror="y>)'))
+        self.assertNotIn("img", collector.tags)
+
+    def test_imagem_dentro_de_link_e_de_tabela(self):
+        collector = _collect(_manual(
+            "[![x](img/a.png)](#topo)\n\n| a |\n|---|\n| ![y](img/b.png) |"))
+        self.assertEqual(collector.unbalanced, 0)
+        self.assertLessEqual(collector.tags, markdown_html.ALLOWED_TAGS)
+        self.assertEqual(sum(1 for t, n, _v in collector.values if t == "img" and n == "src"), 2)
+
+
 class XssTest(unittest.TestCase):
 
     def test_html_cru_sai_escapado(self):
@@ -235,7 +298,8 @@ class RealDocsTest(unittest.TestCase):
             with self.subTest(doc=rel):
                 path = os.path.join(_testenv.APP_DIR, *rel.split("/"))
                 with open(path, encoding="utf-8") as handle:
-                    html_text, toc = markdown_html.convert(handle.read(), LINKS, base_dir)
+                    html_text, toc = markdown_html.convert(handle.read(), LINKS, base_dir,
+                                                           DOC_IMAGES.get(rel))
                 collector = _collect(html_text)
                 self.assertLessEqual(collector.tags, markdown_html.ALLOWED_TAGS)
                 self.assertLessEqual(collector.attributes, markdown_html.ALLOWED_ATTRIBUTES)
@@ -245,6 +309,12 @@ class RealDocsTest(unittest.TestCase):
                 ids = {value for tag, name, value in collector.values if name == "id"}
                 self.assertEqual(len(ids), len([1 for _t, n, _v in collector.values if n == "id"]))
                 for tag, name, value in collector.values:
+                    if tag == "img":
+                        self.assertEqual(rel, "docs/manual/MANUAL_DO_USUARIO.md")
+                    if name == "src":
+                        self.assertEqual(tag, "img")
+                        self.assertTrue(value.startswith(IMAGES[1]), value)
+                        self.assertRegex(value[len(IMAGES[1]):], markdown_html.IMAGE_NAME)
                     if name == "href":
                         self.assertEqual(tag, "a")
                         if value.startswith("#"):
@@ -253,7 +323,7 @@ class RealDocsTest(unittest.TestCase):
                             self.assertIn(value.split("#")[0], LINKS.values())
                     if name == "class":
                         self.assertIn(value, set(markdown_html.CLASS_ALIGN.values())
-                                      | {markdown_html.CLASS_EXTERNAL})
+                                      | {markdown_html.CLASS_EXTERNAL, markdown_html.CLASS_IMAGE})
 
     def test_links_internos_do_manual_continuam_clicaveis(self):
         path = os.path.join(_testenv.APP_DIR, "docs", "manual", "MANUAL_DO_USUARIO.md")

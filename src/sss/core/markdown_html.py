@@ -6,6 +6,8 @@ Todo texto do arquivo passa por ``html.escape`` antes de ir ao HTML; HTML cru no
 como texto. As únicas tags geradas são as de ``ALLOWED_TAGS`` e os únicos atributos, os de
 ``ALLOWED_ATTRIBUTES``. Links seguem a D-M4: âncoras da página e documentos da lista fechada são
 clicáveis; ``http``/``https`` viram texto com o endereço; qualquer outro destino vira só o texto.
+Imagens (CR-044, §3 da especificação): só com ``images`` e só da pasta de imagens do documento,
+com nome de lista fechada, viram ``img`` com o endereço da rota; o resto vira o texto alternativo.
 
 O HTML sai como ``str``: o núcleo não importa a camada web; só o controller ``docs`` o marca
 como seguro (``Markup``), e só a partir deste conversor.
@@ -18,11 +20,14 @@ from typing import Dict, List, Mapping, Optional, Tuple
 
 ALLOWED_TAGS = frozenset([
     "h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li", "table", "thead", "tbody", "tr",
-    "th", "td", "pre", "code", "blockquote", "hr", "strong", "em", "a", "span",
+    "th", "td", "pre", "code", "blockquote", "hr", "strong", "em", "a", "span", "img",
 ])
-ALLOWED_ATTRIBUTES = frozenset(["id", "href", "class"])
+ALLOWED_ATTRIBUTES = frozenset(["id", "href", "class", "src", "alt", "loading"])
 # Classes geradas pelo conversor (lista fixa; o CSS fica em sss.css, bloco .sss-doc).
 CLASS_EXTERNAL = "sss-doc-external"
+CLASS_IMAGE = "sss-doc-img"
+# Nome de imagem aceito (CR-044, D-I1): só PNG, sem pasta, sem '?', '#' ou espaço.
+IMAGE_NAME = re.compile(r"^[A-Za-z0-9_-]{1,60}\.png$")
 CLASS_ALIGN = {"left": "sss-doc-left", "center": "sss-doc-center", "right": "sss-doc-right"}
 # Títulos que entram no sumário.
 TOC_LEVELS = (2, 3)
@@ -42,27 +47,33 @@ _RE_TAG = re.compile(r"<[^>]*>")
 _PUNCTUATION = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 
 TocEntry = Dict[str, object]
+# (pasta das imagens relativa à raiz da aplicação, com '/'; endereço base da rota das imagens)
+ImageRoute = Tuple[str, str]
 
 
 class _State(object):
     """Estado de uma conversão: ids já usados, sumário e o mapa de links da lista fechada."""
 
-    def __init__(self, links: Mapping[str, str], base_dir: str) -> None:
+    def __init__(self, links: Mapping[str, str], base_dir: str,
+                 images: Optional[ImageRoute] = None) -> None:
         self.links = links
         self.base_dir = base_dir
+        self.images = images
         self.ids: Dict[str, int] = {}
         self.toc: List[TocEntry] = []
 
 
 def convert(text: str, links: Optional[Mapping[str, str]] = None,
-            base_dir: str = "") -> Tuple[str, List[TocEntry]]:
+            base_dir: str = "", images: Optional[ImageRoute] = None) -> Tuple[str, List[TocEntry]]:
     """Converte o Markdown em (HTML do corpo, sumário).
 
     links: caminho relativo à raiz da aplicação (com '/', como 'README.md') -> endereço da rota
     do documento. base_dir: pasta do documento convertido, relativa à mesma raiz, para resolver
     os links relativos. O sumário lista os títulos de nível 2 e 3 ({level, id, text}).
+    images: (pasta das imagens, endereço base da rota) do documento que pode ter imagens (CR-044);
+    sem ele, toda imagem vira o texto alternativo.
     """
-    state = _State(links or {}, base_dir)
+    state = _State(links or {}, base_dir, images)
     normalized = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", u"\ufffd")
     lines = [line.expandtabs(4) for line in normalized.split("\n")]
     return "\n".join(_blocks(lines, state, tight=False)), state.toc
@@ -484,7 +495,12 @@ def _link(text: str, i: int, state: _State, out: List[str], image: bool,
     label = text[i + 1:close]
     destination = _destination(text[close + 2:end])
     if image:
-        out.append(_esc(label))  # imagem vira o texto alternativo (§4)
+        src = _image_src(destination, state)
+        if src is None:
+            out.append(_esc(label))  # imagem fora da pasta do documento: texto alternativo
+        else:
+            out.append('<img src="%s" alt="%s" class="%s" loading="lazy">'
+                       % (_esc(src), _esc(label), CLASS_IMAGE))
         return end + 1
     inner = _inline(label, state, in_link=True)
     if in_link:
@@ -543,6 +559,18 @@ def _href(destination: str, state: _State) -> Tuple[Optional[str], Optional[str]
         return route, None
     target = anchor(fragment)
     return (route + "#" + target if target else route), None
+
+
+def _image_src(destination: str, state: _State) -> Optional[str]:
+    """Endereço da imagem na rota (CR-044, §3), ou None quando ela deve virar texto."""
+    if state.images is None or not _RE_SAFE_PATH.match(destination):
+        return None
+    folder, base = state.images
+    resolved = posixpath.normpath(posixpath.join(state.base_dir, destination))
+    head, name = posixpath.split(resolved)
+    if head != folder or not IMAGE_NAME.match(name):
+        return None
+    return base + name
 
 
 def _slug(text: str) -> str:

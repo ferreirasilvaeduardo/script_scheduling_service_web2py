@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Teste de mutação do CR-043 (D-M3): conversor, serviço, controller e menu dos documentos.
+"""Teste de mutação do CR-043 (D-M3) e do CR-044: conversor, serviço, controller e menu.
 
 Só stdlib. Aplica, um por vez, cada mutante da lista fixa (troca exata de um trecho do código),
 roda os testes dos documentos e exige que ao menos um falhe (mutante morto). O arquivo original
@@ -46,9 +46,25 @@ MUTANTS = (
      '_RE_ANCHOR = re.compile(r"^[a-z0-9_-]+$")', '_RE_ANCHOR = re.compile(r"^.+$")'),
     (CONVERTER, "caminho fora da lista vira href",
      "    route = state.links.get(resolved)\n", "    route = state.links.get(resolved, path)\n"),
-    (CONVERTER, "imagem vira img",
+    (CONVERTER, "imagem sem pasta vira img",
      "        out.append(_esc(label))  # imagem",
      "        out.append('<img src=\"%s\">' % _esc(destination))  # imagem"),
+    (CONVERTER, "imagem sem images aceita (CR-044)",
+     "    if state.images is None or not _RE_SAFE_PATH.match(destination):\n        return None\n"
+     "    folder, base = state.images\n",
+     "    if not _RE_SAFE_PATH.match(destination):\n        return None\n"
+     "    folder, base = state.images or (\"docs/manual/img\", \"/x/\")\n"),
+    (CONVERTER, "imagem fora da pasta aceita (CR-044)",
+     "    if head != folder or not IMAGE_NAME.match(name):",
+     "    if not IMAGE_NAME.match(name):"),
+    (CONVERTER, "imagem sem conferir o nome (CR-044)",
+     "    if head != folder or not IMAGE_NAME.match(name):",
+     "    if head != folder:"),
+    (CONVERTER, "nome de imagem sem ancora no fim (CR-044)",
+     'IMAGE_NAME = re.compile(r"^[A-Za-z0-9_-]{1,60}\\.png$")',
+     'IMAGE_NAME = re.compile(r"^[A-Za-z0-9_-]{1,60}\\.png")'),
+    (CONVERTER, "alt da imagem sem escape (CR-044)",
+     "% (_esc(src), _esc(label), CLASS_IMAGE))", "% (_esc(src), label, CLASS_IMAGE))"),
     (CONVERTER, "atributo fora da lista (style)",
      "        attr = ' class=\"%s\"' % align if align else \"\"",
      "        attr = ' style=\"text-align:%s\"' % aligns[column] if align else \"\""),
