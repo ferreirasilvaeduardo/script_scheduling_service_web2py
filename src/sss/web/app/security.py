@@ -128,10 +128,18 @@ def before_request(ctx: Context) -> None:
 
 
 def after_request(ctx: Context) -> None:  # pylint: disable=unused-argument
-    """Cabecalhos de seguranca em toda resposta dinamica; no-store com usuario logado."""
+    """Cabecalhos de seguranca em toda resposta dinamica; no-store com usuario logado.
+
+    Excecao unica (CR-044): a action que marca ``response.private_cache_s`` (inteiro > 0, hoje so
+    a imagem do manual) recebe ``private, max-age=<s>``: so o navegador do proprio usuario guarda.
+    """
     response.headers.update(SECURITY_HEADERS)
     if context.user():
-        response.headers["Cache-Control"] = "no-store"
+        seconds = response.private_cache_s
+        if isinstance(seconds, int) and not isinstance(seconds, bool) and seconds > 0:
+            response.headers["Cache-Control"] = "private, max-age=%d" % seconds
+        else:
+            response.headers["Cache-Control"] = "no-store"
 
 
 # Funcoes que sempre levantam HTTP anotam "-> None": o tipo "nunca retorna" do typing so existe

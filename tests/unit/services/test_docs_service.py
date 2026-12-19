@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Serviço dos documentos em HTML (CR-043, §2, §5 e §8 da especificação)."""
+"""Serviço dos documentos em HTML (CR-043, §2, §5 e §8; imagens do CR-044, §4 e §7)."""
 import logging
 import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -11,7 +12,8 @@ from tests.support import _testenv
 
 from sss.core import rbac
 from sss.services import docs_service
-from sss.services.docs_service import DocDenied, DocNotFound, Document, DocsService
+from sss.services.docs_service import (DocDenied, DocNotFound, Document, DocsService,
+                                       ImageNotFound)
 
 LOG = logging.getLogger("sss_test_docs")
 LOG.addHandler(logging.NullHandler())
@@ -213,6 +215,112 @@ class CacheTest(_Root):
         self.svc.document(_ctx(is_admin="Y"), "manual", _href)
         data = self.svc.document(_ctx(), "manual", _href)
         self.assertEqual([d["key"] for d in data["documents"]], ["manual"])
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24
+IMAGE_BASE = "/sss/docs/image/"
+MANUAL_COM_IMAGEM = u"# M\n\n## A\n\n![Tela](img/CT-01_1.png)\n"
+
+
+class ImagesServiceTest(_Root):
+    """CR-044 §4: imagens só do manual, da pasta, por nome de lista fechada."""
+
+    def setUp(self):
+        super().setUp()
+        os.makedirs(self.path("docs/manual/img"))
+        self.put("CT-01_1.png")
+
+    def put(self, name, data=PNG):
+        with open(self.path("docs/manual/img/" + name), "wb") as handle:
+            handle.write(data)
+
+    def _refused(self, name, reason, ctx=None):
+        with mock.patch.object(self.svc, "_log") as log, self.assertRaises(ImageNotFound):
+            self.svc.image(ctx or _ctx(), name)
+        log.warning.assert_called_once()
+        self.assertIn(reason, log.warning.call_args[0])
+        self.assertNotIn(self.tmp, repr(log.warning.call_args), "sem o caminho real no log")
+
+    def test_imagem_aceita_para_qualquer_autenticado(self):
+        path, size = self.svc.image(_ctx(), "CT-01_1.png")
+        self.assertEqual(path, os.path.join(os.path.realpath(self.root), "docs", "manual", "img",
+                                            "CT-01_1.png"))
+        self.assertEqual(size, len(PNG))
+        self.assertEqual(b"".join(docs_service.read_chunks(path, chunk=7)), PNG)
+
+    def test_inativo_negado(self):
+        with self.assertRaises(DocDenied):
+            self.svc.image(_ctx(active="N"), "CT-01_1.png")
+
+    def test_nomes_fora_do_padrao(self):
+        for name in ("", "../README.md", "../../AGENTS.md", "img/CT-01_1.png", ".oculto.png",
+                     "CT-01_1.PNG", "a.jpg", "a.png.svg", "a b.png", "a%2e.png", "a\\b.png",
+                     "%s.png" % ("a" * 61), "CT-01_1.png/", "CT-01_1.png\x00"):
+            with self.subTest(name=name):
+                self._refused(name, "nome fora do padrao")
+
+    def test_ausente(self):
+        self._refused("CT-99_9.png", "ausente")
+
+    def test_link_simbolico_recusado_mesmo_dentro_da_pasta(self):
+        os.symlink(self.path("docs/manual/img/CT-01_1.png"), self.path("docs/manual/img/link.png"))
+        self._refused("link.png", "link simbolico")
+        outside = os.path.join(self.tmp, "fora.png")
+        with open(outside, "wb") as handle:
+            handle.write(PNG)
+        os.symlink(outside, self.path("docs/manual/img/fora.png"))
+        self._refused("fora.png", "link simbolico")
+
+    def test_pasta_de_imagens_fora_da_raiz(self):
+        outside = os.path.join(self.tmp, "img_fora")
+        os.makedirs(outside)
+        with open(os.path.join(outside, "CT-01_1.png"), "wb") as handle:
+            handle.write(PNG)
+        shutil.rmtree(self.path("docs/manual/img"))
+        os.symlink(outside, self.path("docs/manual/img"))
+        self._refused("CT-01_1.png", "pasta fora da raiz")
+
+    def test_nao_regular(self):
+        os.makedirs(self.path("docs/manual/img/pasta.png"))
+        self._refused("pasta.png", "nao e arquivo regular")
+
+    def test_limite(self):
+        svc = DocsService(self.root, LOG, image_max_bytes=len(PNG))
+        self.assertEqual(svc.image(_ctx(), "CT-01_1.png")[1], len(PNG))
+        self.put("grande.png", PNG + b"x")
+        with mock.patch.object(svc, "_log") as log, self.assertRaises(ImageNotFound):
+            svc.image(_ctx(), "grande.png")
+        message = log.warning.call_args[0][0] % log.warning.call_args[0][1:]
+        self.assertIn("acima do limite", message)
+
+    def test_manual_com_img_e_tecnicos_sem(self):
+        self.write("docs/manual/MANUAL_DO_USUARIO.md", MANUAL_COM_IMAGEM)
+        self.write("README.md", u"# R\n\n## A\n\n![Tela](docs/manual/img/CT-01_1.png)\n")
+        body = self.svc.document(_ctx(is_admin="Y"), "manual", _href, IMAGE_BASE)["body"]
+        self.assertIn('<img src="/sss/docs/image/CT-01_1.png" alt="Tela"', body)
+        body = self.svc.document(_ctx(is_admin="Y"), "readme", _href, IMAGE_BASE)["body"]
+        self.assertNotIn("<img", body)
+        self.assertIn("<p>Tela</p>", body)
+
+    def test_cache_considera_o_endereco_das_imagens(self):
+        self.write("docs/manual/MANUAL_DO_USUARIO.md", MANUAL_COM_IMAGEM)
+        sem = self.svc.document(_ctx(), "manual", _href)["body"]
+        com = self.svc.document(_ctx(), "manual", _href, IMAGE_BASE)["body"]
+        self.assertNotIn("<img", sem)
+        self.assertIn("<img", com)
+
+
+class RealManualImagesTest(unittest.TestCase):
+    """CR-044 §7: o manual real só cita imagens que existem na pasta e cabem no limite."""
+
+    def test_imagens_citadas_existem_e_cabem(self):
+        rel = "docs/manual/MANUAL_DO_USUARIO.md"
+        with open(os.path.join(_testenv.APP_DIR, *rel.split("/")), encoding="utf-8") as handle:
+            text = handle.read()
+        svc = DocsService(_testenv.APP_DIR, LOG)
+        for name in re.findall(r"!\[[^\]]*\]\(img/([^)]+)\)", text):
+            with self.subTest(name=name):
+                self.assertLessEqual(svc.image(_ctx(), name)[1], docs_service.IMAGE_MAX_BYTES)
 
 
 class RealDocsLimitTest(unittest.TestCase):

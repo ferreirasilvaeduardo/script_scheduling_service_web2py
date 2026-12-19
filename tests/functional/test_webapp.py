@@ -1202,8 +1202,8 @@ class _HtmlAudit(HTMLParser):
         self.attributes.extend((tag, name, value) for name, value in attrs)
 
 
-class DocsControllerTest(unittest.TestCase):
-    """Documentos em HTML (CR-043): rotas, RBAC, 404/405, HTML sem inline, cabeçalhos e menu."""
+class _DocsControllerBase(unittest.TestCase):
+    """Preparo comum dos testes do controller docs (CR-043 e CR-044), sem testes próprios."""
 
     def setUp(self):
         from sss.core import rbac  # pylint: disable=import-outside-toplevel
@@ -1270,9 +1270,14 @@ class DocsControllerTest(unittest.TestCase):
                 self.assertFalse(value.lower().startswith(("javascript:", "data:", "http:", "https:")),
                                  value)
 
+
+class DocsControllerTest(_DocsControllerBase):
+    """Documentos em HTML (CR-043): rotas, RBAC, 404/405, HTML sem inline, cabeçalhos e menu."""
+
     def test_actions_registered(self):
         registry = bootstrap.controllers(types.SimpleNamespace(app=types.SimpleNamespace(name="web0001")))
-        self.assertEqual(set(bootstrap.actions(registry["docs"])), {"manual", "readme", "agents"})
+        self.assertEqual(set(bootstrap.actions(registry["docs"])),
+                         {"manual", "readme", "agents", "image"})
 
     def test_manual_para_todo_autenticado_sem_inline(self):
         _ctx, html = self._render("manual")
@@ -1345,10 +1350,91 @@ class DocsControllerTest(unittest.TestCase):
         with mock.patch.object(bootstrap, "DEV_CONTROLLER", os.path.join(APP_DIR, "nao_existe.py")):
             resolve = bootstrap.make_resolver(bootstrap.controllers(
                 types.SimpleNamespace(app=types.SimpleNamespace(name="web0001"))))
-        for function in ("manual", "readme", "agents"):
+        for function in ("manual", "readme", "agents", "image"):
             self.assertTrue(callable(resolve(Route("docs", function, "html", []))))
         for function in ("project_context", "_page", "index", "view"):
             self.assertIsNone(resolve(Route("docs", function, "html", [])), function)
+
+
+class DocsImageControllerTest(_DocsControllerBase):
+    """Imagens do manual (CR-044, §4): fluxo do disco, cabeçalhos, cache privado, 403/404/405."""
+
+    def setUp(self):
+        import shutil  # pylint: disable=import-outside-toplevel
+        import tempfile  # pylint: disable=import-outside-toplevel
+        super().setUp()
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+        os.makedirs(os.path.join(self.root, "docs", "manual", "img"))
+        with open(os.path.join(self.root, "docs", "manual", "MANUAL_DO_USUARIO.md"), "w",
+                  encoding="utf-8") as handle:
+            handle.write(u"# Manual\n\n## Início\n\n![Tela de login](img/CT-01_1.png)\n")
+        self.png = b"\x89PNG\r\n\x1a\n" + b"\x01" * 100
+        with open(os.path.join(self.root, "docs", "manual", "img", "CT-01_1.png"), "wb") as handle:
+            handle.write(self.png)
+        self.svc = self.docs_service.DocsService(self.root, LOG)
+
+    def _image(self, name, method="GET"):
+        ctx = self._bind("image", method=method)
+        ctx.request.args = type(ctx.request.args)([name] if name is not None else [])
+        result = self.docs.image()
+        return ctx, result
+
+    def test_imagem_em_fluxo_com_cabecalhos(self):
+        ctx, result = self._image("CT-01_1.png")
+        self.assertEqual(b"".join(result), self.png)
+        self.assertEqual(ctx.response.headers["Content-Type"], "image/png")
+        self.assertEqual(ctx.response.headers["Content-Length"], str(len(self.png)))
+        self.assertEqual(ctx.response.headers["X-Content-Type-Options"], "nosniff")
+        self.assertNotIn("Content-Disposition", ctx.response.headers)
+        security.after_request(ctx)
+        self.assertEqual(ctx.response.headers["Cache-Control"], "private, max-age=3600")
+        for name, value in security.SECURITY_HEADERS.items():
+            self.assertEqual(ctx.response.headers[name], value)
+
+    def test_head(self):
+        ctx, _result = self._image("CT-01_1.png", method="HEAD")
+        self.assertEqual(ctx.response.headers["Content-Length"], str(len(self.png)))
+
+    def test_nome_recusado_ou_ausente_da_404(self):
+        for name in (None, "", "../MANUAL_DO_USUARIO.md", "CT-99_9.png", "a.jpg", ".x.png"):
+            with self.subTest(name=name):
+                with self.assertRaises(HTTP) as raised:
+                    self._image(name)
+                self.assertEqual(raised.exception.status, 404)
+
+    def test_metodo_diferente_de_get_e_head_da_405(self):
+        for method in ("POST", "PUT", "DELETE"):
+            with self.subTest(method=method):
+                with self.assertRaises(HTTP) as raised:
+                    self._image("CT-01_1.png", method=method)
+                self.assertEqual(raised.exception.status, 405)
+
+    def test_inativo_da_403_com_warn(self):
+        self.user = self._user([])
+        self.user["active_user"] = False
+        with mock.patch.object(self.docs, "_log") as log, self.assertRaises(HTTP) as raised:
+            self._image("CT-01_1.png")
+        self.assertEqual(raised.exception.status, 403)
+        self.assertIn("manual", log.warning.call_args[0])
+
+    def test_sem_login_vai_ao_login(self):
+        with mock.patch.object(self.docs, "_require_login",
+                               side_effect=HTTP(303, location="/login")), \
+                self.assertRaises(HTTP) as raised:
+            self._image("CT-01_1.png")
+        self.assertEqual(raised.exception.status, 303)
+
+    def test_manual_mostra_a_imagem_pela_rota(self):
+        _ctx, html = self._render("manual")
+        self._assert_no_inline(html)
+        self.assertIn('<img src="/script_scheduling_service/docs/image/CT-01_1.png" '
+                      'alt="Tela de login" class="sss-doc-img" loading="lazy">', html)
+
+    def test_paginas_continuam_no_store(self):
+        ctx, _html = self._render("manual")
+        security.after_request(ctx)
+        self.assertEqual(ctx.response.headers["Cache-Control"], "no-store")
 
 
 class ExecGroupsControllerTest(unittest.TestCase):

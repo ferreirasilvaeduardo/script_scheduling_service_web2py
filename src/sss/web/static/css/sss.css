@@ -1983,6 +1983,16 @@ th[aria-sort="descending"] .sss-sort-indicator {
   overflow-wrap: anywhere;
 }
 
+/* CR-044: capturas da homologação no manual; nunca passam da largura do quadro. */
+.sss-doc-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: var(--sss-space-2) 0;
+  border: 1px solid var(--sss-border);
+  border-radius: var(--sss-radius);
+}
+
 @media (max-width: 767.98px) {
   .sss-doc-layout {
     grid-template-columns: minmax(0, 1fr);

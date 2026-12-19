@@ -174,6 +174,7 @@ Todas as telas, quem pode abrir cada uma e para que servem. Telas marcadas com *
 | Auditoria | `audit/index` | `VIEW_AUDIT` | Ver quem fez o quê e quando (§4.4) |
 | Agentes | `audit/agents` | `VIEW_AUDIT` | Ver se os servidores que rodam os scripts estão bem (§13). Item próprio no menu Operação; a Auditoria não tem mais abas (CR-017c) |
 | **Manual do usuário** (CR-043) | `docs/manual` | Logado | Ler o manual do usuário (`docs/manual/MANUAL_DO_USUARIO.md`) em HTML, com sumário e a data da última alteração do arquivo. Item "Manual do usuário" da seção AJUDA do menu, que todo usuário autenticado vê. Só `GET`/`HEAD` (outro método, 405); não grava nem audita |
+| **Imagem do manual** (CR-044, I2) | `docs/image/<nome>` | Logado | Uma captura da homologação citada pelo manual do usuário (`docs/manual/img/`), mostrada dentro da página do manual. Só `GET`/`HEAD` (outro método, 405); mesma regra de acesso do manual. Só PNG com nome `^[A-Za-z0-9_-]{1,60}\.png$`, arquivo regular, sem link simbólico, dentro da pasta (inclusive a pasta dentro da raiz) e até 2 MiB; o resto dá 404 com WARN, sem o caminho na tela. Resposta em fluxo do disco, `image/png`, `Content-Length`, `nosniff` e `Cache-Control: private, max-age=3600`. Não grava nem audita |
 | **Documentação técnica** (CR-043) | `docs/readme`, `docs/agents` | `VIEW_TECH_DOCS` | Ler o `README.md` e o `AGENTS.md` em HTML. O item "Documentação técnica" da seção AJUDA abre o README; a barra da página leva aos outros documentos que o usuário pode abrir. Sem a funcionalidade, 403 com WARN; arquivo recusado (ausente, fora da raiz, não regular, oculto ou acima de 10 MiB), 404 com WARN. A página mostra o arquivo da versão instalada, relido no pedido seguinte a uma troca (cache por data, tamanho e inode) |
 
 As telas novas do CR-004 são **somente de consulta**: não gravam nada, não auditam e usam `GET`. Elas seguem os mesmos guardas, o mesmo escopo de ambiente e o §2.4.1.
@@ -547,7 +548,7 @@ password = ...
   * `X-Content-Type-Options: nosniff`
   * `X-Frame-Options: DENY`
   * `Referrer-Policy: same-origin`. Com `no-referrer`, o navegador envia `Origin: null` em POST de formulário (especificação Fetch), o que inviabiliza a checagem de `Origin` descrita acima. `same-origin` continua omitindo o `Referer` em navegação para fora do site.
-  * `Cache-Control: no-store` em páginas autenticadas
+  * `Cache-Control: no-store` em páginas autenticadas; a única exceção é a imagem do manual (`docs/image/<nome>`, CR-044), com `private, max-age=3600` (só o navegador do próprio usuário guarda)
 * **Gestão de senhas pela UI** (F4.3):
   * **Inclusão de usuário:** a senha inicial passa pela política e exige confirmação. Grava `password_hash` (nunca a senha) e `password_changed_at`.
   * **Redefinir senha** (administrador, `MANAGE_USERS`): aplica a política com confirmação, zera `failed_attempts` e `locked_until` e incrementa `session_epoch` (as sessões abertas do alvo caem, CR-008 E2). A auditoria é `UPDATE` com detalhe `senha redefinida`, sem o valor. Não existe "trocar no próximo login". A senha de um **administrador** só é redefinida por outro administrador (CR-008, E1).

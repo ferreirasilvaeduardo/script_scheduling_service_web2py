@@ -6,12 +6,16 @@ Antes de abrir, o caminho real precisa ficar dentro da raiz da aplicação, ser 
 oculto e caber no limite de proteção; senão, ``DocNotFound`` e um WARN (sem o caminho na tela).
 O HTML de cada versão do arquivo fica em cache, por chave, invalidado por (mtime, tamanho,
 inode) a cada pedido: documento atualizado aparece no pedido seguinte, sem reiniciar o web.
+
+Imagens (CR-044, §4): só o manual tem pasta de imagens. O nome vem do pedido, mas só serve se
+casar com ``markdown_html.IMAGE_NAME`` e o caminho real ficar dentro da pasta, sem link simbólico,
+como arquivo regular não oculto e dentro de ``IMAGE_MAX_BYTES``; senão, ``ImageNotFound``.
 """
 import datetime
 import os
 import stat
 import threading
-from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Tuple, cast
+from typing import Any, Callable, Dict, Iterator, List, Mapping, NamedTuple, Optional, Tuple, cast
 
 from sss.core import markdown_html, rbac
 
@@ -31,6 +35,13 @@ DOCUMENTS = (
 )
 _BY_KEY = {doc.key: doc for doc in DOCUMENTS}
 
+# CR-044 (D-I1, D-I4): pasta das imagens por documento, relativa à raiz; só o manual tem imagens.
+IMAGE_DIRS = {"manual": "docs/manual/img"}
+IMAGE_DOC = "manual"
+# Proteção contra arquivo trocado, não limite de uso (a maior captura da rodada tem ~1,1 MiB).
+IMAGE_MAX_BYTES = 2 * 1024 * 1024
+_IMAGE_CHUNK = 64 * 1024
+
 _rbac = cast(Any, rbac)
 _StatKey = Tuple[int, int, int]
 
@@ -41,6 +52,10 @@ class DocNotFound(Exception):
 
 class DocDenied(Exception):
     """Usuário sem a funcionalidade exigida pelo documento."""
+
+
+class ImageNotFound(Exception):
+    """Imagem recusada: nome fora do padrão, fora da pasta, link, não regular, oculta ou grande."""
 
 
 def _active(ctx: Mapping[str, Any]) -> bool:
@@ -60,10 +75,12 @@ def can_read(ctx: Mapping[str, Any], key: str) -> bool:
 class DocsService(object):
     """Lê, confere e converte os documentos da lista fechada, com cache por versão do arquivo."""
 
-    def __init__(self, root: str, log: Any, max_bytes: int = DOC_MAX_BYTES) -> None:
+    def __init__(self, root: str, log: Any, max_bytes: int = DOC_MAX_BYTES,
+                 image_max_bytes: int = IMAGE_MAX_BYTES) -> None:
         self._root = os.path.realpath(root)
         self._log = log
         self._max_bytes = max_bytes
+        self._image_max_bytes = image_max_bytes
         self._lock = threading.Lock()
         self._cache: Dict[str, Tuple[Any, Dict[str, Any]]] = {}
 
@@ -72,11 +89,12 @@ class DocsService(object):
         return [{"key": doc.key, "title": doc.title} for doc in DOCUMENTS
                 if can_read(ctx, doc.key)]
 
-    def document(self, ctx: Mapping[str, Any], key: str,
-                 href_for: Callable[[str], str]) -> Dict[str, Any]:
+    def document(self, ctx: Mapping[str, Any], key: str, href_for: Callable[[str], str],
+                 image_base: Optional[str] = None) -> Dict[str, Any]:
         """Título, data da alteração, sumário, corpo (HTML seguro em str) e a barra do usuário.
 
         href_for: chave -> endereço da rota do documento (vem do controller, camada web).
+        image_base: endereço base da rota das imagens (CR-044); sem ele, imagem vira texto.
         """
         doc = _BY_KEY.get(key)
         if doc is None:
@@ -85,13 +103,16 @@ class DocsService(object):
             raise DocDenied(key)
         real, info = self._resolve(doc)
         links = {item.path: href_for(item.key) for item in DOCUMENTS}
-        version = ((info.st_mtime_ns, info.st_size, info.st_ino), tuple(sorted(links.items())))
+        folder = IMAGE_DIRS.get(key)
+        images = (folder, image_base) if folder and image_base else None
+        version = ((info.st_mtime_ns, info.st_size, info.st_ino), tuple(sorted(links.items())),
+                   images)
         with self._lock:
             cached = self._cache.get(key)
         if cached is not None and cached[0] == version:
             converted = cached[1]
         else:
-            converted = self._convert(doc, real, info, links)
+            converted = self._convert(doc, real, info, links, images)
             with self._lock:
                 self._cache[key] = (version, converted)
         result = dict(converted)
@@ -121,7 +142,8 @@ class DocsService(object):
         return real, info
 
     def _convert(self, doc: Document, real: str, info: os.stat_result,
-                 links: Mapping[str, str]) -> Dict[str, Any]:
+                 links: Mapping[str, str],
+                 images: Optional[Tuple[str, str]] = None) -> Dict[str, Any]:
         try:
             with open(real, "rb") as handle:
                 raw = handle.read(self._max_bytes + 1)
@@ -131,7 +153,7 @@ class DocsService(object):
             raise self._refuse(doc, "acima do limite de %d bytes" % self._max_bytes)
         text = raw.decode("utf-8", errors="replace")
         base_dir = doc.path.rsplit("/", 1)[0] if "/" in doc.path else ""
-        body, toc = markdown_html.convert(text, links, base_dir)
+        body, toc = markdown_html.convert(text, links, base_dir, images)
         return {
             "key": doc.key,
             "title": doc.title,
@@ -139,6 +161,42 @@ class DocsService(object):
             "toc": toc,
             "body": body,
         }
+
+    def image(self, ctx: Mapping[str, Any], name: str) -> Tuple[str, int]:
+        """(caminho real, tamanho) de uma imagem do manual (CR-044, §4); recusa com WARN."""
+        if not can_read(ctx, IMAGE_DOC):
+            raise DocDenied(IMAGE_DOC)
+        if not markdown_html.IMAGE_NAME.match(name):
+            raise self._refuse_image("nome fora do padrao")
+        folder = os.path.realpath(os.path.join(self._root, *IMAGE_DIRS[IMAGE_DOC].split("/")))
+        if os.path.commonpath([self._root, folder]) != self._root:
+            raise self._refuse_image("pasta fora da raiz")
+        path = os.path.join(folder, name)
+        try:
+            info = os.lstat(path)
+        except OSError:
+            raise self._refuse_image("ausente")
+        if stat.S_ISLNK(info.st_mode):
+            raise self._refuse_image("link simbolico")
+        if not stat.S_ISREG(info.st_mode):
+            raise self._refuse_image("nao e arquivo regular")
+        if info.st_size > self._image_max_bytes:
+            raise self._refuse_image("acima do limite de %d bytes" % self._image_max_bytes)
+        return path, info.st_size
+
+    def _refuse_image(self, reason: str) -> ImageNotFound:
+        self._log.warning("imagem recusada (motivo=%s)", reason, extra={"action": "DOCS"})
+        return ImageNotFound(reason)
+
+
+def read_chunks(path: str, chunk: int = _IMAGE_CHUNK) -> Iterator[bytes]:
+    """Conteúdo do arquivo em blocos, para a resposta em fluxo (o arquivo fecha no fim)."""
+    with open(path, "rb") as handle:
+        while True:
+            block = handle.read(chunk)
+            if not block:
+                return
+            yield block
 
 
 _default: Optional[DocsService] = None
@@ -160,6 +218,10 @@ def available(ctx: Mapping[str, Any]) -> List[Dict[str, str]]:
     return _service().available(ctx)
 
 
-def document(ctx: Mapping[str, Any], key: str,
-             href_for: Callable[[str], str]) -> Dict[str, Any]:
-    return _service().document(ctx, key, href_for)
+def document(ctx: Mapping[str, Any], key: str, href_for: Callable[[str], str],
+             image_base: Optional[str] = None) -> Dict[str, Any]:
+    return _service().document(ctx, key, href_for, image_base)
+
+
+def image(ctx: Mapping[str, Any], name: str) -> Tuple[str, int]:
+    return _service().image(ctx, name)
