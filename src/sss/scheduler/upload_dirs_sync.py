@@ -8,7 +8,7 @@ import re
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from sss.platform import os_platform
+from sss.platform import os_platform, upload_area
 from sss.scheduler import env_builder
 
 _log = logging.getLogger("sss_scheduler")
@@ -19,6 +19,9 @@ BACKUP_SUFFIX = ".env"
 DEFAULT_MAX_BACKUPS = 100
 DEFAULT_SYNC_INTERVAL_S = 30
 RE_BACKUP_NAME = re.compile(r"^upload_dirs_(\d{8}_\d{6})_(\d+)(?:_(\d+))?\.env$")
+# Pasta de entrada do script (admin_scripts_service.UPLOAD_DIR_PREFIX): a única que o agente
+# cria sozinho, quando o cadastro veio direto do banco e a pasta ainda não existe (README §8.15).
+AUTO_CREATE_PREFIX = "SSS_ENTRADA_"
 
 
 class SyncResult(object):
@@ -54,12 +57,61 @@ def _sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _inside(path: str, root: str) -> bool:
+    return path.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def auto_create_target(code: str, raw_path: str, shared_base_dir: str) -> Optional[str]:
+    """Pasta real que o agente pode criar para o diretório, ou None (README §8.15).
+
+    Só a pasta de entrada do script (SSS_ENTRADA_*) com caminho relativo, cujo caminho real
+    (realpath, que segue links e resolve '..') fica dentro do shared_base_dir real e fora dos
+    destinos restritos do SO e do SSS (upload_area.is_safe_target). Caminho absoluto,
+    traversal ou link para fora: None.
+    """
+    if not code.startswith(AUTO_CREATE_PREFIX) or os.path.isabs(raw_path):
+        return None
+    base_real = os.path.realpath(shared_base_dir)
+    target = os.path.realpath(os.path.join(base_real, raw_path))
+    if not _inside(target, base_real) or not upload_area.is_safe_target(target):
+        return None
+    return target
+
+
+def _auto_create(code: str, raw_path: str, shared_base_dir: str, log: Any) -> None:
+    """Cria a pasta de entrada ausente (0750); falha só vira aviso, sem derrubar o laço."""
+    target = auto_create_target(code, raw_path, shared_base_dir)
+    if target is None:
+        return
+    try:
+        upload_area.create_root_dir(target)
+    except (OSError, upload_area.AreaError) as exc:
+        log.warning(
+            "não foi possível criar o diretório de entrada (code=%s path=%s): %s",
+            code,
+            target,
+            exc.__class__.__name__,
+            extra={"action": "UPLOAD_SYNC"},
+        )
+        return
+    log.info(
+        "diretório de entrada criado pelo agente (code=%s path=%s, 0750)",
+        code,
+        target,
+        extra={"action": "UPLOAD_SYNC"},
+    )
+
+
 def resolve_active_upload_dirs(
     rows: Iterable[Dict[str, Any]],
     shared_base_dir: str,
     logger: Any = None,
 ) -> Tuple[List[Dict[str, str]], Tuple[str, ...]]:
-    """Resolve caminhos de tbsss_upload_dirs contra shared_base_dir, omitindo ausentes."""
+    """Resolve caminhos de tbsss_upload_dirs contra shared_base_dir, omitindo ausentes.
+
+    A pasta de entrada do script (SSS_ENTRADA_*, relativa e dentro do shared_base_dir) ausente é
+    criada antes da conferência (auto_create_target); as demais ausentes só geram aviso
+    (README §8.15)."""
     resolved = []  # type: List[Dict[str, str]]
     missing = []  # type: List[str]
     log = logger or _log
@@ -73,6 +125,8 @@ def resolve_active_upload_dirs(
             if os.path.isabs(raw_path)
             else os.path.normpath(os.path.join(shared_base_dir, raw_path))
         )
+        if not os.path.isdir(full_path):
+            _auto_create(code, raw_path, shared_base_dir, log)
         if not os.path.isdir(full_path):
             log.warning(
                 "diretorio de upload ativo ausente no disco; omitido de %s "
