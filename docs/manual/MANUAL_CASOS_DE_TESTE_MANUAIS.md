@@ -829,7 +829,7 @@ Validar a obrigatoriedade e o limite de **50 caracteres** de **Grupo** (`script_
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
 1. Clique em **ADMINISTRAÇÃO** → **Gestão de Scripts**. Confira que os 14 utilitários aparecem com caminho relativo (`utilitarios/...`).
-2. Abra **Editar** em `contar_linhas_arquivo` (caminho atual: `utilitarios/contar_linhas_arquivo.sh`) e leia os textos de ajuda dos campos **Nome** (sincronização automática de `SSS_ENTRADA_<NOME>`), **Arquivo do script** (exemplos de caminho relativo e absoluto) e **Montagem dos argumentos** (exemplos de `NOMEADO`, `POSICIONAL` e `NENHUM`).
+2. Abra **Editar** em `contar_linhas_arquivo` (caminho atual: `utilitarios/contar_linhas_arquivo.sh`) e leia os textos de ajuda dos campos **Nome** (limite de 60 caracteres e exemplo), **Arquivo do script** (exemplos de caminho relativo e absoluto) e **Montagem dos argumentos** (exemplos de `NOMEADO`, `POSICIONAL` e `NENHUM`).
 3. **Testar caminhos inválidos/proibidos (um por vez, clicando em Salvar):**
    * `./contar_linhas_arquivo.sh`
    * `/opt/automacoes/../scripts/contar.sh`
@@ -841,10 +841,8 @@ Validar a obrigatoriedade e o limite de **50 caracteres** de **Grupo** (`script_
    * Abra **Novo script**, digite **Nome:** `App`, preencha **Grupo:** `DIAGNOSTICO`, **Categoria:** `HOMOLOGACAO`, **Etapa:** `TESTE` e os demais obrigatórios e clique em **Salvar**.
    * Em **Novo script** (ou **Editar** em `contar_linhas_arquivo`), tente salvar com **Grupo**, **Categoria** ou **Etapa** vazio/apenas espaços, e depois com **51 caracteres**; confirme a recusa sem truncamento, verificando que exatamente **50 caracteres** são aceitos.
 5. **Testar arquivo inexistente no nó web:** reabra **Editar** em `contar_linhas_arquivo`, troque **Arquivo do script** para `/opt/automacoes/scripts/nao_existe_neste_no.sh` e clique em **Salvar**.
-6. **Restaurar caminho original (obrigatório) e conferir diretório automático `SSS_ENTRADA_*`:**
+6. **Restaurar caminho original (obrigatório):**
    * Reabra **Editar** em `contar_linhas_arquivo`, volte **Arquivo do script** para `utilitarios/contar_linhas_arquivo.sh` e clique em **Salvar**.
-   * Abra **ADMINISTRAÇÃO** → **Diretórios de Upload**, filtre por `SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO` e confirme que o diretório foi criado automaticamente (`Ativo`, caminho `var/shared/sss_entrada_contar_linhas_arquivo`).
-   * Em **Gestão de Scripts** → **Novo script**, tente cadastrar um script chamado `contar_linhas_arquivo.sh` (mesmo código derivado `SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO`) e confirme o bloqueio de colisão no campo **Nome**.
 7. **Conferir Homologação e Vínculo de Parâmetros:**
    * Na lista, clique em **Homologação** em `contar_linhas_arquivo` e confirme os 5 ambientes ativos marcados.
    * Clique em **Parâmetros** em `contar_linhas_arquivo` e confira os parâmetros vinculados e a prévia do comando montado.
@@ -1620,9 +1618,9 @@ Validar o ciclo completo do módulo **Upload** (`/upload/index`), 100% em disco 
    * Exclua o arquivo e a pasta `lote_2026` com confirmação modal e verifique a remoção no disco. Clique em **Sair**.
 6. **Testar bloqueio para `consulta` (`403`):**
    * Entre como **`consulta`** e tente abrir `/upload/index` → confirme **HTTP 403 Forbidden**. Clique em **Sair**.
-7. **Conferir Auditoria e desativação em cascata (`admin`):**
+7. **Conferir Auditoria e desativação do diagnóstico (`admin`):**
    * Entre como **`admin`**, abra **ADMINISTRAÇÃO** → **Auditoria** e confira os eventos `UPLOAD_MKDIR`, `UPLOAD_FILE`, `UPLOAD_DOWNLOAD` e `UPLOAD_DELETE`.
-   * Desative o script `diag_upload_dirs` em **Gestão de Scripts** e confirme em **Diretórios de Upload** que `SSS_ENTRADA_DIAG_UPLOAD_DIRS` foi automaticamente marcado como **`Inativo`**.
+   * Desative o script `diag_upload_dirs` em **Gestão de Scripts**.
 
 ### 5. Resultado Esperado (Critérios de Aceite)
 * `Nova Pasta`, Breadcrumb e `Subir um nível` navegam corretamente dentro de `CARGA_FISCAL`; nenhum arquivo `.sss_upload_tmp.*` fica visível após o upload.
@@ -1630,10 +1628,10 @@ Validar o ciclo completo do módulo **Upload** (`/upload/index`), 100% em disco 
 * Links simbólicos exibem o selo **`Link simbólico`**, permitem download e sua exclusão remove apenas o atalho preservando o alvo.
 * Ticket de `diag_upload_dirs` conclui em **`Deu certo`** exibindo `SSS_UPLOAD_DIRS` e `SSS_UPLOAD_CARGA_FISCAL_DIR` corretos.
 * Download individual e `.zip` em streaming funcionam; path traversal bloqueado; exclusão exige modal; `consulta` recebe **403**.
-* Auditoria registra `UPLOAD_MKDIR`, `UPLOAD_FILE`, `UPLOAD_DOWNLOAD` e `UPLOAD_DELETE`, e a desativação de `diag_upload_dirs` desativa `SSS_ENTRADA_DIAG_UPLOAD_DIRS`.
+* Auditoria registra `UPLOAD_MKDIR`, `UPLOAD_FILE`, `UPLOAD_DOWNLOAD` e `UPLOAD_DELETE`.
 
 ### 6. Ações de Limpeza / Rollback
-* **Obrigatório (Passo 7):** **desativar** `diag_upload_dirs` ao final da bateria (o diretório `SSS_ENTRADA_DIAG_UPLOAD_DIRS` é desativado automaticamente junto).
+* **Obrigatório (Passo 7):** **desativar** `diag_upload_dirs` ao final da bateria.
 
 ### 7. Referência à Evidência Oficial (15/12/2026)
 * **Figura 107** (`CT-33_1.png`) — Upload: visão inicial do File Explorer (`CARGA_FISCAL`).
@@ -2306,9 +2304,8 @@ Deixar o ambiente DEV do servidor 3067 limpo, seguro e pronto para operação no
    * Clique em **ADMINISTRAÇÃO** → **Gestão de Usuários**.
    * Localize `homolog.restrito`, clique em **Editar** → clique em **Desativar** → confirme na modal.
    * *(O perfil `HOMOLOG_RESTRITO` permanece ativo sem usuários ativos, pronto para ser reaproveitado na próxima rodada.)*
-3. **Conferir scripts e diretórios automáticos de diagnóstico:**
+3. **Conferir scripts de diagnóstico:**
    * Clique em **ADMINISTRAÇÃO** → **Gestão de Scripts** (filtro `Ativos`) e confirme que aparecem **apenas os 14 utilitários do seed** (nenhum `diag_*` ativo).
-   * Clique em **ADMINISTRAÇÃO** → **Diretórios de Upload** (filtro `Ativos`) e confirme que nenhum diretório `SSS_ENTRADA_DIAG_*` permanece ativo.
 4. **Devolver a senha do `admin` para `<SENHA_INICIAL>` (se seguindo a decisão 15 do 3067):**
    * Clique em **Minha senha** (canto superior direito).
    * Preencha **Senha atual:** `<SENHA_NOVA_ADMIN>`, **Nova senha:** `<SENHA_INICIAL>`, **Confirmação da nova senha:** `<SENHA_INICIAL>` → clique em **Trocar senha**.

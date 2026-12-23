@@ -9,7 +9,7 @@ _new = not _s.get('id')
 _state = ui_helpers.active_info(_s.get('active'))
 _fields_a = [
     {'name': 'name', 'label': 'Nome', 'value': _s.get('name'), 'error': errors.get('name'), 'required': True, 'maxlength': 60,
-     'help': u'Nome único do script. Ao salvar, o SSS cria e sincroniza automaticamente o diretório de Upload SSS_ENTRADA_<NOME> (e desativa junto se o script for desativado).'},
+     'help': u'Nome único do script, até 60 caracteres (ex.: contar_linhas_arquivo).'},
     {'name': 'description', 'label': u'Descrição', 'kind': 'textarea', 'value': _s.get('description'), 'error': errors.get('description'), 'maxlength': 200},
 ]
 _fields_b = [

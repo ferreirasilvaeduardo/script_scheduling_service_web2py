@@ -1048,10 +1048,7 @@ def main():
          "apenas do atalho via os.unlink). No cadastro administrativo "
          "(admin_upload_dirs_service), pastas inexistentes em "
          "caminho gravável passam por confirmação em 2 etapas (confirm_create) com criação "
-         "automática (0750); além disso, "
-         "admin_scripts_service sincroniza automaticamente o diretório SSS_ENTRADA_<NOME_SEM_EXT> "
-         "(CODE até 500 chars) "
-         "no cadastro, edição, renomeação e desativação/reativação de cada script."),
+         "automática (0750), de forma independente do cadastro de scripts (CODE até 500 chars)."),
         ("Módulo Arquivos de Scripts (MANAGE_SCRIPT_FILES — 100% em disco): ",
          "script_area.py e script_files_service.py operam diretamente sobre [storage] "
          "script_base_dir (padrão "

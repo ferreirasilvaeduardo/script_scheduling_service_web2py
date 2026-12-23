@@ -308,78 +308,40 @@ class TestUploadDirsSync(unittest.TestCase):
                 sys.path.remove(util_dir)
 
 
-class TestAutoCreateEntryDir(unittest.TestCase):
-    """README §8.15: o agente cria só a pasta de entrada SSS_ENTRADA_* relativa, dentro da base."""
+class TestResolveActiveUploadDirsNoAutoCreate(unittest.TestCase):
+    """README §8.15: o agente nunca cria pastas ausentes (nem SSS_ENTRADA_*); so omite."""
 
     def setUp(self):
-        self.root = os.path.realpath(tempfile.mkdtemp(prefix="sss_ud_auto_"))
+        self.root = os.path.realpath(tempfile.mkdtemp(prefix="sss_ud_noauto_"))
         self.addCleanup(shutil.rmtree, self.root, True)
         self.shared = os.path.join(self.root, "shared")
         self.outside = os.path.join(self.root, "fora")
         os.makedirs(self.shared, 0o750)
         os.makedirs(self.outside, 0o750)
 
-    def _resolve(self, code, path):
-        with self.assertLogs("sss_scheduler", "INFO") as logs:
-            resolved, missing = upload_dirs_sync.resolve_active_upload_dirs(
-                [{"code": code, "path": path}], self.shared)
-        return resolved, missing, "\n".join(logs.output)
+    def test_sem_funcao_auto_create_target(self):
+        self.assertFalse(hasattr(upload_dirs_sync, "auto_create_target"))
+        self.assertFalse(hasattr(upload_dirs_sync, "AUTO_CREATE_PREFIX"))
 
-    def test_cria_pasta_relativa_ausente_e_entra_no_mesmo_ciclo(self):
-        resolved, missing, log = self._resolve("SSS_ENTRADA_CARGA", "sss_entrada_carga/sub")
-        target = os.path.join(self.shared, "sss_entrada_carga", "sub")
-        expected = [{"code": "SSS_ENTRADA_CARGA", "path": target}]
-        self.assertEqual((resolved, missing), (expected, ()))
-        self.assertTrue(os.path.isdir(target))
-        for folder in (target, os.path.dirname(target)):
-            self.assertEqual(stat.S_IMODE(os.stat(folder).st_mode), 0o750, folder)
-        self.assertIn("diretório de entrada criado pelo agente", log)
-        # Segundo ciclo com a pasta ja existente: nada a criar nem avisar.
-        again = upload_dirs_sync.resolve_active_upload_dirs(
-            [{"code": "SSS_ENTRADA_CARGA", "path": "sss_entrada_carga/sub"}], self.shared)
-        self.assertEqual(again, (resolved, ()))
-
-    def _assert_not_created(self, code, path, target):
-        resolved, missing, log = self._resolve(code, path)
-        self.assertEqual((resolved, missing), ([], (code,)))
-        self.assertFalse(os.path.lexists(target), target)
-        self.assertNotIn("criado pelo agente", log)
-        self.assertIn("ausente no disco", log)
-
-    def test_nao_cria_absoluto_traversal_link_para_fora_nem_outro_codigo(self):
-        self._assert_not_created("SSS_ENTRADA_ABS", os.path.join(self.outside, "abs"),
-                                 os.path.join(self.outside, "abs"))
-        # Absoluto não é criado nem dentro da base (só caminho relativo, README §8.15).
-        self._assert_not_created("SSS_ENTRADA_ABS_BASE", os.path.join(self.shared, "abs_base"),
-                                 os.path.join(self.shared, "abs_base"))
-        self._assert_not_created("SSS_ENTRADA_TRAV", "../fora/trav",
-                                 os.path.join(self.outside, "trav"))
-        os.symlink(self.outside, os.path.join(self.shared, "atalho"))
-        self._assert_not_created("SSS_ENTRADA_LINK", "atalho/link",
-                                 os.path.join(self.outside, "link"))
-        self._assert_not_created("CARGA_FISCAL", "carga_fiscal",
-                                 os.path.join(self.shared, "carga_fiscal"))
-
-    def test_alvo_so_dentro_da_base_real(self):
-        target = upload_dirs_sync.auto_create_target
-        self.assertIsNone(target("SSS_ENTRADA_X", ".", self.shared))
-        self.assertIsNone(target("SSS_ENTRADA_X", "", self.shared))
-        self.assertIsNone(target("SSS_ENTRADA_X", "../shared_irmao", self.shared))
-        self.assertEqual(target("SSS_ENTRADA_X", "a/../b", self.shared),
-                         os.path.join(self.shared, "b"))
-        with mock.patch.object(upload_dirs_sync.upload_area, "is_safe_target", return_value=False):
-            self.assertIsNone(target("SSS_ENTRADA_X", "x", self.shared))
-
-    def test_falha_ao_criar_vira_aviso_sem_excecao(self):
-        denied = upload_dirs_sync.upload_area.PermissionDenied("sem escrita")
-        for exc in (OSError(13, "negado"), denied):
-            area = upload_dirs_sync.upload_area
-            with mock.patch.object(area, "create_root_dir", side_effect=exc):
-                resolved, missing, log = self._resolve("SSS_ENTRADA_FALHA", "sss_entrada_falha")
-            self.assertEqual((resolved, missing), ([], ("SSS_ENTRADA_FALHA",)))
-            self.assertIn("não foi possível criar o diretório de entrada", log)
-            self.assertIn(exc.__class__.__name__, log)
-            self.assertIn("ausente no disco", log)
+    def test_ausentes_nao_sao_criados_nem_com_prefixo_sss_entrada(self):
+        existing_rel = os.path.join(self.shared, "carga_existente")
+        os.makedirs(existing_rel, 0o750)
+        rows = [
+            {"code": "CARGA_EXISTENTE", "path": "carga_existente"},
+            {"code": "SSS_ENTRADA_CARGA", "path": "sss_entrada_carga/sub"},
+            {"code": "CARGA_AUSENTE", "path": "carga_ausente"},
+            {"code": "SSS_ENTRADA_ABS", "path": os.path.join(self.outside, "abs")},
+        ]
+        with self.assertLogs("sss_scheduler", "WARNING") as logs:
+            resolved, missing = upload_dirs_sync.resolve_active_upload_dirs(rows, self.shared)
+        self.assertEqual(resolved, [{"code": "CARGA_EXISTENTE", "path": existing_rel}])
+        self.assertEqual(missing, ("SSS_ENTRADA_CARGA", "CARGA_AUSENTE", "SSS_ENTRADA_ABS"))
+        self.assertFalse(os.path.lexists(os.path.join(self.shared, "sss_entrada_carga")))
+        self.assertFalse(os.path.lexists(os.path.join(self.shared, "carga_ausente")))
+        self.assertFalse(os.path.lexists(os.path.join(self.outside, "abs")))
+        joined = "\n".join(logs.output)
+        self.assertIn("ausente no disco", joined)
+        self.assertNotIn("criado pelo agente", joined)
 
 
 if __name__ == "__main__":

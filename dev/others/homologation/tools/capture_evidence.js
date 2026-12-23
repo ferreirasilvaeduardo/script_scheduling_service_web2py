@@ -1442,7 +1442,7 @@ CTS['CT-16'] = async () => {
     const campo = await page.$eval('#field-path_file', (e) => e.value);
     check('Arquivo do script com o caminho relativo à pasta base (CR-023)', campo === original, campo);
     await expectText('Ajuda do campo com os dois exemplos de caminho', '/opt/automacoes/scripts/', 'relativo à', 'pasta base');
-    await expectText('Formulário explica SSS_ENTRADA_<NOME> e exemplos de montagem', 'SSS_ENTRADA_<NOME>', 'NOMEADO passa --flag valor');
+    await expectText('Formulário explica ajuda de Nome e exemplos de montagem', 'Nome único do script, até 60 caracteres', 'NOMEADO passa --flag valor');
     await snap('Edição de script com o caminho completo', { full: true });
     const casos = [
         ['./contar_linhas_arquivo.sh', 'Escreva o caminho sem // repetida, sem ./ e sem / no fim.'],
@@ -1474,24 +1474,6 @@ CTS['CT-16'] = async () => {
     await go(`/admin_scripts/form/${sid}`);
     const atual = await page.$eval('#field-path_file', (e) => e.value);
     check('Caminho original restaurado', atual === original, atual);
-    // Sincronizacao automatica SSS_ENTRADA_<SCRIPT> (e17e867 / 2c780cd)
-    await go('/admin_upload_dirs/index?code=SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO');
-    await expectText('Diretório SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO criado automaticamente ao salvar o script',
-        'SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO', 'Entrada - contar_linhas_arquivo',
-        'var/shared/sss_entrada_contar_linhas_arquivo', 'Ativo');
-    check('Pasta física sss_entrada_contar_linhas_arquivo criada no disco',
-        dfs.existsSync(path.join(SHARED_BASE, 'sss_entrada_contar_linhas_arquivo')));
-    await go('/admin_scripts/form');
-    await fill('#field-name', 'contar_linhas_arquivo.sh');
-    await fill('#field-description', 'Teste colisao de diretorio SSS_ENTRADA');
-    await fill('#field-interpreter', 'sh');
-    await fill('#field-path_file', original);
-    await fillScriptCatalog();
-    await submit('/admin_scripts/save');
-    const colisaoErr = await errorOf('name');
-    check('Colisão com SSS_ENTRADA_<NOME> existente bloqueia cadastro do script',
-        colisaoErr.includes('Já existe um diretório de Upload cadastrado com o mesmo nome do script') &&
-        colisaoErr.includes('SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO'), colisaoErr);
     await go(`/admin_scripts/homologation/${sid}`);
     await expectText('Homologação por ambiente com os 5 ambientes ativos', 'CLONE1', 'CLONE2', 'CLONE6', 'CLONE7', 'GFPREPROD');
     await snap('Homologação por ambiente');
@@ -2806,9 +2788,6 @@ CTS['CT-33'] = async () => {
     await page.$$eval('td.sss-audit-detail details', (ds) => ds.forEach((d) => { d.open = true; }));
     await snap('Auditoria dos envios do módulo Upload', { full: true });
     check('Script de diagnóstico desativado ao final', await deactivateScript(sid));
-    await go('/admin_upload_dirs/index?code=SSS_ENTRADA_DIAG_UPLOAD_DIRS');
-    await expectText('Desativação do script desativa automaticamente SSS_ENTRADA_DIAG_UPLOAD_DIRS',
-        'SSS_ENTRADA_DIAG_UPLOAD_DIRS', 'Inativo');
     fs.unlinkSync(local);
     note('O módulo Upload opera 100% em disco (zero BLOB no banco, sem vínculo por script), com controle em 2 camadas (RBAC UPLOAD_ACCESS + flags ALLOW_*), gravação atômica (.sss_upload_tmp.<uuid> + os.replace) até upload_max_size_mb (15 GB) e injeção automática de SSS_UPLOAD_DIRS / SSS_UPLOAD_<CODE>_DIR em sss_context.env.');
 };
@@ -3931,9 +3910,6 @@ CTS['ENCERRAMENTO'] = async () => {
         !!usr && await hasButton('Reativar'), usr ? '#' + usr : 'não encontrado');
     await go('/admin_scripts/index?active=Y');
     check('Nenhum script de diagnóstico (diag_*) permanece ativo ao final', !(await text()).includes('diag_'));
-    await go('/admin_upload_dirs/index?active=Y');
-    check('Nenhum diretório automático de diagnóstico (SSS_ENTRADA_DIAG_*) permanece ativo ao final',
-        !(await text()).includes('SSS_ENTRADA_DIAG_'));
     // SSS_ADMIN_RESET=seed: o admin volta a senha inicial do seed (instalacao que mantem os usuarios do seed na
     // senha inicial, ex.: o 3067, decisao 15). Sem a variavel, o admin fica com a senha escolhida.
     if (ADMIN_RESET_SEED && state.adminNew) {

@@ -809,11 +809,11 @@ class TestScriptParametersInForm(_Base):
 
 
 @_SKIP_ROOT
-class TestScriptUploadDirSync(_Base):
-    """Cobre criacao automatica, bloqueio por duplicidade e desativacao do diretorio SSS_ENTRADA."""
+class TestScriptUploadDirDecoupled(_Base):
+    """Confirma que scripts nao criam, bloqueiam nem sincronizam diretorios de Upload."""
 
     def setUp(self):
-        super(TestScriptUploadDirSync, self).setUp()
+        super(TestScriptUploadDirDecoupled, self).setUp()
         self.shared_base = os.path.realpath(tempfile.mkdtemp(prefix="sss_scr_upl_"))
         self.addCleanup(shutil.rmtree, self.shared_base, True)
         self.upload_dirs = repo_factory.get("upload_dirs")
@@ -823,48 +823,31 @@ class TestScriptUploadDirSync(_Base):
             self.log,
             lambda: NOW,
             rbac=repo_factory.get("rbac"),
-            upload_dirs=self.upload_dirs,
-            shared_base_dir=self.shared_base,
         )
 
-    def test_script_upload_code_normaliza_e_remove_extensao(self):
-        self.assertEqual(
-            scr_mod.script_upload_code("executor_scripts.py"),
-            "SSS_ENTRADA_EXECUTOR_SCRIPTS",
-        )
-        self.assertEqual(
-            scr_mod.script_upload_code("contar_linhas_arquivo.sh"),
-            "SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO",
-        )
-        self.assertEqual(
-            scr_mod.script_upload_code(u"Carga Diária v1.0"),
-            "SSS_ENTRADA_CARGA_DIARIA_V1_0",
-        )
+    def test_sem_helper_automatico_de_codigo_upload(self):
+        self.assertFalse(hasattr(scr_mod, "script_upload_code"))
+        self.assertFalse(hasattr(scr_mod, "UPLOAD_DIR_PREFIX"))
 
-    def test_cadastro_cria_diretorio_upload_e_bloqueia_duplicidade(self):
+    def test_cadastro_nao_cria_upload_dir_nem_bloqueia_colisao(self):
         long_name = "processamento_fiscal_mensal_notas_eletronicas.py"
         expected_code = "SSS_ENTRADA_PROCESSAMENTO_FISCAL_MENSAL_NOTAS_ELETRONICAS"
-        sid, errors, _w = self._insert(name=long_name, path_file="operacional/" + long_name)
+        sid, errors, warning = self._insert(name=long_name, path_file="operacional/" + long_name)
         self.assertEqual(errors, {})
         self.assertIsNotNone(sid)
+        self.assertIsNone(warning)
+        self.assertIsNone(self.upload_dirs.get_by_code(expected_code))
+        self.assertEqual(os.listdir(self.shared_base), [])
 
-        upl = self.upload_dirs.get_by_code(expected_code)
-        self.assertIsNotNone(upl)
-        self.assertEqual(upl["active"], "Y")
-        self.assertEqual((upl["allow_upload"], upl["allow_download"], upl["allow_delete"]),
-                         ("Y", "Y", "N"))
-        self.assertTrue(os.path.isdir(upl["path"]))
-
-        # Outro nome que produz o mesmo CODE (ex.: sem .py) e bloqueado com aviso
-        sid_dup, errs_dup, _w2 = self._insert(
+        # Outro nome com mesmo stem (sem .py) nao sofre bloqueio de colisao de Upload
+        sid2, errs2, _w2 = self._insert(
             name="processamento_fiscal_mensal_notas_eletronicas",
             path_file="operacional/outro.py",
         )
-        self.assertIsNone(sid_dup)
-        self.assertIn("name", errs_dup)
-        self.assertIn(expected_code, errs_dup["name"])
+        self.assertEqual(errs2, {})
+        self.assertIsNotNone(sid2)
 
-        # Cadastro bloqueado tambem quando o diretorio ja existia antes (mesmo inativo)
+        # Diretorio manual pre-existente com codigo SSS_ENTRADA_* nao bloqueia cadastro
         manual_dir = os.path.join(self.shared_base, "manual")
         os.mkdir(manual_dir, 0o750)
         self.upload_dirs.insert({
@@ -874,60 +857,52 @@ class TestScriptUploadDirSync(_Base):
             "allow_upload": "Y",
             "allow_download": "Y",
             "allow_delete": "N",
-            "active": "N",
+            "active": "Y",
         }, actor="admin")
-        sid_pre, errs_pre, _w3 = self._insert(name="ja_existe.sh", path_file="operacional/ja.sh")
-        self.assertIsNone(sid_pre)
-        self.assertIn("SSS_ENTRADA_JA_EXISTE", errs_pre.get("name", ""))
+        sid3, errs3, _w3 = self._insert(name="ja_existe.sh", path_file="operacional/ja.sh")
+        self.assertEqual(errs3, {})
+        self.assertIsNotNone(sid3)
+        self.assertEqual(self.upload_dirs.get_by_code("SSS_ENTRADA_JA_EXISTE")["active"], "Y")
 
-    def test_alteracao_renomeacao_e_desativacao_sincronizam_upload_dir(self):
-        # Script pre-existente do seed (S_CARGA = carga_diaria) ganha diretorio ao ser alterado
-        self.assertIsNone(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA"))
+        # Arquivo regular em shared_base nao bloqueia o cadastro do script
+        colisao_arq = os.path.join(self.shared_base, "sss_entrada_colisao_disco")
+        with open(colisao_arq, "w") as handle:
+            handle.write("nao sou pasta\n")
+        sid4, errs4, _w4 = self._insert(name="colisao_disco.py", path_file="operacional/c.py")
+        self.assertEqual(errs4, {})
+        self.assertIsNotNone(sid4)
+
+    def test_alteracao_renomeacao_e_toggle_nao_alteram_upload_dirs(self):
+        manual_dir = os.path.join(self.shared_base, "carga_manual")
+        os.mkdir(manual_dir, 0o750)
+        self.upload_dirs.insert({
+            "code": "SSS_ENTRADA_CARGA_DIARIA",
+            "name": "Manual Carga",
+            "path": manual_dir,
+            "allow_upload": "Y",
+            "allow_download": "Y",
+            "allow_delete": "N",
+            "active": "Y",
+        }, actor="admin")
+
         _sid, errors, _w = self._edit(S_CARGA, description="Descricao atualizada")
         self.assertEqual(errors, {})
-        upl = self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA")
-        self.assertIsNotNone(upl)
-        self.assertEqual(upl["active"], "Y")
-        self.assertTrue(os.path.isdir(upl["path"]))
+        self.assertEqual(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA")["active"], "Y")
 
-        # Desativar o script desativa tambem o diretorio
+        # Desativar e reativar script mantem diretorio de Upload inalterado
         ver = self.svc.form(self.ctx["admin"], str(S_CARGA))["version"]
         self.svc.toggle_active(self.ctx["admin"], IP, str(S_CARGA), ver)
-        self.assertEqual(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA")["active"], "N")
+        self.assertEqual(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA")["active"], "Y")
 
-        # Reativar o script reativa o diretorio
         ver2 = self.svc.form(self.ctx["admin"], str(S_CARGA))["version"]
         self.svc.toggle_active(self.ctx["admin"], IP, str(S_CARGA), ver2)
         self.assertEqual(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA")["active"], "Y")
 
-        # Renomear cria novo diretorio e desativa o anterior
+        # Renomear script nao desativa o anterior nem cria novo diretorio de Upload
         _sid2, errors_ren, _w2 = self._edit(S_CARGA, name="carga_diaria_v2.py")
         self.assertEqual(errors_ren, {})
-        self.assertEqual(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA")["active"], "N")
-        upl_v2 = self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA_V2")
-        self.assertIsNotNone(upl_v2)
-        self.assertEqual(upl_v2["active"], "Y")
-
-        # Renomear de volta A -> B -> A reutiliza e reativa o diretorio SSS_ENTRADA_* anterior
-        _sid3, errors_back, _w3 = self._edit(S_CARGA, name="carga_diaria")
-        self.assertEqual(errors_back, {})
         self.assertEqual(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA")["active"], "Y")
-        self.assertEqual(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA_V2")["active"], "N")
-
-        # Outro script diferente que normaliza para o mesmo CODE continua bloqueado
-        _sid_o, errors_o, _wo = self._insert(name="lote_novo.py", path_file="operacional/lote_novo.py")
-        self.assertEqual(errors_o, {})
-        sid_col, errors_col, _wc = self._insert(name="lote_novo.sh", path_file="operacional/lote_novo.sh")
-        self.assertIsNone(sid_col)
-        self.assertIn("SSS_ENTRADA_LOTE_NOVO", errors_col.get("name", ""))
-
-        # Arquivo regular ocupando o caminho futuro em shared_base bloqueia antes de salvar o script
-        colisao_arq = os.path.join(self.shared_base, "sss_entrada_colisao_disco")
-        with open(colisao_arq, "w") as f:
-            f.write("nao sou pasta\n")
-        sid_fs, errors_fs, _wf = self._insert(name="colisao_disco.py", path_file="operacional/c.py")
-        self.assertIsNone(sid_fs)
-        self.assertIn("SSS_ENTRADA_COLISAO_DISCO", errors_fs.get("name", ""))
+        self.assertIsNone(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA_V2"))
 
 
 if __name__ == "__main__":

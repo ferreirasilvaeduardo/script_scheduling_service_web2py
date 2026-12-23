@@ -936,7 +936,7 @@ def main():
          "no menu ADMINISTRAÇÃO, clique em Diretórios de Upload e depois em Novo diretório."),
         ("Preencha os campos obrigatórios: ",
          "informe Código (apenas letras maiúsculas, dígitos e _, padrão ^[A-Z][A-Z0-9_]{1,499}$ "
-         "até 500 caracteres, ex.: CARGA_FISCAL ou SSS_ENTRADA_EXECUTOR_SCRIPTS), Nome descritivo "
+         "até 500 caracteres, ex.: CARGA_FISCAL ou TABELAS_NGIN), Nome descritivo "
          "(ex.: Carga Fiscal Mensal) e Caminho em disco (absoluto ou relativo ao shared_base_dir "
          "configurado em common.ini, padrão var/shared)."),
         ("Defina as permissões operacionais do diretório: ",
@@ -948,14 +948,11 @@ def main():
          "estiverem ativos). Se a pasta ainda não existir (em caminho permitido), o sistema exibe "
          "aviso detalhando o caminho (0750) e as variáveis e exige o botão Confirmar, criar "
          "diretório e salvar antes de gravar."),
-        ("Sincronização automática por script (SSS_ENTRADA_<NOME>): ",
-         "ao cadastrar ou alterar um script em Gestão de Scripts, o SSS cria automaticamente o "
-         "diretório SSS_ENTRADA_<NOME_SEM_EXT> em shared_base_dir (bloqueando conflitos com outro "
-         "script ou diretório ativo/manual) e acompanha desativações, reativações e renomeações "
-         "(A → B → A). Se a linha SSS_ENTRADA_* foi cadastrada direto no banco, com caminho "
-         "relativo, e a pasta ainda não existe no disco, o agente cria a pasta (0750) na "
-         "sincronização seguinte (até 30 s); caminho absoluto ou fora da pasta base não é criado "
-         "e só gera aviso no log."),
+        ("Cadastro independente de scripts: ",
+         "os diretórios de Upload são gerenciados exclusivamente pela tela Diretórios de Upload; "
+         "incluir, editar, renomear, desativar ou reativar um script não cria, bloqueia nem "
+         "altera diretórios de Upload automaticamente, e o agente não cria pastas físicas "
+         "ausentes durante a sincronização (apenas registra aviso no log e omite o diretório)."),
     ])
     add_screenshot(doc,
                    "CT-29_1.png",
