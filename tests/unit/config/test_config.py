@@ -1193,7 +1193,10 @@ class TestConfigCR007(unittest.TestCase):
                     ("storage", "log_base_dir"): os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "logs")),
                     ("storage", "log_retention_days"): 730,
                     ("storage", "script_base_dir"): os.path.normpath(sss_config.SCRIPTS_DIR),
-                    ("storage", "script_upload_max_size_mb"): 1024}
+                    ("storage", "script_upload_max_size_mb"): 1024,
+                    ("storage", "input_base_dir"): os.path.normpath(
+                        os.path.join(sss_config.APP_DIR, "var", "inputs")
+                    )}
         for (sec, key), value in expected.items():
             self.assertEqual(getattr(getattr(cfg, sec), key), value, key)
         # Os obrigatorios: name, oracle (user, dsn, owner; prefixo e fixo por ambiente),
@@ -1247,11 +1250,26 @@ class TestConfigCR007(unittest.TestCase):
             self._db_refusal(key, "0")
             self._assert_migrated("storage", key, storage={key: "30"})
         ok_st = self._load(storage={"shared_base_dir": "var/uploads",
-                                    "script_base_dir": "/opt/sss_teste/scripts_comuns"})
+                                    "script_base_dir": "/opt/sss_teste/scripts_comuns",
+                                    "input_base_dir": "var/entradas"})
         self.assertEqual(sss_config.upload_max_size_bytes(ok_st), 15360 * 1024 * 1024)
         self.assertEqual(sss_config.script_upload_max_size_bytes(ok_st), 1024 * 1024 * 1024)
         self.assertEqual(sss_config.web_script_base_dir(ok_st), "/opt/sss_teste/scripts_comuns")
         self.assertEqual(ok_st.agent.script_base_dir, "/opt/sss_teste/scripts_comuns")
+        self.assertEqual(
+            sss_config.web_input_base_dir(ok_st),
+            os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "entradas")),
+        )
+        self.assertEqual(
+            sss_config.resolve_input_base_dir("var/entradas"),
+            os.path.normpath(os.path.join(sss_config.APP_DIR, "var", "entradas")),
+        )
+        for bad_in in ("/etc/sss_in", os.path.join(cfg.agent.work_dir, "in"),
+                       os.path.join(cfg.logging.log_dir, "in"),
+                       os.path.join(cfg.storage.output_base_dir, "in"),
+                       os.path.join(sss_config.SCRIPTS_DIR, "in"),
+                       os.path.join(path_guard.APP_DIR, "src", "in")):
+            self._refusal("input_base_dir", storage={"input_base_dir": bad_in})
         self.assertEqual(
             sss_config.resolve_script_base_dir("scripts_ambiente"),
             os.path.normpath(os.path.join(sss_config.APP_DIR, "scripts_ambiente")),

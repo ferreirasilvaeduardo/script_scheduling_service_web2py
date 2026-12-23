@@ -17,3 +17,4 @@ shared_base_dir = var/shared      ; diretorio base padrao para caminhos relativo
 output_base_dir = var/outputs     ; diretorio base compartilhado de saidas (SSS_OUTPUT_DIR e leitura pelo Web)
 log_base_dir = var/logs           ; diretorio base compartilhado de logs (execucao e internos)
 script_base_dir = scripts_ambiente ; diretorio base compartilhado dos arquivos de scripts
+input_base_dir = var/inputs        ; diretorio base para pastas exclusivas de entrada (script_<id>/)

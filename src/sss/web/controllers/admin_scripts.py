@@ -46,7 +46,9 @@ def _empty_form(ctx):
             "parameters_links": [],
             "parameters_available": [],
             "parameters_version": "",
-            "validation_note": service.VALIDATION_NOTE}
+            "validation_note": service.VALIDATION_NOTE,
+            "input_dir_name": None,
+            "input_dir_path": None}
 
 
 def _form_page(ctx, data, errors=None):

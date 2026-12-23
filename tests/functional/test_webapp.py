@@ -1105,8 +1105,50 @@ class CatalogTreeAndTicketsSortViewsTest(unittest.TestCase):
             size=20, interpreters=admin_scripts_service.INTERPRETER_LABELS, query_params={"size": 20},
             can_manage_script_files=False,
         )
+        self.assertIn(">Código<", html)
+        self.assertIn(">7<", html)
         self.assertIn(">Ordem<", html)
         self.assertIn(">30<", html)
+        self.assertNotIn("style=", html)
+
+    def test_admin_scripts_codigo_e_diretorio_entrada_no_form_inclusao_e_edicao(self):
+        """Exibe aviso na inclusao e codigo/script_<id> na edicao, sem style= inline."""
+        from sss.services import admin_scripts_service  # pylint: disable=import-outside-toplevel
+        base = {
+            "name": "carga", "description": "", "script_group": "G", "category": "C",
+            "stage": "E", "interpreter": "python3", "path_file": "carga.py",
+            "param_type": "NAMED", "max_parallel_env": 1, "timeout_s": "",
+            "sort_order": 100, "active": "Y", "version": "v1", "active_schedules": 0,
+            "validation_note": admin_scripts_service.VALIDATION_NOTE,
+            "profiles_selection": [], "environments_selection": [],
+            "parameters_links": [], "parameters_available": [], "parameters_version": "",
+        }
+        common_ctx = dict(
+            errors={}, general_error=None, focus_field=None,
+            interpreters=admin_scripts_service.INTERPRETER_LABELS,
+            param_types=admin_scripts_service.PARAM_TYPE_LABELS,
+            deactivation_warning=admin_scripts_service.DEACTIVATION_WARNING,
+            can_manage_script_files=False,
+        )
+        html_new = self._render(
+            "admin_scripts/form.html",
+            scr=dict(base, id=None, input_dir_name=None, input_dir_path=None),
+            **common_ctx
+        )
+        self.assertIn(u"serão gerados automaticamente ao salvar", html_new)
+        self.assertIn("script_&lt;id&gt;", html_new)
+        self.assertNotIn("style=", html_new)
+
+        html_edit = self._render(
+            "admin_scripts/form.html",
+            scr=dict(base, id=42, input_dir_name="script_42", input_dir_path="/srv/inputs/script_42"),
+            **common_ctx
+        )
+        self.assertIn("#42", html_edit)
+        self.assertIn(u"Código do script", html_edit)
+        self.assertIn("script_42", html_edit)
+        self.assertIn("/srv/inputs/script_42", html_edit)
+        self.assertNotIn("style=", html_edit)
 
     def test_tickets_catalog_renderiza_arvore_recolhida_e_controller_anexa_js(self):
         from sss.services import ticket_service  # pylint: disable=import-outside-toplevel

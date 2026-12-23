@@ -358,6 +358,7 @@ SCHEMA = collections.OrderedDict([
         ("output_base_dir", FieldDef("path", required=False, default="var/outputs")),
         ("log_base_dir", FieldDef("path", required=False, default="var/logs")),
         ("script_base_dir", FieldDef("path", required=False, default="scripts_ambiente")),
+        ("input_base_dir", FieldDef("path", required=False, default="var/inputs")),
     ])),
     ("logging", collections.OrderedDict([
         ("log_dir", FieldDef("path", required=False, default=None)),
@@ -430,6 +431,7 @@ class StorageConfig(_ItemAccessMixin, collections.namedtuple("StorageConfig", [
     "output_base_dir", "output_retention_days",
     "log_base_dir", "log_retention_days",
     "script_base_dir", "script_upload_max_size_mb",
+    "input_base_dir",
 ])):
     __slots__ = ()
 
@@ -673,6 +675,7 @@ def default_storage_config() -> StorageConfig:
         730,
         os.path.normpath(SCRIPTS_DIR),
         1024,
+        os.path.normpath(os.path.join(APP_DIR, "var", "inputs")),
     )
 
 
@@ -683,6 +686,7 @@ StorageConfig.__new__.__defaults__ = (
     730,
     os.path.normpath(SCRIPTS_DIR),
     1024,
+    os.path.normpath(os.path.join(APP_DIR, "var", "inputs")),
 )
 Config.__new__.__defaults__ = (default_storage_config(),)
 
@@ -717,6 +721,23 @@ def resolve_script_base_dir(value: Optional[str]) -> str:
     if os.path.isabs(raw):
         return os.path.normpath(raw)
     return os.path.normpath(os.path.join(APP_DIR, raw))
+
+
+def resolve_input_base_dir(value: Optional[str]) -> str:
+    """Resolve [storage] input_base_dir: relativo a raiz APP_DIR quando nao absoluto."""
+    raw = (value or "var/inputs").strip()
+    if os.path.isabs(raw):
+        return os.path.normpath(raw)
+    return os.path.normpath(os.path.join(APP_DIR, raw))
+
+
+def web_input_base_dir(cfg: "Config") -> str:
+    """Pasta base de entradas exclusivas por script ([storage] input_base_dir)."""
+    storage = getattr(cfg, "storage", None)
+    base_dir = getattr(storage, "input_base_dir", None) if storage is not None else None
+    if base_dir:
+        return str(base_dir)
+    return resolve_input_base_dir(None)
 
 
 def web_script_base_dir(cfg: "Config") -> str:
@@ -981,6 +1002,9 @@ def load(ini_path: str) -> "Config":
     data_sections["storage"]["script_base_dir"] = resolve_script_base_dir(
         data_sections["storage"]["script_base_dir"]
     )
+    data_sections["storage"]["input_base_dir"] = resolve_input_base_dir(
+        data_sections["storage"]["input_base_dir"]
+    )
     explicit_log_dir = data_sections["logging"].get("log_dir")
     data_sections["logging"]["log_dir"] = (
         resolve_log_base_dir(explicit_log_dir)
@@ -1071,6 +1095,35 @@ def _validate_script_base_dir(
                           reason=reasons.get(exc.code, exc.code))
 
 
+def _validate_input_base_dir(
+    base: str,
+    log_dir: str,
+    work_dir: Optional[str] = None,
+    output_dir: Optional[str] = None,
+    script_base_dir: Optional[str] = None,
+) -> None:
+    """Valida [storage] input_base_dir contra pastas restritas e sobreposicoes do SSS."""
+    # pylint: disable=import-outside-toplevel
+    from sss.platform import input_area
+    if not os.path.isabs(base) or os.path.normpath(base) != base:
+        raise ConfigError(section="storage", key="input_base_dir",
+                          reason="Deve ser um caminho absoluto e normalizado")
+    if not input_area.is_safe_target(base):
+        raise ConfigError(
+            section="storage", key="input_base_dir",
+            reason="Nao pode ficar em pasta do sistema nem em pasta interna do SSS",
+        )
+    for name, other in (
+        ("work_dir", work_dir),
+        ("log_dir", log_dir),
+        ("output_base_dir", output_dir),
+        ("script_base_dir", script_base_dir),
+    ):
+        if other and (_inside(base, other) or _inside(other, base)):
+            raise ConfigError(section="storage", key="input_base_dir",
+                              reason="Nao pode ficar dentro de %s nem conte-lo" % name)
+
+
 def _validate_cr007(app, oracle, agent, logging_dict, storage_dict, role="all"):
     """Validacoes cruzadas do CR-007: invariantes I3/I4, execucao e a conta Oracle. CR-028 (D4): no papel web,
     so as que valem para ele (invariantes e a conta Oracle); as do agente ficam de fora. CR-030: sem purge."""
@@ -1093,6 +1146,13 @@ def _validate_cr007(app, oracle, agent, logging_dict, storage_dict, role="all"):
     )
     if role != "web":
         _validate_agent_paths(app, agent, logging_dict)
+    _validate_input_base_dir(
+        storage_dict["input_base_dir"],
+        logging_dict["log_dir"],
+        agent.get("work_dir"),
+        storage_dict.get("output_base_dir"),
+        storage_dict.get("script_base_dir"),
+    )
     # CR-032 (D11): a conta igual ao owner do esquema e aceita (ambiente com um usuario de banco so).
 
 

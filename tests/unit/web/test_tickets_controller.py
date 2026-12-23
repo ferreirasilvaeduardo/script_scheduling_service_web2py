@@ -206,6 +206,9 @@ class TestTicketsViewsControls(unittest.TestCase):
             scr = fh.read()
         self.assertNotIn("SSS_ENTRADA_<NOME>", scr)
         self.assertIn("Nome único do script, até 60 caracteres", scr)
+        self.assertIn("Código do script", scr)
+        self.assertIn("Diretório de entrada exclusivo", scr)
+        self.assertNotIn("style=", scr)
         self.assertIn("NOMEADO passa --flag valor", scr)
         prm_path = os.path.join(_testenv.WEB_DIR, "templates", "admin_parameters", "form.html")
         with open(prm_path, "r", encoding="utf-8") as fh:

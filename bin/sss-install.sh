@@ -225,6 +225,7 @@ shared_base_dir = var/shared
 output_base_dir = var/outputs
 log_base_dir = var/logs
 script_base_dir = scripts_ambiente
+input_base_dir = var/inputs
 EOF
     # CR-040 C6: retencoes, tetos de upload e os demais ajustes ficam no banco (tela Configuracoes).
     chmod 0640 "${R}/instance/common.ini"

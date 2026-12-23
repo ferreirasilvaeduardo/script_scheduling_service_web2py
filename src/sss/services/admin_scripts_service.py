@@ -15,7 +15,7 @@ import threading
 from sss.services import admin_crud
 from sss.core import params_compiler
 from sss.config import log_paths
-from sss.platform import path_guard
+from sss.platform import input_area, path_guard
 from sss.services import schedules_service
 from sss.ui import ui_helpers
 from sss.services.admin_crud import GENERAL_FIELD, OperationDenied
@@ -71,6 +71,11 @@ VALIDATION_NOTE = (u"O arquivo é conferido pelo agente, no servidor onde o scri
                  u"(pode ser link simbólico).")
 MSG_QUEUED_CHANGED = (u"Atenção: %d ticket(s) na fila (%s%s) foram criados com o arquivo ou o interpretador "
                       u"anterior e vão ser recusados na hora de rodar. Cancele e crie de novo, se ainda precisar.")
+MSG_INPUT_DIR_WARNING = (
+    u"Atenção: o script foi salvo, mas não foi possível criar o diretório de entrada "
+    u"%s no servidor. Verifique as permissões da pasta de entradas configurada ou "
+    u"acione o administrador."
+)
 _QUEUED_IDS = 10
 MSG_NAME_REQUIRED = u"Informe o nome do script."
 MSG_GROUP_REQUIRED = u"Informe o grupo do script."
@@ -179,7 +184,7 @@ class AdminScriptsService(object):
     """Regras do cadastro de scripts com repositorios, configuracao do agente, relogio e log injetados."""
 
     def __init__(self, catalog, schedules, log, clock, rules=None, tickets=None, rbac=None,
-                 script_base_dir=None, sss_dirs=()):
+                 script_base_dir=None, sss_dirs=(), input_base_dir=None):
         self._catalog = catalog
         self._schedules = schedules
         self._log = log
@@ -190,6 +195,7 @@ class AdminScriptsService(object):
         self._rbac = rbac
         self._script_base_dir = script_base_dir
         self._sss_dirs = tuple(d for d in (sss_dirs or ()) if d)
+        self._input_base_dir = input_base_dir
 
     def _get(self, script_id):
         sid = _id(script_id)
@@ -307,16 +313,55 @@ class AdminScriptsService(object):
             return dict(common, id=None, name="", description="", script_group="", category="", stage="",
                         interpreter=path_guard.ALLOWLIST[0], path_file="", param_type="NAMED",
                         max_parallel_env=1, timeout_s="", sort_order=DEFAULT_SORT_ORDER, active="Y",
-                        version="", active_schedules=0, record=None)
+                        version="", active_schedules=0, record=None,
+                        input_dir_name=None, input_dir_path=None)
         s = self._get(script_id)
         data = dict((c, s.get(c)) for c in EDITABLE_FIELDS)
         for c in ("description", "script_group", "category", "stage"):
             data[c] = admin_crud.normalize(data[c]) or ""
         data["timeout_s"] = "" if s.get("timeout_s") is None else s["timeout_s"]
+        in_name, in_path = self._input_dir_info(s["id"])
         data.update(common, id=s["id"], version=admin_crud.version(s, EDITABLE_FIELDS),
                      active_schedules=self._active_schedules(script_id=s["id"]),
-                     record=ui_helpers.record_info(s, ctx))
+                     record=ui_helpers.record_info(s, ctx),
+                     input_dir_name=in_name, input_dir_path=in_path)
         return data
+
+    def _input_dir_info(self, script_id):
+        if script_id in (None, ""):
+            return None, None
+        dir_name = input_area.script_dir_name(int(script_id))
+        dir_path = None
+        if self._input_base_dir:
+            try:
+                dir_path = input_area.script_input_path(self._input_base_dir, int(script_id))
+            except input_area.InputAreaError:
+                dir_path = None
+        return dir_name, dir_path
+
+    def _ensure_script_input_dir(self, ctx, script_id, script_name):
+        """Cria <input_base_dir>/script_<id>/ (0750) de forma idempotente apos o COMMIT."""
+        if not self._input_base_dir:
+            return None
+        dir_name = input_area.script_dir_name(int(script_id))
+        try:
+            path, created = input_area.ensure_script_input_dir(
+                self._input_base_dir, int(script_id)
+            )
+        except (OSError, input_area.InputAreaError) as exc:
+            self._log.exception(
+                "falha ao garantir diretorio de entrada do script "
+                "(login=%s script_id=%s script=%s dir=%s err=%s)",
+                ctx.get("login"), script_id, script_name, dir_name, exc.__class__.__name__,
+                extra={"action": FEATURE},
+            )
+            return MSG_INPUT_DIR_WARNING % dir_name
+        if created:
+            self._log.info(
+                "diretorio de entrada criado (login=%s script_id=%s path=%s)",
+                ctx.get("login"), script_id, path, extra={"action": "CREATE"},
+            )
+        return None
 
     # ------------------------------------------------------------- validacao
 
@@ -520,6 +565,9 @@ class AdminScriptsService(object):
                 return None, errors, None
             self._log.info("script incluido (login=%s script=%s)", ctx.get("login"), created["name"],
                            extra={"action": "CREATE"})
+            input_warn = self._ensure_script_input_dir(ctx, created["id"], created["name"])
+            if input_warn:
+                warning = input_warn
             self._save_profiles_link(ctx, ip, created["id"], profile_ids)
             self._save_environments_link(ctx, ip, created["id"], environment_ids)
             if final_links:
@@ -595,6 +643,9 @@ class AdminScriptsService(object):
                     return current["id"], {GENERAL_FIELD: MSG_LINK_NONE}, None
                 return current["id"], {GENERAL_FIELD: admin_crud.MSG_FAILURE}, None
 
+        input_warn = self._ensure_script_input_dir(ctx, current["id"], reg["name"])
+        if input_warn:
+            warning = (warning + u" " + input_warn) if warning else input_warn
         return current["id"], {}, warning
 
 
@@ -949,7 +1000,9 @@ def _service():
                     cfg.logging.log_dir,
                     cfg.storage.output_base_dir,
                     cfg.storage.shared_base_dir,
+                    sss_config.web_input_base_dir(cfg),
                 ),
+                input_base_dir=sss_config.web_input_base_dir(cfg),
             )
         return _default
 

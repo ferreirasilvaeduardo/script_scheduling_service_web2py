@@ -54,6 +54,7 @@ pass
 <div class="sss-page-header sss-detail-header">
   <div>
     <h1 class="sss-page-title">{{if _new:}}Novo script{{else:}}Script <span class="sss-mono">{{=_s['name']}}</span>
+      <span class="badge text-bg-secondary sss-mono">#{{=_s['id']}}</span>
       <span class="sss-status {{=_state['css_class']}}"><svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=URL('static', 'img/icons.svg')}}#{{=_state['icon']}}"></use></svg><span>{{=_state['label']}}</span></span>{{pass}}
     </h1>
   </div>
@@ -79,6 +80,18 @@ pass
       <svg class="sss-icon" aria-hidden="true" focusable="false"><use href="{{=URL('static', 'img/icons.svg')}}#icon-alert"></use></svg>
       <span>{{=general_error}}</span>
     </div>
+    {{pass}}
+    {{if _new:}}
+    <div class="alert alert-secondary sss-alert mb-3" role="note">
+      <span>O <strong>código do script</strong> e o diretório de entrada exclusivo (<code class="sss-mono">script_&lt;id&gt;</code>) serão gerados automaticamente ao salvar.</span>
+    </div>
+    {{else:}}
+    <dl class="sss-summary mb-3">
+      <dt>Código do script</dt>
+      <dd><span class="sss-mono">{{=_s['id']}}</span></dd>
+      <dt>Diretório de entrada exclusivo</dt>
+      <dd><code class="sss-mono">{{=_s.get('input_dir_name') or ('script_%s' % _s['id'])}}</code>{{if _s.get('input_dir_path'):}} — <code class="sss-mono">{{=_s['input_dir_path']}}</code>{{pass}}</dd>
+    </dl>
     {{pass}}
     {{for field in _fields_a:}}
     {{include 'components/form_field.html'}}

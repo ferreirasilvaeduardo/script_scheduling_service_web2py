@@ -905,5 +905,102 @@ class TestScriptUploadDirDecoupled(_Base):
         self.assertIsNone(self.upload_dirs.get_by_code("SSS_ENTRADA_CARGA_DIARIA_V2"))
 
 
+@_SKIP_ROOT
+class TestScriptInputDir(_Base):
+    """Cobre criacao idempotente de <input_base_dir>/script_<id>/ sem tocar em upload_dirs."""
+
+    def setUp(self):
+        super(TestScriptInputDir, self).setUp()
+        self.input_base = os.path.realpath(tempfile.mkdtemp(prefix="sss_scr_in_"))
+        self.addCleanup(shutil.rmtree, self.input_base, True)
+        self.upload_dirs = repo_factory.get("upload_dirs")
+        self.svc = AdminScriptsService(
+            self.catalog,
+            repo_factory.get("schedules"),
+            self.log,
+            lambda: NOW,
+            tickets=repo_factory.get("tickets"),
+            rbac=repo_factory.get("rbac"),
+            input_base_dir=self.input_base,
+        )
+
+    def test_form_retorna_dados_de_diretorio_na_edicao_e_none_na_inclusao(self):
+        f_new = self.svc.form(self.ctx["admin"])
+        self.assertIsNone(f_new["id"])
+        self.assertIsNone(f_new["input_dir_name"])
+        self.assertIsNone(f_new["input_dir_path"])
+
+        f_edit = self.svc.form(self.ctx["admin"], str(S_CARGA))
+        self.assertEqual(f_edit["id"], S_CARGA)
+        self.assertEqual(f_edit["input_dir_name"], "script_%d" % S_CARGA)
+        self.assertEqual(
+            f_edit["input_dir_path"],
+            os.path.join(self.input_base, "script_%d" % S_CARGA),
+        )
+
+    def test_inclusao_e_edicao_criam_script_id_idempotente_sem_upload_dirs(self):
+        before_total = self.upload_dirs.list(page=1, size=50)["total"]
+        sid, errors, warning = self._insert(
+            name="entrada_exclusiva.py",
+            path_file="operacional/entrada_exclusiva.py",
+        )
+        self.assertEqual(errors, {})
+        self.assertIsNone(warning)
+        self.assertIsNotNone(sid)
+        expected_dir = os.path.join(self.input_base, "script_%d" % sid)
+        self.assertTrue(os.path.isdir(expected_dir))
+        self.assertEqual(stat.S_IMODE(os.stat(expected_dir).st_mode), 0o750)
+        self.assertEqual(self.upload_dirs.list(page=1, size=50)["total"], before_total)
+
+        # Script pre-existente sem pasta ganha script_<id> ao editar (e 2a edicao e idempotente).
+        pre_dir = os.path.join(self.input_base, "script_%d" % S_CARGA)
+        self.assertFalse(os.path.exists(pre_dir))
+        _sid2, errs2, warn2 = self._edit(S_CARGA, description="Editado com pasta de entrada")
+        self.assertEqual(errs2, {})
+        self.assertIsNone(warn2)
+        self.assertTrue(os.path.isdir(pre_dir))
+        _sid3, errs3, warn3 = self._edit(S_CARGA, description="Segunda edicao")
+        self.assertEqual(errs3, {})
+        self.assertIsNone(warn3)
+        self.assertTrue(os.path.isdir(pre_dir))
+        self.assertEqual(self.upload_dirs.list(page=1, size=50)["total"], before_total)
+
+    def test_falha_no_disco_gera_aviso_sem_derrubar_commit(self):
+        from unittest import mock  # pylint: disable=import-outside-toplevel
+        from sss.platform import input_area  # pylint: disable=import-outside-toplevel
+
+        with mock.patch.object(
+            input_area, "ensure_script_input_dir", side_effect=OSError(13, "Permission denied")
+        ):
+            sid, errors, warning = self._insert(
+                name="falha_disco_ok.py",
+                path_file="operacional/falha_disco_ok.py",
+            )
+        self.assertEqual(errors, {})
+        self.assertIsNotNone(sid)
+        self.assertEqual(self.catalog.scripts_get(sid)["name"], "falha_disco_ok.py")
+        self.assertIsNotNone(warning)
+        self.assertIn("script_%d" % sid, warning)
+        self.assertNotIn("Permission denied", warning)
+
+        # Na edicao com erro de disco e ticket PENDING na fila, preserva os dois avisos.
+        self.catalog.homologation_save(sid, [1], actor="teste")
+        repo_factory.get("tickets").create({
+            "script_id": sid, "environment": "HOMOLOGACAO", "status": "PENDING",
+            "requested_by": "admin", "priority": 2, "submitted_params": "{}",
+        })
+        with mock.patch.object(
+            input_area,
+            "ensure_script_input_dir",
+            side_effect=input_area.InputAreaError("symlink proibido"),
+        ):
+            _sid2, errs2, warn2 = self._edit(sid, path_file="operacional/falha_disco_ok_v2.py")
+        self.assertEqual(errs2, {})
+        self.assertIsNotNone(warn2)
+        self.assertIn("ticket(s) na fila", warn2)
+        self.assertIn("script_%d" % sid, warn2)
+        self.assertNotIn("symlink proibido", warn2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -14,6 +14,7 @@ filters = {'id': 'filter-scripts', 'url_base': ('admin_scripts', 'index'), 'keep
 _rows = []
 for _s in result['items']:
     _rows.append({
+        'id': _s['id'],
         'name': _s['name'],
         'sort_order': _s.get('sort_order'),
         'script_group': ' / '.join([_x for _x in (_s.get('script_group'), _s.get('category')) if _x]) or '-',
@@ -30,6 +31,7 @@ for _s in result['items']:
     })
 pass
 table = {'caption': 'Scripts cadastrados', 'error': error, 'rows': _rows, 'empty_message': 'Nenhum script encontrado.', 'columns': [
+    {'key': 'id', 'label': u'Código', 'kind': 'mono'},
     {'key': 'name', 'label': 'Nome', 'kind': 'mono'},
     {'key': 'sort_order', 'label': 'Ordem'},
     {'key': 'script_group', 'label': 'Grupo / categoria'},
