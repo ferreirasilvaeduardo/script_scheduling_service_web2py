@@ -138,7 +138,11 @@ class TestFilters(unittest.TestCase):
         self.assertEqual(repo["source_ip"], "127")
 
     def test_catalogo_de_acoes(self):
-        for action in ("LOGIN_OK", "PERM_UPDATE", "AGENT_STOP", "PURGE", "AUDIT_EXPORT"):
+        for action in (
+            "LOGIN_OK", "PERM_UPDATE", "AGENT_STOP", "PURGE", "AUDIT_EXPORT",
+            "SCRIPT_INPUT_UPLOAD", "SCRIPT_INPUT_MKDIR",
+            "SCRIPT_INPUT_DOWNLOAD", "SCRIPT_INPUT_DELETE",
+        ):
             self.assertIn(action, audit_service.ACTIONS)
         self.assertTrue(all(len(a) <= 30 for a in audit_service.ACTIONS))
 
@@ -513,6 +517,22 @@ class TestLabels(unittest.TestCase):
         self.assertEqual(set(audit_service.ENTITY_LABELS), set(audit_service.ENTITIES))
         self.assertEqual(audit_service.action_label("TICKET_CANCEL"), u"Cancelamento de ticket")
         self.assertEqual(audit_service.action_label("SCRIPT_FILE_UPLOAD"), u"Envio de arquivo de script")
+        self.assertEqual(
+            audit_service.action_label("SCRIPT_INPUT_UPLOAD"),
+            u"Envio de arquivo de entrada",
+        )
+        self.assertEqual(
+            audit_service.action_label("SCRIPT_INPUT_MKDIR"),
+            u"Criação de pasta de entrada",
+        )
+        self.assertEqual(
+            audit_service.action_label("SCRIPT_INPUT_DOWNLOAD"),
+            u"Download de arquivo de entrada",
+        )
+        self.assertEqual(
+            audit_service.action_label("SCRIPT_INPUT_DELETE"),
+            u"Exclusão de arquivo de entrada",
+        )
         self.assertEqual(audit_service.entity_label("scripts_ambiente"), u"Arquivos de Scripts")
         self.assertEqual(audit_service.action_label("NOVA_ACAO"), "NOVA_ACAO")
 

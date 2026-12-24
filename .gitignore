@@ -51,6 +51,7 @@ bkp/
 # Identificador do build: gravado so dentro do pacote (tools/package.py --build), nunca commitado
 /src/sss/BUILD
 inputs/
+!/src/sss/web/templates/inputs/
 outputs/
 !/src/sss/web/templates/outputs/
 logs/

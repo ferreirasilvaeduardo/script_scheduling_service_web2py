@@ -60,6 +60,9 @@ pass
   </div>
   <div class="sss-actions">
     <a class="btn btn-sm btn-outline-secondary" href="{{=URL(c='admin_scripts', f='index')}}">Voltar à lista</a>
+    {{if not _new and _s.get('active') == 'Y' and globals().get('can_script_inputs'):}}
+    <a class="btn btn-sm btn-outline-primary" href="{{=URL(c='inputs', f='index', vars=dict(script_id=_s['id']))}}">Entradas do script</a>
+    {{pass}}
     {{if not _new:}}
     {{modal = _modal_active}}
     {{include 'components/confirm_modal.html'}}

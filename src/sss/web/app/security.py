@@ -66,10 +66,10 @@ def max_body_bytes() -> int:
 
 
 def body_limit(controller: str, function: str, logged: bool = True) -> int:
-    """Upload usa upload_max_size_mb; Arquivos de Scripts usa script_upload_max_size_mb;
-    demais rotas usam DEFAULT_POST_MAX_BYTES."""
+    """Upload e Entradas de Scripts usam upload_max_size_mb; Arquivos de Scripts usa
+    script_upload_max_size_mb; demais rotas usam DEFAULT_POST_MAX_BYTES."""
     cfg = app_context.require_config()
-    if logged and (controller, function) == ("upload", "send"):
+    if logged and (controller, function) in (("upload", "send"), ("inputs", "send")):
         return sss_config.upload_max_size_bytes(cfg) + POST_MARGIN_BYTES
     if logged and (controller, function) == ("script_files", "send"):
         return sss_config.script_upload_max_size_bytes(cfg) + POST_MARGIN_BYTES

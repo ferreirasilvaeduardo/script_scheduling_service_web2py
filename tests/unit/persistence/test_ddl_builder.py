@@ -622,7 +622,7 @@ class TestDdlSeedAndRollback(unittest.TestCase):
         self.assertIn("MERGE INTO openrisow.tbsss_profile_feature", sql_seed)
         self.assertIn("MERGE INTO openrisow.tbsss_environments", sql_seed)
         self.assertIn("MERGE INTO openrisow.tbsss_control", sql_seed)
-        self.assertEqual(len(ddl_builder.FEATURE_CATALOG), 20)
+        self.assertEqual(len(ddl_builder.FEATURE_CATALOG), 21)
         self.assertIn("'MANAGE_SCRIPT_FILES'", sql_seed)
         admin_features = [p[3] for p in ddl_builder.DEFAULT_PROFILES if p[0] == "ADMINISTRADOR"][0]
         self.assertIn("MANAGE_SCRIPT_FILES", admin_features)
@@ -642,6 +642,12 @@ class TestDdlSeedAndRollback(unittest.TestCase):
         self.assertIn("'VIEW_TECH_DOCS'", sql_seed)
         self.assertEqual([p[0] for p in ddl_builder.DEFAULT_PROFILES if "VIEW_TECH_DOCS" in p[3]],
                          ["ADMINISTRADOR"])
+        # Entradas de Scripts: SCRIPT_INPUT_ACCESS e a 21a funcionalidade, so do ADMINISTRADOR no seed.
+        self.assertIn("'SCRIPT_INPUT_ACCESS'", sql_seed)
+        self.assertEqual(
+            [p[0] for p in ddl_builder.DEFAULT_PROFILES if "SCRIPT_INPUT_ACCESS" in p[3]],
+            ["ADMINISTRADOR"],
+        )
         self.assertEqual(len(admin_features), len(ddl_builder.FEATURE_CATALOG))
 
         # 5 ambientes padrao
@@ -756,8 +762,10 @@ class TestDdlSeedAndRollback(unittest.TestCase):
             for base in ("01_deploy_sss", "02_rollback_sss", "99_validate_deploy"):
                 self.assertTrue(os.path.isfile(os.path.join(tmp_dir, base + suffix)), base)
             self.assertEqual(sorted(os.listdir(tmp_dir)),
-                             sorted(b + suffix for b in ("01_deploy_sss", "02_rollback_sss", "04_add_exec_groups",
-                                                         "05_add_view_tech_docs", "99_validate_deploy")))
+                             sorted(b + suffix for b in (
+                                 "01_deploy_sss", "02_rollback_sss", "04_add_exec_groups",
+                                 "05_add_view_tech_docs", "06_add_script_input_access",
+                                 "99_validate_deploy")))
 
         with tempfile.TemporaryDirectory() as tmp_dir2:
             ret = init_db.main([
@@ -782,7 +790,7 @@ class TestDdlSeedAndRollback(unittest.TestCase):
                 self.assertEqual(gerar_scripts_sql.main(["--owner", owner, "--prefix", "tbsdev_",
                                                          "--out-dir", tmp]), 0)
             names = sorted(os.listdir(tmp))
-            self.assertEqual(len(names), 10, names)
+            self.assertEqual(len(names), 12, names)
             with open(os.path.join(tmp, "01_deploy_sss_owner_b_tbsdev.sql"), encoding="utf-8") as f:
                 self.assertIn("rode antes o 02_rollback_sss_owner_b_tbsdev.sql", f.read())
 
@@ -801,7 +809,8 @@ class TestDdlSeedAndRollback(unittest.TestCase):
                 self.assertEqual(sorted(os.listdir(tmp)),
                                  sorted("%s_openrisow_%s.sql" % (b, expected) for b in
                                         ("01_deploy_sss", "02_rollback_sss", "04_add_exec_groups",
-                                         "05_add_view_tech_docs", "99_validate_deploy")), env)
+                                         "05_add_view_tech_docs", "06_add_script_input_access",
+                                         "99_validate_deploy")), env)
 
     def test_generate_sql_prefix_valido_vence_o_ambiente(self):
         from sss.cli import generate_sql
@@ -928,6 +937,41 @@ class TestViewTechDocsAddScript(unittest.TestCase):
             with open(os.path.join(_testenv.APP_DIR, "docs", "sql", name), encoding="ascii") as f:
                 self.assertEqual(f.read(), ddl_builder.ascii_sql(
                     ddl_builder.build_view_tech_docs_add_script("openrisow", prefix)), name)
+
+
+class TestScriptInputAccessAddScript(unittest.TestCase):
+    """Script aditivo: MERGE de SCRIPT_INPUT_ACCESS e vinculo somente com o ADMINISTRADOR."""
+
+    def setUp(self):
+        self.sql = ddl_builder.ascii_sql(
+            ddl_builder.build_script_input_access_add_script("openrisow", "tbsdev_")
+        )
+
+    def test_nome_do_arquivo(self):
+        self.assertEqual(
+            ddl_builder.sql_file_name("add_script_input_access", "OPENRISOW", "tbsdev_"),
+            "06_add_script_input_access_openrisow_tbsdev.sql",
+        )
+
+    def test_so_merge_da_funcionalidade_e_do_vinculo(self):
+        self.assertTrue(all(ord(c) < 128 for c in self.sql))
+        self.assertIn("USING (SELECT 'SCRIPT_INPUT_ACCESS' AS code FROM DUAL)", self.sql)
+        self.assertIn(
+            "WHERE p.name = 'ADMINISTRADOR' AND f.code = 'SCRIPT_INPUT_ACCESS'", self.sql
+        )
+        self.assertEqual(self.sql.count("MERGE INTO"), 2)
+        self.assertLess(self.sql.rindex("MERGE INTO"), self.sql.index("COMMIT;"))
+        for word in ("DROP", "DELETE", "TRUNCATE", "ALTER", "CREATE", "GRANT", "MODIFY", "RENAME"):
+            self.assertIsNone(re.search(r"\b%s\b" % word, self.sql.upper()), word)
+        self.assertIn("WHENEVER SQLERROR EXIT FAILURE ROLLBACK;", self.sql)
+        self.assertTrue(self.sql.rstrip().endswith("EXIT;"))
+
+    def test_versionados_em_docs_sql_iguais_ao_gerador(self):
+        for prefix in ("tbsdev_", "tbsprd_"):
+            name = ddl_builder.sql_file_name("add_script_input_access", "openrisow", prefix)
+            with open(os.path.join(_testenv.APP_DIR, "docs", "sql", name), encoding="ascii") as f:
+                self.assertEqual(f.read(), ddl_builder.ascii_sql(
+                    ddl_builder.build_script_input_access_add_script("openrisow", prefix)), name)
 
 
 def _decode_unistr(sql):

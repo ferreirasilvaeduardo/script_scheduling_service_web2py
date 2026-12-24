@@ -25,6 +25,7 @@ CATALOG = {
     "MANAGE_SCHEDULES": u"Regras de Agendamento", "VIEW_AUDIT": u"Auditoria",
     "DOWNLOAD_OUTPUT": u"Baixar Saídas",
     "UPLOAD_ACCESS": u"Upload de Arquivos",
+    "SCRIPT_INPUT_ACCESS": u"Entradas de Scripts",
     "MANAGE_UPLOAD_DIRS": u"Diretórios de Upload",
     "MANAGE_SETTINGS": u"Gerenciar Configurações",
     "MANAGE_EXEC_GROUPS": u"Grupos de Execução",

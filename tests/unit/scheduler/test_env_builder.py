@@ -379,6 +379,21 @@ class TestEnvBuilder(unittest.TestCase):
             self.assertNotIn(removed, ctx)
             self.assertNotIn(removed, env)
 
+    def test_script_input_dir_no_contexto_sem_reintroduzir_sss_input_dir(self):
+        with self.assertLogs("sss_scheduler", "WARNING"):
+            env, ctx = env_builder.build(
+                _cfg(), _secrets(), TICKET, AMB, SCRIPT, WORK, {}, "LINUX",
+                script_input_dir="/srv/sss/var/inputs/script_41",
+            )
+            _env2, without = env_builder.build(
+                _cfg(), _secrets(), TICKET, AMB, SCRIPT, WORK, {}, "LINUX"
+            )
+        self.assertEqual(ctx["SSS_SCRIPT_INPUT_DIR"], "/srv/sss/var/inputs/script_41")
+        self.assertNotIn("SSS_SCRIPT_INPUT_DIR", env)
+        self.assertNotIn("SSS_SCRIPT_INPUT_DIR", without)
+        self.assertNotIn("SSS_INPUT_DIR", ctx)
+        self.assertNotIn("SSS_INPUT_DIR", env)
+
     def test_parametros_sensiveis_no_child_env(self):
         snap = {
             "sensitive": ["flag_s", "flag_f", "vazio", "tok_x"],

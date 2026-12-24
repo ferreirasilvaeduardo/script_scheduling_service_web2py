@@ -17,7 +17,7 @@ from sss.cli import run_web
 from sss.config import app_context, settings_runtime, sss_config
 from sss.persistence.repo_errors import RepoUnavailable
 from sss.services import auth_service, schedules_service, script_files_service
-from sss.services import upload_explorer_service
+from sss.services import script_inputs_service, upload_explorer_service
 from sss.services import settings_reload_service as reload_service
 
 APP_DIR = os.path.dirname(os.path.dirname(os.path.dirname(
@@ -236,6 +236,16 @@ class TestServicesFollowConfig(_Base):
             storage=self.file_cfg.storage._replace(upload_max_size_mb=7)))
         self.assertIs(upload_explorer_service._service(), default)
         default.set_max_bytes.assert_called_once_with(7 * 1024 * 1024)
+
+    def test_limite_das_entradas_de_scripts(self):
+        default = mock.Mock()
+        self.addCleanup(setattr, script_inputs_service, "_default",
+                        script_inputs_service._default)
+        script_inputs_service._default = default
+        app_context.set_config(self.file_cfg._replace(
+            storage=self.file_cfg.storage._replace(upload_max_size_mb=9)))
+        self.assertIs(script_inputs_service._service(), default)
+        default.set_max_bytes.assert_called_once_with(9 * 1024 * 1024)
 
     def test_limite_dos_arquivos_de_scripts(self):
         default = mock.Mock()

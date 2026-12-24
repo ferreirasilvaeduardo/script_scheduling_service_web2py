@@ -28,6 +28,7 @@ from sss.scheduler import params_csv_sync
 from sss.scheduler import upload_dirs_sync
 from sss.core import params_compiler
 from sss.config import log_paths
+from sss.platform import input_area
 from sss.platform import os_platform
 from sss.platform import path_guard
 from sss.core import rbac
@@ -97,8 +98,10 @@ def _sss_dirs(cfg):
     """Pastas do SSS onde nenhum script pode ficar (SSS_DIR, README §8.5; o interpretador nao e conferido
     contra elas desde o CR-026, risco aceito, README §14)."""
     agent = cfg.agent
+    storage = getattr(cfg, "storage", None)
+    input_base = getattr(storage, "input_base_dir", None) if storage is not None else None
     return tuple(d for d in (cfg.logging.log_dir, agent.work_dir,
-                             getattr(agent, "output_dir", None)) if d)
+                             getattr(agent, "output_dir", None), input_base) if d)
 
 
 def _read_state(folder, name, plat):
@@ -1655,6 +1658,27 @@ class Agent(object):
             params_csv_file = self.params_csv_file or env_builder.params_csv_file_path(
                 agent.work_dir
             )
+            script_input_dir = None
+            storage_cfg = getattr(self.cfg, "storage", None)
+            input_base = (
+                getattr(storage_cfg, "input_base_dir", None)
+                if storage_cfg is not None else None
+            )
+            script_id = snap.get("script_id")
+            if input_base and script_id is not None:
+                try:
+                    script_input_dir, _created = input_area.ensure_script_input_dir(
+                        input_base, script_id
+                    )
+                except (OSError, input_area.InputAreaError) as exc:
+                    item.log.warning(
+                        "nao foi possivel preparar diretorio de entrada do script #%s: %s",
+                        script_id, exc, extra={"action": "SPAWN"},
+                    )
+                    executor.sss_line(
+                        fd,
+                        "aviso: SSS_SCRIPT_INPUT_DIR indisponivel (%s)" % exc.__class__.__name__,
+                    )
             env, context_vars = env_builder.build(
                 self.cfg, self.secrets, ticket_env, context["environment"], script_real,
                 work_dir_ticket, dict(os.environ), self.plat.NAME, snapshot=snap,
@@ -1663,6 +1687,7 @@ class Agent(object):
                 output_dir=output_folder,
                 upload_dirs_file=upload_dirs_file,
                 params_csv_file=params_csv_file,
+                script_input_dir=script_input_dir,
             )
             context_content = env_builder.format_context(context_vars)
             context_file = env.get(env_builder.CONTEXT_FILE_VAR)

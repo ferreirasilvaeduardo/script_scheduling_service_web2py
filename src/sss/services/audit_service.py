@@ -30,6 +30,7 @@ ACTIONS = (
     "SCHEDULE_PAUSE", "AGENT_START", "AGENT_STOP", "PURGE",
     "AUDIT_EXPORT", "SCHEMA_MIGRATE", "OUTPUT_DOWNLOAD",
     "UPLOAD_FILE", "UPLOAD_MKDIR", "UPLOAD_DOWNLOAD", "UPLOAD_DELETE",
+    "SCRIPT_INPUT_UPLOAD", "SCRIPT_INPUT_MKDIR", "SCRIPT_INPUT_DOWNLOAD", "SCRIPT_INPUT_DELETE",
     "SCRIPT_FILE_UPLOAD", "SCRIPT_FILE_MKDIR", "SCRIPT_FILE_DOWNLOAD",
     "SCRIPT_FILE_DELETE", "SCRIPT_FILE_RESTORE", "AGENT_ENVS_UPDATE", "SETTINGS_UPDATE",
     # Grupos de execucao (CR-042 §9): o web grava as tres primeiras e o agente, o fim.
@@ -49,6 +50,10 @@ ACTION_LABELS = {
     "UPLOAD_MKDIR": u"Criação de pasta (Upload)",
     "UPLOAD_DOWNLOAD": u"Download (Upload)",
     "UPLOAD_DELETE": u"Exclusão (Upload)",
+    "SCRIPT_INPUT_UPLOAD": u"Envio de arquivo de entrada",
+    "SCRIPT_INPUT_MKDIR": u"Criação de pasta de entrada",
+    "SCRIPT_INPUT_DOWNLOAD": u"Download de arquivo de entrada",
+    "SCRIPT_INPUT_DELETE": u"Exclusão de arquivo de entrada",
     "SCRIPT_FILE_UPLOAD": u"Envio de arquivo de script",
     "SCRIPT_FILE_MKDIR": u"Criação de pasta de scripts",
     "SCRIPT_FILE_DOWNLOAD": u"Download de arquivo de script",

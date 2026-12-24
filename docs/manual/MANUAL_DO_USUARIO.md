@@ -460,6 +460,19 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
 ![Auditoria dos envios do módulo Upload](img/CT-33_9.png)
 *Figura 115 — Auditoria dos envios do módulo Upload*
 
+### 5.1.1 Tela "Entradas de Scripts" — Explorador por Script (`OPERAÇÃO → Entradas de Scripts`)
+
+* **Objetivo:** enviar, organizar, baixar ou excluir arquivos diretamente na pasta de entrada exclusiva de cada script (`<input_base_dir>/script_<id>/`, padrão `var/inputs/script_<id>/`), disponibilizada ao script em execução na variável `SSS_SCRIPT_INPUT_DIR` do arquivo `sss_context.env`.
+* **Caminho no Menu:** **`OPERAÇÃO`** → **`Entradas de Scripts`** (exige permissão **`SCRIPT_INPUT_ACCESS`**, concedida inicialmente ao perfil `ADMINISTRADOR` e atribuível a outros perfis em **`ADMINISTRAÇÃO`** → **`Gestão de Perfis`**; também acessível pelo botão **`Entradas do script`** no formulário de edição de um script ativo em **`Gestão de Scripts`**).
+* **Escopo de acesso:** administradores veem todos os scripts ativos; usuários de outros perfis com `SCRIPT_INPUT_ACCESS` veem apenas os scripts ativos liberados ao seu perfil. Tentar acessar um script inativo ou fora do perfil retorna **404**.
+* **Operações disponíveis:**
+  1. Selecione o **`Script ativo`** no topo (`#<id> — <nome>`); o sistema exibe a variável `SSS_SCRIPT_INPUT_DIR`, o nome da pasta (`script_<id>`) e o caminho no servidor, criando a pasta automaticamente (`0750`) se ela ainda não existir.
+  2. Navegue por subpastas clicando no nome, usando a barra de **Breadcrumb** ou o botão **`Subir um nível`**.
+  3. Clique em **`Nova Pasta`** para criar subpastas (até **20 níveis** de profundidade).
+  4. Em **`Enviar arquivo`**, escolha o arquivo (respeitando o limite `upload_max_size_mb` exibido na tela), marque **`Substituir se já existir`** somente quando quiser sobrescrever um arquivo existente (com confirmação modal) e clique em **`Enviar arquivo`** (gravação atômica via `.sss_upload_tmp.<uuid>` + `os.replace()`, modo `0640`).
+  5. Use **`Baixar`** (arquivo individual), **`Baixar .zip`** / **`Baixar pasta (.zip)`** (compactação em streaming) ou **`Excluir`** (com confirmação modal; a pasta raiz `script_<id>` nunca pode ser excluída).
+* **Segurança e Auditoria:** symlinks são bloqueados na navegação, leitura, envio e compactação; todas as ações ficam registradas na **Auditoria** (`SCRIPT_INPUT_UPLOAD`, `SCRIPT_INPUT_MKDIR`, `SCRIPT_INPUT_DOWNLOAD` e `SCRIPT_INPUT_DELETE`, na entidade `Scripts`).
+
 ### 5.2 Tela "Saídas" — Baixando relatórios e pacotes ZIP (Figuras 88 a 90)
 
 * **Objetivo:** localizar e baixar os arquivos gravados pelos scripts em `SSS_OUTPUT_DIR`, navegando diretamente no disco compartilhado (`[storage] output_base_dir`) por ambiente, script, data e ticket (retenção padrão de **730 dias / 2 anos**).
@@ -818,7 +831,7 @@ O SSS adota o **modelo em dois canais** no processo filho executado pelo agente:
 
 1. **Arquivo de contexto (`sss_context.env`, apontado pela variável `SSS_CONTEXT_FILE`):** gravado com permissão restrita `0600` em `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>/sss_context.env`) e **preservado após o término do ticket** junto com a pasta de trabalho até o prazo de retenção configurado em `work_dir_retention_days` (tela **Configurações**) (padrão **365 dias**, com expurgo automático periódico no agente). Contém **apenas metadados e diretórios não sensíveis** no formato POSIX `CHAVE='valor'`:
    * Identificação e execução: `SSS_TICKET_ID`, `SSS_REQUESTED_BY`, `SSS_ENVIRONMENT`, `SSS_AGENT_ID`, `SSS_SCRIPT_ID`, `SSS_SCRIPT_NAME`, `SSS_SCRIPT_FILE`, `SSS_LOG_DIR` (`[storage] log_base_dir`, retenção padrão de **730 dias** na Fase 4), `SSS_LOG_FILE`, etc.
-   * Trabalho e saída: `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>`, retenção padrão de **365 dias**) e `SSS_OUTPUT_DIR` (`<output_base_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>`, mantida diretamente em disco compartilhado após o término do ticket com retenção padrão de **730 dias**, sem empacotamento em BLOB).
+   * Trabalho e saída: `SSS_WORK_DIR` (`var/<agent_id>/works/ticket_<id>`, retenção padrão de **365 dias**), `SSS_SCRIPT_INPUT_DIR` (`<input_base_dir>/script_<id>`, pasta de entrada exclusiva do script gerenciada pela tela **Entradas de Scripts** e garantida pelo agente antes do spawn) e `SSS_OUTPUT_DIR` (`<output_base_dir>/<ambiente>/<script>/AAAA/MM/DD/HH/MI/ticket_<id>`, mantida diretamente em disco compartilhado após o término do ticket com retenção padrão de **730 dias**, sem empacotamento em BLOB).
    * Diretórios de Upload ativos (`tbsss_upload_dirs`, arquivo `var/<agent_id>/upload_dirs.env` `0600`): `SSS_UPLOAD_DIRS_FILE` no `sss_context.env` aponta para o arquivo dedicado do agente contendo `SSS_UPLOAD_DIRS` (lista CSV ordenada por `CODE`, ex.: `CARGA_FISCAL,TABELAS_NGIN`) e `SSS_UPLOAD_<CODE>_DIR` para cada diretório ativo acessível no disco. O agente sincroniza `upload_dirs.env` exclusivamente na inicialização e a cada `upload_dirs_sync_interval_seconds` (tela **Configurações**, padrão `30` s) por comparação SHA-256 + `os.replace`, gravando backup do conteúdo anterior em `var/<agent_id>/.bkp/upload_dirs_AAAAMMDD_HHMMSS_<pid>.env` (`0600`) somente quando há alteração real (retenção `upload_dirs_max_backups`, tela **Configurações**, padrão `100`; falha em `.bkp/` aborta a troca sem perda). Diretórios ausentes no disco são omitidos com aviso sem bloquear a execução.
    * Parâmetros Compartilhados: `SSS_PARAMS_CSV` aponta para `var/<agent_id>/params.csv` (`0600`), atualizado no início e periodicamente pelo agente. A tela Administração → Parâmetros Compartilhados exige `VIEW_PARAM_RECORDS` para consulta ou `MANAGE_PARAM_RECORDS` para alterações. O formato, os backups e exemplos de leitura estão no README §5.13; não use esse arquivo para segredos.
    * **Nunca leia essas variáveis diretamente de `os.environ`**: elas são entregues exclusivamente via `SSS_CONTEXT_FILE`.
@@ -851,6 +864,7 @@ fi
 
 echo "Ticket: ${SSS_TICKET_ID:-} | Solicitante: ${SSS_REQUESTED_BY:-}"
 echo "WorkDir (retido 365 dias): ${SSS_WORK_DIR:-}"
+echo "Entrada exclusiva do script: ${SSS_SCRIPT_INPUT_DIR:-}"
 echo "Arquivo Upload Dirs: ${SSS_UPLOAD_DIRS_FILE:-}"
 echo "Diretorios de Upload ativos: ${SSS_UPLOAD_DIRS:-}"
 echo "Caminho CARGA_FISCAL: ${SSS_UPLOAD_CARGA_FISCAL_DIR:-}"
@@ -895,6 +909,7 @@ def load_sss_context():
 ctx = load_sss_context()
 ticket_id = ctx.get("SSS_TICKET_ID")
 work_dir = ctx.get("SSS_WORK_DIR")
+script_input_dir = ctx.get("SSS_SCRIPT_INPUT_DIR")
 upload_dirs_file = ctx.get("SSS_UPLOAD_DIRS_FILE")
 upload_dirs = [c for c in ctx.get("SSS_UPLOAD_DIRS", "").split(",") if c]
 carga_fiscal_dir = ctx.get("SSS_UPLOAD_CARGA_FISCAL_DIR")

@@ -323,7 +323,8 @@ class TestBuildMenu(unittest.TestCase):
         menu = ui_menu.build_menu([], True)
         self.assertEqual(self._codes(menu), [
             ("OPERATION", ["EXEC_SCRIPT", "VIEW_LOGS", "EXEC_SCRIPT", "DOWNLOAD_OUTPUT",
-                           "UPLOAD_ACCESS", "MANAGE_SCHEDULES", "VIEW_AUDIT"]),
+                           "UPLOAD_ACCESS", "SCRIPT_INPUT_ACCESS", "MANAGE_SCHEDULES",
+                           "VIEW_AUDIT"]),
             ("ADMIN", ["MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_AGENT_ENVS",
                        "MANAGE_SCRIPTS", "MANAGE_SCRIPT_FILES", "MANAGE_PARAMETERS", "VIEW_PARAM_RECORDS", "MANAGE_SCHEDULES",
                        "MANAGE_EXEC_GROUPS", "MANAGE_UPLOAD_DIRS", "MANAGE_SETTINGS", "VIEW_AUDIT"]),

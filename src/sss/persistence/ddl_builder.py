@@ -23,6 +23,8 @@ FEATURE_CATALOG = (
     ("OPERATION", "CANCEL_TICKET", "Cancelar Tickets", "Cancelar tickets de terceiros nos ambientes consultados (com Consultar Tickets)"),
     ("OPERATION", "DOWNLOAD_OUTPUT", "Baixar Saídas", "Navegar pelas saídas dos tickets nos ambientes do perfil e baixar o zip ou um arquivo"),
     ("OPERATION", "UPLOAD_ACCESS", "Upload de Arquivos", "Acessar o explorador de diretórios de Upload em disco (enviar, baixar, criar pastas e excluir conforme cadastro)"),
+    ("OPERATION", "SCRIPT_INPUT_ACCESS", "Entradas de Scripts",
+     "Acessar o explorador de arquivos de entrada dos scripts liberados ao perfil"),
     ("ADMIN", "MANAGE_USERS", "Gestão de Usuários", "Gerenciar operadores e credenciais"),
     ("ADMIN", "MANAGE_PROFILES", "Gestão de Perfis", "Gerenciar perfis e matrizes de permissão"),
     ("ADMIN", "MANAGE_ENVIRONMENTS", "Gestão de Ambientes", "Gerenciar ambientes e DSNs"),
@@ -68,6 +70,7 @@ DEFAULT_AGENT_ENVS = (
 DEFAULT_PROFILES = (
     ("ADMINISTRADOR", "Acesso irrestrito a todas as funcionalidades e ambientes", "Y", (
         "EXEC_SCRIPT", "VIEW_LOGS", "CANCEL_TICKET", "DOWNLOAD_OUTPUT", "UPLOAD_ACCESS",
+        "SCRIPT_INPUT_ACCESS",
         "MANAGE_USERS", "MANAGE_PROFILES", "MANAGE_ENVIRONMENTS", "MANAGE_AGENT_ENVS", "MANAGE_SCRIPTS",
         "MANAGE_SCRIPT_FILES", "MANAGE_PARAMETERS", "VIEW_PARAM_RECORDS", "MANAGE_PARAM_RECORDS",
         "MANAGE_SCHEDULES", "MANAGE_UPLOAD_DIRS", "MANAGE_SETTINGS", "MANAGE_EXEC_GROUPS", "VIEW_TECH_DOCS",
@@ -1742,6 +1745,7 @@ SQL_FILE_BASES = {
     "grants": "03_grants_sss",
     "add_exec_groups": "04_add_exec_groups",
     "add_view_tech_docs": "05_add_view_tech_docs",
+    "add_script_input_access": "06_add_script_input_access",
     "validate": "99_validate_deploy",
 }
 
@@ -1927,6 +1931,45 @@ def build_view_tech_docs_add_script(owner, prefix):
         "COMMIT;",
         "",
         "PROMPT Script aditivo do CR-043 concluido com sucesso!",
+        "EXIT;",
+        "",
+    ])
+    return "\n".join(rows)
+
+
+def build_script_input_access_add_script(owner, prefix):
+    """Script aditivo para um banco v1 ja criado: so a funcionalidade SCRIPT_INPUT_ACCESS.
+
+    Faz o MERGE da funcionalidade e do vinculo com o ADMINISTRADOR, os mesmos do seed; nenhuma
+    tabela, coluna ou GRANT muda. Os MERGE sao idempotentes: o script pode rodar de novo. O
+    99_validate confere a contagem de funcionalidades e de vinculos.
+    """
+    sql_ident.validate_owner(owner)
+    sql_ident.validate_prefix(prefix)
+    rows = [
+        "-- ==============================================================================",
+        "-- Script Scheduling Service (SSS) - Script aditivo (Entradas de Scripts)",
+        "-- Para um banco v1 ja criado: inclui a funcionalidade SCRIPT_INPUT_ACCESS e o",
+        "-- vinculo com o ADMINISTRADOR. Nao apaga nem altera nada; pode rodar de novo.",
+        "-- Rode com autorizacao operacional e confira com o {}.".format(
+            sql_file_name("validate", owner, prefix)),
+        "-- Owner: {}".format(owner),
+        "-- Prefixo: {}".format(prefix),
+        "-- ==============================================================================",
+        "SET DEFINE OFF;",
+        "SET SERVEROUTPUT ON;",
+        "WHENEVER SQLERROR EXIT FAILURE ROLLBACK;",
+        "WHENEVER OSERROR EXIT FAILURE ROLLBACK;",
+        "",
+        "-- Funcionalidade SCRIPT_INPUT_ACCESS e vinculo com o ADMINISTRADOR",
+    ]
+    for statement in build_seed_statements(owner, prefix):
+        if "'SCRIPT_INPUT_ACCESS'" in statement:
+            rows.append(statement)
+    rows.extend([
+        "COMMIT;",
+        "",
+        "PROMPT Script aditivo de Entradas de Scripts concluido com sucesso!",
         "EXIT;",
         "",
     ])

@@ -33,6 +33,7 @@ UPLOAD_ENV_PREFIX = "SSS_UPLOAD_"
 UPLOAD_DIRS_VAR = "SSS_UPLOAD_DIRS"
 UPLOAD_DIRS_FILE_VAR = "SSS_UPLOAD_DIRS_FILE"
 UPLOAD_DIRS_FILENAME = "upload_dirs.env"
+SCRIPT_INPUT_DIR_VAR = "SSS_SCRIPT_INPUT_DIR"
 PARAMS_CSV_VAR = "SSS_PARAMS_CSV"
 PARAMS_CSV_FILENAME = "params.csv"
 PARAMS_CSV_DELIMITER = "|"
@@ -290,7 +291,7 @@ def format_context(context_vars):
 def build(cfg, secrets, ticket, environment, script_real, work_dir_ticket, environ_daemon,
           platform_name, snapshot=None, schedule=None, log_path=None, timeout_sec=None,
           hostname=None, version=None, output_dir=None, upload_dirs=None,
-          upload_dirs_file=None, params_csv_file=None):
+          upload_dirs_file=None, params_csv_file=None, script_input_dir=None):
     """Monta (child_env, context_vars) do ticket (README §8.6; CR-010; Corte Limpo).
 
     child_env: dicionario minimo para o ambiente do filho (SO/runtime, env_passthrough,
@@ -368,6 +369,7 @@ def build(cfg, secrets, ticket, environment, script_real, work_dir_ticket, envir
             _set(context_vars, "SSS_SCRIPT_LINK", typed)
 
     _set(context_vars, "SSS_OUTPUT_DIR", output_dir)
+    _set(context_vars, SCRIPT_INPUT_DIR_VAR, script_input_dir)
     _set(context_vars, "SSS_WORK_DIR", work_dir_ticket)
     if upload_dirs_file:
         _set(context_vars, UPLOAD_DIRS_FILE_VAR, upload_dirs_file)

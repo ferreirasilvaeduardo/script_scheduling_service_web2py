@@ -18,6 +18,8 @@ _CATALOG = (
         ("DOWNLOAD_OUTPUT", u"Saídas", "outputs", "index", "icon-download"),
         # Modulo Upload 100% em disco (Fase 2): File Explorer sobre diretorios ativos cadastrados.
         ("UPLOAD_ACCESS", u"Upload", "upload", "index", "icon-folder"),
+        # Explorador de arquivos de entrada exclusivos por script (<input_base_dir>/script_<id>/).
+        ("SCRIPT_INPUT_ACCESS", u"Entradas de Scripts", "inputs", "index", "icon-folder"),
         # Telas que antes so abriam por botao ou aba (CR-017c): o que vai rodar e a saude dos agentes.
         ("MANAGE_SCHEDULES", u"Agenda", "schedules", "agenda", "icon-calendar"),
         ("VIEW_AUDIT", u"Agentes", "audit", "agents", "icon-server"),

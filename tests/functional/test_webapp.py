@@ -1950,5 +1950,191 @@ class GroupRunsControllerTest(unittest.TestCase):
         self.assertEqual(self.runs.get(run_id)["status"], "RUNNING")
 
 
+class ScriptInputsControllerTest(unittest.TestCase):
+    """Tela Entradas de Scripts (SCRIPT_INPUT_ACCESS): rotas, CSP, body_limit e RBAC."""
+
+    def setUp(self):
+        import shutil  # pylint: disable=import-outside-toplevel
+        import tempfile  # pylint: disable=import-outside-toplevel
+        from sss.core import rbac  # pylint: disable=import-outside-toplevel
+        from sss.core import security as core_sec  # pylint: disable=import-outside-toplevel
+        from sss.persistence import repo_factory  # pylint: disable=import-outside-toplevel
+        from sss.services import script_inputs_service  # pylint: disable=import-outside-toplevel
+        from sss.web.controllers import inputs  # pylint: disable=import-outside-toplevel
+
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="sss_inputs_ctl_"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        p_iter = mock.patch.object(core_sec, "ITERATIONS", 1000)
+        p_iter.start()
+        self.addCleanup(p_iter.stop)
+        p_pwd = mock.patch.dict(os.environ, {repo_factory.ENV_DEV_PASSWORD: "senha-dev-teste-123"})
+        p_pwd.start()
+        self.addCleanup(p_pwd.stop)
+        p_log = mock.patch.object(security, "log", return_value=LOG)
+        p_log.start()
+        self.addCleanup(p_log.stop)
+        repo_factory.configure({"app": {"data_backend": "FAKE"}})
+        repo_factory.reset_singletons()
+        self.addCleanup(repo_factory.reset_singletons)
+        self.addCleanup(repo_factory.configure, None)
+
+        self.catalog = repo_factory.get("catalog")
+        self.audit = repo_factory.get("audit")
+        self.controller = inputs
+        self.svc = script_inputs_service.ScriptInputsService(
+            self.catalog, self.audit, os.path.join(self.tmp, "inputs"), 1024 * 1024, LOG
+        )
+        self.admin = rbac.user_context({
+            "user_id": 1, "login": "admin", "profile_id": 1,
+            "active_user": "Y", "active_profile": "Y", "is_admin": "Y",
+            "perm_version": 1, "features": ["SCRIPT_INPUT_ACCESS", "MANAGE_SCRIPTS"],
+            "environments": [], "scripts": [],
+        })
+        self.scoped = rbac.user_context({
+            "user_id": 2, "login": "op.prod", "profile_id": 2,
+            "active_user": "Y", "active_profile": "Y", "is_admin": "N",
+            "perm_version": 1, "features": ["SCRIPT_INPUT_ACCESS"],
+            "environments": ["PRODUCAO"], "scripts": [1],
+        })
+        self.denied = rbac.user_context({
+            "user_id": 3, "login": "consulta", "profile_id": 3,
+            "active_user": "Y", "active_profile": "Y", "is_admin": "N",
+            "perm_version": 1, "features": ["VIEW_LOGS"],
+            "environments": ["PRODUCAO"], "scripts": [1],
+        })
+        previous = app_context.get_config()
+        self.addCleanup(app_context.set_config, previous)
+        app_context.set_config(types.SimpleNamespace(
+            app=types.SimpleNamespace(name="web0001"),
+            web=types.SimpleNamespace(trusted_proxies=()),
+            storage=types.SimpleNamespace(
+                upload_max_size_mb=15360,
+                script_upload_max_size_mb=1024,
+                input_base_dir=os.path.join(self.tmp, "inputs"),
+            ),
+        ))
+
+    @staticmethod
+    def _bind(controller, function, method="GET", get=None, post=None, body=b""):
+        ctx = _context(controller=controller, function=function, method=method, body=body)
+        ctx.session.csrf_token = "tok"
+        ctx.response.env_label = "DEV"
+        ctx.response.sss_menu = []
+        ctx.response.sss_version = "test"
+        ctx.response.sss_scripts = []
+        ctx.response.flash = None
+        if get:
+            ctx.request.get_vars.update(get)
+        if post:
+            ctx.request.post_vars.update(post)
+        context.bind(ctx)
+        return ctx
+
+    def test_controller_registrado_e_body_limit(self):
+        from sss.config import sss_config  # pylint: disable=import-outside-toplevel
+        cfg = app_context.require_config()
+        self.assertIn("inputs", bootstrap.controllers(cfg))
+        self.assertEqual(
+            security.body_limit("inputs", "send", logged=True),
+            sss_config.upload_max_size_bytes(cfg) + security.POST_MARGIN_BYTES,
+        )
+        self.assertEqual(
+            security.body_limit("inputs", "send", logged=False),
+            security.DEFAULT_POST_MAX_BYTES + security.POST_MARGIN_BYTES,
+        )
+
+    def test_index_renderiza_sem_inline_e_com_atalho_no_cadastro(self):
+        ctx = self._bind("inputs", "index", get={"script_id": "1"})
+        with mock.patch.object(self.controller, "_require_func", return_value=self.admin), \
+                mock.patch.object(self.controller.explorer, "_service", return_value=self.svc):
+            data = self.controller.index()
+        html = bootstrap.render_view(ctx, "inputs/index.html", data)
+        self.assertIn('data-component="uploadExplorer"', html)
+        self.assertIn("SSS_SCRIPT_INPUT_DIR", html)
+        self.assertIn("script_1", html)
+        self.assertNotIn("style=", html)
+        self.assertNotIn("<script>", html)
+
+        # Atalho na tela de edicao de script.
+        from sss.web.controllers import admin_scripts  # pylint: disable=import-outside-toplevel
+        fctx = self._bind("admin_scripts", "form")
+        scr = dict(self.catalog.scripts_get(1), version="v1", active_schedules=0,
+                   profiles_selection=[], environments_selection=[],
+                   parameters_links=[], parameters_available=[], parameters_version="pv1",
+                   validation_note="ok", input_dir_name="script_1",
+                   input_dir_path=os.path.join(self.tmp, "inputs", "script_1"))
+        page_yes = admin_scripts._form_page(self.admin, scr)
+        html_yes = bootstrap.render_view(fctx, "admin_scripts/form.html", page_yes)
+        self.assertIn(u"Entradas do script", html_yes)
+        self.assertIn("/inputs/index?script_id=1", html_yes)
+
+        no_inputs = dict(self.admin, is_admin=False, features=frozenset(["MANAGE_SCRIPTS"]))
+        page_no = admin_scripts._form_page(no_inputs, scr)
+        html_no = bootstrap.render_view(fctx, "admin_scripts/form.html", page_no)
+        self.assertNotIn(u"Entradas do script", html_no)
+
+    def test_escopo_404_rbac_403_e_operacoes_basicas(self):
+        import io  # pylint: disable=import-outside-toplevel
+        # 403 sem SCRIPT_INPUT_ACCESS.
+        self._bind("inputs", "index")
+        with mock.patch.object(self.controller, "_require_func", return_value=self.denied), \
+                mock.patch.object(self.controller.explorer, "_service", return_value=self.svc):
+            with self.assertRaises(HTTP) as raised:
+                self.controller.index()
+        self.assertEqual(raised.exception.status, 403)
+
+        # 404 para script fora do escopo do perfil.
+        self._bind("inputs", "index", get={"script_id": "2"})
+        with mock.patch.object(self.controller, "_require_func", return_value=self.scoped), \
+                mock.patch.object(self.controller.explorer, "_service", return_value=self.svc):
+            with self.assertRaises(HTTP) as raised:
+                self.controller.index()
+        self.assertEqual(raised.exception.status, 404)
+
+        # Fluxo mkdir -> send -> download -> download_zip -> delete.
+        p_svc = mock.patch.object(self.controller.explorer, "_service", return_value=self.svc)
+        p_fn = mock.patch.object(self.controller, "_require_func", return_value=self.scoped)
+        with p_svc, p_fn:
+            mctx = self._bind(
+                "inputs", "mkdir", method="POST", body=b"_csrf=t",
+                post={"script_id": "1", "subpath": "", "folder_name": "lote"},
+            )
+            with self.assertRaises(HTTP) as redir:
+                self.controller.mkdir()
+            self.assertEqual(redir.exception.status, 303)
+            self.assertEqual(mctx.session.flash["kind"], "success")
+
+            sctx = self._bind(
+                "inputs", "send", method="POST", body=b"_csrf=t",
+                post={
+                    "script_id": "1", "subpath": "lote", "replace": "",
+                    "file": types.SimpleNamespace(filename="arq.csv", file=io.BytesIO(b"a;b\n")),
+                },
+            )
+            with self.assertRaises(HTTP) as redir2:
+                self.controller.send()
+            self.assertEqual(redir2.exception.status, 303)
+            self.assertEqual(sctx.session.flash["kind"], "success")
+
+            self._bind(
+                "inputs", "download", get={"script_id": "1", "subpath": "lote", "name": "arq.csv"}
+            )
+            body = b"".join(self.controller.download())
+            self.assertEqual(body, b"a;b\n")
+
+            self._bind("inputs", "download_zip", get={"script_id": "1", "subpath": ""})
+            zbody = b"".join(self.controller.download_zip())
+            self.assertTrue(zbody.startswith(b"PK"))
+
+            xctx = self._bind(
+                "inputs", "delete", method="POST", body=b"_csrf=t",
+                post={"script_id": "1", "subpath": "lote", "name": "arq.csv"},
+            )
+            with self.assertRaises(HTTP) as redir3:
+                self.controller.delete()
+            self.assertEqual(redir3.exception.status, 303)
+            self.assertEqual(xctx.session.flash["kind"], "success")
+
+
 if __name__ == "__main__":
     unittest.main()

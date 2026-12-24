@@ -51,8 +51,10 @@ _Log = collections.namedtuple("_Log", "log_dir max_local_log_size_bytes")
 _Storage = collections.namedtuple(
     "_Storage",
     "work_dir_retention_days shared_base_dir upload_max_size_mb "
-    "output_base_dir output_retention_days log_base_dir log_retention_days",
+    "output_base_dir output_retention_days log_base_dir log_retention_days "
+    "input_base_dir",
 )
+_Storage.__new__.__defaults__ = (None,)
 _Cfg = collections.namedtuple("_Cfg", "agent logging app oracle secrets storage")
 _App = collections.namedtuple("_App", "name")
 _Oracle = collections.namedtuple("_Oracle", "dsn call_timeout_ms owner table_prefix")
@@ -406,11 +408,13 @@ class _Base(unittest.TestCase):
         retention = changes.pop("work_dir_retention_days", 365)
         out_retention = changes.pop("output_retention_days", 730)
         log_retention = changes.pop("log_retention_days", 730)
+        input_base_dir = changes.pop("input_base_dir", None)
         base.update(changes)
         return _Cfg(_Agent(**base), _Log(self.logs, local), _App(base["agent_id"]),
                     _Oracle("db:1521/x", 30000, "OWN_X", "pfx_"), None,
                     _Storage(retention, "var/shared", 15360,
-                             base.get("output_dir") or self.root, out_retention, self.logs, log_retention))
+                             base.get("output_dir") or self.root, out_retention, self.logs,
+                             log_retention, input_base_dir))
 
     def start_agent(self, **changes):
         secrets_value = Secrets("SenhaOracle#1", None, {AMB: EnvironmentSecret("app_dev", ENV_PASSWORD)})
@@ -485,6 +489,33 @@ class TestExecution(_Base):
         ctx_file = os.path.join(ticket_dir, "sss_context.env")
         self.assertTrue(os.path.isfile(ctx_file), "Fase 2: sss_context.env preservado com 0600")
         self.assertEqual(os.stat(ctx_file).st_mode & 0o777, 0o600)
+
+    def test_script_input_dir_garantido_e_exportado_no_contexto(self):
+        inputs_base = os.path.join(self.root, "inputs")
+        sid = self.db.script(
+            self._WITH_CTX + 'echo "IN=$SSS_SCRIPT_INPUT_DIR|OLD=${SSS_INPUT_DIR:-}"\n'
+        )
+        tid = self.db.ticket(sid)
+        self.start_agent(input_base_dir=inputs_base)
+        self.run_loop(self.finished(tid))
+        self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
+        expected = os.path.realpath(os.path.join(inputs_base, "script_%d" % sid))
+        self.assertTrue(os.path.isdir(expected))
+        self.assertEqual(os.stat(expected).st_mode & 0o777, 0o750)
+        raw_log = self._read_disk_log(tid)
+        self.assertIn("IN=%s|OLD=\n" % expected, raw_log)
+
+    def test_falha_ao_preparar_script_input_dir_apenas_avisa_sem_derrubar_ticket(self):
+        sid = self.db.script(
+            self._WITH_CTX + 'echo "IN=${SSS_SCRIPT_INPUT_DIR:-AUSENTE}"\n'
+        )
+        tid = self.db.ticket(sid)
+        self.start_agent(input_base_dir="/etc/sss_proibido")
+        self.run_loop(self.finished(tid))
+        self.assertEqual(self.final(tid), ("SUCCESS", "EXIT_OK", 0))
+        raw_log = self._read_disk_log(tid)
+        self.assertIn("aviso: SSS_SCRIPT_INPUT_DIR indisponivel", raw_log)
+        self.assertIn("IN=AUSENTE\n", raw_log)
 
     def test_script_cadastrado_por_link_executa_o_real(self):
         # CR-011: o caminho cadastrado e um link; o agente executa o arquivo real e informa os dois.

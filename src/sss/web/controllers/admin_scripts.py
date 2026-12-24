@@ -62,7 +62,8 @@ def _form_page(ctx, data, errors=None):
     return dict(scr=data, errors=errors, general_error=errors.get(admin_crud.GENERAL_FIELD), interpreters=service.INTERPRETER_LABELS,
                 param_types=service.PARAM_TYPE_LABELS, focus_field=ui_helpers.first_invalid_field(fields),
                 deactivation_warning=service.DEACTIVATION_WARNING,
-                can_manage_script_files=rbac.has_feature(ctx, "MANAGE_SCRIPT_FILES"))
+                can_manage_script_files=rbac.has_feature(ctx, "MANAGE_SCRIPT_FILES"),
+                can_script_inputs=rbac.has_feature(ctx, "SCRIPT_INPUT_ACCESS"))
 
 
 def index():

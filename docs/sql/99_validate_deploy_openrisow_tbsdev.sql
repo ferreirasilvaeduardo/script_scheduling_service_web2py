@@ -186,8 +186,8 @@ WITH chk AS (
   SELECT 10 AS sort_order, 'VERSAO DO ESQUEMA' AS verificacao, '=' AS regra, 1 AS esperado, (SELECT MAX(schema_version) FROM openrisow.tbsdev_control) AS encontrado FROM DUAL
   UNION ALL SELECT 11 AS sort_order, 'LINHAS TBSDEV_ENVIRONMENTS' AS verificacao, '>=' AS regra, 5 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_environments) AS encontrado FROM DUAL
   UNION ALL SELECT 12 AS sort_order, 'LINHAS TBSDEV_PROFILES' AS verificacao, '>=' AS regra, 3 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_profiles) AS encontrado FROM DUAL
-  UNION ALL SELECT 13 AS sort_order, 'LINHAS TBSDEV_FEATURES' AS verificacao, '>=' AS regra, 20 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_features) AS encontrado FROM DUAL
-  UNION ALL SELECT 14 AS sort_order, 'LINHAS TBSDEV_PROFILE_FEATURE' AS verificacao, '>=' AS regra, 25 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_profile_feature) AS encontrado FROM DUAL
+  UNION ALL SELECT 13 AS sort_order, 'LINHAS TBSDEV_FEATURES' AS verificacao, '>=' AS regra, 21 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_features) AS encontrado FROM DUAL
+  UNION ALL SELECT 14 AS sort_order, 'LINHAS TBSDEV_PROFILE_FEATURE' AS verificacao, '>=' AS regra, 26 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_profile_feature) AS encontrado FROM DUAL
   UNION ALL SELECT 15 AS sort_order, 'LINHAS TBSDEV_PROFILE_ENV' AS verificacao, '>=' AS regra, 15 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_profile_env) AS encontrado FROM DUAL
   UNION ALL SELECT 16 AS sort_order, 'LINHAS TBSDEV_SCRIPTS' AS verificacao, '>=' AS regra, 14 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_scripts) AS encontrado FROM DUAL
   UNION ALL SELECT 17 AS sort_order, 'LINHAS TBSDEV_PROFILE_SCRIPT' AS verificacao, '>=' AS regra, 42 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_profile_script) AS encontrado FROM DUAL
@@ -218,8 +218,8 @@ WITH chk AS (
   SELECT 10 AS sort_order, 'VERSAO DO ESQUEMA' AS verificacao, '=' AS regra, 1 AS esperado, (SELECT MAX(schema_version) FROM openrisow.tbsdev_control) AS encontrado FROM DUAL
   UNION ALL SELECT 11 AS sort_order, 'LINHAS TBSDEV_ENVIRONMENTS' AS verificacao, '>=' AS regra, 5 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_environments) AS encontrado FROM DUAL
   UNION ALL SELECT 12 AS sort_order, 'LINHAS TBSDEV_PROFILES' AS verificacao, '>=' AS regra, 3 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_profiles) AS encontrado FROM DUAL
-  UNION ALL SELECT 13 AS sort_order, 'LINHAS TBSDEV_FEATURES' AS verificacao, '>=' AS regra, 20 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_features) AS encontrado FROM DUAL
-  UNION ALL SELECT 14 AS sort_order, 'LINHAS TBSDEV_PROFILE_FEATURE' AS verificacao, '>=' AS regra, 25 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_profile_feature) AS encontrado FROM DUAL
+  UNION ALL SELECT 13 AS sort_order, 'LINHAS TBSDEV_FEATURES' AS verificacao, '>=' AS regra, 21 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_features) AS encontrado FROM DUAL
+  UNION ALL SELECT 14 AS sort_order, 'LINHAS TBSDEV_PROFILE_FEATURE' AS verificacao, '>=' AS regra, 26 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_profile_feature) AS encontrado FROM DUAL
   UNION ALL SELECT 15 AS sort_order, 'LINHAS TBSDEV_PROFILE_ENV' AS verificacao, '>=' AS regra, 15 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_profile_env) AS encontrado FROM DUAL
   UNION ALL SELECT 16 AS sort_order, 'LINHAS TBSDEV_SCRIPTS' AS verificacao, '>=' AS regra, 14 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_scripts) AS encontrado FROM DUAL
   UNION ALL SELECT 17 AS sort_order, 'LINHAS TBSDEV_PROFILE_SCRIPT' AS verificacao, '>=' AS regra, 42 AS esperado, (SELECT COUNT(*) FROM openrisow.tbsdev_profile_script) AS encontrado FROM DUAL

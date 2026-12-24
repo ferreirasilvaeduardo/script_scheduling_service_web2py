@@ -50,12 +50,14 @@ class TestPermissions(unittest.TestCase):
     def test_admin_ve_frase_e_todas_as_telas(self):
         d = self.svc.build(self.ctx["admin"])
         self.assertEqual(d["admin_phrase"], svc_mod.ADMIN_PHRASE)
-        self.assertEqual(len(d["screens"]), 20,
-                         "Inclui parâmetros compartilhados, agentes por ambiente e configurações")
+        self.assertEqual(len(d["screens"]), 21,
+                         "Inclui parâmetros compartilhados, agentes por ambiente, configurações e entradas de scripts")
         self.assertEqual(d["absent"], [])
         routes = dict((t["code"], t["route"]) for t in d["screens"])
         self.assertEqual(routes["DOWNLOAD_OUTPUT"], ("outputs", "index"), "Saidas no menu (CR-020a)")
         self.assertEqual(routes["UPLOAD_ACCESS"], ("upload", "index"), "Upload no menu (Fase 2)")
+        self.assertEqual(routes["SCRIPT_INPUT_ACCESS"], ("inputs", "index"),
+                         "Entradas de Scripts no menu")
         self.assertEqual(routes["MANAGE_UPLOAD_DIRS"], ("admin_upload_dirs", "index"))
         self.assertEqual(routes["MANAGE_AGENT_ENVS"], ("admin_agent_envs", "index"), "Etapa 2, 2b")
         self.assertEqual(routes["MANAGE_SCRIPT_FILES"], ("script_files", "index"))
