@@ -48,7 +48,7 @@ ORDEM = ["PREPARO", "CT-01", "CT-02", "CT-03", "MASSA", "CT-04", "CT-05", "CT-06
          "CT-11", "CT-12", "CT-13", "CT-14", "CT-15", "CT-16", "CT-17", "CT-18", "CT-19", "CT-20", "CT-21",
          "CT-22", "CT-23", "CT-24", "CT-25", "CT-26", "CT-27", "CT-28", "CT-29", "CT-30", "CT-31",
          "CT-32", "CT-33", "CT-34", "CT-35", "CT-36", "CT-37", "CT-38", "CT-39", "CT-40", "CT-41",
-         "CT-42", "CT-43", "CT-44", "CT-45", "CT-46", "CT-47", "ENCERRAMENTO", "CT-48"]
+         "CT-42", "CT-43", "CT-44", "CT-45", "CT-46", "CT-47", "CT-49", "ENCERRAMENTO", "CT-48"]
 
 # Adaptacao de cada caso ao DEV real (o manual de 18/10 foi escrito sobre a massa simulada do FAKE).
 # Historico: os textos abaixo e os das rodadas ate 20261030_r4 citam o seed antigo (OPERATOR_HML, op.hml,
@@ -1328,6 +1328,34 @@ RODADAS["20261219_r2"] = dict(RODADAS["20261219"], **{
         u"na senha inicial. Nenhum script diag_* nem diretorio SSS_ENTRADA_DIAG_* ficou ativo.",
     ],
 })
+RODADAS["20261224"] = dict(RODADAS["20261219"], **{
+    "commit": u"b2cabc5 (desacoplamento SSS_ENTRADA_*, codigo do script + <input_base_dir>/script_<id>/, "
+              u"tela Entradas de Scripts, SCRIPT_INPUT_ACCESS e SSS_SCRIPT_INPUT_DIR) + atualizacao do "
+              u"roteiro de homologacao (CT-16, CT-37 113 rotas, CT-46 24 telas e CT-49), DEV local",
+    "instalacao": u"DEV local desta maquina (WSL2) contra o GFPR, prefixo fixo tbsdev_ (24 tabelas, zero LOBs, "
+                  u"21 funcionalidades RBAC, schema_version=1)",
+    "web": u"Servidor web web0001 local subido pelo bin/sss-ctl.sh / bin/sss-keepalive.sh web0001:18000 "
+           u"(Python 3.6.0, driver_mode=thick).",
+    "agente": u"2 agentes locais (vinculo pela tela Agentes por Ambiente em tbsss_agent_envs): "
+              u"agente0001=GFPREPROD e agente0002=CLONE1, CLONE2, CLONE6 e CLONE7, subidos pelo "
+              u"bin/sss-ctl.sh / bin/sss-keepalive.sh com Python 3.6.0 e driver_mode=thick.",
+    "defeitos": [],
+    "observacoes": [
+        u"Rodada local completa (51 casos: PREPARO, CT-01 a CT-47, CT-49 e ENCERRAMENTO) sobre o esquema "
+        u"tbsdev_ limpo no GFPR (24 tabelas, 21 funcionalidades RBAC com SCRIPT_INPUT_ACCESS). Marca %s."
+        % STAMP,
+        u"Valida as entregas pos-CR-044: desacoplamento completo de SSS_ENTRADA_* (840d43c), coluna "
+        u"Codigo e criacao idempotente de <input_base_dir>/script_<id>/ no cadastro/edicao de scripts "
+        u"(4a1d815) e o modulo Entradas de Scripts (b2cabc5: tela inputs/*, RBAC SCRIPT_INPUT_ACCESS, "
+        u"escopo 404 por perfil, bloqueio de symlinks, limite de 20 niveis, auditoria SCRIPT_INPUT_* e "
+        u"SSS_SCRIPT_INPUT_DIR no sss_context.env do agente).",
+        u"CT-37 ampliado para 113 rotas (incluindo as 6 rotas de inputs/*) e CT-46 para 24 telas "
+        u"principais (incluindo /inputs/index em 360 a 1440 px e tema escuro).",
+        u"O admin comecou na senha inicial do seed, sem SSS_ADMIN_START, e voltou a ela no encerramento "
+        u"(SSS_ADMIN_RESET=seed, conferido com um login). Processos locais parados ao final; registros "
+        u"HOMOLOG_20261224_* permanecem no banco como evidencia.",
+    ],
+})
 # Massa propria do roteiro (decisao 3.a, depois do 11966d7): o seed so tem ADMINISTRADOR, OPERADOR e CONSULTA
 # (admin, op.prod e consulta); o caso PREPARO do capture_evidence.js cria ou reaproveita, pela tela, o perfil
 # HOMOLOG_RESTRITO e o usuario homolog.restrito. As rodadas com "massa_propria": True recebem estes textos por
@@ -1354,6 +1382,15 @@ ADAPTACAO_FASE2 = {
              u"traversal, consumo de SSS_UPLOAD_DIRS/SSS_UPLOAD_CARGA_FISCAL_DIR pelo script "
              u"diagnostico/upload_dirs.sh, exclusão com modal, 403 para consulta e trilha "
              u"completa na Auditoria.",
+    "CT-49": u"Módulo Entradas de Scripts (OPERAÇÃO → Entradas de Scripts, SCRIPT_INPUT_ACCESS, "
+             u"21ª funcionalidade): explorador POSIX confinado em <input_base_dir>/script_<id>/, "
+             u"independente de tbsss_upload_dirs, com atalho na edição de scripts, Nova Pasta, "
+             u"limite de 20 níveis, envio atômico (.sss_upload_tmp.*) com proteção contra "
+             u"sobrescrita e substituição modal, download individual e .zip, bloqueio de path "
+             u"traversal e symlinks, escopo de perfil (404 para script fora do perfil ou "
+             u"inativo), execução real do diagnóstico diagnostico/entrada_script.sh validando "
+             u"SSS_SCRIPT_INPUT_DIR no sss_context.env (sem SSS_INPUT_DIR), exclusão modal e "
+             u"auditoria SCRIPT_INPUT_* na entidade Scripts.",
 }
 ADAPTACAO_MASSA_PROPRIA = {
     "PREPARO": u"Caso novo da massa própria do roteiro: o seed não tem mais perfil nem usuário de escopo restrito, "
