@@ -7,7 +7,7 @@
  * e rodada 3 (CR-019 pasta de trabalho e CR-020 telas de Saidas e de Entrada: CT-28 a CT-30).
  *
  * Uso (servidor web do DEV no ar, agente real no ar):
- *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-47, ENCERRAMENTO)
+ *   node capture_evidence.js            -> todos os casos, na ordem (PREPARO, CT-01 ... CT-47, CT-49, ENCERRAMENTO)
  *   node capture_evidence.js CT-01 CT-05 -> so os CTs pedidos (o estado fica em <saida>/state.json)
  *
  * Massa propria (depois do 11966d7, seed com ADMINISTRADOR/OPERADOR/CONSULTA e admin/op.prod/consulta): o caso
@@ -134,7 +134,8 @@ function readAgentConfig(file) {
             if (sec) { section = sec[1]; continue; }
             const kv = line.match(/^([A-Za-z_]+)\s*=\s*(.*)$/);
             if (!kv) continue;
-            if ((section === 'storage' && kv[1] === 'script_base_dir') || (section === 'app' && kv[1] === 'name')) {
+            if ((section === 'storage' && (kv[1] === 'script_base_dir' || kv[1] === 'input_base_dir')) ||
+                (section === 'app' && kv[1] === 'name')) {
                 values[kv[1]] = kv[2].trim();
             }
         }
@@ -164,6 +165,7 @@ if (process.env.SSS_AGENT_BY_ENV) {
 }
 const agentOf = (env) => AGENT_BY_ENV[env] || AGENT_ID;
 const SHARED_BASE = path.join(APP, 'var', 'shared');
+const INPUT_BASE = path.resolve(APP, AGENT_CFG.input_base_dir || path.join('var', 'inputs'));
 const MASSA_DIR = path.join(SHARED_BASE, 'homolog_massa');
 const WORKS_DIR = path.join(AGENT_VAR, 'works');
 // Pasta base dos scripts (CR-023; CR-040 C6): [storage] script_base_dir, relativa a raiz quando nao absoluta;
@@ -1441,6 +1443,8 @@ CTS['CT-16'] = async () => {
     await go(`/admin_scripts/form/${sid}`);
     const campo = await page.$eval('#field-path_file', (e) => e.value);
     check('Arquivo do script com o caminho relativo à pasta base (CR-023)', campo === original, campo);
+    await expectText('Formulário exibe código (#id), pasta exclusiva script_<id> e atalho Entradas do script',
+        `#${sid}`, `script_${sid}`, 'Entradas do script');
     await expectText('Ajuda do campo com os dois exemplos de caminho', '/opt/automacoes/scripts/', 'relativo à', 'pasta base');
     await expectText('Formulário explica ajuda de Nome e exemplos de montagem', 'Nome único do script, até 60 caracteres', 'NOMEADO passa --flag valor');
     await snap('Edição de script com o caminho completo', { full: true });
@@ -1474,6 +1478,12 @@ CTS['CT-16'] = async () => {
     await go(`/admin_scripts/form/${sid}`);
     const atual = await page.$eval('#field-path_file', (e) => e.value);
     check('Caminho original restaurado', atual === original, atual);
+    const inputDir = path.join(INPUT_BASE, `script_${sid}`);
+    check(`Pasta exclusiva script_${sid} criada idempotentemente em disco (0750)`,
+        dfs.existsSync(inputDir) && (dfs.statSync(inputDir).mode & 0o777) === 0o750, inputDir.replace(APP, ''));
+    await go('/admin_upload_dirs/index?code=SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO');
+    await expectNoText('Salvar script não cria diretório automático SSS_ENTRADA_* em tbsss_upload_dirs',
+        'SSS_ENTRADA_CONTAR_LINHAS_ARQUIVO');
     await go(`/admin_scripts/homologation/${sid}`);
     await expectText('Homologação por ambiente com os 5 ambientes ativos', 'CLONE1', 'CLONE2', 'CLONE6', 'CLONE7', 'GFPREPROD');
     await snap('Homologação por ambiente');
@@ -1505,7 +1515,11 @@ async function sortOrderSave(sid, value) {
 async function checkScriptSortOrder() {
     await go('/admin_scripts/index?size=100');
     const heads = await page.$$eval('table.sss-table thead th', (ths) => ths.map((t) => t.textContent.trim()));
-    const names = await page.$$eval('table.sss-table tbody tr td:first-child', (tds) => tds.map((t) => t.innerText.trim()));
+    const nameCol = heads.indexOf('Nome') + 1;
+    const names = await page.$$eval(`table.sss-table tbody tr td:nth-child(${nameCol > 0 ? nameCol : 2})`,
+        (tds) => tds.map((t) => t.innerText.trim()));
+    check('Lista do cadastro com a coluna Código (id) antes de Nome',
+        heads[0] === 'Código' && heads[1] === 'Nome', heads.join(' | '));
     check('Lista do cadastro com a coluna Ordem (CR-041)', heads.includes('Ordem'), heads.join(' | '));
     check('Lista do cadastro continua por nome (D-S3)',
         names.length > 1 && names.join('\n') === names.slice().sort().join('\n'), names.slice(0, 5).join(', ') + '…');
@@ -3471,6 +3485,12 @@ const ROUTE_GUARDS = [
     ['/exec_groups/view', 'GET', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
     ['/exec_groups/cancel', 'POST', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
     ['/exec_groups/resume', 'POST', ['EXEC_SCRIPT'], 'FEAT'],
+    ['/inputs/index', 'GET', ['SCRIPT_INPUT_ACCESS'], 'FEAT'],
+    ['/inputs/mkdir', 'POST', ['SCRIPT_INPUT_ACCESS'], 'FEAT'],
+    ['/inputs/send', 'POST', ['SCRIPT_INPUT_ACCESS'], 'FEAT'],
+    ['/inputs/download', 'GET', ['SCRIPT_INPUT_ACCESS'], 'FEAT'],
+    ['/inputs/download_zip', 'GET', ['SCRIPT_INPUT_ACCESS'], 'FEAT'],
+    ['/inputs/delete', 'POST', ['SCRIPT_INPUT_ACCESS'], 'FEAT'],
     ['/logs/chunk', 'GET', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
     ['/logs/download', 'GET', ['VIEW_LOGS', 'EXEC_SCRIPT'], 'QUERY'],
     ['/outputs/index', 'GET', ['DOWNLOAD_OUTPUT'], 'FEAT'],
@@ -5504,7 +5524,7 @@ CTS['CT-45'] = async () => {
 // escuro sem fundo claro esquecido; árvore de Rodar um script com o estado guardado na sessão da aba;
 // ordenação da lista de tickets (aria-sort); painel de agentes com atualização automática e falha simulada.
 const CT46_PAGES = ['/default/index', '/tickets/catalog', '/tickets/index', '/schedules/agenda', '/schedules/index',
-    '/audit/agents', '/audit/index', '/outputs/index', '/upload/index', '/exec_groups/index', '/admin_users/index',
+    '/audit/agents', '/audit/index', '/outputs/index', '/upload/index', '/inputs/index', '/exec_groups/index', '/admin_users/index',
     '/admin_profiles/index', '/admin_environments/index', '/admin_agent_envs/index', '/admin_scripts/index',
     '/script_files/index', '/admin_parameters/index', '/admin_param_records/index', '/admin_exec_groups/index',
     '/admin_upload_dirs/index', '/admin_settings/index', '/docs/manual', '/default/permissions'];
@@ -5953,10 +5973,249 @@ CTS['CT-48'] = async () => {
     }
 };
 
+// CT-49: Entradas de Scripts (SCRIPT_INPUT_ACCESS, inputs/*, <input_base_dir>/script_<id>/ e SSS_SCRIPT_INPUT_DIR).
+// Valida RBAC (403 sem funcionalidade), atalho na edicao do script, explorador POSIX (Nova Pasta, limite 20 niveis,
+// envio atomico, protecao contra sobrescrita, substituicao modal, download individual/.zip, bloqueio de traversal e
+// symlink), escopo de perfil (404 para script fora do perfil ou inativo), execucao real no agente lendo
+// SSS_SCRIPT_INPUT_DIR no sss_context.env (sem SSS_INPUT_DIR), exclusao modal e auditoria SCRIPT_INPUT_*.
+CTS['CT-49'] = async () => {
+    begin('CT-49', 'Entradas de Scripts (SCRIPT_INPUT_ACCESS): explorador POSIX em script_<id>/, escopo 404, SSS_SCRIPT_INPUT_DIR e auditoria');
+    const folder = `lote_ct49_${RUN}`;
+    const name = 'insumo_ct49.csv';
+    const agentFile = 'entrada_agente.txt';
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sss_ct49_'));
+    const localCsv = path.join(tmpDir, name);
+    const localAgent = path.join(tmpDir, agentFile);
+    fs.writeFileSync(localCsv, 'chave;valor\n1;v1_ct49\n');
+    fs.writeFileSync(localAgent, 'CONTEUDO_ENTRADA_CT49_OK\n');
+    const symTarget = path.join(SHARED_BASE, `homolog_ct49_sym_${STAMP.toLowerCase()}.txt`);
+    let prf = null;
+    let sid = null;
+    let dirDisk = null;
+    let symPath = null;
+    let grantedRestrito = false;
+
+    try {
+        // (1) RBAC: sem SCRIPT_INPUT_ACCESS, 403 e sem item no menu Operacao
+        for (const user of ['op.prod', 'consulta', USR_RESTRITO]) {
+            await login(user);
+            const st403 = await go('/inputs/index');
+            check(`${user} sem SCRIPT_INPUT_ACCESS: 403 em /inputs/index`, st403 === 403, 'status ' + st403);
+            await go('/default/index');
+            await expectNoTextCI(`${user} sem o item Entradas de Scripts no menu`, 'Entradas de Scripts');
+        }
+
+        // (2) Admin: menu Operacao, cadastro de diag_ct49 e atalho "Entradas do script"
+        await login('admin');
+        prf = await restritoProfileId();
+        await go('/default/index');
+        await expectTextCI('admin vê o item Entradas de Scripts no menu Operação', 'Entradas de Scripts');
+        sid = await diagScript('diag_ct49', path.join(DIAG, 'entrada_script.sh'),
+            'Diagnostico Entradas de Scripts: valida SSS_SCRIPT_INPUT_DIR via sss_context.env');
+        dirDisk = path.join(INPUT_BASE, `script_${sid}`);
+        check(`Pasta exclusiva script_${sid} criada no disco (0750) ao salvar diag_ct49`,
+            dfs.existsSync(dirDisk) && (dfs.statSync(dirDisk).mode & 0o777) === 0o750, dirDisk.replace(APP, ''));
+        await go('/admin_upload_dirs/index?code=SSS_ENTRADA_DIAG_CT49');
+        await expectNoText('diag_ct49 não cria diretório automático SSS_ENTRADA_DIAG_CT49 em tbsss_upload_dirs',
+            'SSS_ENTRADA_DIAG_CT49');
+
+        await go(`/admin_scripts/form/${sid}`);
+        await expectText('Edição de diag_ct49 exibe #id, pasta script_<id> e botão Entradas do script',
+            `#${sid}`, `script_${sid}`, 'Entradas do script');
+        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+            page.click('a[href*="/inputs/index?script_id="]')]);
+        await expectText('Atalho abre Entradas de Scripts já no script selecionado com SSS_SCRIPT_INPUT_DIR',
+            'Entradas de Scripts', `#${sid} — diag_ct49`, 'SSS_SCRIPT_INPUT_DIR', `script_${sid}`);
+        await snap('Entradas de Scripts: pasta inicial do script diag_ct49', { full: true });
+
+        // (3) Nova Pasta, breadcrumb, upload atomico, protecao de sobrescrita e substituicao modal
+        await page.click('[data-action="open-mkdir"]');
+        await sleep(400);
+        await fill('#inputs-mkdir-name', folder);
+        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+            page.click('form[action*="/inputs/mkdir"] button[type="submit"]')]);
+        await expectText('Subpasta criada em Entradas de Scripts', `Pasta '${folder}' criada com sucesso.`, folder);
+        check('Subpasta física criada com permissão 0750',
+            dfs.existsSync(path.join(dirDisk, folder)) && (dfs.statSync(path.join(dirDisk, folder)).mode & 0o777) === 0o750);
+
+        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+            page.click(`a[href*="/inputs/index?"][href*="subpath=${encodeURIComponent(folder)}"]`)]);
+        await expectText('Navegação na subpasta com Breadcrumb e Subir um nível', `script_${sid}`, folder, 'Subir um nível');
+
+        const sendInputFile = async (localPath, replace) => {
+            const inp = await page.$('#script-input-file');
+            await inp.uploadFile(localPath);
+            await page.$eval('#script-input-replace', (cb, val) => { cb.checked = val; }, replace);
+            if (!replace) {
+                await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+                    page.click('[data-ref="uploadSubmit"]')]);
+                return;
+            }
+            await page.click('[data-ref="uploadSubmit"]');
+            await sleep(400);
+            await expectText('Modal de confirmação de sobrescrita exibido em Entradas de Scripts', 'Confirmar sobrescrita');
+            await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+                page.click('[data-action="confirm-replace"]')]);
+        };
+
+        const diskCsv = path.join(dirDisk, folder, name);
+        if (dfs.existsSync(diskCsv)) dfs.rmSync(diskCsv);
+        await sendInputFile(localCsv, false);
+        await expectText('Arquivo de entrada enviado com sucesso', `Arquivo '${name}' enviado com sucesso`);
+        check('Arquivo gravado atomicamente (0640) sem sobras .sss_upload_tmp.*',
+            dfs.existsSync(diskCsv) && (dfs.statSync(diskCsv).mode & 0o777) === 0o640 &&
+            dfs.readFileSync(diskCsv).equals(fs.readFileSync(localCsv)) &&
+            dfs.readdirSync(path.dirname(diskCsv)).every((n) => !n.startsWith('.sss_upload_tmp.')),
+            diskCsv.replace(APP, ''));
+        await snap('Entradas de Scripts: arquivo listado na subpasta', { full: true });
+
+        await sendInputFile(localCsv, false);
+        await expectText('Mesmo nome sem marcar substituir: recusado com explicação', 'já existe nesta pasta');
+        fs.writeFileSync(localCsv, 'chave;valor\n2;v2_ct49_substituido\n');
+        await sendInputFile(localCsv, true);
+        await expectText('Arquivo de entrada substituído atomicamente após confirmação modal',
+            `Arquivo '${name}' substituído com sucesso`);
+        check('Conteúdo atualizado no disco após substituição',
+            dfs.readFileSync(diskCsv).equals(fs.readFileSync(localCsv)));
+
+        // (4) Download individual, download .zip, bloqueio de traversal e symlink
+        const f = await fetchInfo(`/inputs/download?script_id=${sid}&subpath=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}`);
+        check('Download individual: 200, conteúdo v2 e nosniff',
+            f.status === 200 && f.text.includes('2;v2_ct49_substituido') && f.len === fs.statSync(localCsv).size &&
+            f.nosniff === 'nosniff', `${f.status} ${f.len} bytes`);
+        const z = await fetchInfo(`/inputs/download_zip?script_id=${sid}&subpath=${encodeURIComponent(folder)}`);
+        check('Download .zip da subpasta: 200, application/zip, começa com PK',
+            z.status === 200 && z.ct === 'application/zip' && z.head[0] === 0x50 && z.head[1] === 0x4b,
+            `${z.status} ${z.len} bytes`);
+        const trav = await fetchInfo(`/inputs/download?script_id=${sid}&subpath=${encodeURIComponent('../etc')}&name=passwd`);
+        check('Path traversal bloqueado (400/404)', trav.status === 400 || trav.status === 404, 'status ' + trav.status);
+
+        dfs.writeFileSync(symTarget, 'alvo-symlink-proibido-ct49\n');
+        symPath = path.join(dirDisk, folder, 'link_bloq.txt');
+        if (dfs.lstatExistsSync(symPath)) dfs.rmSync(symPath);
+        dfs.symlinkSync(symTarget, symPath);
+        await go(`/inputs/index?script_id=${sid}&subpath=${encodeURIComponent(folder)}`);
+        await expectNoText('Symlink ocultado na listagem de Entradas de Scripts', 'link_bloq.txt');
+        const symDl = await fetchInfo(`/inputs/download?script_id=${sid}&subpath=${encodeURIComponent(folder)}&name=link_bloq.txt`);
+        check('Download de symlink bloqueado em Entradas de Scripts (400/404)',
+            symDl.status === 400 || symDl.status === 404, 'status ' + symDl.status);
+        dfs.rmSync(symPath);
+        symPath = null;
+        dfs.rmSync(symTarget);
+
+        // (5) Limite de 20 niveis de subpastas
+        const levels = Array.from({ length: 20 }, (_, i) => `p${String(i + 1).padStart(2, '0')}`);
+        const deep = levels.join('/');
+        dfs.rmRfSync(path.join(dirDisk, levels[0]));
+        await go(`/inputs/index?script_id=${sid}`);
+        for (let i = 0; i < levels.length; i++) {
+            await browserPost('/inputs/mkdir', 'valid', {
+                script_id: String(sid), subpath: levels.slice(0, i).join('/'), folder_name: levels[i],
+            });
+        }
+        check('Entradas de Scripts: 20 níveis criados pela rota Nova Pasta', dfs.existsSync(path.join(dirDisk, ...levels)));
+        await go(`/inputs/index?script_id=${sid}&subpath=${encodeURIComponent(deep)}`);
+        await expectText('Entradas de Scripts: nível 20 abre com breadcrumb e Subir um nível', 'p19', 'p20', 'Subir um nível');
+        await browserPost('/inputs/mkdir', 'valid', { script_id: String(sid), subpath: deep, folder_name: 'p21' });
+        await go(`/inputs/index?script_id=${sid}&subpath=${encodeURIComponent(deep)}`);
+        await expectText('Entradas de Scripts: Nova Pasta no nível 20 recusada', C45_DEEP_MSG);
+        check('Pasta do nível 21 não foi criada no disco', !dfs.existsSync(path.join(dirDisk, ...levels, 'p21')));
+        dfs.rmRfSync(path.join(dirDisk, levels[0]));
+
+        // (6) Envio na raiz + execucao real no agente validando SSS_SCRIPT_INPUT_DIR em sss_context.env
+        await go(`/inputs/index?script_id=${sid}`);
+        const diskAgent = path.join(dirDisk, agentFile);
+        if (dfs.existsSync(diskAgent)) dfs.rmSync(diskAgent);
+        await sendInputFile(localAgent, false);
+        await expectText('Arquivo de entrada na raiz enviado para consumo pelo agente',
+            `Arquivo '${agentFile}' enviado com sucesso`);
+        const tid = await runDirect(sid, 'GFPREPROD', {});
+        state.tickets.ct49 = tid;
+        saveState();
+        const fim = await waitStatus(tid, ['Deu certo', 'Deu erro'], 120);
+        await sleep(2500);
+        await go(`/tickets/detail/${tid}`);
+        check(`Ticket #${tid} (diag_ct49) executado com sucesso`, fim.includes('Deu certo'), fim);
+        await expectText('Log do ticket confirma SSS_SCRIPT_INPUT_DIR, ausência de SSS_INPUT_DIR e leitura do arquivo enviado',
+            `SSS_SCRIPT_INPUT_DIR=`, `script_${sid}`, 'LEGADO_SSS_INPUT_DIR=ausente',
+            agentFile, 'CONTEUDO_ENTRADA_CT49_OK');
+        await snap('Log do ticket lendo SSS_SCRIPT_INPUT_DIR e entrada_agente.txt', { full: true });
+        const ctxPath = path.join(APP, 'var', agentOf('GFPREPROD'), 'works', `ticket_${tid}`, 'sss_context.env');
+        const ctxText = dfs.existsSync(ctxPath) ? dfs.readFileSync(ctxPath, 'utf8') : '';
+        check('sss_context.env no disco contém SSS_SCRIPT_INPUT_DIR e não define SSS_INPUT_DIR',
+            ctxText.includes(`SSS_SCRIPT_INPUT_DIR=`) && ctxText.includes(`script_${sid}`) && !ctxText.includes('SSS_INPUT_DIR='),
+            ctxPath.replace(APP, ''));
+
+        // (7) Escopo por perfil: HOMOLOG_RESTRITO com SCRIPT_INPUT_ACCESS ve seus scripts e recebe 404 fora do perfil
+        if (prf) {
+            await setMatrix(prf, { funcs: RESTRITO_FUNCS.concat(['SCRIPT_INPUT_ACCESS']) });
+            grantedRestrito = true;
+            await login(USR_RESTRITO);
+            const stOwn = await go('/inputs/index');
+            check(`${USR_RESTRITO} com SCRIPT_INPUT_ACCESS abre Entradas de Scripts (200)`, stOwn === 200, 'status ' + stOwn);
+            const stOut = await go(`/inputs/index?script_id=${sid}`);
+            check(`${USR_RESTRITO} recebe 404 para script fora do seu perfil (diag_ct49)`, stOut === 404, 'status ' + stOut);
+            await login('admin');
+            await setMatrix(prf, { funcs: RESTRITO_FUNCS });
+            grantedRestrito = false;
+            check(`Matriz do ${PRF_RESTRITO} restaurada sem SCRIPT_INPUT_ACCESS`,
+                sameSet(await matrixChecked(prf, 'funcs'), RESTRITO_FUNCS));
+        }
+
+        // (8) Exclusao modal pela tela, 404 apos desativar o script e auditoria SCRIPT_INPUT_*
+        await login('admin');
+        await go(`/inputs/index?script_id=${sid}`);
+        await page.click(`button[data-action="open-delete"][data-name="${agentFile}"]`);
+        await sleep(400);
+        await expectText('Modal Confirmar exclusão aberto em Entradas de Scripts', 'Confirmar exclusão', agentFile);
+        await snap('Entradas de Scripts: confirmação modal de exclusão');
+        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+            page.click('form[action*="/inputs/delete"] button[type="submit"]')]);
+        check('Arquivo excluído do disco pela tela', !dfs.existsSync(diskAgent));
+
+        await page.click(`button[data-action="open-delete"][data-name="${folder}"]`);
+        await sleep(400);
+        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }),
+            page.click('form[action*="/inputs/delete"] button[type="submit"]')]);
+        check('Subpasta excluída do disco pela tela', !dfs.existsSync(path.join(dirDisk, folder)));
+
+        check('Script diag_ct49 desativado ao final', await deactivateScript(sid));
+        const stInact = await go(`/inputs/index?script_id=${sid}`);
+        check('Script inativo responde 404 em Entradas de Scripts', stInact === 404, 'status ' + stInact);
+        sid = null;
+
+        for (const [act, lbl] of [
+            ['SCRIPT_INPUT_MKDIR', 'Criação de pasta de entrada'],
+            ['SCRIPT_INPUT_UPLOAD', 'Envio de arquivo de entrada'],
+            ['SCRIPT_INPUT_DOWNLOAD', 'Download de arquivo de entrada'],
+            ['SCRIPT_INPUT_DELETE', 'Exclusão de arquivo de entrada'],
+        ]) {
+            await go(`/audit/index?action=${act}`);
+            await expectText(`Auditoria registra ${act} (${lbl})`, lbl, 'diag_ct49');
+        }
+        await go('/audit/index?action=SCRIPT_INPUT_UPLOAD');
+        await page.$$eval('td.sss-audit-detail details', (ds) => ds.forEach((d) => { d.open = true; }));
+        await snap('Auditoria: operações de Entradas de Scripts (SCRIPT_INPUT_*)', { full: true });
+        note('O módulo Entradas de Scripts opera 100% em disco sob <input_base_dir>/script_<id>/ (SCRIPT_INPUT_ACCESS, 21ª funcionalidade), independente de tbsss_upload_dirs, com escopo de perfil (404), bloqueio de symlinks, limite de 20 níveis, envio atômico, auditoria SCRIPT_INPUT_* em tbsss_scripts e exportação de SSS_SCRIPT_INPUT_DIR no sss_context.env.');
+    } finally {
+        if (symPath && dfs.lstatExistsSync(symPath)) dfs.rmSync(symPath);
+        if (dfs.existsSync(symTarget)) dfs.rmSync(symTarget);
+        if (grantedRestrito && prf) {
+            await login('admin');
+            await setMatrix(prf, { funcs: RESTRITO_FUNCS });
+        }
+        if (sid) await deactivateScript(sid);
+        if (dirDisk && dfs.existsSync(dirDisk)) {
+            for (const entry of dfs.readdirSync(dirDisk)) dfs.rmRfSync(path.join(dirDisk, entry));
+        }
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+};
+
 const ORDER = ['PREPARO', 'CT-01', 'CT-02', 'CT-03', 'MASSA', 'CT-04', 'CT-05', 'CT-06', 'CT-07', 'CT-08', 'CT-09', 'CT-10',
     'CT-11', 'CT-12', 'CT-13', 'CT-14', 'CT-15', 'CT-16', 'CT-17', 'CT-18', 'CT-19', 'CT-20', 'CT-21', 'CT-22',
     'CT-23', 'CT-24', 'CT-25', 'CT-26', 'CT-27', 'CT-28', 'CT-29', 'CT-30', 'CT-31', 'CT-32', 'CT-33',
-    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'CT-41', 'CT-42', 'CT-43', 'CT-44', 'CT-45', 'CT-46', 'CT-47', 'ENCERRAMENTO'];
+    'CT-34', 'CT-35', 'CT-36', 'CT-37', 'CT-38', 'CT-39', 'CT-40', 'CT-41', 'CT-42', 'CT-43', 'CT-44', 'CT-45', 'CT-46', 'CT-47', 'CT-49', 'ENCERRAMENTO'];
 
 module.exports = { CTS };
 
