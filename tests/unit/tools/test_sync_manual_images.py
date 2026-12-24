@@ -23,7 +23,7 @@ if _TOOLS not in sys.path:
 import sync_manual_images as sync  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 32
-REAL_ROUND = os.path.join(_testenv._app_dir, "dev", "others", "homologation", "evidence_20261219")
+REAL_ROUND = os.path.join(_testenv._app_dir, "dev", "others", "homologation", "evidence_20261224")
 MANUAL = (u"# Manual\n\n## Entrar\n\n"
           u"1. **Entrar (Figuras 1 e 2):**\n"
           u"   * Digite a senha.\n"

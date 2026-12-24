@@ -1,9 +1,9 @@
 # Manual de Casos de Teste Manuais — Roteiro Passo a Passo de Homologação em DEV
 
-**Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev` (Fases 1 a 5 + Arquivos de Scripts, Parâmetros Compartilhados, Agentes por Ambiente da Etapa 2, Configurações, ordem dos scripts, grupos de execução e documentos na tela)
-**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (24 tabelas · zero LOBs · 20 funcionalidades RBAC).
+**Sistema:** Script Scheduling Service (SSS) — Versão `1.0.0-dev` (Fases 1 a 5 + Arquivos de Scripts, Entradas de Scripts, Parâmetros Compartilhados, Agentes por Ambiente da Etapa 2, Configurações, ordem dos scripts, grupos de execução e documentos/imagens na tela)
+**Ambiente Alvo:** DEV no servidor `brtlvlty3067sl` (`10.129.164.55`), esquema Oracle fixo `tbsdev_*` (24 tabelas · zero LOBs · 21 funcionalidades RBAC).
 **URL Base no Navegador (Google Chrome via túnel):** `http://127.0.0.1:18000/script_scheduling_service/`
-**Evidência de referência:** `docs/homologation/SSS_Homologation_Evidence_2026-12-19.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-19.md` (**50 casos · 861/861 verificações OK · 183 figuras**, DEV local na porta `18000` com `agente0001` e `agente0002` sobre o `tbsdev_`; as figuras citadas em cada caso são as dessa rodada; o `CT-48`, disruptivo, fica fora dela). Valores próprios do 3067 (interpretadores, caminhos) aparecem nos passos; na evidência local valem os equivalentes desta máquina.
+**Evidência de referência:** `docs/homologation/SSS_Homologation_Evidence_2026-12-24.docx` e `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-24.md` (**51 casos · 919/919 verificações OK · 188 figuras**, DEV local na porta `18000` com `agente0001` e `agente0002` sobre o `tbsdev_`; as figuras citadas em cada caso são as dessa rodada; o `CT-48`, disruptivo, fica fora dela). Valores próprios do 3067 (interpretadores, caminhos) aparecem nos passos; na evidência local valem os equivalentes desta máquina.
 
 ---
 
@@ -17,7 +17,7 @@
 
 **Configurações (CR-040):** o caso `CT-39` confere a tela **Configurações** (`MANAGE_SETTINGS`): todos os parâmetros do catálogo com o padrão do sistema, a recusa fora da faixa, a gravação que vale sem reiniciar (limite do Upload em até 30 s), a volta ao padrão, a auditoria `SETTINGS_UPDATE` e o `403` sem a funcionalidade. Ele roda depois da recriação do banco com a tabela `tbsss_settings` (P2). Homologado na rodada oficial de 19/12/2026 (31/31; Figuras 140 a 144).
 
-**Documentos na tela (CR-043):** o caso `CT-40` confere o menu **Ajuda**, o manual do usuário para todo usuário autenticado, o `README.md` e o `AGENTS.md` só com `VIEW_TECH_DOCS`, o HTML seguro (só as marcas da lista fechada, sem script, `style=` nem evento), as âncoras do sumário, os métodos (`HEAD` aceito, `POST` `405`), o `404` fora da lista e o `403` sem a funcionalidade. Ele roda depois do aditivo `05_add_view_tech_docs` no banco (P5). Homologado na rodada oficial de 19/12/2026 (40/40; Figuras 145 a 148). Com as imagens do manual (CR-044), 52/52 no ensaio no DEV do 3067 em 19/12/2026, com as mesmas quatro figuras.
+**Documentos na tela (CR-043 / CR-044):** o caso `CT-40` confere o menu **Ajuda**, o manual do usuário para todo usuário autenticado, o `README.md` e o `AGENTS.md` só com `VIEW_TECH_DOCS`, o HTML seguro (só as marcas da lista fechada, sem script, `style=` nem evento), as âncoras do sumário, os métodos (`HEAD` aceito, `POST` `405`), o `404` fora da lista, o `403` sem a funcionalidade e as imagens locais do manual via `/docs/image/<nome>` (CR-044). Ele roda depois do aditivo `05_add_view_tech_docs` no banco (P5). Homologado na rodada oficial de 24/12/2026 (52/52; Figuras 145 a 148).
 
 **Grupos de execução (CR-042):** o caso `CT-41` confere o cadastro dos grupos pela tela **Grupos de Execução** (`MANAGE_EXEC_GROUPS`), o disparo e o acompanhamento em **Execuções de Grupos**, o avanço de um passo para o seguinte pelo agente, a regra **Continuar** de um passo que falha, a retomada com os tickets novos ligados aos anteriores, o cancelamento de um passo em andamento, a trilha `GROUP_RUN_*` e a lista para quem só consulta. Ele roda com as tabelas 21 a 24 no banco e os agentes com o código da fase G6. Homologado na rodada oficial de 19/12/2026 (26/26; Figuras 149 a 155).
 
@@ -29,9 +29,11 @@
 
 **Arquivos (H6):** o caso `CT-45` confere o diretório de Upload sem envio, download ou exclusão (os botões somem e a rota responde `403`), cada permissão sozinha, o diretório inativo (fora do seletor e `404` pela URL), o limite de 20 níveis de subpastas no Upload e em **Arquivos de Scripts** (o nível 20 abre; a **Nova Pasta** nele e o nível 21 são recusados com a mensagem do limite) e a visualização acima de 512 KiB e de arquivo binário. Homologado na rodada oficial de 19/12/2026 (37/37; Figuras 169 a 174).
 
-**Interface (H7):** o caso `CT-46` confere 23 telas principais em 360 px sem rolagem lateral e no tema escuro sem bloco claro, a árvore de **Rodar um script** com o estado guardado só na aba, a ordenação da lista de tickets (`aria-sort`) mantida na atualização automática e o painel de agentes atualizando sozinho, inclusive com uma falha simulada. Homologado na rodada oficial de 19/12/2026 (22/22; Figuras 175 a 179).
+**Interface (H7):** o caso `CT-46` confere 24 telas principais em 360 px sem rolagem lateral e no tema escuro sem bloco claro, a árvore de **Rodar um script** com o estado guardado só na aba, a ordenação da lista de tickets (`aria-sort`) mantida na atualização automática e o painel de agentes atualizando sozinho, inclusive com uma falha simulada. Homologado na rodada oficial de 24/12/2026 (22/22; Figuras 175 a 179).
 
-**Situações do agente (H8a):** o caso `CT-47` confere, sem parar nenhum processo, o `health` (plugin do Nagios) OK, um ambiente ativo sem agente (aviso na tela e `health` CRITICAL), um ticket que espera na **Fila sem atendente** e o vínculo pela tela, que o agente relê e roda o ticket sem reiniciar. Homologado na rodada oficial de 19/12/2026 (16/16; Figuras 180 a 182).
+**Situações do agente (H8a):** o caso `CT-47` confere, sem parar nenhum processo, o `health` (plugin do Nagios) OK, um ambiente ativo sem agente (aviso na tela e `health` CRITICAL), um ticket que espera na **Fila sem atendente** e o vínculo pela tela, que o agente relê e roda o ticket sem reiniciar. Homologado na rodada oficial de 24/12/2026 (16/16; Figuras 180 a 182).
+
+**Entradas de Scripts:** o caso `CT-49` confere a funcionalidade `SCRIPT_INPUT_ACCESS`, a pasta exclusiva `<input_base_dir>/script_<id>/` (`0750`), a criação sem tocar em `tbsss_upload_dirs`, o explorador operacional (`OPERAÇÃO → Entradas de Scripts`), envio atômico (`0640`), substituição com confirmação modal, download individual e `.zip` em streaming, bloqueio de path traversal e symlinks, limite de 20 níveis, entrega de `SSS_SCRIPT_INPUT_DIR` no `sss_context.env` (sem `SSS_INPUT_DIR`), escopo de scripts ativos (`404` fora do perfil ou inativo) e trilha de auditoria `SCRIPT_INPUT_*`. Homologado na rodada oficial de 24/12/2026 (45/45; Figuras 183 a 187).
 
 **Situações disruptivas (H8b, fora da sequência):** o caso `CT-48` para os agentes de propósito e por isso não entra na rodada padrão: roda à parte, só no DEV local e com `SSS_HOMOLOG_DISRUPTIVE=1` (decisão H-1). Ele confere a parada controlada (pausa no keepalive e `sss-stop`), o painel **Offline**, `AGENT_STOP` e `AGENT_START`, o `health`, a fila sem atendente, a regra atrasada na **Agenda** e a execução perdida rodando uma vez só na volta. Está descrito no fim do documento, antes do anexo; o ensaio passou.
 
@@ -47,7 +49,7 @@
 
 ### 2. Pré-condições do Ambiente DEV (3067)
 * **Processos no ar:** `web0001`, `agente0001` e `agente0002` (`max_parallel_jobs` = 8, padrão da tela **Configurações**), com o vínculo do seed na tela **Agentes por Ambiente** (`agente0001` → `GFPREPROD`; `agente0002` → `CLONE1`, `CLONE2`, `CLONE6`, `CLONE7`), todos com status `OK` no painel **Agentes** e em `scripts/health.py --name agente0001` (`SSS OK - 0 problemas | healthy_agents=2`).
-* **Scripts em disco (`<RAIZ>/scripts_ambiente/`):** pasta `utilitarios/` (14 utilitários do seed, permissões `0444`/`0555`) e pasta `diagnostico/` (`gerar_saida.sh`, `pasta_trabalho.sh`, `esperar.sh`, `nao_existe.sh`, `interp_py36.py`, `interp_info.py`, `interp_sem_shebang.sh`, `interp_env.py`, `interp_shebang_ausente.py`, `upload_dirs.sh`).
+* **Scripts em disco (`<RAIZ>/scripts_ambiente/`):** pasta `utilitarios/` (14 utilitários do seed, permissões `0444`/`0555`) e pasta `diagnostico/` (`gerar_saida.sh`, `pasta_trabalho.sh`, `esperar.sh`, `nao_existe.sh`, `interp_py36.py`, `interp_info.py`, `interp_sem_shebang.sh`, `interp_env.py`, `interp_shebang_ausente.py`, `upload_dirs.sh`, `entrada_script.sh`).
 * **Massa de arquivos em disco (`var/shared/homolog_massa/`):**
   * `clientes_20261022.txt` (5.000 linhas)
   * `notas_20261022.txt` (3.000 linhas)
@@ -58,7 +60,7 @@
   * `<SENHA_NOVA_ADMIN>`: nova senha forte definida pelo responsável pela homologação para testar a troca no `CT-01` (nunca grave senhas em planilhas públicas ou capturas de tela).
 * **Convenção de carimbo:** substitua `<AAAAMMDD>` pela data da execução (ex.: `20261207`) e `<HHMM>` pela hora de início (ex.: `1436`).
 
-> **ATENÇÃO — Ordem de Execução:** Execute os **50 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-47` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
+> **ATENÇÃO — Ordem de Execução:** Execute os **51 casos na sequência exata** (`PREPARO` → `CT-01` → `CT-02` → `CT-03` → `MASSA` → `CT-04` a `CT-47` → `CT-49` → `ENCERRAMENTO`). Vários casos reutilizam registros (perfil `HOMOLOG_RESTRITO`, usuário `homolog.restrito`, tickets da `MASSA` e regra do `CT-17`) criados em etapas anteriores.
 
 ---
 
@@ -821,15 +823,15 @@ Validar a listagem do Dicionário de Parâmetros (`/admin_parameters/`), a cria�
 `CT-16 — Gestão de Scripts, homologação e vínculo de parâmetros`
 
 ### 2. Objetivo
-Validar a obrigatoriedade e o limite de **50 caracteres** de **Grupo** (`script_group`), **Categoria** (`category`) e **Etapa** (`stage`), as regras de segurança de caminho de arquivo de script (`path_file` relativo à pasta base `scripts_ambiente/`, CR-023), a recusa de caminhos inseguros (`./`, `..`, diretórios do sistema, pasta do SSS, barra final), a recusa do nome reservado `App`, a nota de conferência pelo agente em caminho inexistente no nó web, a tela de **Homologação** por ambiente, a tela de **Parâmetros** com prévia do comando e a **Ordem de exibição** (`sort_order`, CR-041): coluna **Ordem** na lista, que continua por nome; padrão 100; faixa de 0 a 99999; efeito em **Rodar um script**; e auditoria.
+Validar a obrigatoriedade e o limite de **50 caracteres** de **Grupo** (`script_group`), **Categoria** (`category`) e **Etapa** (`stage`), a coluna **Código** (`#id`) antes de **Nome** na lista, o bloco informativo da pasta exclusiva `script_<id>` e o atalho **`Entradas do script`** na edição (criação idempotente em `0750` sem criar `SSS_ENTRADA_*` em `tbsss_upload_dirs`), as regras de segurança de caminho de arquivo de script (`path_file` relativo à pasta base `scripts_ambiente/`, CR-023), a recusa de caminhos inseguros (`./`, `..`, diretórios do sistema, pasta do SSS, barra final), a recusa do nome reservado `App`, a nota de conferência pelo agente em caminho inexistente no nó web, a tela de **Homologação** por ambiente, a tela de **Parâmetros** com prévia do comando e a **Ordem de exibição** (`sort_order`, CR-041): coluna **Ordem** na lista, que continua por nome; padrão 100; faixa de 0 a 99999; efeito em **Rodar um script**; e auditoria.
 
 ### 3. Pré-requisitos e Ambiente
 * **URL:** `http://127.0.0.1:18000/script_scheduling_service/admin_scripts/index`
 * **Usuário logado:** `admin` (`<SENHA_NOVA_ADMIN>`).
 
 ### 4. Procedimento Passo a Passo (Ações na Tela)
-1. Clique em **ADMINISTRAÇÃO** → **Gestão de Scripts**. Confira que os 14 utilitários aparecem com caminho relativo (`utilitarios/...`).
-2. Abra **Editar** em `contar_linhas_arquivo` (caminho atual: `utilitarios/contar_linhas_arquivo.sh`) e leia os textos de ajuda dos campos **Nome** (limite de 60 caracteres e exemplo), **Arquivo do script** (exemplos de caminho relativo e absoluto) e **Montagem dos argumentos** (exemplos de `NOMEADO`, `POSICIONAL` e `NENHUM`).
+1. Clique em **ADMINISTRAÇÃO** → **Gestão de Scripts**. Confira que a lista exibe a coluna **Código** (`#id`) antes de **Nome** e que os 14 utilitários aparecem com caminho relativo (`utilitarios/...`).
+2. Abra **Editar** em `contar_linhas_arquivo` (caminho atual: `utilitarios/contar_linhas_arquivo.sh`), confirme a exibição do código `#<id>`, da pasta exclusiva `script_<id>` e do atalho **`Entradas do script`**, e leia os textos de ajuda dos campos **Nome** (limite de 60 caracteres e exemplo), **Arquivo do script** (exemplos de caminho relativo e absoluto) e **Montagem dos argumentos** (exemplos de `NOMEADO`, `POSICIONAL` e `NENHUM`).
 3. **Testar caminhos inválidos/proibidos (um por vez, clicando em Salvar):**
    * `./contar_linhas_arquivo.sh`
    * `/opt/automacoes/../scripts/contar.sh`
@@ -862,6 +864,8 @@ Validar a obrigatoriedade e o limite de **50 caracteres** de **Grupo** (`script_
   * Pasta da aplicação: **`Scripts não podem ficar na pasta da aplicação do SSS, que é trocada a cada atualização. Use outra pasta.`**
 * Nome `App` é recusado com **`Este nome é reservado pelo sistema. Escolha outro.`**; **Grupo**, **Categoria** e **Etapa** vazios ou acima de **50 caracteres** são recusados com mensagem específica no campo (sem truncamento silencioso), aceitando até **50 caracteres**.
 * Caminho válido que não existe no nó web (`/opt/automacoes/scripts/nao_existe_neste_no.sh`) **é salvo** exibindo a nota informativa de que o agente confere o arquivo na execução (CR-011).
+* Ao salvar `contar_linhas_arquivo`, a pasta exclusiva `script_<id>` existe em disco (`0750`) sob `<input_base_dir>` e nenhum diretório automático `SSS_ENTRADA_*` é criado em **Diretórios de Upload** (`tbsss_upload_dirs`).
+* A lista de **Gestão de Scripts** mostra **Código** antes de **Nome**, e o formulário de edição mostra `#<id>`, `script_<id>` e o botão **`Entradas do script`**.
 * Telas **Homologação** (5 ambientes ativos) e **Parâmetros** (com prévia do comando) carregam corretamente.
 * **Ordem de exibição:** `100000` é recusado com **`Informe um número de 0 a 99999, ou deixe em branco para o padrão (100).`**, sem gravar; `10` é salvo (**`Script salvo com sucesso.`**) e o script passa a ser o primeiro em **Rodar um script**; a auditoria `UPDATE` traz **`sort_order: 100 -> 10`**; a lista do cadastro continua por nome; com `100` de volta, **Rodar um script** volta à ordem de antes.
 
@@ -1790,7 +1794,7 @@ Validar a tela **ADMINISTRAÇÃO → Agentes por Ambiente** (`MANAGE_AGENT_ENVS`
 `CT-37 — Segurança transversal: 403 por rota e perfil, 405, CSRF, Origin e cabeçalhos`
 
 ### 2. Objetivo
-Conferir as guardas da aplicação em **todas** as rotas, e não só nas telas visitadas pelos outros casos (README §4.2 e §4.3; AGENTS §2.3). A referência é uma tabela das 107 rotas da aplicação (inclusive as três do CR-043: `docs/manual`, `docs/readme` e `docs/agents`; a das imagens do manual do CR-044: `docs/image`; as nove do cadastro de grupos do CR-042: `admin_exec_groups/*`; e as cinco da operação dos grupos: `exec_groups/*`), com o método aceito e a funcionalidade exigida em cada uma, tirada dos controllers. O caso confere:
+Conferir as guardas da aplicação em **todas** as rotas, e não só nas telas visitadas pelos outros casos (README §4.2 e §4.3; AGENTS §2.3). A referência é uma tabela das 113 rotas da aplicação (inclusive as três do CR-043: `docs/manual`, `docs/readme` e `docs/agents`; a das imagens do manual do CR-044: `docs/image`; as seis de Entradas de Scripts: `inputs/*`; as nove do cadastro de grupos do CR-042: `admin_exec_groups/*`; e as cinco da operação dos grupos: `exec_groups/*`), com o método aceito e a funcionalidade exigida em cada uma, tirada dos controllers. O caso confere:
 * `403` por GET e por POST (com token CSRF válido) em toda rota cuja funcionalidade o perfil não tem;
 * `405` para método errado;
 * recusa de POST sem token, com token errado, com Origin de outro site e sem Origin nem Referer;
@@ -1934,7 +1938,7 @@ Conferir a seção **AJUDA** do menu (CR-043, README §2.4.3): o **Manual do usu
 * as capturas da homologação no manual (CR-044): carregam na tela, vêm só pela rota `/docs/image/<nome>` (README e AGENTS não têm imagem), com `image/png`, `nosniff` e cache privado; nome inválido dá `404`, `POST` dá `405` e, sem sessão, o pedido vai ao login.
 
 ### 3. Pré-requisitos e Ambiente
-* Banco com `VIEW_TECH_DOCS` (20 funcionalidades; num banco criado antes do CR-043, o aditivo `05_add_view_tech_docs`, README §11.1) e o web com o código do CR-043.
+* Banco com `VIEW_TECH_DOCS` (21 funcionalidades no catálogo atual; num banco criado antes do CR-043, o aditivo `05_add_view_tech_docs`, README §11.1) e o web com o código do CR-043 e CR-044.
 * Usuários `op.prod`, `consulta` e `homolog.restrito` ativos (o `homolog.restrito` vem do `PREPARO`).
 
 ### 4. Procedimento Passo a Passo
@@ -2210,7 +2214,7 @@ Conferir as regras de disco do módulo **Upload** e de **Arquivos de Scripts** (
 
 ### 2. Objetivo
 Conferir a interface (README §2.4) nas telas principais. O caso confere:
-* 23 telas principais em 360 px sem rolagem lateral (tabelas largas rolam dentro do próprio quadro; caminhos longos quebram a linha);
+* 24 telas principais em 360 px sem rolagem lateral (tabelas largas rolam dentro do próprio quadro; caminhos longos quebram a linha);
 * as mesmas telas no tema escuro do sistema, com fundo escuro, texto claro e nenhum bloco branco;
 * a árvore de **Rodar um script**: abre recolhida, guarda os grupos abertos só na aba, a busca abre os grupos sozinha e, ao limpar, volta ao estado manual;
 * a ordenação da lista de tickets por clique no cabeçalho, com `aria-sort`, o aviso "Ordenado por ..." e **Limpar ordenação**, mantida na atualização automática;
@@ -2221,7 +2225,7 @@ Conferir a interface (README §2.4) nas telas principais. O caso confere:
 * Navegador com o tema do sistema trocável (claro/escuro) e a largura de 360 px (modo celular das ferramentas do navegador).
 
 ### 4. Procedimento Passo a Passo
-1. **360 px.** Como `admin`, abra em 360 px: Painel inicial, Rodar um script, Tickets, Agenda, Regras de Agendamento, Agentes, Auditoria, Saídas, Upload, Execuções de Grupos, os cadastros do menu **Administração**, Configurações, o manual e **O que eu posso fazer**. Nenhuma tela rola para o lado; as tabelas rolam dentro do quadro. (Figura 175.)
+1. **360 px.** Como `admin`, abra em 360 px: Painel inicial, Rodar um script, Tickets, Agenda, Regras de Agendamento, Agentes, Auditoria, Saídas, Upload, Entradas de Scripts, Execuções de Grupos, os cadastros do menu **Administração**, Configurações, o manual e **O que eu posso fazer**. Nenhuma tela rola para o lado; as tabelas rolam dentro do quadro. (Figura 175.)
 2. **Tema escuro.** Com o sistema no tema escuro, as mesmas telas ficam com fundo escuro, texto claro e nenhum quadro branco. (Figura 176.)
 3. **Árvore.** Em **Rodar um script**, a árvore abre recolhida. Abra o primeiro grupo e recarregue: ele continua aberto. Busque `gerar_hash`: o grupo da rotina abre sozinho e as demais somem (Figura 177); busque um nome que não existe: "Nenhuma rotina corresponde à busca."; limpe a busca: volta só o grupo que estava aberto. Numa aba nova a árvore abre recolhida. **Recolher tudo** fecha os grupos.
 4. **Ordenação.** Em **Tickets**, clique em **#**: crescente, com "Ordenado por # (crescente)." e **Limpar ordenação**; clique de novo: decrescente. Escolha a atualização a cada 3 segundos: a tabela é trocada e a ordenação continua (Figura 178). **Limpar ordenação** volta à ordem do servidor.
@@ -2283,7 +2287,59 @@ Conferir, sem parar nenhum processo, como o SSS mostra um ambiente que nenhum ag
 
 ---
 
-## Caso 50 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
+## Caso 50 — `CT-49` — Entradas de Scripts (`SCRIPT_INPUT_ACCESS`: Pasta Exclusiva `script_<id>/`, Escopo `404`, `SSS_SCRIPT_INPUT_DIR` e Auditoria)
+
+### 1. Identificador e Título
+`CT-49 — Entradas de Scripts (SCRIPT_INPUT_ACCESS): explorador POSIX em script_<id>/, escopo 404, SSS_SCRIPT_INPUT_DIR e auditoria`
+
+### 2. Objetivo
+Validar ponta a ponta o módulo **Entradas de Scripts** (README §5.10.1 e §8.6; aditivo `06_add_script_input_access`), garantindo:
+* controle RBAC por `SCRIPT_INPUT_ACCESS` (`403` e item oculto no menu para perfis sem a funcionalidade);
+* criação idempotente em disco da pasta exclusiva `<input_base_dir>/script_<id>/` (`0750`) no cadastro/edição sem criar `SSS_ENTRADA_*` em `tbsss_upload_dirs`, além da exibição de `#<id>`, `script_<id>` e do atalho **`Entradas do script`**;
+* criação de subpastas (`0750`), navegação com **Breadcrumb** e **`Subir um nível`**, limite de 20 níveis, envio atômico (`0640`, sem sobras `.sss_upload_tmp.*`), proteção contra sobrescrita acidental com confirmação modal, download individual (`nosniff`) e `.zip` em streaming;
+* bloqueio de path traversal (`400`/`404`) e de symlinks (ocultados na listagem e recusados no download);
+* entrega de `SSS_SCRIPT_INPUT_DIR` no `sss_context.env` (sem `SSS_INPUT_DIR`) e leitura do arquivo pelo script executado no agente;
+* escopo de scripts ativos por perfil (`404` para script fora do perfil ou inativo) e trilha de auditoria (`SCRIPT_INPUT_MKDIR`, `SCRIPT_INPUT_UPLOAD`, `SCRIPT_INPUT_DOWNLOAD` e `SCRIPT_INPUT_DELETE`).
+
+### 3. Pré-requisitos e Ambiente
+* Banco com as 21 funcionalidades RBAC (incluindo `SCRIPT_INPUT_ACCESS` no `ADMINISTRADOR`; em banco criado antes do recurso, aplicar o aditivo `06_add_script_input_access`).
+* Script `scripts_ambiente/diagnostico/entrada_script.sh` (`0755`) em disco e agentes `agente0001`/`agente0002` no ar.
+* Usuários `admin`, `op.prod`, `consulta` e `homolog.restrito` ativos.
+
+### 4. Procedimento Passo a Passo (Ações na Tela)
+1. **Acesso negado sem `SCRIPT_INPUT_ACCESS`:** faça login como `op.prod`, `consulta` e `homolog.restrito`; confirme que o menu **OPERAÇÃO** não exibe **Entradas de Scripts** e que `/inputs/index` responde **`403`**.
+2. **Cadastro do script e atalho:** faça login como `admin`, confira **OPERAÇÃO** → **Entradas de Scripts** no menu e crie em **Gestão de Scripts** o script `diag_ct49` (`diagnostico/entrada_script.sh`, `bash`, `NONE`, homologado em `GFPREPROD`). Confirme que a pasta `script_<id>` foi criada em `<input_base_dir>` com modo `0750`, que nenhum diretório `SSS_ENTRADA_*` foi criado em **Diretórios de Upload**, e que a tela de edição exibe `#<id>`, `script_<id>` e o botão **`Entradas do script`**.
+3. **Explorador, subpasta e envio atômico:** clique em **`Entradas do script`** para abrir `/inputs/index?script_id=<id>` exibindo `SSS_SCRIPT_INPUT_DIR` (Figura 183). Crie a subpasta `lote_ct49_<HHMM>` (`0750`), entre nela (Breadcrumb + **`Subir um nível`**) e envie `insumo_ct49.csv` (`0640`, sem sobras `.sss_upload_tmp.*`, Figura 184).
+4. **Sobrescrita, downloads, path traversal, symlink e 20 níveis:**
+   * Reenvie `insumo_ct49.csv` sem marcar **`Substituir se já existir`** (recusado com explicação); marque a opção, confirme na modal e confira o novo conteúdo no download individual (`200`, `X-Content-Type-Options: nosniff`) e no download `.zip` da subpasta (`application/zip`, começa com `PK`).
+   * Tente acessar subpath com `..` (`400`/`404`) e confirme que um symlink colocado em disco na pasta é ocultado na listagem e bloqueado no download (`400`/`404`).
+   * Crie 20 níveis de subpastas: o nível 20 abre normalmente, mas **Nova Pasta** dentro do nível 20 é recusada sem criar o nível 21 em disco.
+5. **Consumo pelo agente (`SSS_SCRIPT_INPUT_DIR`):** envie `entrada_agente.txt` na raiz de `script_<id>` e dispare `diag_ct49` em `GFPREPROD`. No log do ticket concluído (`Deu certo`), confira `SSS_SCRIPT_INPUT_DIR`, a ausência de `SSS_INPUT_DIR` e o conteúdo de `entrada_agente.txt` (Figura 185); no disco do agente, confirme `SSS_SCRIPT_INPUT_DIR` em `sss_context.env`.
+6. **Escopo RBAC (`404`) e exclusão:**
+   * Conceda temporariamente `SCRIPT_INPUT_ACCESS` a `HOMOLOG_RESTRITO` (sem liberar `diag_ct49` na aba Scripts): como `homolog.restrito`, `/inputs/index` abre (`200`), mas `/inputs/index?script_id=<id_diag_ct49>` responde **`404`**. Restaure a matriz de `HOMOLOG_RESTRITO`.
+   * Como `admin`, exclua o arquivo e a subpasta pela tela confirmando na modal (Figura 186). Desative `diag_ct49` e confirme que `/inputs/index?script_id=<id_diag_ct49>` passa a responder **`404`**.
+7. **Auditoria:** em **ADMINISTRAÇÃO** → **Auditoria**, confirme os registros de `SCRIPT_INPUT_MKDIR`, `SCRIPT_INPUT_UPLOAD`, `SCRIPT_INPUT_DOWNLOAD` e `SCRIPT_INPUT_DELETE` na entidade **Scripts** (Figura 187).
+
+### 5. Resultado Esperado (Critérios de Aceite)
+* Sem `SCRIPT_INPUT_ACCESS`: item oculto no menu e `403` pela URL.
+* Cadastro cria `<input_base_dir>/script_<id>/` (`0750`) sem tocar em `tbsss_upload_dirs`.
+* Envio atômico (`0640`), confirmação modal de sobrescrita e exclusão, downloads individual/`.zip`, bloqueio de traversal/symlinks e limite de 20 níveis funcionando integralmente.
+* Ticket executa com `Deu certo`, comprovando `SSS_SCRIPT_INPUT_DIR` no `sss_context.env` (sem `SSS_INPUT_DIR`) e leitura do arquivo enviado.
+* Script fora do perfil ou inativo responde `404`; todas as 4 ações `SCRIPT_INPUT_*` registradas na Auditoria.
+
+### 6. Ações de Limpeza / Rollback
+* Remover arquivos/subpastas de teste, restaurar a matriz de `HOMOLOG_RESTRITO` sem `SCRIPT_INPUT_ACCESS` e manter `diag_ct49` desativado ao final.
+
+### 7. Evidências (24/12/2026)
+* **Figura 183** (`CT-49_1.png`) — Entradas de Scripts: pasta inicial do script `diag_ct49`.
+* **Figura 184** (`CT-49_2.png`) — Entradas de Scripts: arquivo listado na subpasta.
+* **Figura 185** (`CT-49_3.png`) — Log do ticket lendo `SSS_SCRIPT_INPUT_DIR` e `entrada_agente.txt`.
+* **Figura 186** (`CT-49_4.png`) — Entradas de Scripts: confirmação modal de exclusão.
+* **Figura 187** (`CT-49_5.png`) — Auditoria: operações de Entradas de Scripts (`SCRIPT_INPUT_*`).
+
+---
+
+## Caso 51 — `ENCERRAMENTO` — Encerramento da Rodada: Pausa de Regras, Desativação do Usuário Temporário e Reset do `admin`
 
 ### 1. Identificador e Título
 `ENCERRAMENTO — Encerramento: regras da homologação pausadas (ficam como evidência, sem rodar) e usuário de teste desativado`
@@ -2320,8 +2376,8 @@ Deixar o ambiente DEV do servidor 3067 limpo, seguro e pronto para operação no
 ### 6. Ações de Limpeza / Rollback
 * Este caso **é** a etapa final de limpeza da rodada. Os registros `HOMOLOG_<AAAAMMDD>_*` (tickets, ambiente inativo, perfil temporário inativo, regras pausadas e trilha de auditoria) permanecem no banco como evidência auditável. Ao encerrar o dia, pode fechar o terminal do túnel SSH (`Ctrl+C`) na sua estação.
 
-### 7. Referência à Evidência Oficial (15/12/2026)
-* **Figura 183** (`ENCERRAMENTO_1.png`) — Regras da homologação pausadas ao final.
+### 7. Referência à Evidência Oficial (24/12/2026)
+* **Figura 188** (`ENCERRAMENTO_1.png`) — Regras da homologação pausadas ao final.
 
 ---
 

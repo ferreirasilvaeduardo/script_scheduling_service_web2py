@@ -27,11 +27,10 @@ from sss.persistence import ddl_builder  # noqa: E402
 SQL_FILE = os.path.join(REPO, "docs", "sql", "01_deploy_sss_openrisow_tbsdev.sql")
 DIAG_DIR = os.environ.get("SSS_MANUAL_DIAG_DIR") or os.path.join(REPO, "var", "manual", "diagrams")
 N_FEATURES = len(ddl_builder.FEATURE_CATALOG)
-# Homologacao vigente (docs/homologation/SSS_Homologation_Evidence_2026-12-17.docx)
-HOMOLOGACAO = ("DEV local (17/12/2026, Etapa 2): 39/39 casos · 509/509 verificações OK · 134 "
-               "figuras "
-               "(roteiro 43c6728 · evidência 4117d7d)")
-EVIDENCIA_DOCX = "docs/homologation/SSS_Homologation_Evidence_2026-12-17.docx"
+# Homologacao vigente (docs/homologation/SSS_Homologation_Evidence_2026-12-24.docx)
+HOMOLOGACAO = ("DEV local (24/12/2026, homologação minuciosa): 51/51 casos · 919/919 "
+               "verificações OK · 188 figuras (roteiro d045151 · evidência 1a92a08)")
+EVIDENCIA_DOCX = "docs/homologation/SSS_Homologation_Evidence_2026-12-24.docx"
 OUT_DOCX = os.path.join(REPO, "docs", "manual", "SSS_Manual_Tecnico_e_DER.docx")
 
 ROXO = RGBColor(0x5F, 0x06, 0x84)
@@ -366,13 +365,18 @@ TABLE_DOMAIN_LABEL = {
     "parameters": "Domínio 2 — Catálogo e Parâmetros",
     "script_param": "Domínio 2 — Catálogo e Parâmetros",
     "param_records": "Domínio 2 — Catálogo e Parâmetros (Parâmetros Compartilhados)",
-    "schedules": "Domínio 3 — Agendamento, Fila e Execução",
-    "tickets": "Domínio 3 — Agendamento, Fila e Execução",
-    "agents": "Domínio 3 — Agendamento, Fila e Execução",
-    "agent_envs": "Domínio 3 — Agendamento, Fila e Execução (Agentes por Ambiente)",
-    "upload_dirs": "Domínio 4 — Upload em Disco, Auditoria e Controle",
-    "audit": "Domínio 4 — Upload em Disco, Auditoria e Controle",
-    "control": "Domínio 4 — Upload em Disco, Auditoria e Controle",
+    "schedules": "Domínio 3 — Agendamento, Fila, Grupos e Execução",
+    "tickets": "Domínio 3 — Agendamento, Fila, Grupos e Execução",
+    "agents": "Domínio 3 — Agendamento, Fila, Grupos e Execução",
+    "agent_envs": "Domínio 3 — Agendamento, Fila, Grupos e Execução (Agentes por Ambiente)",
+    "exec_groups": "Domínio 3 — Agendamento, Fila, Grupos e Execução (CR-042)",
+    "exec_group_steps": "Domínio 3 — Agendamento, Fila, Grupos e Execução (CR-042)",
+    "group_runs": "Domínio 3 — Agendamento, Fila, Grupos e Execução (CR-042)",
+    "group_run_steps": "Domínio 3 — Agendamento, Fila, Grupos e Execução (CR-042)",
+    "upload_dirs": "Domínio 4 — Upload, Configurações, Auditoria e Controle",
+    "settings": "Domínio 4 — Upload, Configurações, Auditoria e Controle (CR-040)",
+    "audit": "Domínio 4 — Upload, Configurações, Auditoria e Controle",
+    "control": "Domínio 4 — Upload, Configurações, Auditoria e Controle",
 }
 
 
@@ -424,14 +428,13 @@ def main():
     p2.paragraph_format.space_after = Pt(18)
     r2 = p2.add_run(
         "Documentação técnica de referência gerada diretamente a partir do código-fonte "
-        "(src/sss/) e do "
-        "DDL homologado Oracle 11gR2+ (Fases 1 a 5 + Arquivos de Scripts, Parâmetros "
-        "Compartilhados e Agentes por Ambiente — Zero LOBs, Upload, Saídas, "
-        "Logs e Scripts 100%% em disco compartilhado, contexto sss_context.env, retenção de "
-        "works/outputs/logs "
-        "e governança agente*/web*) — incluindo Arquitetura em Camadas, Topologia Corporativa "
-        "(3067), DER Macro, "
-        "4 DERs Detalhados por Domínio e Dicionário Completo das %d Tabelas."
+        "(src/sss/) e do DDL homologado Oracle 11gR2+ (Fases 1 a 5 + Arquivos de Scripts, "
+        "Entradas de Scripts, Parâmetros Compartilhados, Agentes por Ambiente, Configurações, "
+        "Grupos de Execução e Documentação/Imagens na Tela — Zero LOBs, Upload, Entradas, "
+        "Saídas, Logs e Scripts 100%% em disco compartilhado, contexto sss_context.env, retenção "
+        "de works/outputs/logs e governança agente*/web*) — incluindo Arquitetura em Camadas, "
+        "Topologia Corporativa (3067), DER Macro, 4 DERs Detalhados por Domínio e Dicionário "
+        "Completo das %d Tabelas."
         % len(tables)
     )
     r2.font.size = Pt(11)
@@ -452,7 +455,7 @@ def main():
     with open(os.path.join(REPO,
                            "docs",
                            "manual", "MANUAL_CASOS_DE_TESTE_MANUAIS.md"), encoding="utf-8") as fh:
-        N_CASOS = sum(1 for line in fh if line.startswith("## Caso "))
+        N_CASOS = sum(1 for line in fh if re.match(r"^## Caso \d+", line))
 
     add_table(
         doc,
@@ -460,9 +463,9 @@ def main():
         [
             ("Aplicação / Fase",
              "Script Scheduling Service (SSS) · Versão 1.0.0-dev (Fases 1 a 5 + Arquivos de "
-             "Scripts, Parâmetros Compartilhados e Etapa 2 — Zero LOBs, %d tabelas, %d "
-             "funcionalidades RBAC e ambientes de cada agente definidos no banco pela tela "
-             "Agentes por Ambiente)" % (len(tables), N_FEATURES)),
+             "Scripts, Entradas de Scripts, Parâmetros Compartilhados, Etapa 2 e CR-040 a CR-044 "
+             "— Zero LOBs, %d tabelas, %d funcionalidades RBAC e ambientes de cada agente "
+             "definidos no banco pela tela Agentes por Ambiente)" % (len(tables), N_FEATURES)),
             ("Runtime Python",
              "CPython 3.6.0 a 3.13 (sintaxe 3.6 estrita, biblioteca padrão, zero framework web — "
              "CR-021)"),
@@ -539,52 +542,57 @@ def main():
         ["Camada", "Módulos principais", "Responsabilidade técnica"],
         [
             ("platform (base)",
-             "os_platform/ (posix), upload_area, output_area, log_area, script_area, path_guard",
-             "Primitivas POSIX (setsid, killpg, rlimit, flock), operações em disco de Upload "
+             "os_platform/ (posix), input_area, upload_area, output_area, log_area, "
+             "script_area, path_guard",
+             "Primitivas POSIX (setsid, killpg, rlimit, flock), operações em disco de Entradas "
+             "de Scripts (<input_base_dir>/script_<id>/, 0750/0640, symlinks bloqueados), Upload "
              "(.sss_upload_tmp + os.replace), Arquivos de Scripts (.sss_upload_tmp + .bkp/), "
-             "Saídas (streaming ZIP/arquivo) e Logs (leitura em bytes UTF-8) e proteção contra "
+             "Saídas (streaming ZIP/arquivo), Logs (leitura em bytes UTF-8) e proteção contra "
              "path traversal. Somente stdlib."),
             ("core",
              "sql_ident, security, masking, rbac, params_compiler, cron_parser, recurrence, "
              "markdown_html",
              "Regras puras sem I/O: registro das %d tabelas, %d funcionalidades RBAC, "
-             "PBKDF2-HMAC-SHA256 (200k), mascaramento, compilação de argv, "
-             "CRON e conversão de Markdown em HTML seguro (CR-043)."
+             "PBKDF2-HMAC-SHA256 (200k), mascaramento, compilação de argv, CRON e conversão de "
+             "Markdown em HTML seguro (CR-043/CR-044)."
              % (len(tables), N_FEATURES)),
-            ("config", "sss_config, app_context, log_paths, sss_logging",
-             "Leitura e validação de common.ini ([oracle], [storage] com script_base_dir e "
-             "script_upload_max_size_mb=1024), config.ini (com sobrescrita por instância) e "
-             "secrets.cfg (inclui [crypto] master_key e DEFAULT_CRYPTO_MASTER_KEY); prefixos "
-             "agente*/web* e tbsdev_/tbsprd_; rotação de logs."),
+            ("config",
+             "sss_config, settings_catalog, settings_runtime, app_context, log_paths, "
+             "sss_logging",
+             "Leitura e validação de common.ini ([oracle] e caminhos base de [storage]: "
+             "shared_base_dir, input_base_dir, output_base_dir, log_base_dir, script_base_dir), "
+             "config.ini, secrets.cfg ([crypto] master_key e DEFAULT_CRYPTO_MASTER_KEY) e "
+             "configurações dinâmicas em tbsss_settings (CR-040); prefixos agente*/web* e "
+             "tbsdev_/tbsprd_; rotação de logs."),
             ("persistence", "db_conn, ddl_builder, repo_factory, contracts/, oracle/, fake/",
              "Porta única de acesso ao Oracle (driver adaptativo por sondagem em subprocesso, "
-             "pool, binds) e repositórios SQL 11gR2 (inclui upload_dirs, param_records e "
-             "agent_envs; sem BLOB de saída)."),
+             "pool, binds) e repositórios SQL 11gR2 (inclui upload_dirs, param_records, "
+             "agent_envs, settings e exec_groups/group_runs; sem BLOB de saída)."),
             ("ui", "ui_helpers, ui_menu",
              "Catálogo central de mensagens (MESSAGES), tradução de status, formatação e montagem "
              "do menu por RBAC."),
             ("services",
              "auth, permissions, ticket, schedules, agents, audit, output_browse, "
-             "upload_explorer, admin_upload_dirs, admin_param_records, admin_agent_envs, "
-             "script_files, docs, exec_groups, admin_exec_groups, admin_*",
-             "Regras de negócio das telas, autorização fina (403 no Upload e Arquivos de Scripts, "
-             "404 fora de escopo), transações e escrita de auditoria."),
-            ("web", "framework/, app/, controllers/, templates/, static/",
+             "upload_explorer, script_inputs, script_files, docs, exec_groups, "
+             "settings_reload, admin_*",
+             "Regras de negócio das telas, autorização fina (403 sem funcionalidade, 404 fora "
+             "de escopo ou inativo), transações e escrita de auditoria."),
+            ("web", "framework/, app/, controllers/ (22), templates/, static/",
              "Servidor WSGI próprio (wsgiref com teto de threads), streaming multipart até 15 GiB "
-             "/ 15.360 MiB para Upload e até 1 GB para Arquivos de Scripts, download em streaming "
-             "direto do disco para Saídas/Scripts, cookie assinado, CSRF, CSP estrita e ativos "
-             "locais."),
+             "/ 15.360 MiB para Upload e Entradas de Scripts e até 1 GB para Arquivos de Scripts, "
+             "download em streaming direto do disco para Entradas/Saídas/Scripts, rota de "
+             "imagens do manual (/docs/image/<nome>), cookie assinado, CSRF, CSP estrita e "
+             "ativos locais."),
             ("scheduler",
              "scheduler_loop, executor, env_builder, upload_dirs_sync, params_csv_sync, "
              "schedule_expansion, group_advance",
-             "Daemon single-thread do agente: releitura de tbsss_agent_envs a cada ciclo do "
-             "orquestrador (ambientes atendidos, Etapa 2), exportação de var/<agente>/params.csv "
-             "(SSS_PARAMS_CSV, 0600, backup em .bkp/), sincronização atômica de "
-             "var/<agente>/upload_dirs.env (backup em .bkp/ com timestamp + PID e retenção padrão "
-             "100), desdobro, avanço dos grupos de execução (CR-042), claim atômico, "
-             "sss_context.env (0600) com SSS_UPLOAD_DIRS_FILE, "
-             "gravação direta de logs em disco, criação/preservação de SSS_OUTPUT_DIR e expurgo "
-             "de works/ (365d), outputs/ (730d) e logs/ (730d)."),
+             "Daemon single-thread do agente: releitura de tbsss_agent_envs e tbsss_settings a "
+             "cada ciclo, exportação de var/<agente>/params.csv (SSS_PARAMS_CSV, 0600, .bkp/), "
+             "sincronização atômica de var/<agente>/upload_dirs.env (.bkp/), desdobro, avanço "
+             "dos grupos de execução (CR-042), claim atômico, garantia da pasta exclusiva "
+             "SSS_SCRIPT_INPUT_DIR (<input_base_dir>/script_<id>/, 0750), sss_context.env "
+             "(0600), logs e saídas em disco e expurgo de works/ (365d), outputs/ e logs/ "
+             "(730d)."),
             ("cli (topo)",
              "run_web, run_scheduler, init_db, generate_sql, check_env, health, probe_driver, "
              "migrations/",
@@ -618,7 +626,7 @@ def main():
              "0755 / 0644", "Substituído integralmente"),
             ("instance/common.ini",
              "Seções [oracle] e [storage] (só as pastas: shared_base_dir=var/shared, "
-             "output_base_dir=var/outputs, log_base_dir=var/logs, "
+             "input_base_dir=var/inputs, output_base_dir=var/outputs, log_base_dir=var/logs, "
              "script_base_dir=scripts_ambiente); retenções e limites ficam na tela "
              "Configurações (CR-040)",
              "0640", "Preservado"),
@@ -642,6 +650,10 @@ def main():
              "retenção 730d)", "0755 / 0700", "Preservado"),
             ("var/shared/",
              "Diretório base padrão para diretórios relativos do módulo Upload (shared_base_dir)",
+             "0750", "Preservado"),
+            ("var/inputs/",
+             "Base padrão das pastas exclusivas de entrada por script ([storage] input_base_dir; "
+             "subpastas script_<id>/ em modo 0750, exportadas como SSS_SCRIPT_INPUT_DIR)",
              "0750", "Preservado"),
             ("scripts_ambiente/",
              "Scripts dos ambientes (utilitarios.tar.gz já entrega os 14 do seed SQL + "
@@ -724,7 +736,9 @@ def main():
              "Monitoração compatível com Nagios (0=OK, 1=WARNING, 2=CRITICAL): agentes saudáveis, "
              "fila vencida e espera máxima."),
             ("$PYTHON scripts/generate_sql.py --owner <o> --prefix tbsdev_|tbsprd_",
-             "Gera os 3 scripts SQL 100% ASCII (01_deploy, 02_rollback, 99_validate) para o DBA."),
+             "Gera os 6 scripts SQL 100% ASCII por prefixo (01_deploy, 02_rollback, aditivos "
+             "04_add_exec_groups, 05_add_view_tech_docs, 06_add_script_input_access e "
+             "99_validate — 12 oficiais em docs/sql/) para o DBA."),
         ],
         (7.2, 10.2),
         mono_cols=(0,),
@@ -799,6 +813,20 @@ def main():
          "controle) exportados pelo agente "
          "para params.csv delimitado por |; reativação audita ACTIVATE e a exclusão física audita "
          "DELETE (README §4.4)."),
+        ("Configurações no banco (tbsss_settings, CR-040): ",
+         "parâmetros operacionais em escopo GLOBAL, agente* ou web*, editados na tela "
+         "Configurações (MANAGE_SETTINGS, auditoria SETTINGS_UPDATE) e relidos sem reiniciar; "
+         "sem cadastro, vigora o padrão de settings_catalog.py."),
+        ("Grupos de execução (CR-042): ",
+         "tbsss_exec_groups, tbsss_exec_group_steps, tbsss_group_runs e tbsss_group_run_steps "
+         "encadeiam tickets comuns passo a passo (avançados pelo agente em "
+         "scheduler/group_advance.py com FOR UPDATE SKIP LOCKED e auditoria GROUP_RUN_*)."),
+        ("Entradas de Scripts (pasta exclusiva em disco): ",
+         "sem tabela extra no Oracle: cada script possui pasta física "
+         "<input_base_dir>/script_<id>/ (0750, sem criar SSS_ENTRADA_* em tbsss_upload_dirs), "
+         "operada em platform/input_area.py + services/script_inputs_service.py + "
+         "controllers/inputs.py (permissão SCRIPT_INPUT_ACCESS, aditivo "
+         "06_add_script_input_access) e entregue em SSS_SCRIPT_INPUT_DIR no sss_context.env."),
         ("Índice da Fila (CR-013): ",
          "a seleção de candidatos de tickets lê a janela do índice baseado em função "
          "ix_tbsss_tck_queue "
@@ -858,12 +886,12 @@ def main():
     doc.add_page_break()
     add_diagram(doc,
                 "05_der_dominio_execucao.png",
-                "DER Detalhado — Domínio 3: Agendamentos, Fila de Tickets e Agentes (4 "
-                "tabelas)", max_w_cm=17.2, max_h_cm=13.2)
+                "DER Detalhado — Domínio 3: Agendamentos, Fila de Tickets, Agentes e Grupos de "
+                "Execução (8 tabelas)", max_w_cm=17.2, max_h_cm=13.2)
     add_diagram(doc,
                 "06_der_dominio_upload_auditoria.png",
-                "DER Detalhado — Domínio 4: Diretórios de Upload em Disco, Auditoria e Controle "
-                "de Esquema (3 tabelas)", max_w_cm=17.2, max_h_cm=10.5)
+                "DER Detalhado — Domínio 4: Diretórios de Upload, Configurações (CR-040), "
+                "Auditoria e Controle de Esquema (4 tabelas)", max_w_cm=17.2, max_h_cm=10.5)
 
     doc.add_page_break()
 
@@ -1049,6 +1077,17 @@ def main():
          "(admin_upload_dirs_service), pastas inexistentes em "
          "caminho gravável passam por confirmação em 2 etapas (confirm_create) com criação "
          "automática (0750), de forma independente do cadastro de scripts (CODE até 500 chars)."),
+        ("Módulo Entradas de Scripts (SCRIPT_INPUT_ACCESS — 100% em disco): ",
+         "input_area.py e script_inputs_service.py operam exclusivamente sobre "
+         "<input_base_dir>/script_<id>/ (padrão var/inputs/script_<id>/, 0750), criada "
+         "idempotentemente no cadastro/edição do script e garantida pelo agente antes do spawn "
+         "(exportada como SSS_SCRIPT_INPUT_DIR no sss_context.env, sem definir SSS_INPUT_DIR e "
+         "sem criar registros automáticos em tbsss_upload_dirs). Impõe escopo de scripts ativos "
+         "por perfil (HTTP 404 para script fora do perfil ou inativo), gravação atômica "
+         "(.sss_upload_tmp.<uuid> + os.replace, 0640, teto upload_max_size_mb), limite de 20 "
+         "níveis, bloqueio estrito de path traversal e symlinks na listagem/download/zip e "
+         "auditoria SCRIPT_INPUT_MKDIR, SCRIPT_INPUT_UPLOAD, SCRIPT_INPUT_DOWNLOAD e "
+         "SCRIPT_INPUT_DELETE na entidade tbsss_scripts."),
         ("Módulo Arquivos de Scripts (MANAGE_SCRIPT_FILES — 100% em disco): ",
          "script_area.py e script_files_service.py operam diretamente sobre [storage] "
          "script_base_dir (padrão "
@@ -1087,10 +1126,11 @@ def main():
             ("Autorização (RBAC)",
              "%d funcionalidades revalidadas no servidor em toda requisição (require_login, "
              "require_func); sem UPLOAD_ACCESS o módulo Upload responde HTTP 403 e respeita flags "
-             "ALLOW_UPLOAD/ALLOW_DOWNLOAD/ALLOW_DELETE; sem MANAGE_SCRIPT_FILES o módulo Arquivos "
-             "de Scripts responde HTTP 403; sem MANAGE_AGENT_ENVS a tela Agentes por Ambiente "
-             "responde HTTP 403; recursos fora de escopo de ambiente/script respondem HTTP "
-             "404." % N_FEATURES),
+             "ALLOW_UPLOAD/ALLOW_DOWNLOAD/ALLOW_DELETE; sem SCRIPT_INPUT_ACCESS a tela Entradas "
+             "de Scripts responde HTTP 403 (e 404 para script inativo ou fora do perfil); sem "
+             "MANAGE_SCRIPT_FILES, MANAGE_AGENT_ENVS, MANAGE_SETTINGS, MANAGE_EXEC_GROUPS ou "
+             "VIEW_TECH_DOCS as rotas correspondentes respondem HTTP 403; recursos fora de escopo "
+             "de ambiente/script respondem HTTP 404." % N_FEATURES),
             ("Credenciais de Ambiente",
              "Senha do ambiente cifrada pelo web com [crypto] master_key no envelope enc1: "
              "(VARCHAR2(4000 CHAR)); somente o agente decifra em memória e registra a senha no "
@@ -1120,11 +1160,10 @@ def main():
          "(padrão log_base_dir=var/logs, retenção 730d)."),
         ("Portões automatizados (CI local / Makefile): ",
          "make lint (flake8 99 colunas, zero achados), make type-check (mypy estrito), make "
-         "test-unit (1.300+ testes "
-         "unittest), make test-architecture (camadas, compatibilidade Python 3.6, SQL 11gR2, "
-         "frontend hermético, "
-         "dívida de qualidade decrescente) e make test-matrix (Python 3.6.0, 3.6.8, 3.6.15 e "
-         "3.13.2)."),
+         "test-all (2.000+ testes unittest), make test-mutation-docs (40/40 mortos, 0 "
+         "sobreviventes para CR-043/CR-044), make test-architecture (camadas, compatibilidade "
+         "Python 3.6, SQL 11gR2, frontend hermético, dívida de qualidade decrescente) e make "
+         "test-matrix (Python 3.6.0, 3.6.8, 3.6.15 e 3.13.2)."),
     ])
 
     add_callout(
@@ -1136,12 +1175,12 @@ def main():
         "• docs/DEPLOYMENT.md e docs/DEPLOYMENT-SERVER.md — Guias normativos de implantação e "
         "operação.\n"
         "• docs/manual/SSS_Manual_do_Usuario.docx — Manual ilustrado do usuário final (figuras "
-        "reais da homologação de 17/12/2026 + Guia Técnico).\n"
+        "reais da homologação de 24/12/2026 + Guia Técnico).\n"
         "• docs/manual/SSS_Manual_Casos_de_Teste_Manuais_DEV.docx — Roteiro passo a passo de "
-        "homologação manual em DEV (%d casos).\n"
+        "homologação manual em DEV (%d casos na sequência + Caso Extra CT-48).\n"
         "• %s — Evidências oficiais (%s).\n"
-        "• docs/sql/01_deploy_sss_<owner>_<prefixo>.sql (02_rollback / 99_validate) — DDLs "
-        "oficiais 11gR2 gerados via make sql."
+        "• docs/sql/ — 12 scripts SQL oficiais 11gR2 (01_deploy, 02_rollback, aditivos 04/05/06 "
+        "e 99_validate para tbsdev_ e tbsprd_) gerados via make sql-all."
         % (N_CASOS, EVIDENCIA_DOCX, HOMOLOGACAO),
         fill="EEF8F5",
         accent="1D6A5C",

@@ -25,10 +25,10 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 from sss.persistence import ddl_builder  # noqa: E402
 
 EVID_DIR = os.environ.get("SSS_MANUAL_EVIDENCE_DIR") or os.path.join(
-    REPO, "dev", "others", "homologation", "evidence_20261219")
+    REPO, "dev", "others", "homologation", "evidence_20261224")
 # Documento de evidencias da rodada usada nas figuras (docs/homologation)
-EVIDENCIA_DOCX = "docs/homologation/SSS_Homologation_Evidence_2026-12-19.docx"
-EVIDENCIA_RESUMO = "50 casos · 861/861 OK · 183 telas · DEV local, homologação minuciosa"
+EVIDENCIA_DOCX = "docs/homologation/SSS_Homologation_Evidence_2026-12-24.docx"
+EVIDENCIA_RESUMO = "51 casos · 919/919 OK · 188 telas · DEV local, homologação minuciosa"
 N_FEATURES = len(ddl_builder.FEATURE_CATALOG)
 
 
@@ -412,9 +412,10 @@ def main():
     p_sub.paragraph_format.space_after = Pt(18)
     rs = p_sub.add_run(
         "Guia ilustrado de integração, treinamento e operação diária no navegador, baseado nas "
-        "telas e "
-        "casos homologados (Fases 1 a 5 + Arquivos de Scripts, Parâmetros Compartilhados e "
-        "Agentes por Ambiente — Upload, Saídas, Logs e Scripts 100% em disco compartilhado)."
+        "telas e casos homologados (Fases 1 a 5 + Arquivos de Scripts, Entradas de Scripts, "
+        "Parâmetros Compartilhados, Agentes por Ambiente, Configurações, Grupos de Execução e "
+        "Documentação na Tela — Upload, Entradas, Saídas, Logs e Scripts 100% em disco "
+        "compartilhado)."
     )
     rs.font.size = Pt(12)
     rs.font.color.rgb = CINZA_SUAVE
@@ -434,8 +435,10 @@ def main():
         [
             ("Sistema",
              "Script Scheduling Service (SSS) — Versão 1.0.0-dev (Fases 1 a 5 + Arquivos de "
-             "Scripts, Parâmetros Compartilhados e Agentes por Ambiente: sss_context.env, Upload, "
-             "Saídas, Logs e Scripts em disco e zero LOBs; %d funcionalidades)" % N_FEATURES),
+             "Scripts, Entradas de Scripts, Parâmetros Compartilhados, Agentes por Ambiente, "
+             "Configurações, Grupos de Execução e Documentação na Tela: sss_context.env, Upload, "
+             "Entradas, Saídas, Logs e Scripts em disco e zero LOBs; %d funcionalidades)"
+             % N_FEATURES),
             ("Público-alvo",
              "Novos integrantes da equipe, operadores, administradores e autores de scripts"),
             ("Base de homologação", "%s (%s)" % (EVIDENCIA_DOCX, EVIDENCIA_RESUMO)),
@@ -577,17 +580,20 @@ def main():
         ["Perfil", "Tipo", "O que vê no menu", "O que pode executar"],
         [
             ("ADMINISTRADOR", "Administrativo",
-             "Operação completa (incluindo Upload, Saídas, Agenda e Agentes) + Administração "
-             "(Usuários, Perfis, Ambientes, Agentes por Ambiente, Scripts, Arquivos de Scripts, "
-             "Parâmetros, Parâmetros Compartilhados, Diretórios de Upload, Regras de Agendamento "
-             "e Auditoria)",
+             "Operação completa (incluindo Upload, Entradas de Scripts, Saídas, Execuções de "
+             "Grupos, Agenda e Agentes), Administração (Usuários, Perfis, Ambientes, Agentes "
+             "por Ambiente, Scripts, Arquivos de Scripts, Parâmetros, Parâmetros Compartilhados, "
+             "Diretórios de Upload, Regras de Agendamento, Grupos de Execução, Configurações e "
+             "Auditoria) e Ajuda (Manual e Documentação técnica)",
              "Acesso irrestrito a todas as %d funcionalidades, todos os ambientes, gestão de "
-             "scripts em disco (scripts_ambiente/), cadastros, Parâmetros Compartilhados, Agentes "
-             "por Ambiente, diretórios de Upload, agendamentos e auditoria." % N_FEATURES),
+             "scripts em disco (scripts_ambiente/), pastas de entrada por script, cadastros, "
+             "Parâmetros Compartilhados, Agentes por Ambiente, diretórios de Upload, "
+             "Configurações, Grupos de Execução, agendamentos e auditoria." % N_FEATURES),
             ("OPERADOR", "Operacional",
-             "Operação: Rodar um script, Tickets, Saídas e Upload (quando liberado no perfil)",
-             "Dispara scripts liberados, acompanha e cancela tickets, baixa saídas de tickets e "
-             "opera o Explorer de Upload conforme as flags do diretório."),
+             "Operação: Rodar um script, Tickets, Execuções de Grupos, Saídas, Upload e "
+             "Entradas de Scripts (quando liberados no perfil) + Ajuda (Manual do usuário)",
+             "Dispara scripts e grupos liberados, acompanha e cancela tickets, baixa saídas de "
+             "tickets e opera Upload e Entradas de Scripts conforme as permissões do perfil."),
             ("CONSULTA", "Somente leitura",
              "Operação: apenas Tickets",
              "Visualiza lista, detalhes e logs de tickets nos ambientes liberados. Não dispara, "
@@ -886,12 +892,13 @@ def main():
     doc.add_page_break()
 
     # --- 2.5 Gestao de Arquivos ---
-    doc.add_heading("2.5 Gestão de Arquivos (Upload em Disco, Saídas e Arquivos de Scripts)",
-                    level=2)
+    doc.add_heading(
+        "2.5 Gestão de Arquivos (Upload, Entradas de Scripts, Saídas e Arquivos de Scripts)",
+        level=2,
+    )
     doc.add_paragraph(
         "O SSS organiza os arquivos operacionais e administrativos diretamente no disco "
-        "compartilhado, "
-        "eliminando armazenamento de BLOBs no banco de dados:"
+        "compartilhado, eliminando armazenamento de BLOBs no banco de dados:"
     )
     add_styled_table(
         doc,
@@ -904,6 +911,13 @@ def main():
              "vínculo por script).",
              "Enviar remessas, planilhas ou insumos compartilhados consumidos pelos scripts via "
              "SSS_UPLOAD_<CODE>_DIR."),
+            ("OPERAÇÃO → Entradas de Scripts",
+             "Enviar, organizar em subpastas, baixar ou excluir arquivos na pasta de entrada "
+             "exclusiva de cada script ativo.",
+             "100% em disco sob [storage] input_base_dir (padrão var/inputs/script_<id>/, modo "
+             "0750/0640, streaming atômico até upload_max_size_mb, symlinks bloqueados).",
+             "Entregar insumos exclusivos de um script, lidos pelo agente via variável "
+             "SSS_SCRIPT_INPUT_DIR no sss_context.env."),
             ("OPERAÇÃO → Saídas",
              "Navegar por saídas de tickets e baixar pacotes .zip em streaming ou arquivos "
              "individuais.",
@@ -1071,8 +1085,83 @@ def main():
     add_screenshot(doc,
                    "CT-45_4.png", "Upload: Nova Pasta recusada no nível 20 (limite de 20 níveis)")
 
-    # 2.5.3 Saidas
-    doc.add_heading("2.5.3 Saídas — Download em disco compartilhado e pacotes ZIP em streaming",
+    # 2.5.3 Entradas de Scripts
+    doc.add_heading(
+        "2.5.3 Entradas de Scripts — Pasta exclusiva por script (SCRIPT_INPUT_ACCESS)",
+        level=3,
+    )
+    add_routine_header(
+        doc,
+        "Enviar, organizar em subpastas, baixar ou excluir arquivos na pasta exclusiva de "
+        "entrada de cada script (<input_base_dir>/script_<id>/, padrão var/inputs/script_<id>/), "
+        "disponibilizada ao script em execução via SSS_SCRIPT_INPUT_DIR no sss_context.env.",
+        "OPERAÇÃO → Entradas de Scripts  (requer permissão SCRIPT_INPUT_ACCESS; atalho também no "
+        "botão Entradas do script na edição do script em Gestão de Scripts)",
+    )
+    add_steps(doc, [
+        ("Selecione o script ativo: ",
+         "no combo Script ativo (#<id> — <nome>), escolha o script desejado. A tela mostra a "
+         "variável SSS_SCRIPT_INPUT_DIR, o nome da pasta (script_<id>) e o caminho no servidor, "
+         "criando a pasta automaticamente com modo 0750 se ainda não existir. Administradores "
+         "veem todos os scripts ativos; outros perfis com SCRIPT_INPUT_ACCESS veem apenas os "
+         "scripts ativos liberados no seu perfil (scripts inativos ou fora do escopo respondem "
+         "HTTP 404)."),
+        ("Navegue e crie subpastas: ",
+         "clique em uma subpasta para entrar, use o Breadcrumb ou Subir um nível, e clique em "
+         "Nova Pasta para criar subpastas (modo 0750, até 20 níveis de profundidade)."),
+        ("Envie arquivos com gravação atômica: ",
+         "selecione o arquivo (até upload_max_size_mb, padrão 15 GiB / 15.360 MiB) e clique em "
+         "Enviar arquivo (gravação via .sss_upload_tmp.<uuid> + os.replace(), modo 0640). "
+         "Arquivos com o mesmo nome exigem marcar Substituir se já existir e confirmar na "
+         "modal."),
+        ("Baixe ou exclua itens: ",
+         "use Baixar (arquivo individual), Baixar .zip / Baixar pasta (.zip) (streaming) ou "
+         "Excluir (com confirmação modal; a pasta raiz script_<id> nunca pode ser excluída)."),
+        ("Consumo pelo script em execução: ",
+         "antes do spawn, o agente garante a existência de script_<id> e grava o caminho em "
+         "SSS_SCRIPT_INPUT_DIR no sss_context.env, sem depender de tbsss_upload_dirs."),
+    ])
+    add_callout(
+        doc,
+        "Isolamento por script, bloqueio de symlinks e auditoria",
+        "• Permissão e escopo: sem SCRIPT_INPUT_ACCESS o item não aparece no menu e a rota "
+        "responde HTTP 403; script inativo ou fora do perfil responde HTTP 404.\n"
+        "• Segurança em disco: tentativas de path traversal e links simbólicos (symlinks) são "
+        "bloqueados na listagem, navegação, envio, download e compactação .zip.\n"
+        "• Auditoria: toda operação (SCRIPT_INPUT_MKDIR, SCRIPT_INPUT_UPLOAD, "
+        "SCRIPT_INPUT_DOWNLOAD e SCRIPT_INPUT_DELETE) fica registrada na Auditoria (entidade "
+        "Scripts).",
+        fill_hex="EEF8F6",
+        border_hex="4DAF9A",
+    )
+    add_screenshot(
+        doc,
+        "CT-49_1.png",
+        "Tela OPERAÇÃO → Entradas de Scripts: pasta inicial exclusiva script_<id> do script",
+    )
+    add_screenshot(
+        doc,
+        "CT-49_2.png",
+        "Entradas de Scripts: arquivo enviado atomicamente listado na subpasta com Breadcrumb",
+    )
+    add_screenshot(
+        doc,
+        "CT-49_3.png",
+        "Log do ticket comprovando leitura de SSS_SCRIPT_INPUT_DIR e do arquivo enviado",
+    )
+    add_screenshot(
+        doc,
+        "CT-49_4.png",
+        "Entradas de Scripts: modal de confirmação antes de excluir arquivo ou subpasta",
+    )
+    add_screenshot(
+        doc,
+        "CT-49_5.png",
+        "Auditoria registrando as operações do módulo Entradas de Scripts (entidade Scripts)",
+    )
+
+    # 2.5.4 Saidas
+    doc.add_heading("2.5.4 Saídas — Download em disco compartilhado e pacotes ZIP em streaming",
                     level=3)
     add_routine_header(
         doc,
@@ -1107,8 +1196,8 @@ def main():
                    "Arquivos gravados em disco pelo script na pasta de saída do ticket com botão "
                    "de download individual")
 
-    # 2.5.4 Arquivos de Scripts
-    doc.add_heading("2.5.4 Arquivos de Scripts — Gestão em disco (scripts_ambiente/) e versões "
+    # 2.5.5 Arquivos de Scripts
+    doc.add_heading("2.5.5 Arquivos de Scripts — Gestão em disco (scripts_ambiente/) e versões "
                     ".bkp/", level=3)
     add_routine_header(
         doc,
@@ -1402,7 +1491,7 @@ def main():
                    "Ticket do ambiente concluído depois do vínculo, sem reiniciar o agente")
 
     # --- 2.9 Configurações (CR-040) ---
-    # Capturas do CT-39 da rodada oficial 20261219.
+    # Capturas do CT-39 da rodada oficial 20261224.
     doc.add_heading("2.9 Configurações (parâmetros do sistema sem editar arquivos)", level=2)
     add_routine_header(
         doc,
@@ -1459,8 +1548,8 @@ def main():
     add_screenshot(doc,
                    "CT-39_5.png", "Configurações: 403 para o perfil sem MANAGE_SETTINGS")
 
-    # --- 2.10 Manual e documentação na tela (CR-043) ---
-    # Capturas do CT-40 da rodada oficial 20261219.
+    # --- 2.10 Manual e documentação na tela (CR-043 / CR-044) ---
+    # Capturas do CT-40 da rodada oficial 20261224.
     doc.add_heading("2.10 Manual e documentação na tela (menu Ajuda)", level=2)
     add_routine_header(
         doc,
@@ -1487,7 +1576,9 @@ def main():
         "• Quando o arquivo é atualizado, a próxima abertura já mostra a versão nova, sem "
         "reiniciar nada.\n"
         "• Links para sites externos aparecem como texto, com o endereço entre parênteses, e não "
-        "abrem; imagens aparecem pelo texto alternativo.\n"
+        "abrem; as capturas locais deste manual aparecem diretamente na tela pela rota "
+        "docs/image/<nome> (CR-044), enquanto nos documentos técnicos ou em referências externas "
+        "imagens aparecem pelo texto alternativo.\n"
         "• A leitura não gera linha na Auditoria, como as demais consultas.",
         fill_hex="EEF8F6",
         border_hex="4DAF9A",
@@ -1500,7 +1591,7 @@ def main():
     add_screenshot(doc, "CT-40_4.png", "README: 403 para o perfil CONSULTA")
 
     # --- 2.11 Grupos de execução (CR-042) ---
-    # Capturas do CT-41 da rodada oficial 20261219.
+    # Capturas do CT-41 da rodada oficial 20261224.
     doc.add_heading("2.11 Grupos de execução (scripts em sequência)", level=2)
     add_routine_header(
         doc,
@@ -1588,6 +1679,10 @@ def main():
             ("SSS_WORK_DIR",
              "Pasta persistente do ticket (var/<agent_id>/works/ticket_<id>/), retida por 365 "
              "dias (work_dir_retention_days). Contém exec/ e sss_context.env."),
+            ("SSS_SCRIPT_INPUT_DIR",
+             "Pasta de entrada exclusiva do script (<input_base_dir>/script_<id>/, padrão "
+             "var/inputs/script_<id>/), gerenciada em OPERAÇÃO → Entradas de Scripts e garantida "
+             "pelo agente (modo 0750) antes do spawn."),
             ("SSS_OUTPUT_DIR",
              "Pasta de saída do ticket em disco compartilhado ([storage] output_base_dir); os "
              "arquivos gravados permanecem diretamente no disco até output_retention_days (padrão "
@@ -1627,7 +1722,8 @@ def main():
         '    fi\n'
         '    set +a\n'
         'fi\n'
-        'echo "Ticket: $SSS_TICKET_ID | Work: $SSS_WORK_DIR | Uploads: $SSS_UPLOAD_DIRS"'
+        'echo "Ticket: $SSS_TICKET_ID | Work: $SSS_WORK_DIR | Entrada: $SSS_SCRIPT_INPUT_DIR | '
+        'Uploads: $SSS_UPLOAD_DIRS"'
     )
 
     doc.add_heading("Leitura em Python 3.6+ (autossuficiente, compatível também com python3 -I)",
@@ -1734,6 +1830,11 @@ def main():
             ("Módulo Upload (em disco)",
              "File Explorer web (OPERAÇÃO → Upload) gravando direto em disco (até 15 GiB / 15.360 "
              "MiB, zero BLOB) com permissão UPLOAD_ACCESS e flags por diretório."),
+            ("Entradas de Scripts (SCRIPT_INPUT_ACCESS)",
+             "Explorador operacional por script (OPERAÇÃO → Entradas de Scripts) sobre a pasta "
+             "exclusiva <input_base_dir>/script_<id>/ (padrão var/inputs/script_<id>/), entregue "
+             "ao script em SSS_SCRIPT_INPUT_DIR, com escopo RBAC de scripts ativos e bloqueio de "
+             "symlinks."),
             ("Arquivos de Scripts (MANAGE_SCRIPT_FILES)",
              "Gerenciador web (ADMINISTRAÇÃO → Arquivos de Scripts) para enviar, visualizar, "
              "baixar e restaurar backups (.bkp/) em scripts_ambiente/ (upload múltiplo atômico "

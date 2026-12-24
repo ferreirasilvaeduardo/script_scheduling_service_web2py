@@ -1,7 +1,7 @@
 # Script Scheduling Service (SSS) — Manual do Usuário e Guia Prático de Operação
 
 > **Público-alvo:** Novos integrantes da equipe e operadores do dia a dia.
-> **Referência visual:** Todas as figuras citadas neste guia correspondem às **183 telas** e **50 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-19.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-19.md`), rodada oficial de 19/12/2026 no DEV, com a homologação minuciosa (H1 a H8a). Cada figura citada aparece logo depois da primeira citação, na tela do SSS e neste arquivo.
+> **Referência visual:** Todas as figuras citadas neste guia correspondem às **188 telas** e **51 casos** homologados em `docs/homologation/SSS_Homologation_Evidence_2026-12-24.docx` (resumo em `docs/homologation/SSS_HOMOLOGATION_EVIDENCE_2026-12-24.md`), rodada oficial de 24/12/2026 no DEV, com a homologação minuciosa (H1 a H8a) e o módulo Entradas de Scripts (`CT-49`). Cada figura citada aparece logo depois da primeira citação, na tela do SSS e neste arquivo.
 
 ---
 
@@ -460,17 +460,30 @@ O SSS trabalha com **duas áreas operacionais complementares** para arquivos (`U
 ![Auditoria dos envios do módulo Upload](img/CT-33_9.png)
 *Figura 115 — Auditoria dos envios do módulo Upload*
 
-### 5.1.1 Tela "Entradas de Scripts" — Explorador por Script (`OPERAÇÃO → Entradas de Scripts`)
+### 5.1.1 Tela "Entradas de Scripts" — Explorador por Script (`OPERAÇÃO → Entradas de Scripts`, Figuras 183 a 186)
 
 * **Objetivo:** enviar, organizar, baixar ou excluir arquivos diretamente na pasta de entrada exclusiva de cada script (`<input_base_dir>/script_<id>/`, padrão `var/inputs/script_<id>/`), disponibilizada ao script em execução na variável `SSS_SCRIPT_INPUT_DIR` do arquivo `sss_context.env`.
 * **Caminho no Menu:** **`OPERAÇÃO`** → **`Entradas de Scripts`** (exige permissão **`SCRIPT_INPUT_ACCESS`**, concedida inicialmente ao perfil `ADMINISTRADOR` e atribuível a outros perfis em **`ADMINISTRAÇÃO`** → **`Gestão de Perfis`**; também acessível pelo botão **`Entradas do script`** no formulário de edição de um script ativo em **`Gestão de Scripts`**).
 * **Escopo de acesso:** administradores veem todos os scripts ativos; usuários de outros perfis com `SCRIPT_INPUT_ACCESS` veem apenas os scripts ativos liberados ao seu perfil. Tentar acessar um script inativo ou fora do perfil retorna **404**.
 * **Operações disponíveis:**
-  1. Selecione o **`Script ativo`** no topo (`#<id> — <nome>`); o sistema exibe a variável `SSS_SCRIPT_INPUT_DIR`, o nome da pasta (`script_<id>`) e o caminho no servidor, criando a pasta automaticamente (`0750`) se ela ainda não existir.
+  1. Selecione o **`Script ativo`** no topo (`#<id> — <nome>`); o sistema exibe a variável `SSS_SCRIPT_INPUT_DIR`, o nome da pasta (`script_<id>`) e o caminho no servidor, criando a pasta automaticamente (`0750`) se ela ainda não existir (Figura 183).
+
+     ![Entradas de Scripts: pasta inicial do script diag_ct49](img/CT-49_1.png)
+     *Figura 183 — Entradas de Scripts: pasta inicial do script diag_ct49*
   2. Navegue por subpastas clicando no nome, usando a barra de **Breadcrumb** ou o botão **`Subir um nível`**.
   3. Clique em **`Nova Pasta`** para criar subpastas (até **20 níveis** de profundidade).
-  4. Em **`Enviar arquivo`**, escolha o arquivo (respeitando o limite `upload_max_size_mb` exibido na tela), marque **`Substituir se já existir`** somente quando quiser sobrescrever um arquivo existente (com confirmação modal) e clique em **`Enviar arquivo`** (gravação atômica via `.sss_upload_tmp.<uuid>` + `os.replace()`, modo `0640`).
-  5. Use **`Baixar`** (arquivo individual), **`Baixar .zip`** / **`Baixar pasta (.zip)`** (compactação em streaming) ou **`Excluir`** (com confirmação modal; a pasta raiz `script_<id>` nunca pode ser excluída).
+  4. Em **`Enviar arquivo`**, escolha o arquivo (respeitando o limite `upload_max_size_mb` exibido na tela), marque **`Substituir se já existir`** somente quando quiser sobrescrever um arquivo existente (com confirmação modal) e clique em **`Enviar arquivo`** (gravação atômica via `.sss_upload_tmp.<uuid>` + `os.replace()`, modo `0640` — Figura 184).
+
+     ![Entradas de Scripts: arquivo listado na subpasta](img/CT-49_2.png)
+     *Figura 184 — Entradas de Scripts: arquivo listado na subpasta*
+  5. Use **`Baixar`** (arquivo individual), **`Baixar .zip`** / **`Baixar pasta (.zip)`** (compactação em streaming) ou **`Excluir`** (com confirmação modal, Figura 186; a pasta raiz `script_<id>` nunca pode ser excluída).
+
+     ![Entradas de Scripts: confirmação modal de exclusão](img/CT-49_4.png)
+     *Figura 186 — Entradas de Scripts: confirmação modal de exclusão*
+* **Consumo na execução:** antes do disparo, o agente garante a pasta exclusiva do script e exporta `SSS_SCRIPT_INPUT_DIR` no `sss_context.env`, permitindo ao script ler diretamente os insumos enviados pela tela (Figura 185).
+
+  ![Log do ticket lendo SSS_SCRIPT_INPUT_DIR e entrada_agente.txt](img/CT-49_3.png)
+  *Figura 185 — Log do ticket lendo SSS_SCRIPT_INPUT_DIR e entrada_agente.txt*
 * **Segurança e Auditoria:** symlinks são bloqueados na navegação, leitura, envio e compactação; todas as ações ficam registradas na **Auditoria** (`SCRIPT_INPUT_UPLOAD`, `SCRIPT_INPUT_MKDIR`, `SCRIPT_INPUT_DOWNLOAD` e `SCRIPT_INPUT_DELETE`, na entidade `Scripts`).
 
 ### 5.2 Tela "Saídas" — Baixando relatórios e pacotes ZIP (Figuras 88 a 90)
@@ -783,7 +796,7 @@ Criar regras automáticas para que um script rode sozinho em datas e horários d
    ![README: 403 para o perfil CONSULTA](img/CT-40_4.png)
    *Figura 148 — README: 403 para o perfil CONSULTA*
 4. O texto é sempre o do arquivo no servidor: quando o documento é atualizado, a próxima abertura já mostra a versão nova, sem reiniciar nada.
-5. Links para sites externos aparecem como texto, com o endereço entre parênteses, e não abrem: o SSS não sai da rede interna. Imagens aparecem pelo texto alternativo.
+5. Links para sites externos aparecem como texto, com o endereço entre parênteses, e não abrem: o SSS não sai da rede interna. As capturas locais deste manual aparecem diretamente na tela pela rota `docs/image/<nome>` (CR-044); nos documentos técnicos ou em referências externas, imagens aparecem pelo texto alternativo.
 6. A leitura não gera linha na **Auditoria**, como as demais consultas.
 
 ### 6.5 Grupos de execução (scripts em sequência)

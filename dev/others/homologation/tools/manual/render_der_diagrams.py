@@ -123,7 +123,12 @@ TABLE_DOMAIN = {
     "tickets": "exec",
     "agents": "exec",
     "agent_envs": "exec",
+    "exec_groups": "exec",
+    "exec_group_steps": "exec",
+    "group_runs": "exec",
+    "group_run_steps": "exec",
     "upload_dirs": "io_audit",
+    "settings": "io_audit",
     "audit": "io_audit",
     "control": "io_audit",
 }
@@ -340,8 +345,8 @@ def build_architecture_svg(n_tables):
          "#4A0A64",
          "#FFFFFF",
          "3. Nó Web (web* — scripts/run_web.py)",
-         "WSGI próprio (sem web2py) · CSP estrita · Cookie assinado\nUpload, Saídas, Logs e "
-         "Scripts 100% em disco · instance/env.sh"),
+         "WSGI próprio (sem web2py) · CSP estrita · Cookie assinado\nUpload, Entradas, Saídas, "
+         "Logs e Scripts em disco · instance/env.sh"),
         (45, 408, 420, 90,
          "#1E4E8C",
          "#FFFFFF",
@@ -353,15 +358,15 @@ def build_architecture_svg(n_tables):
          "#8F5B00",
          "#FFFFFF",
          "5. Agentes agente* (ambientes vindos do banco — Etapa 2)",
-         "Vínculo em tbsss_agent_envs (tela Agentes por Ambiente), relido a cada ciclo\nContexto: "
-         "SSS_CONTEXT_FILE + SSS_UPLOAD_DIRS_FILE + SSS_PARAMS_CSV\nSync periódica + .bkp/ · "
+         "Vínculo em tbsss_agent_envs (Agentes por Ambiente), relido a cada ciclo\nContexto: "
+         "SSS_CONTEXT_FILE + SSS_SCRIPT_INPUT_DIR + SSS_PARAMS_CSV\nSync periódica + .bkp/ · "
          "Retenção works (365d), outputs e logs (730d)"),
         (45, 656, 420, 66,
          "#374151",
          "#FFFFFF",
-         "6. Disco Compartilhado (var/<nome>/, logs/, outputs/, shared/, scripts)",
-         "works/ (365d), logs/ e outputs/ (730d), shared/, scripts_ambiente/\nbin/sss-ctl.sh · "
-         "bin/sss-keepalive.sh (cron) · bin/sss-update.sh"),
+         "6. Disco Compartilhado (var/, logs, outputs, shared, inputs)",
+         "works/ (365d), logs/ e outputs/ (730d), shared/, inputs/, scripts_ambiente/\n"
+         "bin/sss-ctl.sh · bin/sss-keepalive.sh (cron) · bin/sss-update.sh"),
     ]
     for x, y, nw, nh, hdr, fg, t1, t2 in nodes:
         s.append('<g filter="url(#shadow)">')
@@ -392,16 +397,15 @@ def build_architecture_svg(n_tables):
          "migrations/"),
         (538, 178, 495, 76, "#5F0684", "web  (núcleo próprio — sem web2py nem Alpine)",
          "framework/ (app, routing, request, response, session, template, server, "
-         "multipart)\napp/ (bootstrap, context, security) · controllers/ · templates/ · static/ "
-         "(BS5 + JS)"),
+         "multipart)\napp/ (bootstrap, context, security) · controllers/ · templates/ · static/"),
         (1048, 178, 230, 236, "#8F5B00", "scheduler (agente)",
          "scheduler_loop\nexecutor · "
-         "env_builder\nupload_dirs_sync\nparams_csv_sync\nschedule_expansion\n(upload_dirs.env, "
-         "params.csv + .bkp/;\nGrava logs em disco;\nExpurgo works 365d,\noutputs e logs "
-         "730d;\nnão importa ui/web)"),
+         "env_builder\nupload_dirs_sync\nparams_csv_sync\nschedule_expansion\ngroup_advance\n"
+         "(upload_dirs, params.csv;\nSSS_SCRIPT_INPUT_DIR;\nLogs/saídas em disco;\n"
+         "Expurgo 365d / 730d;\nnão importa ui/web)"),
         (538, 268, 495, 68, "#7B2D9E", "services  (regras de negócio e transações)",
-         "auth · permissions · ticket · schedules · agents · audit · script_files\noutput_browse "
-         "· upload_explorer · admin_upload_dirs · admin_agent_envs · admin_*"),
+         "auth · permissions · ticket · schedules · agents · audit · script_files\n"
+         "script_inputs · output_browse · upload_explorer · docs · exec_groups · admin_*"),
         (538, 350, 495, 64, "#2F7D6D", "ui  (camada de apresentação pura)",
          "ui_helpers (status simples, catálogo MESSAGES, SVG) · ui_menu (menu por RBAC)"),
         (538, 428, 740, 74, "#1E4E8C", "persistence  (porta única do Oracle 11gR2+)",
@@ -409,14 +413,16 @@ def build_architecture_svg(n_tables):
          "repo_factory\ncontracts/ (interfaces) · oracle/ (repositórios + scheduler_*) · fake/ "
          "(somente testes)"),
         (538, 516, 740, 62, "#2563EB", "config  (configuração, contexto e logs)",
-         "sss_config (common.ini [oracle]/[storage], secrets.cfg, agente*/web*) · app_context · "
-         "log_paths"),
+         "sss_config · settings_catalog · settings_runtime · app_context · log_paths · "
+         "sss_logging"),
         (538, 592, 740, 64, "#1D6A5C", "core  (regras puras sem I/O)",
          "sql_ident (%d tabelas, SCHEMA_VERSION=1) · security (PBKDF2 200k) · masking\nrbac (%d "
-         "funcionalidades) · params_compiler · cron_parser · recurrence" % (n_tables, N_FEATURES)),
+         "funcionalidades) · params_compiler · cron_parser · recurrence · markdown_html"
+         % (n_tables, N_FEATURES)),
         (538, 670, 740, 56,
          "#374151", "platform  (base — somente biblioteca padrão, POSIX estrito)",
-         "os_platform/ (posix) · upload_area · output_area · log_area · script_area · path_guard"),
+         "os_platform/ (posix) · input_area · upload_area · output_area · log_area · "
+         "script_area · path_guard"),
     ]
     for x, y, lw, lh, hdr, t1, t2 in layers:
         s.append('<g filter="url(#shadow)">')
@@ -449,7 +455,7 @@ def build_architecture_svg(n_tables):
 
 
 def build_macro_der_svg(tables):
-    w, h = 1520, 1020
+    w, h = 1560, 1180
     total_fks = sum(len(t["fks"]) for t in tables.values())
     s = [svg_header(w, h,
                     "DER Macro — Panorama das %d Tabelas e %d Relacionamentos (Oracle 11gR2+, "
@@ -458,9 +464,9 @@ def build_macro_der_svg(tables):
     # Legenda no topo
     legends = [
         (20, "Domínio 1: Identidade e RBAC", "rbac"),
-        (360, "Domínio 2: Catálogo e Parâmetros", "catalog"),
-        (720, "Domínio 3: Agendamento, Fila e Execução", "exec"),
-        (1110, "Domínio 4: Upload, Auditoria e Controle", "io_audit"),
+        (355, "Domínio 2: Catálogo e Parâmetros", "catalog"),
+        (715, "Domínio 3: Agendamento, Fila, Grupos e Execução", "exec"),
+        (1145, "Domínio 4: Upload, Config, Auditoria e Controle", "io_audit"),
     ]
     legends = [(lx,
                 "%s (%d tabelas)" % (ltxt, sum(1 for v in TABLE_DOMAIN.values() if v == dom)), dom)
@@ -468,10 +474,10 @@ def build_macro_der_svg(tables):
     for lx, ltxt, dom in legends:
         hdr, bg, brd = DOMAIN_COLORS[dom]
         s.append(f'<rect x="{lx}" y="58" width="14" height="14" rx="3" fill="{hdr}"/>')
-        s.append(f'<text x="{lx+20}" y="69" fill="#1F2937" font-size="11.5" '
+        s.append(f'<text x="{lx+20}" y="69" fill="#1F2937" font-size="11.2" '
                  f'font-weight="bold">{esc(ltxt)}</text>')
 
-    # Posicionamento limpo em 4 faixas horizontais sem sobreposicao
+    # Posicionamento limpo em 5 faixas horizontais sem sobreposicao (24 tabelas)
     pos = {
         # Linha 1: RBAC
         "features": (25, 92, 200),
@@ -479,23 +485,29 @@ def build_macro_der_svg(tables):
         "profiles": (475, 92, 200),
         "users": (695, 92, 210),
         "profile_env": (925, 92, 205),
-        "environments": (1150, 92, 205),
-        "profile_script": (475, 290, 205),
+        "environments": (1150, 92, 215),
+        "profile_script": (475, 285, 205),
         # Linha 2: Catalogo
-        "parameters": (25, 310, 210),
-        "script_param": (255, 310, 205),
-        "scripts": (700, 310, 215),
-        "script_env": (940, 310, 205),
-        "param_records": (1170, 310, 205),
-        # Linha 3: Execucao
-        "schedules": (45, 555, 290),
-        "tickets": (420, 520, 340),
-        "agents": (860, 555, 290),
-        "agent_envs": (1180, 555, 250),
-        # Linha 4: Upload em Disco, Auditoria e Controle
-        "upload_dirs": (180, 790, 270),
-        "audit": (600, 790, 240),
-        "control": (980, 790, 240),
+        "parameters": (25, 305, 210),
+        "script_param": (255, 305, 205),
+        "scripts": (700, 305, 215),
+        "script_env": (940, 305, 205),
+        "param_records": (1170, 305, 215),
+        # Linha 3: Execucao (nucleo)
+        "schedules": (35, 535, 280),
+        "tickets": (385, 515, 340),
+        "agents": (805, 535, 270),
+        "agent_envs": (1145, 535, 250),
+        # Linha 4: Execucao (grupos encadeados CR-042)
+        "exec_groups": (35, 735, 260),
+        "exec_group_steps": (355, 720, 300),
+        "group_runs": (725, 735, 280),
+        "group_run_steps": (1085, 720, 320),
+        # Linha 5: Upload, Configuracoes, Auditoria e Controle
+        "upload_dirs": (90, 940, 270),
+        "settings": (430, 940, 270),
+        "audit": (770, 940, 260),
+        "control": (1100, 940, 260),
     }
 
     boxes = {}
@@ -524,9 +536,9 @@ def build_macro_der_svg(tables):
     s.extend(box_svgs)
 
     # Nota de rodape
-    s.append('<rect x="20" y="976" width="1480" height="32" rx="4" fill="#F3EFF7" '
+    s.append('<rect x="20" y="1128" width="1520" height="32" rx="4" fill="#F3EFF7" '
              'stroke="#D8C9E3"/>')
-    s.append('<text x="34" y="996" fill="#4A0A64" font-size="10.5">Prefixo lógico tbsss_* → '
+    s.append('<text x="34" y="1148" fill="#4A0A64" font-size="10.5">Prefixo lógico tbsss_* → '
              'físico fixo tbsdev_* (DEV) e tbsprd_* (PROD). Legenda: PK = Chave Primária · FK = '
              'Chave Estrangeira · UK = Chave Única · Zero LOBs (VARCHAR2 4000 CHAR) · Notação: '
              'pé-de-galinha (N) → traço duplo (1).</text>')
@@ -619,37 +631,43 @@ def main():
         w=1445, h=820,
     ))
 
-    # Dominio 3: Execucao
+    # Dominio 3: Execucao (8 tabelas + 3 referencias)
     specs.append(build_domain_svg(
         "05_der_dominio_execucao.svg",
-        "DER Detalhado — Domínio 3: Agendamentos, Fila de Tickets e Agentes",
+        "DER Detalhado — Domínio 3: Agendamentos, Fila de Tickets, Agentes e Grupos de "
+        "Execução",
         tables,
         layout={
-            "schedules": (25, 70, 355),
-            "tickets": (450, 70, 410),
-            "agents": (940, 70, 355),
-            "scripts": (25, 580, 290),
-            "users": (380, 690, 280),
-            "environments": (720, 690, 280),
-            "agent_envs": (1060, 760, 270),
+            "schedules": (25, 70, 345),
+            "tickets": (420, 70, 405),
+            "agents": (925, 70, 325),
+            "agent_envs": (1285, 70, 305),
+            "scripts": (25, 570, 290),
+            "users": (925, 445, 290),
+            "environments": (1285, 310, 305),
+            "exec_groups": (25, 775, 340),
+            "exec_group_steps": (410, 755, 360),
+            "group_runs": (815, 735, 360),
+            "group_run_steps": (1220, 735, 370),
         },
         ref_tables=("scripts", "users", "environments"),
-        w=1340, h=960,
+        w=1615, h=1070,
     ))
 
-    # Dominio 4: Upload em Disco, Auditoria e Controle
+    # Dominio 4: Upload em Disco, Configuracoes, Auditoria e Controle (4 tabelas)
     specs.append(build_domain_svg(
         "06_der_dominio_upload_auditoria.svg",
-        "DER Detalhado — Domínio 4: Diretórios de Upload em Disco, Auditoria e Controle de "
-        "Esquema",
+        "DER Detalhado — Domínio 4: Upload em Disco, Configurações (CR-040), Auditoria e "
+        "Controle",
         tables,
         layout={
-            "upload_dirs": (40, 80, 410),
-            "audit": (510, 80, 380),
-            "control": (950, 80, 380),
+            "upload_dirs": (25, 75, 365),
+            "settings": (425, 75, 360),
+            "audit": (820, 75, 345),
+            "control": (1200, 75, 315),
         },
         ref_tables=(),
-        w=1380, h=420,
+        w=1540, h=390,
     ))
 
     # Renderiza todos os SVGs para PNG 2x via Node+Puppeteer

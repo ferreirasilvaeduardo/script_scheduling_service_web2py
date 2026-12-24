@@ -22,9 +22,9 @@ with open(os.path.join(REPO,
                        "sql", "01_deploy_sss_openrisow_tbsdev.sql"), encoding="utf-8") as _fh:
     N_TABLES = len(re.findall(r"^CREATE TABLE ", _fh.read(), re.M))
 # Evidencia de referencia citada na capa (docs/homologation)
-EVIDENCIA = ("docs/homologation/SSS_Homologation_Evidence_2026-12-17.docx (17/12/2026 — DEV "
-             "local, Etapa 2; "
-             "39 casos · 509/509 critérios OK · 134 figuras)")
+EVIDENCIA = ("docs/homologation/SSS_Homologation_Evidence_2026-12-24.docx (24/12/2026 — DEV "
+             "local, homologação minuciosa; "
+             "51 casos · 919/919 critérios OK · 188 figuras)")
 SRC_MD = os.path.join(REPO, "docs", "manual", "MANUAL_CASOS_DE_TESTE_MANUAIS.md")
 OUT_DOCX = os.path.join(REPO, "docs", "manual", "SSS_Manual_Casos_de_Teste_Manuais_DEV.docx")
 
@@ -155,6 +155,7 @@ def add_code_block(doc, lines):
 def main():
     with open(SRC_MD, encoding="utf-8") as f:
         lines = f.read().splitlines()
+    n_casos = sum(1 for line in lines if re.match(r"^## Caso \d+", line))
 
     doc = Document()
     sec = doc.sections[0]
@@ -172,7 +173,9 @@ def main():
 
     fp = sec.footer.paragraphs[0]
     fp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    fr1 = fp.add_run("SSS — Roteiro Passo a Passo de Homologação Manual (37 Casos)   |   Página ")
+    fr1 = fp.add_run(
+        "SSS — Roteiro Passo a Passo de Homologação Manual (%d Casos)   |   Página " % n_casos
+    )
     fr1.font.size = Pt(8.5)
     fr1.font.color.rgb = CINZA_SUAVE
     fld = OxmlElement("w:fldSimple")
@@ -217,22 +220,19 @@ def main():
     ps = doc.add_paragraph()
     ps.paragraph_format.space_after = Pt(18)
     rs = ps.add_run(
-        "Roteiro completo e autocontido de homologação manual (PREPARO, CT-01 a CT-47, MASSA e "
-        "ENCERRAMENTO) "
-        "atualizado para a Arquitetura Fases 1 a 5 + Arquivos de Scripts (MANAGE_SCRIPT_FILES) e "
-        "Etapa 2 "
-        "(sss_context.env, retenção de SSS_WORK_DIR por 365 dias, Upload, Saídas, Logs e Scripts "
-        "100% em disco "
-        "compartilhado com retenção 730 dias, zero LOBs, Parâmetros Compartilhados, Agentes por "
-        "Ambiente, Configurações, documentos na tela e grupos de execução), "
+        "Roteiro completo e autocontido de homologação manual (PREPARO, MASSA, CT-01 a CT-47, "
+        "CT-49 e ENCERRAMENTO, mais o Caso Extra CT-48 fora da sequência) atualizado para a "
+        "Arquitetura Fases 1 a 5 + Arquivos de Scripts (MANAGE_SCRIPT_FILES), Entradas de "
+        "Scripts (SCRIPT_INPUT_ACCESS) e Etapa 2 (sss_context.env, retenção de SSS_WORK_DIR por "
+        "365 dias, Upload, Entradas, Saídas, Logs e Scripts 100% em disco compartilhado com "
+        "retenção 730 dias, zero LOBs, Parâmetros Compartilhados, Agentes por Ambiente, "
+        "Configurações, ordem dos scripts, documentos/imagens na tela e grupos de execução), "
         "para execução no Google Chrome via túnel SSH na porta 18000."
     )
     rs.font.size = Pt(11)
     rs.font.color.rgb = CINZA_SUAVE
 
     # Quadro de metadados da capa
-    with open(SRC_MD, encoding="utf-8") as fh:
-        N_CASOS = sum(1 for line in fh if line.startswith("## Caso "))
     meta = [
         ("Ambiente Alvo",
          "DEV no servidor brtlvlty3067sl (10.129.164.55) · esquema tbsdev_* (%d tabelas · zero "
@@ -240,13 +240,14 @@ def main():
         ("URL no Navegador",
          "http://127.0.0.1:18000/script_scheduling_service/ (via túnel Clone 7 10.238.10.109)"),
         ("Escopo Coberto",
-         "%d casos completos: PREPARO, MASSA, CT-01 a CT-%02d e "
-         "ENCERRAMENTO" % (N_CASOS, N_CASOS - 3)),
+         "%d casos completos: PREPARO, MASSA, CT-01 a CT-47, CT-49 e ENCERRAMENTO "
+         "(mais Caso Extra CT-48 fora da sequência)" % n_casos),
         ("Evidência de Referência", EVIDENCIA),
         ("Arquitetura / Build",
-         "Fases 1 a 5 + Arquivos de Scripts, Parâmetros Compartilhados e Agentes por Ambiente "
-         "(Upload, Saídas, Logs e Scripts em disco compartilhado · Zero LOBs · %d tabelas · %d "
-         "funcionalidades) · Versão 1.0.0-dev" % (N_TABLES, N_FEATURES)),
+         "Fases 1 a 5 + Arquivos de Scripts, Entradas de Scripts, Parâmetros Compartilhados, "
+         "Agentes por Ambiente, Configurações, Grupos de Execução e Documentação na Tela "
+         "(Upload, Entradas, Saídas, Logs e Scripts em disco compartilhado · Zero LOBs · %d "
+         "tabelas · %d funcionalidades) · Versão 1.0.0-dev" % (N_TABLES, N_FEATURES)),
     ]
     mt = doc.add_table(rows=len(meta), cols=2)
     mt.alignment = WD_TABLE_ALIGNMENT.CENTER
